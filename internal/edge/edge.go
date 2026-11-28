@@ -862,6 +862,42 @@ func (e *Edge) liveSessions() []string {
 	return out
 }
 
+// observedEndpoints reads each live WireGuard peer's observed outer UDP endpoint from the
+// WireGuard device and maps it to its device ID (ADR-0034).
+func (e *Edge) observedEndpoints() map[string]string {
+	if e.wg == nil {
+		return nil
+	}
+	var buf bytes.Buffer
+	err := e.wg.IpcGetOperation(&buf)
+	if err != nil {
+		clear(buf.Bytes())
+		e.log.Warn("wireguard endpoint query failed", "err", err)
+		return nil
+	}
+	byPub := parsePeerEndpoints(buf.Bytes())
+	clear(buf.Bytes())
+	if len(byPub) == 0 {
+		return nil
+	}
+	r := e.reg
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out map[string]string
+	for id, d := range r.devices {
+		if !d.hasPeer {
+			continue
+		}
+		if ep, ok := byPub[d.wgPub]; ok {
+			if out == nil {
+				out = make(map[string]string, len(byPub))
+			}
+			out[id] = ep.String()
+		}
+	}
+	return out
+}
+
 // triggerReport asks the reporter to send the session list now.
 func (e *Edge) triggerReport() {
 	select {
@@ -884,7 +920,11 @@ func (e *Edge) reportLoop(ctx context.Context) {
 		case <-e.reportCh:
 		}
 		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		err := e.cp.ReportSessions(rctx, api.EdgeSessions{DeviceIDs: e.liveSessions(), ConnectorIDs: e.hub.liveIDs()})
+		err := e.cp.ReportSessions(rctx, api.EdgeSessions{
+			DeviceIDs:    e.liveSessions(),
+			ConnectorIDs: e.hub.liveIDs(),
+			Endpoints:    e.observedEndpoints(),
+		})
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			e.log.Warn("session report failed", "err", err)

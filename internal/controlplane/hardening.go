@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -94,11 +95,54 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge sessions", err)
 		return
 	}
+	// A Private Edge already records only its tenant's devices: ReportEdgeEndpoints updates
+	// only rows that ReportEdgeSessions created, so no extra tenant check is needed.
+	if filtered := filterEdgeEndpoints(b.DeviceIDs, b.Endpoints); len(filtered) > 0 {
+		if err := s.cfg.Store.ReportEdgeEndpoints(r.Context(), p.id.EdgeID, filtered); err != nil {
+			s.internalErr(w, r, "edge endpoints", err)
+			return
+		}
+	}
 	if err := s.cfg.Store.TouchConnectors(r.Context(), edge.TenantID, b.ConnectorIDs, s.now()); err != nil {
 		s.internalErr(w, r, "connector last seen", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// filterEdgeEndpoints keeps only well-formed, usable outer UDP endpoints for devices
+// included in deviceIDs, canonicalized with AddrPort.String (ADR-0034). At most
+// maxSessionIDs entries are considered; the rest are dropped.
+func filterEdgeEndpoints(deviceIDs []string, endpoints map[string]string) map[string]string {
+	if len(deviceIDs) == 0 || len(endpoints) == 0 {
+		return nil
+	}
+	var filtered map[string]string
+	for i, id := range deviceIDs {
+		if i >= maxSessionIDs {
+			break
+		}
+		raw, ok := endpoints[id]
+		if !ok {
+			continue
+		}
+		if _, done := filtered[id]; done {
+			continue
+		}
+		ap, err := netip.ParseAddrPort(raw)
+		if err != nil || !ap.IsValid() || ap.Port() == 0 {
+			continue
+		}
+		addr := ap.Addr().Unmap()
+		if addr.Zone() != "" || addr.IsUnspecified() || addr.IsLoopback() || addr.IsMulticast() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+			continue
+		}
+		if filtered == nil {
+			filtered = make(map[string]string, min(len(deviceIDs), len(endpoints), maxSessionIDs))
+		}
+		filtered[id] = netip.AddrPortFrom(addr, ap.Port()).String()
+	}
+	return filtered
 }
 
 // edgeDevice returns the device an edge acts for, only if it is not revoked, belongs to the

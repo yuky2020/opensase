@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
@@ -19,9 +20,10 @@ import (
 	"github.com/yuky2020/opensase/pkg/pqsession"
 )
 
-// wgConfigurer is the subset of *device.Device the session server needs.
+// wgConfigurer is the subset of *device.Device the Edge needs.
 type wgConfigurer interface {
 	IpcSetOperation(r io.Reader) error
+	IpcGetOperation(w io.Writer) error
 }
 
 // sessionServer handles POST /v1/session.
@@ -302,4 +304,39 @@ func isZero(b []byte) bool {
 		acc |= x
 	}
 	return acc == 0
+}
+
+// parsePeerEndpoints extracts each WireGuard peer's observed outer UDP endpoint from UAPI
+// get output (ADR-0034). Only public_key and endpoint lines are parsed; all other lines
+// (including private_key and preshared_key) are ignored without retaining their values.
+func parsePeerEndpoints(uapi []byte) map[[32]byte]netip.AddrPort {
+	out := map[[32]byte]netip.AddrPort{}
+	var cur [32]byte
+	var hasKey bool
+	for line := range bytes.Lines(uapi) {
+		line = bytes.TrimRight(line, "\r\n")
+		k, v, ok := bytes.Cut(line, []byte("="))
+		if !ok {
+			continue
+		}
+		switch string(k) {
+		case "public_key":
+			hasKey = false
+			if len(v) == 64 {
+				var pub [32]byte
+				if n, err := hex.Decode(pub[:], v); err == nil && n == 32 {
+					cur = pub
+					hasKey = true
+				}
+			}
+		case "endpoint":
+			if !hasKey {
+				continue
+			}
+			if ap, err := netip.ParseAddrPort(string(v)); err == nil && ap.IsValid() {
+				out[cur] = ap
+			}
+		}
+	}
+	return out
 }

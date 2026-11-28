@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -331,4 +333,130 @@ func TestSanitizeFlow(t *testing.T) {
 	if got.BytesIn != maxFlowBytes || got.BytesOut != 5 || len(got.Flow.Domain) != maxDomainLen || len(got.Flow.App) != maxStringLen || len(got.Decision.RuleID) != maxRuleIDLen {
 		t.Fatalf("bounds: %d %d %d %d", got.BytesIn, len(got.Flow.Domain), len(got.Flow.App), len(got.Decision.RuleID))
 	}
+}
+
+func TestEdgeSessionsEndpoints(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	since := time.Now().Add(-time.Minute)
+
+	tests := []struct {
+		name     string
+		inList   bool
+		endpoint string
+		want     string
+	}{
+		{"valid ipv4", true, "198.51.100.10:51820", "198.51.100.10:51820"},
+		{"valid ipv6 canonicalized", true, "[2001:0db8:0000:0000::1]:51821", "[2001:db8::1]:51821"},
+		{"valid ipv4-mapped ipv6 unmapped", true, "[::ffff:198.51.100.20]:51820", "198.51.100.20:51820"},
+		{"valid private ipv4", true, "10.20.0.5:51820", "10.20.0.5:51820"},
+		{"not in DeviceIDs dropped", false, "198.51.100.11:51820", ""},
+		{"ipv4 loopback dropped", true, "127.0.0.1:51820", ""},
+		{"ipv6 loopback dropped", true, "[::1]:51820", ""},
+		{"ipv4-mapped loopback dropped", true, "[::ffff:127.0.0.1]:51820", ""},
+		{"ipv4 unspecified dropped", true, "0.0.0.0:51820", ""},
+		{"ipv6 unspecified dropped", true, "[::]:51820", ""},
+		{"ipv4 link-local dropped", true, "169.254.1.1:51820", ""},
+		{"ipv6 link-local dropped", true, "[fe80::1]:51820", ""},
+		{"ipv6 zone dropped", true, "[2001:db8::1%eth0]:51820", ""},
+		{"ipv4 multicast dropped", true, "224.0.0.1:51820", ""},
+		{"ipv6 multicast dropped", true, "[ff02::1]:51820", ""},
+		{"port 0 dropped", true, "198.51.100.12:0", ""},
+		{"ipv6 port 0 dropped", true, "[2001:db8::2]:0", ""},
+		{"garbage dropped", true, "not-an-endpoint", ""},
+		{"empty dropped", true, "", ""},
+		{"missing port dropped", true, "198.51.100.13", ""},
+	}
+
+	key := e.setupTenant(len(tests) + 2)
+	otherDev, _ := e.enroll(key)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, 201)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dev, _ := e.enroll(key)
+			ids := []string{dev.DeviceID}
+			if !tc.inList {
+				// Pre-create a session row without an endpoint so a missing DeviceIDs filter
+				// would update it.
+				if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{
+					DeviceIDs: []string{dev.DeviceID},
+				}, nil); resp.StatusCode != http.StatusNoContent {
+					t.Fatalf("seed session: %d %s", resp.StatusCode, body)
+				}
+				ids = []string{otherDev.DeviceID}
+			}
+			if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{
+				DeviceIDs: ids,
+				Endpoints: map[string]string{dev.DeviceID: tc.endpoint},
+			}, nil); resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("edge sessions: %d %s", resp.StatusCode, body)
+			}
+			got, err := e.s.cfg.Store.DeviceEndpoint(ctx, dev.DeviceID, since)
+			if err != nil {
+				t.Fatalf("DeviceEndpoint: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("DeviceEndpoint() = %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	t.Run("private edge tenant scope", func(t *testing.T) {
+		dAcme, _ := e.enroll(key)
+		e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "beta", Name: "Beta"}, 201)
+		e.adminDo("POST", "/v1/admin/tenants/beta/users", api.AdminUser{ID: "u2", Email: "u2@beta"}, 201)
+		e.adminDo("PUT", "/v1/admin/tenants/beta/policy", examplePolicy(), 204)
+		var pkBeta api.ProvisioningKey
+		_ = json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/beta/provisioning-keys", api.ProvisioningKeyRequest{UserID: "u2", MaxUses: 1}, 201), &pkBeta)
+		dBeta, _ := e.enroll(pkBeta.Key)
+
+		auth, err := pki.OpenAuthority(e.dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c, k, err := auth.Root.IssueServerCert(pki.ServerCertOptions{Kind: pki.KindEdge, ID: "edge-priv", DNSNames: []string{"x"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := tls.X509KeyPair(append(c, auth.Root.CertPEM()...), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		privEdge := e.client(&cert)
+		e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-priv", TenantID: "acme"}, 201)
+
+		if resp, body := e.do(privEdge, "POST", "/v1/edge/sessions", EdgeSessions{
+			DeviceIDs: []string{dAcme.DeviceID, dBeta.DeviceID},
+			Endpoints: map[string]string{
+				dAcme.DeviceID: "198.51.100.50:51820",
+				dBeta.DeviceID: "198.51.100.60:51820",
+			},
+		}, nil); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("private edge sessions: %d %s", resp.StatusCode, body)
+		}
+		if got, err := e.s.cfg.Store.DeviceEndpoint(ctx, dAcme.DeviceID, since); err != nil || got != "198.51.100.50:51820" {
+			t.Fatalf("own tenant device endpoint = %q err=%v, want 198.51.100.50:51820", got, err)
+		}
+		if got, err := e.s.cfg.Store.DeviceEndpoint(ctx, dBeta.DeviceID, since); err != nil || got != "" {
+			t.Fatalf("other tenant device endpoint = %q err=%v, want empty", got, err)
+		}
+	})
+
+	t.Run("caps considered entries at maxSessionIDs", func(t *testing.T) {
+		n := maxSessionIDs + 5
+		ids := make([]string, n)
+		eps := make(map[string]string, n)
+		for i := range n {
+			id := "d-" + strconv.Itoa(i)
+			ids[i] = id
+			eps[id] = "198.51.100.1:51820"
+		}
+		got := filterEdgeEndpoints(ids, eps)
+		if len(got) != maxSessionIDs {
+			t.Fatalf("len(filterEdgeEndpoints) = %d, want %d", len(got), maxSessionIDs)
+		}
+	})
 }

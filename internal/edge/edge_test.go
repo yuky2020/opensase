@@ -18,6 +18,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -54,6 +55,7 @@ type fakeCP struct {
 	reported [][]string
 
 	reportedConnectors [][]string
+	reportedEndpoints  []map[string]string
 	// serials holds the current cert serial per device/connector ID, as issued by the
 	// fixture; Peers fills it into entries that have none (the CP sends it, ST-01/ST-04).
 	serials map[string]string
@@ -112,6 +114,7 @@ func (f *fakeCP) ReportSessions(_ context.Context, s api.EdgeSessions) error {
 	defer f.mu.Unlock()
 	f.reported = append(f.reported, s.DeviceIDs)
 	f.reportedConnectors = append(f.reportedConnectors, s.ConnectorIDs)
+	f.reportedEndpoints = append(f.reportedEndpoints, maps.Clone(s.Endpoints))
 	return nil
 }
 
@@ -158,9 +161,11 @@ func (f *fakeCP) PostFlows(_ context.Context, r []api.FlowRecord) error {
 }
 
 type fakeWG struct {
-	mu   sync.Mutex
-	ops  []string
-	peer map[string]string // public key hex -> psk hex
+	mu     sync.Mutex
+	ops    []string
+	peer   map[string]string // public key hex -> psk hex
+	uapi   string            // returned by IpcGetOperation
+	getErr error             // returned by IpcGetOperation when non-nil
 }
 
 func (f *fakeWG) IpcSetOperation(r io.Reader) error {
@@ -184,6 +189,18 @@ func (f *fakeWG) IpcSetOperation(r io.Reader) error {
 		}
 	}
 	return nil
+}
+
+func (f *fakeWG) IpcGetOperation(w io.Writer) error {
+	f.mu.Lock()
+	uapi, err := f.uapi, f.getErr
+	f.mu.Unlock()
+	if uapi != "" {
+		if _, werr := io.WriteString(w, uapi); werr != nil {
+			return werr
+		}
+	}
+	return err
 }
 
 func (f *fakeWG) psk(pub []byte) (string, bool) {
@@ -2037,6 +2054,284 @@ func TestConfigureIPv6(t *testing.T) {
 			if tc.wantIPCalls == 1 && !slices.Equal(ipCalls[0], wantArgs) {
 				t.Errorf("ip args = %v, want %v", ipCalls[0], wantArgs)
 			}
+		})
+	}
+}
+
+func TestParsePeerEndpoints(t *testing.T) {
+	var pub1, pub2, pub3 [32]byte
+	for i := range 32 {
+		pub1[i] = byte(i + 1)
+		pub2[i] = byte(i + 33)
+		pub3[i] = byte(i + 65)
+	}
+	pub1Hex := hex.EncodeToString(pub1[:])
+	pub2Hex := hex.EncodeToString(pub2[:])
+	pub3Hex := hex.EncodeToString(pub3[:])
+	privHex := strings.Repeat("aa", 32)
+	pskHex := strings.Repeat("bb", 32)
+
+	tests := []struct {
+		name string
+		uapi string
+		want map[[32]byte]netip.AddrPort
+	}{
+		{
+			name: "empty input",
+			uapi: "",
+			want: map[[32]byte]netip.AddrPort{},
+		},
+		{
+			name: "ipv4 and ipv6 endpoints with secrets ignored",
+			uapi: "private_key=" + privHex + "\n" +
+				"listen_port=51820\n" +
+				"public_key=" + pub1Hex + "\n" +
+				"preshared_key=" + pskHex + "\n" +
+				"endpoint=198.51.100.10:51820\n" +
+				"allowed_ip=100.64.0.2/32\n" +
+				"last_handshake_time_sec=1700000000\n" +
+				"public_key=" + pub2Hex + "\n" +
+				"preshared_key=" + pskHex + "\n" +
+				"endpoint=[2001:db8::20]:51821\n" +
+				"allowed_ip=fd7a:5a5e::3/128\n" +
+				"errno=0\n",
+			want: map[[32]byte]netip.AddrPort{
+				pub1: netip.MustParseAddrPort("198.51.100.10:51820"),
+				pub2: netip.MustParseAddrPort("[2001:db8::20]:51821"),
+			},
+		},
+		{
+			name: "peer without endpoint skipped",
+			uapi: "public_key=" + pub1Hex + "\n" +
+				"allowed_ip=100.64.0.2/32\n" +
+				"public_key=" + pub2Hex + "\n" +
+				"endpoint=203.0.113.5:40000\n",
+			want: map[[32]byte]netip.AddrPort{
+				pub2: netip.MustParseAddrPort("203.0.113.5:40000"),
+			},
+		},
+		{
+			name: "malformed hex keys skipped without overwriting prior peer",
+			uapi: "public_key=" + pub1Hex + "\n" +
+				"endpoint=198.51.100.1:51820\n" +
+				"public_key=not-hex\n" +
+				"endpoint=198.51.100.2:51820\n" +
+				"public_key=" + strings.Repeat("zz", 32) + "\n" +
+				"endpoint=198.51.100.3:51820\n" +
+				"public_key=" + pub2Hex + "\n" +
+				"endpoint=198.51.100.4:51820\n",
+			want: map[[32]byte]netip.AddrPort{
+				pub1: netip.MustParseAddrPort("198.51.100.1:51820"),
+				pub2: netip.MustParseAddrPort("198.51.100.4:51820"),
+			},
+		},
+		{
+			name: "malformed endpoints skipped",
+			uapi: "public_key=" + pub1Hex + "\n" +
+				"endpoint=not-an-addr\n" +
+				"public_key=" + pub2Hex + "\n" +
+				"endpoint=198.51.100.5\n" +
+				"public_key=" + pub3Hex + "\n" +
+				"endpoint=198.51.100.6:51820\n",
+			want: map[[32]byte]netip.AddrPort{
+				pub3: netip.MustParseAddrPort("198.51.100.6:51820"),
+			},
+		},
+		{
+			name: "endpoint before public_key ignored",
+			uapi: "private_key=" + privHex + "\n" +
+				"endpoint=198.51.100.9:51820\n",
+			want: map[[32]byte]netip.AddrPort{},
+		},
+		{
+			name: "crlf line endings without trailing newline",
+			uapi: "public_key=" + pub1Hex + "\r\nendpoint=198.51.100.7:51820",
+			want: map[[32]byte]netip.AddrPort{
+				pub1: netip.MustParseAddrPort("198.51.100.7:51820"),
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parsePeerEndpoints([]byte(tc.uapi))
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("parsePeerEndpoints() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestObservedEndpoints(t *testing.T) {
+	var pub1, pub2, pub3, pub4, pub5 [32]byte
+	for i := range 32 {
+		pub1[i] = byte(i + 1)
+		pub2[i] = byte(i + 33)
+		pub3[i] = byte(i + 65)
+		pub4[i] = byte(i + 97)
+		pub5[i] = byte(i + 129)
+	}
+	hexOf := func(k [32]byte) string { return hex.EncodeToString(k[:]) }
+	secretHex := strings.Repeat("de", 32)
+
+	tests := []struct {
+		name      string
+		nilWG     bool
+		uapi      string
+		getErr    error
+		want      map[string]string
+		wantNil   bool
+		wantWarn  bool
+		forbidLog string
+	}{
+		{
+			name: "maps keys to device IDs only for devices with a peer",
+			uapi: "private_key=" + secretHex + "\n" +
+				"public_key=" + hexOf(pub1) + "\n" +
+				"preshared_key=" + secretHex + "\n" +
+				"endpoint=198.51.100.1:51820\n" +
+				"public_key=" + hexOf(pub2) + "\n" +
+				"endpoint=[2001:db8::2]:51821\n" +
+				"public_key=" + hexOf(pub3) + "\n" +
+				"endpoint=198.51.100.3:51820\n" +
+				"public_key=" + hexOf(pub4) + "\n" +
+				"endpoint=198.51.100.4:51820\n",
+			want: map[string]string{
+				"d1": "198.51.100.1:51820",
+				"d2": "[2001:db8::2]:51821",
+			},
+		},
+		{
+			name:    "no endpoints returns nil",
+			uapi:    "private_key=" + secretHex + "\npublic_key=" + hexOf(pub1) + "\n",
+			wantNil: true,
+		},
+		{
+			name:      "IpcGetOperation failure returns nil and warns without secrets",
+			uapi:      "private_key=" + secretHex + "\n",
+			getErr:    errors.New("uapi failure"),
+			wantNil:   true,
+			wantWarn:  true,
+			forbidLog: secretHex,
+		},
+		{
+			name:    "nil wg returns nil",
+			nilWG:   true,
+			wantNil: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var logBuf syncBuffer
+			fx := newFixtureCfg(t, func(c *Config) {
+				c.Logger = slog.New(slog.NewJSONHandler(&logBuf, nil))
+			})
+			fx.setPeer("d1", 1)
+			fx.setPeer("d2", 1)
+			fx.setPeer("d3", 1)
+			fx.setPeer("d4", 1)
+			if err := fx.e.syncPeers(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			fx.e.reg.mu.Lock()
+			fx.e.reg.devices["d1"].wgPub, fx.e.reg.devices["d1"].hasPeer = pub1, true
+			fx.e.reg.devices["d2"].wgPub, fx.e.reg.devices["d2"].hasPeer = pub2, true
+			fx.e.reg.devices["d3"].wgPub, fx.e.reg.devices["d3"].hasPeer = pub3, false
+			fx.e.reg.devices["d4"].wgPub, fx.e.reg.devices["d4"].hasPeer = pub5, true
+			fx.e.reg.mu.Unlock()
+
+			if tc.nilWG {
+				fx.e.wg = nil
+			} else {
+				fx.wg.mu.Lock()
+				fx.wg.uapi = tc.uapi
+				fx.wg.getErr = tc.getErr
+				fx.wg.mu.Unlock()
+			}
+
+			got := fx.e.observedEndpoints()
+			if tc.wantNil {
+				if got != nil {
+					t.Fatalf("observedEndpoints() = %v, want nil", got)
+				}
+			} else if !maps.Equal(got, tc.want) {
+				t.Fatalf("observedEndpoints() = %v, want %v", got, tc.want)
+			}
+			if tc.wantWarn && !strings.Contains(logBuf.String(), `"level":"WARN"`) {
+				t.Errorf("expected WARN log, got %q", logBuf.String())
+			}
+			if tc.forbidLog != "" && strings.Contains(logBuf.String(), tc.forbidLog) {
+				t.Errorf("log leaked secret buffer content: %q", logBuf.String())
+			}
+		})
+	}
+}
+
+func TestReportSessionsEndpoints(t *testing.T) {
+	tests := []struct {
+		name     string
+		endpoint string
+		want     map[string]string
+	}{
+		{
+			name:     "ipv4 endpoint",
+			endpoint: "198.51.100.42:51820",
+			want:     map[string]string{"d1": "198.51.100.42:51820"},
+		},
+		{
+			name:     "ipv6 endpoint",
+			endpoint: "[2001:db8::42]:51821",
+			want:     map[string]string{"d1": "[2001:db8::42]:51821"},
+		},
+		{
+			name:     "no endpoint",
+			endpoint: "",
+			want:     nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			fx := newFixture(t)
+			fx.setPeer("d1", 1)
+			if err := fx.e.syncPeers(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			srv := fx.sessionServer()
+			cert := fx.deviceCert("acme", "d1")
+			k, err := ecdh.X25519().GenerateKey(rand.Reader)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pub := k.PublicKey().Bytes()
+
+			uapi := "private_key=" + strings.Repeat("aa", 32) + "\npublic_key=" + hex.EncodeToString(pub) + "\n"
+			if tc.endpoint != "" {
+				uapi += "endpoint=" + tc.endpoint + "\n"
+			}
+			fx.wg.mu.Lock()
+			fx.wg.uapi = uapi
+			fx.wg.mu.Unlock()
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			go fx.e.reportLoop(ctx)
+
+			if code, _, _ := postSession(t, fx.client(&cert), srv.URL, api.SessionRequest{WGPublicKey: base64.StdEncoding.EncodeToString(pub)}); code != 200 {
+				t.Fatalf("session status = %d, want 200", code)
+			}
+
+			waitFor(t, func() bool {
+				fx.cp.mu.Lock()
+				defer fx.cp.mu.Unlock()
+				for i, ids := range fx.cp.reported {
+					if slices.Equal(ids, []string{"d1"}) && maps.Equal(fx.cp.reportedEndpoints[i], tc.want) {
+						return true
+					}
+				}
+				return false
+			})
 		})
 	}
 }

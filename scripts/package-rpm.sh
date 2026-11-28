@@ -48,6 +48,7 @@ mkdir -p "$OUT_DIR"
 
 mkdir -p "$STAGE_DIR/usr/bin"
 mkdir -p "$STAGE_DIR/usr/lib/systemd/system"
+mkdir -p "$STAGE_DIR/usr/lib/systemd/system-preset"
 mkdir -p "$STAGE_DIR/usr/lib/sysusers.d"
 mkdir -p "$STAGE_DIR/opt/opensase"
 mkdir -p "$STAGE_DIR/usr/share/applications"
@@ -63,6 +64,10 @@ chmod 0755 "$STAGE_DIR/usr/bin/opensase"
 # Install systemd service unit
 cp "$LINUX_DIR/opensased.service" "$STAGE_DIR/usr/lib/systemd/system/opensased.service"
 chmod 0644 "$STAGE_DIR/usr/lib/systemd/system/opensased.service"
+
+# Install systemd preset so first install enables the daemon
+printf '%s\n' 'enable opensased.service' > "$STAGE_DIR/usr/lib/systemd/system-preset/80-opensase.preset"
+chmod 0644 "$STAGE_DIR/usr/lib/systemd/system-preset/80-opensase.preset"
 
 # Install sysusers configuration
 cp "$LINUX_DIR/opensase.sysusers" "$STAGE_DIR/usr/lib/sysusers.d/opensase.conf"
@@ -112,13 +117,24 @@ getent group opensase >/dev/null || groupadd -r opensase
 %post
 %if %{defined systemd_post}
 %systemd_post opensased.service
+if [ "\$1" -eq 1 ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload || :
+    systemctl start opensased.service || :
+fi
 %else
 if [ -d /run/systemd/system ]; then
-    systemctl daemon-reload
-    systemctl enable --now opensased.service || :
+    systemctl daemon-reload || :
+    if [ "\$1" -eq 1 ]; then
+        systemctl enable --now opensased.service || :
+    fi
 fi
 %endif
-echo "OpenSASE daemon installed and started."
+if [ -d /run/systemd/system ] && systemctl is-active --quiet opensased.service 2>/dev/null; then
+    echo "OpenSASE daemon installed and started."
+else
+    echo "OpenSASE daemon installed. Start it with:"
+    echo "  systemctl enable --now opensased.service"
+fi
 echo "To control OpenSASE as a non-root user, add your user to the opensase group:"
 echo "  usermod -aG opensase <user>"
 echo "and log in again."
@@ -135,13 +151,19 @@ fi
 %endif
 
 %postun
-%if %{defined systemd_postun}
-%systemd_postun opensased.service
+%if %{defined systemd_postun_with_restart}
+%systemd_postun_with_restart opensased.service
 %else
 if [ -d /run/systemd/system ]; then
     systemctl daemon-reload || :
+    if [ "\$1" -ge 1 ]; then
+        systemctl try-restart opensased.service || :
+    fi
 fi
 %endif
+if [ "\$1" -eq 0 ]; then
+    rm -rf /var/lib/opensase || :
+fi
 
 %files
 %defattr(-,root,root,-)
@@ -150,6 +172,7 @@ fi
 /usr/bin/opensase-app
 /opt/opensase
 /usr/lib/systemd/system/opensased.service
+/usr/lib/systemd/system-preset/80-opensase.preset
 /usr/lib/sysusers.d/opensase.conf
 /usr/share/applications/eu.opensase.opensase.desktop
 EOF

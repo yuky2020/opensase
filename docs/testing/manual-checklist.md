@@ -47,20 +47,25 @@ Extract the connection details and enrollment provisioning key:
 # Display connection variables
 ${CONTAINER_TOOL:-container-engine} exec opensase cat /data/quickstart.env
 
+# Save CONTROL_URL for transfer to VMs
+${CONTAINER_TOOL:-container-engine} exec opensase grep '^CONTROL_URL=' /data/quickstart.env > control.env
+
 # Save the provisioning key to a private file for transfer to VMs
 (umask 077; ${CONTAINER_TOOL:-container-engine} exec opensase sed -n 's/^PROVISIONING_KEY=//p' /data/quickstart.env > provisioning.key)
 ```
 
 Note the values:
-- `CONTROL_URL`: Pinned Control Plane URL (e.g. `https://10.0.2.2:9443#sha256=<ca-hash>`). For Arch Linux native testing on the host itself, substitute `10.0.2.2` with `127.0.0.1`.
+- `CONTROL_URL`: Pinned Control Plane URL (e.g. `https://10.0.2.2:9443#sha256=<ca-hash>`), saved in `control.env`. For Arch Linux native testing on the host itself, substitute `10.0.2.2` with `127.0.0.1`.
 - `ENROLL_URI`: Full enrollment URI (`opensase://enroll?...`) used for the Android client.
-- `PROVISIONING_KEY`: One-time key used by `opensase enroll`.
+- `PROVISIONING_KEY`: One-time key used by `opensase enroll`, saved in `provisioning.key`.
 
 ---
 
 ## Platform Checklist Procedures
 
 Execute the following verification steps on each platform.
+
+> **Note (Linux):** Non-root `opensase` commands fail unless your user is in the `opensase` group, so the Linux steps below use `sudo`. Running `sudo usermod -aG opensase "$USER"` followed by a new login removes the need for `sudo`.
 
 ---
 
@@ -73,9 +78,9 @@ scripts/vm/up.sh debian
 ```
 
 #### Step 2: Copy Package and Install
-Copy the release package and provisioning key into the VM:
+Copy the release package, control URL file, and provisioning key into the VM:
 ```bash
-scripts/vm/copy.sh debian opensase_<version>_amd64.deb provisioning.key
+scripts/vm/copy.sh debian opensase_<version>_amd64.deb control.env provisioning.key
 ```
 
 SSH into the VM:
@@ -96,52 +101,57 @@ systemctl is-active opensased
 #### Step 3: Enrol
 Enrol the device against the Control Plane (at `10.0.2.2:9443`):
 ```bash
-sudo opensase enroll \
-  -control "$(grep '^CONTROL_URL=' /tmp/quickstart.env 2>/dev/null || echo 'https://10.0.2.2:9443#sha256=<ca-hash>')" \
-  -key-file /tmp/provisioning.key
+. /tmp/control.env
+sudo opensase enroll -control "$CONTROL_URL" -key-file /tmp/provisioning.key
 ```
 
 Connect the tunnel:
 ```bash
-opensase connect
+sudo opensase connect
 ```
 
 #### Step 4: Verify Status and Post-Quantum Handshake
 Check client daemon status:
 ```bash
-opensase status
+sudo opensase status
 ```
-Verify the output:
-- `"state": "connected"`
-- `"connected": true`
-- `"pq": true`
-- `"kex": "X25519MLKEM768"` (confirms post-quantum hybrid key exchange)
+Expected output format:
+```text
+State: connected  Enrolled: yes  Edge: edge-1  PQ: X25519MLKEM768  Policy: v1
+```
+Verify the output line shows:
+- `State: connected`
+- `PQ: X25519MLKEM768` (confirms post-quantum hybrid key exchange)
 
 #### Step 5: Traffic Flow Verification
 Verify traffic passes through the tunnel to an external destination:
 ```bash
-curl -I https://example.com
+curl -I https://www.debian.org
 ```
-Confirm HTTP 200 response and incrementing `txBytes` / `rxBytes` in `opensase status`.
+Confirm an HTTP 200 response.
 
-#### Step 6: Policy Category Block Verification
-Check that a domain belonging to a blocked category name (e.g. `malware.example` or configured category):
+#### Step 6: Policy Block Verification
+The default quick start policy (`deploy/dev/policy.example.json`) blocks `*.doubleclick.net` (DNS) and TCP port 25. Test both rules:
 ```bash
-curl -I https://malware.example || true
+# Blocked by DNS rule (*.doubleclick.net); expect failure
+curl -sS --max-time 8 https://ad.doubleclick.net
+
+# Blocked by TCP port 25 rule; expect connection refused
+timeout 6 bash -c '</dev/tcp/1.1.1.1/25'
 ```
-Verify the connection is blocked. Check recent flow records to verify enforcement:
+Check recent flow records to verify enforcement:
 ```bash
-opensase flows -n 5
+sudo opensase flows -n 5
 ```
-Confirm the flow entry shows `"action": "block"` with the corresponding policy category name.
+Confirm the table (`TIME ACTION PROTOCOL DESTINATION APP`) contains `block` rows for `ad.doubleclick.net` and `1.1.1.1:25`.
 
 #### Step 7: Disconnect
 Disconnect the tunnel:
 ```bash
-opensase disconnect
-opensase status
+sudo opensase disconnect
+sudo opensase status
 ```
-Confirm `"connected": false`.
+Confirm the status line shows `State: stopped` (e.g. `State: stopped  Enrolled: yes  Policy: v1`).
 
 #### Step 8: Uninstall
 Purge the Debian package:
@@ -180,9 +190,9 @@ scripts/vm/up.sh fedora
 ```
 
 #### Step 2: Copy Package and Install
-Copy the release package and provisioning key into the VM:
+Copy the release package, control URL file, and provisioning key into the VM:
 ```bash
-scripts/vm/copy.sh fedora opensase-<version>-1.x86_64.rpm provisioning.key
+scripts/vm/copy.sh fedora opensase-<version>-1.x86_64.rpm control.env provisioning.key
 ```
 
 SSH into the VM:
@@ -202,51 +212,57 @@ systemctl is-active opensased
 #### Step 3: Enrol
 Enrol the device:
 ```bash
-sudo opensase enroll \
-  -control "https://10.0.2.2:9443#sha256=<ca-hash>" \
-  -key-file /tmp/provisioning.key
+. /tmp/control.env
+sudo opensase enroll -control "$CONTROL_URL" -key-file /tmp/provisioning.key
 ```
 
 Connect the tunnel:
 ```bash
-opensase connect
+sudo opensase connect
 ```
 
 #### Step 4: Verify Status and Post-Quantum Handshake
 Check status:
 ```bash
-opensase status
+sudo opensase status
 ```
-Verify:
-- `"state": "connected"`
-- `"connected": true`
-- `"pq": true`
-- `"kex": "X25519MLKEM768"`
+Expected output format:
+```text
+State: connected  Enrolled: yes  Edge: edge-1  PQ: X25519MLKEM768  Policy: v1
+```
+Verify the output line shows:
+- `State: connected`
+- `PQ: X25519MLKEM768`
 
 #### Step 5: Traffic Flow Verification
 Verify external network connectivity:
 ```bash
-curl -I https://example.com
+curl -I https://www.debian.org
 ```
+Confirm an HTTP 200 response.
 
-#### Step 6: Policy Category Block Verification
-Attempt connection to a domain under a blocked category name:
+#### Step 6: Policy Block Verification
+The default quick start policy (`deploy/dev/policy.example.json`) blocks `*.doubleclick.net` (DNS) and TCP port 25. Test both rules:
 ```bash
-curl -I https://malware.example || true
+# Blocked by DNS rule (*.doubleclick.net); expect failure
+curl -sS --max-time 8 https://ad.doubleclick.net
+
+# Blocked by TCP port 25 rule; expect connection refused
+timeout 6 bash -c '</dev/tcp/1.1.1.1/25'
 ```
 Check recent flows:
 ```bash
-opensase flows -n 5
+sudo opensase flows -n 5
 ```
-Verify an entry records `"action": "block"`.
+Confirm the table (`TIME ACTION PROTOCOL DESTINATION APP`) contains `block` rows for `ad.doubleclick.net` and `1.1.1.1:25`.
 
 #### Step 7: Disconnect
 Disconnect the tunnel:
 ```bash
-opensase disconnect
-opensase status
+sudo opensase disconnect
+sudo opensase status
 ```
-Confirm `"connected": false`.
+Confirm the status line shows `State: stopped` (e.g. `State: stopped  Enrolled: yes  Policy: v1`).
 
 #### Step 8: Uninstall
 Remove the RPM package:
@@ -259,10 +275,11 @@ Verify the systemd service is inactive and removed:
 ```bash
 systemctl status opensased || true
 ```
-Verify binaries are removed:
+Verify binaries and state directories are removed:
 ```bash
 ! test -f /usr/bin/opensased
 ! test -f /usr/bin/opensase
+! test -d /var/lib/opensase
 ```
 
 Exit the VM and clean up:
@@ -288,50 +305,59 @@ sudo systemctl is-active opensased
 ```
 
 #### Step 2: Enrol
-Enrol the host (for native host testing, use `127.0.0.1`):
+Enrol the host (for native host testing, substitute `10.0.2.2` with `127.0.0.1`):
 ```bash
-sudo opensase enroll \
-  -control "https://127.0.0.1:9443#sha256=<ca-hash>" \
-  -key-file provisioning.key
+. ./control.env
+sudo opensase enroll -control "${CONTROL_URL/10.0.2.2/127.0.0.1}" -key-file provisioning.key
 ```
 
 Connect the tunnel:
 ```bash
-opensase connect
+sudo opensase connect
 ```
 
 #### Step 3: Verify Status and Post-Quantum Handshake
 Check status:
 ```bash
-opensase status
+sudo opensase status
 ```
-Verify:
-- `"state": "connected"`
-- `"connected": true`
-- `"pq": true`
-- `"kex": "X25519MLKEM768"`
+Expected output format:
+```text
+State: connected  Enrolled: yes  Edge: edge-1  PQ: X25519MLKEM768  Policy: v1
+```
+Verify the output line shows:
+- `State: connected`
+- `PQ: X25519MLKEM768`
 
 #### Step 4: Traffic Flow Verification
 Verify external network connectivity through the tunnel:
 ```bash
-curl -I https://example.com
+curl -I https://www.debian.org
 ```
+Confirm an HTTP 200 response.
 
-#### Step 5: Policy Category Block Verification
-Check that a domain belonging to a blocked category name is blocked:
+#### Step 5: Policy Block Verification
+The default quick start policy (`deploy/dev/policy.example.json`) blocks `*.doubleclick.net` (DNS) and TCP port 25. Test both rules:
 ```bash
-curl -I https://malware.example || true
-opensase flows -n 5
+# Blocked by DNS rule (*.doubleclick.net); expect failure
+curl -sS --max-time 8 https://ad.doubleclick.net
+
+# Blocked by TCP port 25 rule; expect connection refused
+timeout 6 bash -c '</dev/tcp/1.1.1.1/25'
 ```
-Verify the blocked decision is logged with the category name.
+Check recent flows:
+```bash
+sudo opensase flows -n 5
+```
+Confirm the table (`TIME ACTION PROTOCOL DESTINATION APP`) contains `block` rows for `ad.doubleclick.net` and `1.1.1.1:25`.
 
 #### Step 6: Disconnect
 Disconnect the tunnel:
 ```bash
-opensase disconnect
-opensase status
+sudo opensase disconnect
+sudo opensase status
 ```
-Confirm `"connected": false`.
+Confirm the status line shows `State: stopped` (e.g. `State: stopped  Enrolled: yes  Policy: v1`).
 
 #### Step 7: Uninstall
 Uninstall the package:
@@ -375,7 +401,7 @@ Inside the Windows guest:
    (State should indicate `RUNNING`).
 
 #### Step 3: Enrol
-From an elevated Command Prompt or using the desktop application:
+From an elevated Command Prompt (using the `CONTROL_URL` value from `control.env`) or using the desktop application:
 ```cmd
 "C:\Program Files\OpenSASE\opensase-cli.exe" enroll -control https://10.0.2.2:9443#sha256=<ca-hash> -key-file C:\path\to\provisioning.key
 ```
@@ -389,25 +415,33 @@ Check client status:
 ```cmd
 "C:\Program Files\OpenSASE\opensase-cli.exe" status
 ```
-Verify:
-- State indicates connected.
-- Negotiated key exchange indicates `X25519MLKEM768`.
+Expected output format:
+```text
+State: connected  Enrolled: yes  Edge: edge-1  PQ: X25519MLKEM768  Policy: v1
+```
+Verify the output line shows:
+- `State: connected`
+- `PQ: X25519MLKEM768`
 
 #### Step 5: Traffic Flow Verification
 Open a browser inside the Windows VM and navigate to:
 ```
-https://example.com
+https://www.debian.org
 ```
 Confirm the page loads successfully through the post-quantum tunnel.
 
-#### Step 6: Policy Category Block Verification
-In the browser, attempt to navigate to a site under a blocked category name (e.g. `http://malware.example`).
-Verify that the request is blocked.
+#### Step 6: Policy Block Verification
+The default quick start policy (`deploy/dev/policy.example.json`) blocks `*.doubleclick.net` (DNS) and TCP port 25. Test both rules:
+```cmd
+curl.exe -sS --max-time 8 https://ad.doubleclick.net
+powershell -Command "Test-NetConnection 1.1.1.1 -Port 25"
+```
+Confirm the HTTPS request to `ad.doubleclick.net` fails and the TCP port 25 connection to `1.1.1.1` is refused/fails.
 Check flows from the command line:
 ```cmd
 "C:\Program Files\OpenSASE\opensase-cli.exe" flows -n 5
 ```
-Verify the flow decision records `block` for the category.
+Confirm the table (`TIME ACTION PROTOCOL DESTINATION APP`) contains `block` rows for `ad.doubleclick.net` and `1.1.1.1:25`.
 
 #### Step 7: Kill Switch Verification
 Verify that the dynamic Windows Filtering Platform (WFP) kill switch enforces traffic isolation:
@@ -417,7 +451,7 @@ Verify that the dynamic Windows Filtering Platform (WFP) kill switch enforces tr
 2. **External DNS restriction**:
    While connected, verify that a DNS query to a public resolver on port 53 outside the tunnel is blocked:
    ```cmd
-   nslookup example.com 9.9.9.9
+   nslookup www.debian.org 9.9.9.9
    ```
    Confirm the request times out or is refused, whereas name resolution via the configured tunnel resolver succeeds.
 3. **Graceful disconnect**:
@@ -445,7 +479,7 @@ Disconnect the client:
 "C:\Program Files\OpenSASE\opensase-cli.exe" disconnect
 "C:\Program Files\OpenSASE\opensase-cli.exe" status
 ```
-Confirm state indicates disconnected.
+Confirm the status line shows `State: stopped` (e.g. `State: stopped  Enrolled: yes  Policy: v1`).
 
 #### Step 9: Uninstall
 Uninstall the MSI package:
@@ -508,14 +542,14 @@ In the application status screen:
 #### Step 5: Traffic Flow Verification
 Open a web browser inside the Android emulator:
 ```bash
-adb shell am start -a android.intent.action.VIEW -d "https://example.com"
+adb shell am start -a android.intent.action.VIEW -d "https://www.debian.org"
 ```
 Verify the site loads cleanly over the tunnel.
 
-#### Step 6: Policy Category Block Verification
-Attempt navigation to a domain belonging to a blocked category name:
+#### Step 6: Policy Block Verification
+Attempt navigation to a domain blocked by the default quick start policy (`deploy/dev/policy.example.json`):
 ```bash
-adb shell am start -a android.intent.action.VIEW -d "https://malware.example"
+adb shell am start -a android.intent.action.VIEW -d "https://ad.doubleclick.net"
 ```
 Verify the blocked alert is displayed and the connection is dropped. Open the app flow view and confirm the blocked event.
 

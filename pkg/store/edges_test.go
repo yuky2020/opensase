@@ -127,3 +127,101 @@ func TestDeleteFlowsBefore(t *testing.T) {
 		t.Fatalf("left %d", len(got))
 	}
 }
+
+func TestEdgeEndpoints(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	enrollDevice(t, s, "d1")
+	enrollDevice(t, s, "d2")
+	enrollDevice(t, s, "d3")
+	if err := s.CreateEdge(ctx, "edge-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateEdge(ctx, "edge-2", ""); err != nil {
+		t.Fatal(err)
+	}
+
+	base := time.Now().UTC().Truncate(time.Second)
+	keep := 10 * time.Minute
+	if err := s.ReportEdgeSessions(ctx, "edge-1", []string{"d1", "d2"}, base, keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportEdgeSessions(ctx, "edge-2", []string{"d1", "d3"}, base.Add(time.Minute), keep); err != nil {
+		t.Fatal(err)
+	}
+
+	// Empty map is a no-op.
+	if err := s.ReportEdgeEndpoints(ctx, "edge-1", nil); err != nil {
+		t.Fatalf("ReportEdgeEndpoints(nil): %v", err)
+	}
+
+	// edge-1 updates d1 (its own row), and tries d3 (only on edge-2) and ghost (unknown).
+	if err := s.ReportEdgeEndpoints(ctx, "edge-1", map[string]string{
+		"d1":    "198.51.100.1:51820",
+		"d3":    "198.51.100.3:51820",
+		"ghost": "198.51.100.9:51820",
+	}); err != nil {
+		t.Fatalf("ReportEdgeEndpoints(edge-1): %v", err)
+	}
+	// edge-2 reports a fresher endpoint for d1.
+	if err := s.ReportEdgeEndpoints(ctx, "edge-2", map[string]string{
+		"d1": "203.0.113.1:51820",
+	}); err != nil {
+		t.Fatalf("ReportEdgeEndpoints(edge-2): %v", err)
+	}
+
+	// Reporting an endpoint for d3 on edge-1 must not create a session row on edge-1.
+	if ok, err := s.EdgeHasSession(ctx, "edge-1", "d3", time.Time{}); err != nil || ok {
+		t.Fatalf("edge-1 should not have a session for d3: ok=%v err=%v", ok, err)
+	}
+
+	tests := []struct {
+		name     string
+		deviceID string
+		since    time.Time
+		want     string
+	}{
+		{"freshest endpoint wins", "d1", base, "203.0.113.1:51820"},
+		{"at exact since boundary", "d1", base.Add(time.Minute), "203.0.113.1:51820"},
+		{"older than since returns empty", "d1", base.Add(2 * time.Minute), ""},
+		{"empty endpoint returns empty", "d2", base, ""},
+		{"other edge row not updated", "d3", base, ""},
+		{"unknown device returns empty", "ghost", base, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.DeviceEndpoint(ctx, tc.deviceID, tc.since)
+			if err != nil {
+				t.Fatalf("DeviceEndpoint: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+
+	// Clearing the fresher edge's endpoint falls back to the older non-empty endpoint when within since.
+	if err := s.ReportEdgeEndpoints(ctx, "edge-2", map[string]string{"d1": ""}); err != nil {
+		t.Fatalf("ReportEdgeEndpoints clear: %v", err)
+	}
+	fallbackTests := []struct {
+		name  string
+		since time.Time
+		want  string
+	}{
+		{"falls back to older non-empty", base, "198.51.100.1:51820"},
+		{"older non-empty excluded by since", base.Add(time.Minute), ""},
+	}
+	for _, tc := range fallbackTests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := s.DeviceEndpoint(ctx, "d1", tc.since)
+			if err != nil {
+				t.Fatalf("DeviceEndpoint: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

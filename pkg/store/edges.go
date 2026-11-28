@@ -228,3 +228,42 @@ func (s *Store) EdgesReportingSince(ctx context.Context, since time.Time) (map[s
 	}
 	return out, rows.Err()
 }
+
+// ReportEdgeEndpoints records the WireGuard outer UDP endpoint the Edge observed for each
+// device (ADR-0034). Only rows that ReportEdgeSessions already created for edgeID are
+// updated; unknown devices are ignored.
+func (s *Store) ReportEdgeEndpoints(ctx context.Context, edgeID string, endpoints map[string]string) error {
+	if len(endpoints) == 0 {
+		return nil
+	}
+	return mapErr(s.tx(ctx, func(tx *txh) error {
+		st, err := tx.PrepareContext(ctx, `UPDATE edge_sessions SET endpoint = ? WHERE edge_id = ? AND device_id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = st.Close() }()
+		for deviceID, ep := range endpoints {
+			if _, err := st.ExecContext(ctx, ep, edgeID, deviceID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// DeviceEndpoint returns the most recently updated non-empty endpoint any Edge reported for
+// deviceID at or after since, or "" when there is none.
+func (s *Store) DeviceEndpoint(ctx context.Context, deviceID string, since time.Time) (string, error) {
+	var ep string
+	err := s.db.QueryRowContext(ctx, `SELECT endpoint FROM edge_sessions
+		WHERE device_id = ? AND updated_at >= ? AND endpoint != ''
+		ORDER BY updated_at DESC, edge_id ASC LIMIT 1`,
+		deviceID, since.Unix()).Scan(&ep)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", mapErr(err)
+	}
+	return ep, nil
+}

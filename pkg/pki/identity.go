@@ -159,6 +159,35 @@ func VerifyPeerChains(chains [][]*x509.Certificate, root *x509.Certificate) (Ide
 	return Identity{}, err
 }
 
+// VerifyDevicePeer checks a direct-link peer's certificate chains (already verified by
+// crypto/tls against pool) for ADR-0034: the leaf is a device certificate of wantTenant,
+// for wantDevice when it is not empty, chained through that tenant's CA to root.
+func VerifyDevicePeer(chains [][]*x509.Certificate, root *x509.Certificate, wantTenant, wantDevice string) (Identity, error) {
+	if root == nil {
+		return Identity{}, errors.New("pki: provider root is required")
+	}
+	if !ValidID(wantTenant) {
+		return Identity{}, fmt.Errorf("pki: invalid tenant id %q", wantTenant)
+	}
+	if wantDevice != "" && !ValidID(wantDevice) {
+		return Identity{}, fmt.Errorf("pki: invalid device id %q", wantDevice)
+	}
+	id, err := VerifyPeerChains(chains, root)
+	if err != nil {
+		return Identity{}, err
+	}
+	if id.Kind != PeerDevice {
+		return Identity{}, fmt.Errorf("pki: expected device certificate, got %s", id.Kind)
+	}
+	if id.TenantID != wantTenant {
+		return Identity{}, fmt.Errorf("pki: peer belongs to tenant %q, want %q", id.TenantID, wantTenant)
+	}
+	if wantDevice != "" && id.DeviceID != wantDevice {
+		return Identity{}, fmt.Errorf("pki: peer is device %q, want %q", id.DeviceID, wantDevice)
+	}
+	return id, nil
+}
+
 func hasEKU(c *x509.Certificate, want x509.ExtKeyUsage) bool {
 	for _, e := range c.ExtKeyUsage {
 		if e == want {

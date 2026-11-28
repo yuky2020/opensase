@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/tls"
 	"crypto/x509"
@@ -13,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/pki"
 )
 
 // Files in stateDir. All are written with mode 0600 via write-to-temp + rename.
@@ -34,6 +36,7 @@ type enrollment struct {
 	resp api.EnrollResponse
 	cert atomic.Pointer[tls.Certificate]
 	ca   *x509.CertPool
+	root *x509.Certificate
 }
 
 // leaf returns the current device certificate.
@@ -146,9 +149,26 @@ func loadEnrollment(dir string) (*enrollment, error) {
 	if !pool.AppendCertsFromPEM([]byte(resp.CAPEM)) {
 		return nil, errors.New("mobile: enrollment has no usable CA")
 	}
-	en := &enrollment{resp: resp, ca: pool}
+	// The provider root is needed only for direct mesh links (ADR-0034). An enrollment whose
+	// bundle lacks it still loads; meshTLSConfig then refuses direct links.
+	root, _ := parseRootCA([]byte(resp.CAPEM))
+	en := &enrollment{resp: resp, ca: pool, root: root}
 	en.cert.Store(&cert)
 	return en, nil
+}
+
+// parseRootCA returns the self-signed provider root CA certificate from a PEM bundle.
+func parseRootCA(caPEM []byte) (*x509.Certificate, error) {
+	certs, err := pki.ParseCertsPEM(caPEM)
+	if err != nil {
+		return nil, fmt.Errorf("mobile: enrollment CA: %w", err)
+	}
+	for _, c := range certs {
+		if c.IsCA && bytes.Equal(c.RawIssuer, c.RawSubject) && c.CheckSignatureFrom(c) == nil {
+			return c, nil
+		}
+	}
+	return nil, errors.New("mobile: enrollment CA has no self-signed root certificate")
 }
 
 // saveRenewedCert persists a renewed key and certificate chain as one file, written

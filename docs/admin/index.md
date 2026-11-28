@@ -52,25 +52,27 @@ The portal navigation includes the following sections based on the active role a
 - **Overview:** Summary of the active tenant, active sessions, and security posture.
 - **Get started:** The first-run onboarding wizard ([Onboarding](onboarding.md)) covering tenant setup, OIDC, baseline policy, DNS, Connectors, and device enrollment.
 - **Tenants:** Tenant selection and management. Super-admins can create new tenants here.
-- **Users:** Directory of tenant users, user creation, and device provisioning key issuance (including QR codes and deep links).
+- **Users:** Directory of tenant users, user creation, and device provisioning key issuance (including QR codes and deep links) ([Users, sign-in and admin tokens](identity.md)).
 - **Devices:** Inventory of enrolled client devices, platform details, certificate serials, and device revocation.
-- **Admin tokens:** Token creation, role assignment (`admin`, `policy-editor`, `viewer`), and token revocation.
-- **Sign-in (SSO):** Configuration of OpenID Connect (OIDC) identity providers for administrative sign-in and IdP group-to-role mappings ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)).
+- **Admin tokens:** Token creation, role assignment (`admin`, `policy-editor`, `viewer`), and token revocation ([Users, sign-in and admin tokens](identity.md#admin-tokens)).
+- **Sign-in (SSO):** Configuration of OpenID Connect (OIDC) identity providers for administrative sign-in and IdP group-to-role mappings ([Single sign-on](identity.md#single-sign-on-for-administrators), [ADR-0031](../adr/0031-portal-oidc-sign-in.md)).
 
 ### Security and policy
 
 - **Policy:** Visual firewall rule builder, default fallback action, user rule permissions, lockdown toggle, and raw JSON editor ([Policy](policy.md)).
 - **DNS:** Internal DNS resolver configuration, domain blocking responses, query redirection, query logging, custom and built-in blocklists, and domain overrides ([DNS](dns.md)).
+- **Device mesh:** Rules that let enrolled devices reach each other ([Device mesh](mesh.md)).
 - **Private apps:** Zero-trust network access (ZTNA) definitions, application domain names, allowed TCP ports, connector group assignments, and user entitlements ([Private apps](private-apps.md)).
-- **SaaS apps:** Catalog-based SaaS application and category blocking with discovery from recent traffic flows ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
-- **Categories:** Domain and URL category filtering using the UT1 public category list, and forced SafeSearch mode ([ADR-0022](../adr/0022-web-categories-ut1.md), [ADR-0025](../adr/0025-safesearch.md)).
-- **Web inspection:** TLS interception at the Edge, domain bypass lists, URL path/method rules, request header injection, DLP inspection rules, and malware scanning ([ADR-0018](../adr/0018-tls-inspection.md), [ADR-0019](../adr/0019-dlp-request-bodies.md), [ADR-0020](../adr/0020-malware-scanning.md)).
+- **SaaS apps:** Catalog-based SaaS application and category blocking with discovery from recent traffic flows ([Web and SaaS security](web-security.md#saas-apps)).
+- **Categories:** Domain and URL category filtering using the UT1 public category list, and forced SafeSearch mode ([Web and SaaS security](web-security.md#web-categories)).
+- **Web inspection:** TLS interception at the Edge, domain bypass lists, URL path/method rules, request header injection, DLP inspection rules, and malware scanning ([Web and SaaS security](web-security.md#web-inspection)).
 
 ### Infrastructure and observability
 
 - **Connectors:** Deployment and status tracking of outbound-only ZTNA Connectors ([ADR-0013](../adr/0013-ztna-connector.md)).
 - **Edges:** Edge node inventory, multi-tenant vs Private Edge bindings, and revocation (super-admin only).
 - **Status:** Real-time health metrics across Edges, Connectors, devices, certificate expiries, leader election, and audit integrity ([Status](status.md), super-admin only).
-- **Activity:** Real-time and historical flow records with filtering by decision, protocol, source device, destination, and application.
-- **Security events:** Aggregated view of blocked traffic flows categorized by detection layer (DLP, malware, URL rules, web categories, SafeSearch, and SaaS control).
-- **Audit:** Immutable append-only log of administrative mutations secured by a cryptographic hash chain ([ADR-0028](../adr/0028-audit-hash-chain.md)).
+- **Activity:** Real-time and historical flow records with filtering by decision, protocol, source device, destination, and application ([Activity, events and audit](activity.md)).
+- **Security events:** Aggregated view of blocked traffic flows categorized by detection layer (DLP, malware, URL rules, web categories, SafeSearch, and SaaS control) ([Security events](activity.md#security-events)).
+- **Audit:** Immutable append-only log of administrative mutations secured by a cryptographic hash chain ([Audit](activity.md#audit)).
+- **Experience:** Round-trip time, loss and DNS latency from each device to its Edge ([Experience](activity.md#experience)).

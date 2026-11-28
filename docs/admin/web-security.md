@@ -1,0 +1,84 @@
+# Web and SaaS security
+
+Three portal screens control what users reach on the web: **SaaS apps**, **Web categories** and
+**Web inspection**. The first two work on every device without decrypting anything. Web
+inspection decrypts HTTPS at the Edge for URL rules, request headers, data loss prevention and
+malware scanning. How the pieces work inside the Edge is in [SWG](../components/swg.md),
+[CASB](../components/casb.md) and [DLP](../components/dlp.md).
+
+All three screens edit the tenant policy, like the [Policy editor](policy.md): changes reach
+devices and Edges in their next snapshot, within seconds.
+
+## SaaS apps
+
+**SaaS apps** blocks well-known SaaS applications, one by one or a whole category at a time
+(file sharing, webmail, AI assistants, social media, messaging, collaboration, streaming, code
+hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
+
+- Tick an app to block it, or **Block every app of this category**.
+- **Seen in recent flows** lists apps the tenant's devices used recently, with a flow count, to
+  help decide what to block.
+- Enforcement: devices and Edges answer DNS for the app's domains with a block, and the Edge
+  checks the TLS server name of every flow, so the app cannot be reached by IP address either.
+  No decryption and no certificate on the devices are needed.
+
+## Web categories
+
+**Web categories** blocks whole categories of sites from a public category list
+([ADR-0022](../adr/0022-web-categories-ut1.md)).
+
+- The Control Plane loads the list with `-categories-file` or `-categories-url`. Without a list
+  the screen says so: selected categories are saved but not enforced.
+- **Filter categories** finds a category; each shows how many domains it holds, and how many
+  single pages, which are blocked only on inspected traffic.
+- The Edge enforces categories on DNS and on the server name of every connection. The tenant's
+  DNS allow list wins over a category.
+- **Force SafeSearch** makes Google, Bing and DuckDuckGo return safe results and YouTube run in
+  restricted mode, through DNS at the Edge. Connections that try to reach the search engines
+  another way are reset ([ADR-0025](../adr/0025-safesearch.md)).
+
+## Web inspection
+
+**Web inspection** turns on TLS inspection at the Edge for the tenant's devices
+([ADR-0018](../adr/0018-tls-inspection.md)).
+
+### Before you turn it on
+
+Click **Inspection root** and install that certificate as a trusted root on every device of the
+tenant (MDM or the system certificate store). Devices that do not trust it cannot open inspected
+sites. The root is per tenant; its private key stays on the Control Plane.
+
+### Settings
+
+| Setting | What it does |
+|---|---|
+| **Inspect TLS** | The Edge terminates TLS with a certificate from the tenant's inspection root and checks every request. QUIC is refused, so browsers use TCP, over IPv4 or IPv6. |
+| **Block Encrypted Client Hello** | Removes ECH from DNS answers, so the Edge sees the real server name ([ADR-0030](../adr/0030-ech-and-http3.md)). |
+| **Never decrypt** | One domain per line (`*.bank.example`). Use it for certificate-pinned apps, banking and health sites. These connections are spliced untouched. |
+| **URL rules** | Domains, path prefixes, methods and an action (`allow` or `block`). Matched in order on each request; the first match decides; no match allows. Paths are normalised and case-insensitive, so encoding tricks do not bypass a rule. |
+| **Request headers** | Headers set on every request to a matching host, replacing what the client sent, for example to restrict a SaaS login to the company's own tenant. |
+| **Data loss prevention** | Rules that scan uploads, and file downloads where enabled. See below. |
+| **Scan uploads / file downloads for malware** | ClamAV on the Edge, up to 20 MiB. Downloads cover attachments and file types such as archives, executables and documents; web pages and streamed media are not held back. **Block what cannot be scanned** also blocks files over 20 MiB, partial downloads, and everything while no scanner is reachable ([ADR-0020](../adr/0020-malware-scanning.md)). |
+
+### Data loss prevention rules
+
+**Add DLP rule** creates a rule with:
+
+- **Detectors**: built-in detectors `credit-card`, `iban`, `private-key`, `it-tax-code` and
+  `email`. Card numbers, IBANs and tax codes are checksum-validated.
+- **Custom patterns**: regular expressions, one per line (at most 20).
+- **Datasets**: exact values or protected documents uploaded with
+  `opensasectl dlp-dataset put`. Only their hashes are stored
+  ([ADR-0029](../adr/0029-dlp-exact-data-match.md)).
+- **Domains**: where the rule applies; empty means every inspected host.
+- **Matches needed** before the rule fires, **Log**, **Also scan file downloads**, and
+  **Block bodies that cannot be scanned** (too large or compressed).
+
+The scanner reads up to 8 MiB per body, including the text inside Office documents, PDF files
+and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
+[ADR-0024](../adr/0024-dlp-legacy-office-ocr.md)). Matches are recorded, never the data.
+
+## Where to see the results
+
+Blocks and detections from all three screens appear under **Security events**, and every flow
+under **Activity**. See [Activity, events and audit](activity.md).

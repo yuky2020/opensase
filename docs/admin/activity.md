@@ -1,0 +1,63 @@
+# Activity, events and audit
+
+Four portal screens show what happens in the tenant: **Activity** (every flow), **Security
+events** (blocks and detections), **Audit** (admin changes) and **Experience** (connection
+quality). Metrics for Prometheus and the APIs behind these screens are in
+[Monitoring](../operations/monitoring.md).
+
+## Activity
+
+**Activity** lists the tenant's recent flow records: one row per connection, from devices,
+Edges and the cloud decision API.
+
+| Column | Meaning |
+|---|---|
+| **Time** | When the flow started. |
+| **Verdict** | Allowed or blocked, with the **Rule** that decided. |
+| **Layer** | Which policy layer decided: tenant, user rules, web, DNS, built-in deny and so on. |
+| **Where** | Who enforced it: `device` (the device's own firewall), `device-mesh` (a direct device-to-device link), `edge`, or `cloud`. |
+| **Device**, **Destination**, **App** | The source device, the destination (name, address and port) and the SaaS app or local app, when known. |
+| **Bytes out/in** | Traffic of the flow. |
+
+- Filter by verdict, layer, where and device, or search by domain, IP, port, app or rule.
+- **Auto refresh (10 s)** keeps the list live while you test a rule.
+- Flow records are kept for 7 days by default (`-flow-retention` on the Control Plane).
+- Only metadata is stored: no payloads, no URLs of uninspected traffic, no DLP matches.
+
+## Security events
+
+**Security events** shows the blocks and detections of the web security features: DLP, malware
+scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, taken from the
+tenant's recent flows. Chips at the top count the events of each kind (DLP, Malware, URL rule,
+Category, SafeSearch, SaaS, Inspection) and filter the list. Each row shows the time, kind, rule,
+host, device and result: **Blocked**, or **Logged** when the rule records without blocking. The
+matched data itself is never recorded. Configure these features in [Web and SaaS security](web-security.md).
+
+## Audit
+
+**Audit** lists every admin change on the tenant: who made it (an admin token, an SSO session
+or the super-admin), what changed and with what result. Entries are kept for 365 days.
+
+The log is a hash chain ([ADR-0028](../adr/0028-audit-hash-chain.md)): each entry includes the
+hash of the one before, so an entry cannot be changed or removed without breaking the chain.
+For the super-admin the screen also checks the chain:
+
+- **Audit chain intact: N entries verified**, with the head entry and its hash. Keep a copy of
+  the head hash outside OpenSASE; checking it later proves the history before it is unchanged.
+- **Audit chain broken at entry N** with the reason, if a stored entry was altered.
+
+Tokens and secrets never appear in audit entries.
+
+## Experience
+
+**Experience** shows how well devices reach their Edge, from the probes devices send with their
+flow reports.
+
+- Choose a **Period** (1 hour, 24 hours, 7 days or 30 days) and **Filter by device name**.
+- The summary shows **Devices measured**, the **Median RTT p50** and the number of **Rows with
+  loss > 2%**.
+- Each row is one device on one Edge: **Samples**, **RTT p50** and **RTT p95** to the Edge,
+  **Loss**, **DNS p50** through the tunnel resolver, and the **Last sample**.
+
+A device with high loss or RTT on one Edge but not another points to its network path, not to
+OpenSASE. Samples follow the flow retention period.

@@ -71,8 +71,12 @@ nav:
       - Onboarding: admin/onboarding.md
       - Policy: admin/policy.md
       - DNS: admin/dns.md
+      - Users, sign-in and admin tokens: admin/identity.md
       - Private apps: admin/private-apps.md
+      - Web and SaaS security: admin/web-security.md
+      - Device mesh: admin/mesh.md
       - Device posture: admin/posture.md
+      - Activity, events and audit: admin/activity.md
       - Status: admin/status.md
   - User guide:
       - Android: user/android.md

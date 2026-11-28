@@ -137,6 +137,23 @@ Manages the Windows test VM.
 
 ---
 
+## Windows in a container
+
+`scripts/vm/windows-container.sh --yes` is the quicker way to a Windows test machine. It runs
+Windows 11 Enterprise evaluation with QEMU/KVM inside the `dockurr/windows` container (pinned
+by digest). The container downloads the evaluation ISO from Microsoft and installs Windows
+unattended, so no ISO is needed. The disk and the shared folder live in `$VM_DIR/windows`
+(set `WIN_DIR` to put them on a larger disk).
+
+- Console in the browser: `http://127.0.0.1:8006`; RDP: `127.0.0.1:3389`. Both listen on
+  localhost only.
+- Files in `$WIN_DIR/shared` appear in Windows as `\\host.lan\Data`. Copy the MSI,
+  `control.env` and `provisioning.key` there.
+- From Windows the host is `172.17.0.1`: start the quick start with
+  `OPENSASE_PUBLIC_HOST=172.17.0.1`.
+- While the tunnel is connected, the kill switch also blocks `\\host.lan`. Copy what a test
+  needs to `C:\Users\Docker` first, and copy results back after disconnecting.
+
 ## Workflow Guide
 
 ### 1. Initial Setup

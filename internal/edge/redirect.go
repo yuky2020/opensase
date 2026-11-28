@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"slices"
 	"sync"
+	"sync/atomic"
 )
 
 // Per-device inspection redirect (issue #22). Only the tunnel addresses of devices whose
@@ -25,19 +26,54 @@ import (
 
 const inspectChain = "OSASE_INSPECT"
 
+// inspectChain6 is the IPv6 twin of inspectChain (issue #92): ip6tables PREROUTING jumps to it
+// for tunnel TCP to ports 80 and 443, and it holds one "-s <addr>/128 -j REDIRECT" rule per
+// device. There is no fallback for IPv6: when the chain cannot be managed, IPv6 web traffic
+// of devices with inspection stays blocked (webBlockRule), as before.
+const inspectChain6 = "OSASE_INSPECT6"
+
 type inspectRedirect struct {
-	mu      sync.Mutex
-	ipt     func(ctx context.Context, args ...string) error
-	port    string
-	active  bool                // the chain is managed per device
-	applied map[netip.Addr]bool // addresses with a rule in the chain
+	mu       sync.Mutex
+	ipt      func(ctx context.Context, args ...string) error
+	ipt6     func(ctx context.Context, args ...string) error
+	port     string
+	active   bool                       // the IPv4 chain is managed per device
+	applied  map[netip.Addr]bool        // IPv4 addresses with a rule in the chain
+	active6  atomic.Bool                // the IPv6 chain is managed per device; read per new flow
+	applied6 map[netip.Addr]bool        // IPv6 addresses with a rule in the IPv6 chain
+	v6Egress func(context.Context) bool // reports an IPv6 route to the Internet; nil: hasIPv6Route
+}
+
+// hasIPv6Route reports whether the Edge has a route to global IPv6 addresses. Connecting a
+// UDP socket only asks the kernel for a route; no packet is sent.
+func hasIPv6Route(ctx context.Context) bool {
+	c, err := (&net.Dialer{}).DialContext(ctx, "udp6", "[2000::1]:443")
+	if err != nil {
+		return false
+	}
+	_ = c.Close()
+	return true
+}
+
+// inspect6 reports whether IPv6 web flows are redirected to the inspection listener. It is
+// safe on a nil receiver (inspection off).
+func (r *inspectRedirect) inspect6() bool {
+	return r != nil && r.active6.Load()
 }
 
 func runIPTables(ctx context.Context, args ...string) error {
+	return runTables(ctx, "iptables", args...)
+}
+
+func runIP6Tables(ctx context.Context, args ...string) error {
+	return runTables(ctx, "ip6tables", args...)
+}
+
+func runTables(ctx context.Context, bin string, args ...string) error {
 	all := append([]string{"-w", "5"}, args...)
-	out, err := exec.CommandContext(ctx, "iptables", all...).CombinedOutput() //nolint:gosec // G204: fixed binary; args from Edge config, constants and parsed addresses
+	out, err := exec.CommandContext(ctx, bin, all...).CombinedOutput() //nolint:gosec // G204: bin is iptables or ip6tables; args from Edge config, constants and parsed addresses
 	if err != nil {
-		return fmt.Errorf("iptables %v: %w: %s", all, err, bytes.TrimSpace(out))
+		return fmt.Errorf("%s %v: %w: %s", bin, all, err, bytes.TrimSpace(out))
 	}
 	return nil
 }
@@ -79,42 +115,117 @@ func (e *Edge) setupInspectRedirect(ctx context.Context, tunName string) bool {
 	return true
 }
 
+// setupInspectRedirect6 prepares the IPv6 chain and its jump (issue #92). It returns false,
+// leaving IPv6 web traffic blocked for devices with inspection, unless InspectIPv6 is set, IPv6
+// is on in the tunnel, the Edge has an IPv6 route and the rules can be managed.
+func (e *Edge) setupInspectRedirect6(ctx context.Context, tunName string) bool {
+	r := e.redir
+	if !e.cfg.InspectIPv6 || !e.ipv6 || r == nil || r.ipt6 == nil {
+		return false
+	}
+	egress := r.v6Egress
+	if egress == nil {
+		egress = hasIPv6Route
+	}
+	if !egress(ctx) {
+		// The proxy could accept an IPv6 connection but not reach the server, and a browser
+		// does not fall back to IPv4 after its connection succeeded. Refusing at the SYN keeps
+		// the fallback.
+		e.log.Info("inspection: no IPv6 route from the Edge, IPv6 web traffic of inspected devices stays blocked")
+		return false
+	}
+	_, port, err := net.SplitHostPort(e.cfg.InspectListen)
+	if err != nil {
+		return false
+	}
+	ipt := r.ipt6
+	jump := []string{"PREROUTING", "-i", tunName, "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-j", inspectChain6}
+	_ = ipt(ctx, "-t", "nat", "-N", inspectChain6) // exists after a restart
+	if err := ipt(ctx, "-t", "nat", "-F", inspectChain6); err != nil {
+		e.log.Warn("inspection: IPv6 redirect unavailable, IPv6 web traffic stays blocked for inspected devices", "err", err)
+		return false
+	}
+	if ipt(ctx, append([]string{"-t", "nat", "-C"}, jump...)...) != nil {
+		if err := ipt(ctx, append([]string{"-t", "nat", "-A"}, jump...)...); err != nil {
+			e.log.Warn("inspection: IPv6 redirect unavailable, IPv6 web traffic stays blocked for inspected devices", "err", err)
+			return false
+		}
+	}
+	r.mu.Lock()
+	r.port = port
+	r.applied6 = map[netip.Addr]bool{}
+	r.active6.Store(true)
+	r.mu.Unlock()
+	e.log.Info("inspection: IPv6 per-device redirect active", "chain", inspectChain6, "port", port)
+	return true
+}
+
+// disableInspect6 stops redirecting IPv6 web traffic (the IPv6 listener is not running), so
+// webBlockRule blocks it again. The chain is flushed best effort.
+func (e *Edge) disableInspect6(ctx context.Context) {
+	r := e.redir
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.active6.Swap(false) {
+		return
+	}
+	if err := r.ipt6(ctx, "-t", "nat", "-F", inspectChain6); err != nil {
+		e.log.Warn("inspection: IPv6 chain not flushed", "err", err)
+	}
+	r.applied6 = map[netip.Addr]bool{}
+}
+
 // wantsInspection reports whether a device's web traffic must go through the listener.
 func wantsInspection(d *device) bool {
 	c := d.compiled.Load()
 	return c != nil && d.ip4.IsValid() && (c.InspectEnabled() || c.HasWebRules())
 }
 
-// reconcileInspect makes the chain hold exactly the devices that want inspection.
+// reconcileInspect makes the chains hold exactly the devices that want inspection.
 func (e *Edge) reconcileInspect(ctx context.Context) {
 	r := e.redir
 	if r == nil {
 		return
 	}
 	e.reg.mu.Lock()
-	want := map[netip.Addr]bool{}
+	want4 := map[netip.Addr]bool{}
+	want6 := map[netip.Addr]bool{}
 	for _, d := range e.reg.devices {
 		if wantsInspection(d) {
-			want[d.ip4] = true
+			want4[d.ip4] = true
+			if d.ip6.IsValid() {
+				want6[d.ip6] = true
+			}
 		}
 	}
 	e.reg.mu.Unlock()
 
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if !r.active {
-		return
+	if r.active {
+		e.reconcileChain(ctx, r.ipt, inspectChain, 32, r.port, want4, r.applied)
 	}
+	if r.active6.Load() {
+		e.reconcileChain(ctx, r.ipt6, inspectChain6, 128, r.port, want6, r.applied6)
+	}
+}
+
+// reconcileChain adds and removes per-device REDIRECT rules in chain so that applied matches
+// want. The caller holds the inspectRedirect lock.
+func (e *Edge) reconcileChain(ctx context.Context, ipt func(context.Context, ...string) error, chain string, bits int, port string, want, applied map[netip.Addr]bool) {
 	rule := func(op string, a netip.Addr) error {
-		return r.ipt(ctx, "-t", "nat", op, inspectChain, "-s", netip.PrefixFrom(a, 32).String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", r.port)
+		return ipt(ctx, "-t", "nat", op, chain, "-s", netip.PrefixFrom(a, bits).String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port)
 	}
 	var add, del []netip.Addr
 	for a := range want {
-		if !r.applied[a] {
+		if !applied[a] {
 			add = append(add, a)
 		}
 	}
-	for a := range r.applied {
+	for a := range applied {
 		if !want[a] {
 			del = append(del, a)
 		}
@@ -125,12 +236,12 @@ func (e *Edge) reconcileInspect(ctx context.Context) {
 			e.log.Error("inspection redirect not added", "addr", a, "err", err)
 			continue
 		}
-		r.applied[a] = true
+		applied[a] = true
 	}
 	for _, a := range del {
 		if err := rule("-D", a); err != nil {
 			e.log.Warn("inspection redirect not removed", "addr", a, "err", err)
 		}
-		delete(r.applied, a)
+		delete(applied, a)
 	}
 }

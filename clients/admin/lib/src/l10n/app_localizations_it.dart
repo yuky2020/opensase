@@ -715,7 +715,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get webInspectHelp =>
-      'L\'Edge termina il TLS con un certificato della root di ispezione del tenant e controlla ogni richiesta. Il traffico web QUIC e IPv6 di questi dispositivi viene rifiutato, così i browser usano TCP ispezionato.';
+      'L\'Edge termina il TLS con un certificato della root di ispezione del tenant e controlla ogni richiesta. Il traffico QUIC di questi dispositivi viene rifiutato, così i browser usano TCP ispezionato.';
 
   @override
   String get webBlockEch => 'Blocca Encrypted Client Hello';

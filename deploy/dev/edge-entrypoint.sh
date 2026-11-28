@@ -168,6 +168,15 @@ if ip6tables -L -n >/dev/null 2>&1; then
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p udp --dport 53 -j ACCEPT
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p tcp --dport 53 -j ACCEPT
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p ipv6-icmp -j ACCEPT
+  if [ -n "$INSPECT_PORT" ] && [ "${EDGE_INSPECT_IPV6:-0}" = 1 ] && ip6tables -t nat -L -n >/dev/null 2>&1; then
+    # TLS inspection over IPv6 (issue #92): same per-device chain as OSASE_INSPECT, managed
+    # by the Edge; only connections REDIRECTed from ports 80/443 reach the listener.
+    ip6tables -t nat -N OSASE_INSPECT6 2>/dev/null || ip6tables -t nat -F OSASE_INSPECT6
+    ip6tables -t nat -C PREROUTING -i "$TUN" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6 2>/dev/null ||
+      ip6tables -t nat -A PREROUTING -i "$TUN" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6
+    ip6tables -A OSASE_IN6 -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 80 -j ACCEPT
+    ip6tables -A OSASE_IN6 -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 443 -j ACCEPT
+  fi
   ip6tables -A OSASE_IN6 -j DROP
 else
   log "ip6tables unavailable; IPv6 kernel rules skipped"
@@ -181,6 +190,8 @@ if [ "$ALLOW_PRIVATE" = 1 ]; then
 fi
 if [ -n "$INSPECT_PORT" ]; then
   set -- "$@" -inspect-listen "0.0.0.0:$INSPECT_PORT"
+  # IPv6 web inspection only with working IPv6 egress (issue #92); the dev network has none.
+  [ "${EDGE_INSPECT_IPV6:-0}" = 1 ] && set -- "$@" -inspect-ipv6
 fi
 if [ -n "$CLAMD" ]; then
   set -- "$@" -clamd "$CLAMD"

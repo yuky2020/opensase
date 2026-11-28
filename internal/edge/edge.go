@@ -71,6 +71,11 @@ type Config struct {
 	// InspectRoots verifies upstream servers (nil = the system roots).
 	InspectListen string
 	InspectRoots  *x509.CertPool
+	// InspectIPv6 also sends IPv6 web traffic through the inspection listener (issue #92).
+	// Only for Edges with working IPv6 Internet access: the proxy accepts the connection before
+	// it reaches the server, and a browser does not fall back to IPv4 after that. Off, IPv6 web
+	// traffic of inspected devices is refused at the first packet and browsers use IPv4.
+	InspectIPv6 bool
 	// ClamdAddr is the ClamAV daemon that scans for malware (ADR-0020), host:port. Empty:
 	// content of tenants with malware scanning is unscanned.
 	ClamdAddr string
@@ -209,7 +214,7 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 	if cfg.InspectListen != listenOff {
 		e.insp = newInspector(cp, cfg.InspectRoots)
 		e.insp.onIssued = e.saveInspection
-		e.redir = &inspectRedirect{ipt: runIPTables}
+		e.redir = &inspectRedirect{ipt: runIPTables, ipt6: runIP6Tables}
 	}
 	e.av = clamd{addr: cfg.ClamdAddr}
 	if cfg.ICAPURL != "" {
@@ -478,11 +483,11 @@ func (e *Edge) redirectInspect(ctx context.Context, tunName string) error {
 	if err != nil {
 		return fmt.Errorf("edge: -inspect-listen %q: %w", e.cfg.InspectListen, err)
 	}
-	if e.setupInspectRedirect(ctx, tunName) {
-		e.reconcileInspect(ctx)
-		return nil
+	if !e.setupInspectRedirect(ctx, tunName) {
+		e.ensureRedirect(ctx, "iptables", "inspection", []string{"PREROUTING", "-i", tunName, "!", "-d", SyntheticPrefix.String(), "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-j", "REDIRECT", "--to-ports", port})
 	}
-	e.ensureRedirect(ctx, "iptables", "inspection", []string{"PREROUTING", "-i", tunName, "!", "-d", SyntheticPrefix.String(), "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-j", "REDIRECT", "--to-ports", port})
+	e.setupInspectRedirect6(ctx, tunName)
+	e.reconcileInspect(ctx)
 	return nil
 }
 
@@ -528,6 +533,20 @@ func (e *Edge) startInspect(ctx context.Context) error {
 	}
 	go e.serveInspect(ctx, ln)
 	e.log.Info("web inspection listening", "addr", e.cfg.InspectListen)
+	if e.redir.inspect6() {
+		// IPv6 web flows are REDIRECTed to the same port on the tunnel's IPv6 address (issue
+		// #92). A separate IPv6-only socket keeps the IPv4 listener unchanged.
+		_, port, _ := net.SplitHostPort(e.cfg.InspectListen)
+		addr6 := net.JoinHostPort("::", port)
+		ln6, err := (&net.ListenConfig{}).Listen(ctx, "tcp6", addr6)
+		if err != nil {
+			e.log.Warn("ipv6 inspection listener failed, IPv6 web traffic stays blocked for inspected devices", "addr", addr6, "err", err)
+			e.disableInspect6(ctx)
+			return nil
+		}
+		go e.serveInspect(ctx, ln6)
+		e.log.Info("web inspection listening", "addr", addr6)
+	}
 	return nil
 }
 

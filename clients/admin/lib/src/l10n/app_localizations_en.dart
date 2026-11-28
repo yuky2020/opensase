@@ -709,7 +709,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webInspectHelp =>
-      'The Edge terminates TLS with a certificate from the tenant\'s inspection root and checks every request. QUIC and IPv6 web traffic of these devices is refused, so browsers use inspected TCP.';
+      'The Edge terminates TLS with a certificate from the tenant\'s inspection root and checks every request. QUIC of these devices is refused, so browsers use inspected TCP.';
 
   @override
   String get webBlockEch => 'Block Encrypted Client Hello';

@@ -52,7 +52,7 @@ sites. The root is per tenant; its private key stays on the Control Plane.
 
 | Setting | What it does |
 |---|---|
-| **Inspect TLS** | The Edge terminates TLS with a certificate from the tenant's inspection root and checks every request. QUIC is refused, so browsers use TCP, over IPv4 or IPv6. |
+| **Inspect TLS** | The Edge terminates TLS with a certificate from the tenant's inspection root and checks every request. QUIC is refused, so browsers use TCP. IPv6 web traffic is inspected only on Edges started with `-inspect-ipv6`; elsewhere it is refused and browsers use IPv4. |
 | **Block Encrypted Client Hello** | Removes ECH from DNS answers, so the Edge sees the real server name ([ADR-0030](../adr/0030-ech-and-http3.md)). |
 | **Never decrypt** | One domain per line (`*.bank.example`). Use it for certificate-pinned apps, banking and health sites. These connections are spliced untouched. |
 | **URL rules** | Domains, path prefixes, methods and an action (`allow` or `block`). Matched in order on each request; the first match decides; no match allows. Paths are normalised and case-insensitive, so encoding tricks do not bypass a rule. |

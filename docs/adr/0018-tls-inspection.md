@@ -107,8 +107,15 @@ On the inspected path:
   connection is reset and recorded as `web:inspection-unavailable`. A tenant that asked for
   inspection never gets uninspected HTTPS.
 - **No escape routes.** For devices whose policy has web inspection or rules, the filter refuses
-  QUIC (UDP 443, `web:quic`) and IPv6 web traffic (`web:ipv6`), which the listener does not
-  handle. Browsers fall back to TCP over IPv4.
+  QUIC (UDP 443, `web:quic`), which the listener does not handle; browsers fall back to TCP.
+  IPv6 web traffic is refused at the first packet (`web:ipv6`) and browsers fall back to IPv4,
+  unless the Edge runs with `-inspect-ipv6` (issue #92). Then IPv6 web traffic takes the
+  inspection path through a per-device `OSASE_INSPECT6` ip6tables chain and an IPv6 listener
+  on the same port. Set it only on Edges with working IPv6 Internet access: the proxy accepts
+  the connection before it reaches the server, and a browser does not fall back to IPv4 after
+  its connection succeeded, so an Edge without IPv6 egress would break dual-stack sites. The
+  Edge also stays in refuse mode when it has no IPv6 route or cannot manage the chain or open
+  the IPv6 listener.
 - No `X-Forwarded-For` or similar header is added: servers see the Edge's egress address, as
   with the NAT path.
 

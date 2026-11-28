@@ -260,6 +260,30 @@ else
   case "$c" in 2??|3??|404) ;; *) bad="$bad control:/=$c" ;; esac
   [ -z "$bad" ] && pass SEC-DP-121 "inspection: URL rule holds against path encoding tricks" ||
     fail SEC-DP-121 "inspection: URL rule holds against path encoding tricks" "not refused:$bad"
+  # IPv6 (issue #92): IPv6 web traffic of an inspected device never escapes inspection. With
+  # an IPv6 route from the Edge it is inspected (the Edge's certificate, URL rules hold; both
+  # are decided before any upstream connection). Without one it is refused before any TLS
+  # handshake, so the browser falls back to IPv4. A certificate from anyone else is a bypass.
+  if cexec getent ahostsv6 example.com 2>/dev/null | grep -q .; then
+    bad=""
+    out="$(cexec curl -6 -sv -m 12 --cacert /tmp/sec-inspect.crt -o /dev/null https://example.com/blocked 2>&1 || true)"
+    if printf '%s' "$out" | grep -q "issuer:.*web inspection"; then
+      mode=inspected
+      for p in /blocked /BLOCKED/x /%62locked; do
+        c="$(ins -6 --path-as-is "https://example.com$p")"
+        [ "$c" = 403 ] || bad="$bad $p=$c"
+      done
+    elif printf '%s' "$out" | grep -q "issuer:"; then
+      mode=escaped
+      bad="$bad uninspected-tls"
+    else
+      mode=refused
+    fi
+    [ -z "$bad" ] && pass SEC-DP-132 "inspection over IPv6: IPv6 web traffic does not escape inspection ($mode)" ||
+      fail SEC-DP-132 "inspection over IPv6: IPv6 web traffic does not escape inspection" "$mode:$bad"
+  else
+    skip SEC-DP-132 "inspection over IPv6: IPv6 web traffic does not escape inspection" "no AAAA for example.com in the tunnel"
+  fi
   # DLP evasion (ADR-0019): the same card number in shapes an exfiltrating client might use.
   bad=""
   card="4111 1111 1111 1111"

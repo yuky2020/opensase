@@ -894,13 +894,16 @@ func (l *oneConnListener) Accept() (net.Conn, error) {
 func (l *oneConnListener) Close() error   { return nil }
 func (l *oneConnListener) Addr() net.Addr { return l.addr }
 
-// webBlockRule is the rule that blocks a new flow which would escape the inspection path
-// (IPv4 TCP only), or "": QUIC (UDP 443) and IPv6 HTTPS of a device with TLS inspection on,
-// and IPv6 plain HTTP of a device with web rules. Browsers fall back to TCP over IPv4.
-func webBlockRule(c *policy.Compiled, proto uint8, dst netip.Addr, port uint16) string {
+// webBlockRule is the rule that blocks a new flow which would escape the inspection path, or
+// "": QUIC (UDP 443) of a device with TLS inspection on, and, when inspect6 is false (no IPv6
+// redirect to the listener, issue #92), IPv6 HTTPS of a device with TLS inspection on and IPv6
+// plain HTTP of a device with web rules. Browsers fall back to TCP, and to IPv4.
+func webBlockRule(c *policy.Compiled, proto uint8, dst netip.Addr, port uint16, inspect6 bool) string {
 	switch {
 	case proto == packet.ProtoUDP && port == 443 && c.InspectEnabled():
 		return ruleQUIC
+	case inspect6:
+		return ""
 	case proto == packet.ProtoTCP && dst.Is6() && port == 443 && c.InspectEnabled():
 		return ruleIPv6
 	case proto == packet.ProtoTCP && dst.Is6() && port == 80 && (c.InspectEnabled() || c.HasWebRules()):

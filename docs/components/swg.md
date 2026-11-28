@@ -17,8 +17,10 @@ Two slices are in place.
   - The Edge terminates TLS with leaves from a 7-day per-Edge intermediate and proxies HTTP/1.1.
   - Per request it applies URL rules (host, normalized path prefix, method) and sets request
     headers, for example to restrict a SaaS login to the company's own account.
-  - Bypassed domains are spliced untouched. QUIC and IPv6 web traffic of inspected devices are
-    refused, so browsers use the inspected path.
+  - Bypassed domains are spliced untouched. QUIC of inspected devices is refused, so browsers
+    use the inspected path. IPv6 web traffic is refused, so browsers fall back to IPv4, unless
+    the Edge runs with `-inspect-ipv6` (only with working IPv6 egress); then it is inspected
+    like IPv4.
   - The upstream certificate is verified, and the Edge fails closed without an intermediate.
 
 - **Malware scanning (ADR-0020)** of uploads and file downloads with ClamAV, and **DLP on

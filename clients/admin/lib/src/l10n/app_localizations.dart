@@ -1409,7 +1409,7 @@ abstract class AppLocalizations {
   /// No description provided for @webInspectHelp.
   ///
   /// In en, this message translates to:
-  /// **'The Edge terminates TLS with a certificate from the tenant\'s inspection root and checks every request. QUIC and IPv6 web traffic of these devices is refused, so browsers use inspected TCP.'**
+  /// **'The Edge terminates TLS with a certificate from the tenant\'s inspection root and checks every request. QUIC of these devices is refused, so browsers use inspected TCP.'**
   String get webInspectHelp;
 
   /// No description provided for @webBlockEch.

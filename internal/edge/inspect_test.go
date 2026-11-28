@@ -288,24 +288,31 @@ func TestWebBlockRule(t *testing.T) {
 	rules, _ := policy.Compile(&policy.Snapshot{SchemaVersion: 1, TenantID: "t", DeviceID: "d", Firewall: policy.FirewallPolicy{DefaultAction: policy.ActionAllow}, Web: policy.WebPolicy{Rules: testWeb.Rules}})
 	v4, v6 := netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")
 	for _, tc := range []struct {
-		c     *policy.Compiled
-		proto uint8
-		dst   netip.Addr
-		port  uint16
-		want  string
+		c        *policy.Compiled
+		proto    uint8
+		dst      netip.Addr
+		port     uint16
+		inspect6 bool
+		want     string
 	}{
-		{on, packet.ProtoUDP, v4, 443, ruleQUIC},
-		{on, packet.ProtoTCP, v6, 443, ruleIPv6},
-		{on, packet.ProtoTCP, v6, 80, ruleIPv6},
-		{on, packet.ProtoTCP, v4, 443, ""},
-		{on, packet.ProtoUDP, v4, 53, ""},
-		{off, packet.ProtoUDP, v4, 443, ""},
-		{rules, packet.ProtoUDP, v4, 443, ""},
-		{rules, packet.ProtoTCP, v6, 443, ""},
-		{rules, packet.ProtoTCP, v6, 80, ruleIPv6},
+		{on, packet.ProtoUDP, v4, 443, false, ruleQUIC},
+		{on, packet.ProtoTCP, v6, 443, false, ruleIPv6},
+		{on, packet.ProtoTCP, v6, 80, false, ruleIPv6},
+		{on, packet.ProtoTCP, v4, 443, false, ""},
+		{on, packet.ProtoUDP, v4, 53, false, ""},
+		{off, packet.ProtoUDP, v4, 443, false, ""},
+		{rules, packet.ProtoUDP, v4, 443, false, ""},
+		{rules, packet.ProtoTCP, v6, 443, false, ""},
+		{rules, packet.ProtoTCP, v6, 80, false, ruleIPv6},
+		// IPv6 redirected to the listener (issue #92): only QUIC is still refused.
+		{on, packet.ProtoTCP, v6, 443, true, ""},
+		{on, packet.ProtoTCP, v6, 80, true, ""},
+		{rules, packet.ProtoTCP, v6, 80, true, ""},
+		{on, packet.ProtoUDP, v6, 443, true, ruleQUIC},
+		{on, packet.ProtoUDP, v4, 443, true, ruleQUIC},
 	} {
-		if got := webBlockRule(tc.c, tc.proto, tc.dst, tc.port); got != tc.want {
-			t.Errorf("%d %s:%d = %q want %q", tc.proto, tc.dst, tc.port, got, tc.want)
+		if got := webBlockRule(tc.c, tc.proto, tc.dst, tc.port, tc.inspect6); got != tc.want {
+			t.Errorf("%d %s:%d inspect6=%v = %q want %q", tc.proto, tc.dst, tc.port, tc.inspect6, got, tc.want)
 		}
 	}
 }

@@ -100,6 +100,7 @@ type Compiled struct {
 	forwarders  []CompiledForwarder         // issue #62, longest zone first
 	logQueries  bool                        // issue #62
 	mesh        []compiledGrant             // ADR-0034
+	meshDirect  bool                        // ADR-0034
 	userID      string
 }
 
@@ -291,6 +292,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	c.categories = slices.Clone(s.Categories)
 	c.safeSearch = s.SafeSearch
 	c.userID = s.UserID
+	c.meshDirect = s.MeshDirectLinks
 	if err := compileMesh(c, s.MeshInbound); err != nil {
 		return nil, err
 	}

@@ -4,6 +4,7 @@
 package pqsession
 
 import (
+	"bytes"
 	"crypto/tls"
 	"encoding/binary"
 	"errors"
@@ -12,6 +13,10 @@ import (
 
 // ExporterLabel is the TLS exporter label for the WireGuard PSK (versioned for crypto agility).
 const ExporterLabel = "EXPORTER-opensase-wg-psk-v1"
+
+// MeshExporterLabel is the TLS exporter label for a direct-link mesh WireGuard PSK (ADR-0034).
+// It is separate from ExporterLabel so a direct-link PSK never equals an Edge-session PSK.
+const MeshExporterLabel = "EXPORTER-opensase-mesh-psk-v1"
 
 // PSKSize is the size of a WireGuard pre-shared key.
 const PSKSize = 32
@@ -52,14 +57,37 @@ func Context(clientWGPub, edgeWGPub []byte, sessionID string, epoch uint64) []by
 
 // DerivePSK derives the 32-byte WireGuard PSK from a post-quantum TLS connection state.
 func DerivePSK(cs tls.ConnectionState, clientWGPub, edgeWGPub []byte, sessionID string, epoch uint64) ([PSKSize]byte, error) {
-	var psk [PSKSize]byte
 	if err := CheckPostQuantum(cs); err != nil {
-		return psk, err
+		return [PSKSize]byte{}, err
 	}
 	if len(clientWGPub) != 32 || len(edgeWGPub) != 32 {
-		return psk, errors.New("pqsession: WireGuard public keys must be 32 bytes")
+		return [PSKSize]byte{}, errors.New("pqsession: WireGuard public keys must be 32 bytes")
 	}
-	km, err := cs.ExportKeyingMaterial(ExporterLabel, Context(clientWGPub, edgeWGPub, sessionID, epoch), PSKSize)
+	return exportPSK(cs, ExporterLabel, clientWGPub, edgeWGPub, sessionID, epoch)
+}
+
+// DeriveMeshPSK derives the 32-byte WireGuard PSK for a direct device-to-device mesh link
+// (ADR-0034) from a post-quantum TLS connection state, using MeshExporterLabel so it never
+// equals an Edge-session PSK.
+func DeriveMeshPSK(cs tls.ConnectionState, initiatorWGPub, responderWGPub []byte, linkID string, epoch uint64) ([PSKSize]byte, error) {
+	if err := CheckPostQuantum(cs); err != nil {
+		return [PSKSize]byte{}, err
+	}
+	if len(initiatorWGPub) != 32 || len(responderWGPub) != 32 {
+		return [PSKSize]byte{}, errors.New("pqsession: WireGuard public keys must be 32 bytes")
+	}
+	if linkID == "" {
+		return [PSKSize]byte{}, errors.New("pqsession: link ID must not be empty")
+	}
+	if bytes.Equal(initiatorWGPub, responderWGPub) {
+		return [PSKSize]byte{}, errors.New("pqsession: initiator and responder WireGuard public keys must differ")
+	}
+	return exportPSK(cs, MeshExporterLabel, initiatorWGPub, responderWGPub, linkID, epoch)
+}
+
+func exportPSK(cs tls.ConnectionState, label string, pubA, pubB []byte, id string, epoch uint64) ([PSKSize]byte, error) {
+	var psk [PSKSize]byte
+	km, err := cs.ExportKeyingMaterial(label, Context(pubA, pubB, id, epoch), PSKSize)
 	if err != nil {
 		return psk, fmt.Errorf("pqsession: export keying material: %w", err)
 	}

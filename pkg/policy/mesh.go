@@ -84,3 +84,12 @@ func (c *Compiled) UserID() string { return c.userID }
 
 // HasMesh reports whether some device may open flows to this one (ADR-0034).
 func (c *Compiled) HasMesh() bool { return len(c.mesh) > 0 }
+
+// MeshDirectLinks reports whether direct device-to-device links are allowed for this
+// device (ADR-0034). It returns false on a nil receiver.
+func (c *Compiled) MeshDirectLinks() bool {
+	if c == nil {
+		return false
+	}
+	return c.meshDirect
+}

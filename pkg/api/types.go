@@ -29,6 +29,8 @@
 //	POST /v1/decide                     DecideRequest -> DecideResponse (mTLS device cert, or edge cert with ?device=<id>, evaluated in edge mode)
 //	POST /v1/flows                      FlowBatch -> 202 (mTLS device or edge cert; with an edge cert the tenant comes from each record's DeviceID)
 //	GET  /v1/edges                      -> DeviceEdges; for devices, mTLS (issue #71)
+//	POST /v1/mesh/candidates            MeshCandidatesRequest -> 204 (device mTLS: report this device's mesh WireGuard key, mesh UDP port and LAN candidates; ADR-0034)
+//	GET  /v1/mesh/peers                 -> MeshPeersResponse (device mTLS: the direct-link peers this device may use; empty when mesh.directLinks is false; ADR-0034)
 //	GET  /v1/enroll/oidc/{tenant}/start?return_to=URL&state=S -> sign-in at the identity provider, then
 //	     a redirect to URL?code=<single-use provisioning key, 5 min>&state=S (issue #68); URL is a
 //	     loopback http URL or opensase://enroll
@@ -268,7 +270,7 @@ type FlowRecord struct {
 	Decision policy.Decision `json:"decision"`
 	BytesOut uint64          `json:"bytesOut"`
 	BytesIn  uint64          `json:"bytesIn"`
-	Where    string          `json:"where"` // "device" | "edge" | "cloud" (decide API)
+	Where    string          `json:"where"` // "device" | "device-mesh" (direct device-to-device link) | "edge" | "cloud" (decide API)
 	DeviceID string          `json:"deviceId,omitempty"`
 	// SaaSApp is the catalog app (pkg/saas) that Flow.Domain belongs to. The Control Plane sets
 	// it when it stores the record; values sent by devices and Edges are ignored (ADR-0017).
@@ -513,6 +515,8 @@ type RenewResponse struct {
 type EdgeSessions struct {
 	DeviceIDs    []string `json:"deviceIds"`
 	ConnectorIDs []string `json:"connectorIds,omitempty"` // connectors with a live broker connection
+	// Endpoints maps device ID to the WireGuard outer UDP ip:port the Edge observed for it (ADR-0034).
+	Endpoints map[string]string `json:"endpoints,omitempty"`
 }
 
 // AdminEdge is a registered Edge in the admin API.
@@ -751,4 +755,48 @@ type MeshSelector struct {
 	All     bool     `json:"all,omitempty"`
 	Users   []string `json:"users,omitempty"`
 	Devices []string `json:"devices,omitempty"`
+}
+
+// Mesh direct-link candidate kinds and limits (ADR-0034).
+const (
+	MeshCandidateLAN    = "lan"
+	MeshCandidatePublic = "public"
+	MaxMeshCandidates   = 16
+)
+
+// MeshCandidate is one UDP address at which a device's mesh WireGuard listener may be
+// reached (ADR-0034).
+type MeshCandidate struct {
+	Addr string `json:"addr"` // ip:port
+	Kind string `json:"kind"` // MeshCandidateLAN ("lan") or MeshCandidatePublic ("public")
+}
+
+// MeshCandidatesRequest is the body of POST /v1/mesh/candidates: a device reports its mesh
+// WireGuard public key, mesh UDP listening port and LAN endpoint candidates (ADR-0034).
+type MeshCandidatesRequest struct {
+	WGPublicKey string          `json:"wgPublicKey"`          // base64 Curve25519
+	MeshPort    uint16          `json:"meshPort"`             // UDP listening port; TLS handshake runs on meshPort+1
+	Candidates  []MeshCandidate `json:"candidates,omitempty"` // LAN candidates (at most MaxMeshCandidates)
+}
+
+// MeshPeer describes one same-tenant device that the caller may connect to directly
+// (ADR-0034). GET /v1/mesh/peers is the authenticated source of UserID and CertSerial for
+// direct-link policy enforcement and mutual TLS verification.
+type MeshPeer struct {
+	DeviceID    string          `json:"deviceId"`
+	UserID      string          `json:"userId"`
+	DNSName     string          `json:"dnsName,omitempty"`
+	TunnelIPv4  string          `json:"tunnelIPv4"`
+	TunnelIPv6  string          `json:"tunnelIPv6"`
+	WGPublicKey string          `json:"wgPublicKey,omitempty"` // base64 Curve25519
+	MeshPort    uint16          `json:"meshPort,omitempty"`    // UDP listening port; TLS handshake runs on meshPort+1
+	CertSerial  string          `json:"certSerial"`            // decimal serial of the peer's current device certificate
+	Candidates  []MeshCandidate `json:"candidates,omitempty"`
+}
+
+// MeshPeersResponse is the reply to GET /v1/mesh/peers: the direct-link peers the caller
+// may use. Peers is empty when mesh.directLinks is false (ADR-0034).
+type MeshPeersResponse struct {
+	Peers            []MeshPeer `json:"peers"`
+	PollAfterSeconds int        `json:"pollAfterSeconds,omitempty"`
 }

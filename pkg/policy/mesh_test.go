@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 )
@@ -193,6 +194,63 @@ func TestMeshAllowsICMPv6(t *testing.T) {
 			if gotRule != tt.wantRule || gotOK != tt.wantOK {
 				t.Fatalf("MeshAllows(%q, %q, %q, %d) = (%q, %v), want (%q, %v)",
 					tt.fromUser, tt.fromDevice, tt.proto, tt.port, gotRule, gotOK, tt.wantRule, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestMeshDirectLinks(t *testing.T) {
+	tests := []struct {
+		name       string
+		nilComp    bool
+		set        bool
+		want       bool
+		wantInJSON bool
+	}{
+		{name: "default false"},
+		{name: "true when set", set: true, want: true, wantInJSON: true},
+		{name: "nil compiled", nilComp: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if tt.nilComp {
+				var c *Compiled
+				if got := c.MeshDirectLinks(); got != tt.want {
+					t.Fatalf("(*Compiled)(nil).MeshDirectLinks() = %v, want %v", got, tt.want)
+				}
+				return
+			}
+			s := baseSnapshot()
+			if tt.set {
+				s.MeshDirectLinks = true
+			}
+			c := mustCompile(t, s)
+			if got := c.MeshDirectLinks(); got != tt.want {
+				t.Fatalf("MeshDirectLinks() = %v, want %v", got, tt.want)
+			}
+
+			raw, err := json.Marshal(s)
+			if err != nil {
+				t.Fatalf("json.Marshal: %v", err)
+			}
+			var fields map[string]any
+			if err := json.Unmarshal(raw, &fields); err != nil {
+				t.Fatalf("json.Unmarshal map: %v", err)
+			}
+			_, present := fields["meshDirectLinks"]
+			if present != tt.wantInJSON {
+				t.Fatalf("meshDirectLinks present in JSON = %v, want %v (json=%s)", present, tt.wantInJSON, raw)
+			}
+
+			var roundTrip Snapshot
+			if err := json.Unmarshal(raw, &roundTrip); err != nil {
+				t.Fatalf("json.Unmarshal Snapshot: %v", err)
+			}
+			if roundTrip.MeshDirectLinks != tt.want {
+				t.Fatalf("round-trip MeshDirectLinks = %v, want %v", roundTrip.MeshDirectLinks, tt.want)
+			}
+			if got := mustCompile(t, &roundTrip).MeshDirectLinks(); got != tt.want {
+				t.Fatalf("round-trip Compiled.MeshDirectLinks() = %v, want %v", got, tt.want)
 			}
 		})
 	}

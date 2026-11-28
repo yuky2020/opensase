@@ -70,6 +70,9 @@ type Snapshot struct {
 	// Empty: no device-to-device traffic to it. The Edge checks it on the Edge path; the
 	// device checks it on direct links.
 	MeshInbound []MeshGrant `json:"meshInbound,omitempty"`
+	// MeshDirectLinks reports whether direct device-to-device links are allowed for this
+	// device (ADR-0034); the receiving device still enforces MeshInbound.
+	MeshDirectLinks bool `json:"meshDirectLinks,omitempty"`
 	// PostureFailing lists the tenant posture checks this device failed in its last report
 	// (ADR-0035), so the app can show what to fix. When it is not empty and the tenant
 	// restricts failing devices, the snapshot is the restricted one: Firewall allows only

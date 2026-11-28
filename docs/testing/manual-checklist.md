@@ -500,6 +500,10 @@ dir "C:\Program Files\OpenSASE"
 ```
 (Expected: `The system cannot find the path specified`).
 
+`C:\ProgramData\OpenSASE` stays, so that upgrades keep the enrolment; it is empty only if the
+device was unenrolled first (`opensase-cli.exe unenroll -yes`). Verify that no OpenSASE adapter,
+`0.0.0.0/1` route or WFP filter is left and that browsing works.
+
 Shut down the VM and reset overlay:
 ```bash
 scripts/vm/reset.sh windows

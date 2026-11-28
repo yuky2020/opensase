@@ -163,23 +163,26 @@ The Windows client features an integrated kill switch built on the Windows Filte
 
 ### Unenroll the device
 
-To remove local certificates, private keys, and cached snapshots (requires administrator elevation):
+To remove the device certificate, its private key and the cached policy, run from an elevated
+PowerShell or Command Prompt:
 
 ```powershell
-opensase unenroll -yes
+& "C:\Program Files\OpenSASE\opensase-cli.exe" unenroll -yes
 ```
 
-### Remove the service
+### Uninstall
 
-To uninstall the background service:
+Uninstall **OpenSASE** from **Settings > Apps > Installed apps**, or with the installer:
 
 ```powershell
-# Stop and remove the service
-cd "C:\Program Files\OpenSASE"
-.\opensased.exe uninstall
+msiexec /x opensase-<version>-x64.msi
+```
 
-# Remove application files
-cd ..
-Remove-Item -Recurse -Force "C:\Program Files\OpenSASE"
+This stops and removes the `OpenSASE` service, the tunnel adapter, the kill switch filters and
+the program files. It keeps `C:\ProgramData\OpenSASE` (readable only by SYSTEM and
+Administrators), so that an upgrade keeps the enrolment. To leave nothing behind, unenroll
+first, or delete that folder after uninstalling:
+
+```powershell
 Remove-Item -Recurse -Force "C:\ProgramData\OpenSASE"
 ```

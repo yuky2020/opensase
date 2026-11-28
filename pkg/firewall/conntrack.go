@@ -38,12 +38,18 @@ type verdict struct {
 // entry is one conntrack flow. key is in the outbound (app -> network) orientation.
 // Fields other than the atomics are immutable after insertion.
 type entry struct {
-	key   packet.FlowKey
-	flow  policy.Flow
-	start time.Time
-	app   *appCounters
-	dns   bool // UDP to port 53: every query goes through dnsfilter
-	mesh  bool // opened by another device through the Edge (ADR-0034)
+	key           packet.FlowKey
+	flow          policy.Flow
+	start         time.Time
+	app           *appCounters
+	dns           bool   // UDP to port 53: every query goes through dnsfilter
+	mesh          bool   // opened by another device through the Edge (ADR-0034)
+	meshDirect    bool   // opened by another device over a direct link (ADR-0034)
+	meshDirectOut bool   // outbound flow to an active direct-link peer at creation
+	meshDevice    string // source peer device ID (when meshDirect)
+	meshUser      string // source peer user ID (when meshDirect)
+	meshProto     string // "tcp", "udp", "icmp" or "icmpv6" (when meshDirect)
+	meshDstPort   uint16 // local destination port (when meshDirect; 0 for ICMP/ICMPv6)
 
 	v        atomic.Pointer[verdict]
 	state    atomic.Uint32

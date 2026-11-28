@@ -91,9 +91,10 @@ type FilteringTUN struct {
 	inner tun.Device
 	log   *slog.Logger
 
-	policy  atomic.Pointer[policyState]
-	network atomic.Pointer[policy.NetworkType]
-	clock   atomic.Int64 // coarse unix nanos, refreshed by slow paths and the GC loop
+	policy    atomic.Pointer[policyState]
+	meshPeers atomic.Pointer[meshPeersState]
+	network   atomic.Pointer[policy.NetworkType]
+	clock     atomic.Int64 // coarse unix nanos, refreshed by slow paths and the GC loop
 
 	ct        *conntrack
 	decisions *decisionCache
@@ -457,11 +458,12 @@ func (f *FilteringTUN) slowOutbound(p *packet.Packet, pkt []byte, key packet.Flo
 			return false
 		}
 		ne := &entry{
-			key:   key,
-			flow:  fl,
-			start: time.Unix(0, now),
-			app:   f.stats.get(fl.App),
-			dns:   f.isDNS(p),
+			key:           key,
+			flow:          fl,
+			start:         time.Unix(0, now),
+			app:           f.stats.get(fl.App),
+			dns:           f.isDNS(p),
+			meshDirectOut: f.isDirectPeerForPacket(p),
 		}
 		ne.lastSeen.Store(now)
 		if p.Protocol == packet.ProtoTCP && !p.SYN() {
@@ -533,6 +535,9 @@ func (f *FilteringTUN) meshInbound(p *packet.Packet, key packet.FlowKey) *entry 
 // cloud decision (the packet must be dropped, the flow is kept).
 func (f *FilteringTUN) reevaluate(e *entry, ps *policyState, now int64) bool {
 	old := e.v.Load()
+	if e.meshDirect {
+		return f.reevaluateMeshDirect(e, old, ps, now)
+	}
 	if e.mesh {
 		// A mesh flow stays allowed while the snapshot still grants mesh access.
 		dec := old.dec
@@ -930,10 +935,14 @@ func (f *FilteringTUN) record(e *entry, dec policy.Decision, now int64, emit boo
 }
 
 func (f *FilteringTUN) recordFor(e *entry, dec policy.Decision, end int64) api.FlowRecord {
+	where := "device"
+	if e.meshDirect || e.meshDirectOut {
+		where = whereDeviceMesh
+	}
 	rec := api.FlowRecord{
 		Start: e.start, Flow: e.flow, Decision: dec,
 		BytesOut: e.bytesOut.Load(), BytesIn: e.bytesIn.Load(),
-		Where: "device", DeviceID: f.cfg.DeviceID,
+		Where: where, DeviceID: f.cfg.DeviceID,
 	}
 	if end != 0 {
 		rec.End = time.Unix(0, end)

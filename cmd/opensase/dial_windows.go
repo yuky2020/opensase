@@ -25,7 +25,11 @@ func registerEndpointFlag(fs *flag.FlagSet, endpoint *string) {
 
 func dialEndpoint(endpoint string) func(ctx context.Context) (net.Conn, error) {
 	return func(ctx context.Context) (net.Conn, error) {
-		return winio.DialPipeContext(ctx, endpoint)
+		// The daemon decides admin operations from the impersonated pipe client's token.
+		// winio.DialPipeContext dials at the anonymous impersonation level, which hides the
+		// token (every caller looks like a non-admin). Identification lets the daemon read
+		// the token without acting as the caller.
+		return winio.DialPipeAccessImpLevel(ctx, endpoint, uint32(windows.GENERIC_READ|windows.GENERIC_WRITE), winio.PipeImpLevelIdentification)
 	}
 }
 

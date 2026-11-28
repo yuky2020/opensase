@@ -465,7 +465,7 @@ Verify that the dynamic Windows Filtering Platform (WFP) kill switch enforces tr
    ```cmd
    "C:\Program Files\OpenSASE\opensase-cli.exe" connect
    ```
-   Kill `opensased.exe` in Task Manager (or run `taskkill /F /IM opensased.exe`). Verify that traffic fails open while the service restarts (expected, ADR decision #49: the operating system destroys dynamic WFP sessions when the process terminates).
+   Kill `opensased.exe` in Task Manager (or run `taskkill /F /IM opensased.exe`). Verify that traffic fails open while the service restarts (expected, ADR decision #49: the operating system destroys dynamic WFP sessions when the process terminates). Then verify that the Service Control Manager restarts the service and that it reconnects by itself (connect-on-start): within about 15 seconds `opensase-cli.exe status` shows `State: connected` again. A route left behind by the killed process must not stop the reconnection (issue #78).
 5. **Emergency recovery**:
    Verify that stopping the service via the Service Control Manager clears the kill switch:
    ```cmd

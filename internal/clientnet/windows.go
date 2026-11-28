@@ -326,8 +326,16 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 		},
 		addBypass: func(r plannedRoute) error {
 			gw := gatewayFor(r)
-			if err := gw.luid.AddRoute(r.Destination, r.NextHop, r.Metric); err != nil {
+			adopted, err := adoptExisting(gw.luid.AddRoute(r.Destination, r.NextHop, r.Metric))
+			if err != nil {
 				return fmt.Errorf("add bypass route %s via %s: %w", r.Destination, r.NextHop, err)
+			}
+			if adopted {
+				// Left behind by a daemon that was killed while connected: the same route on the
+				// same interface. Taking it over keeps the client able to connect, and the
+				// undo below removes it on disconnect.
+				log.InfoContext(ctx, "adopted existing route", "prefix", r.Destination, "gateway", r.NextHop, "interface", gw.ifIndex)
+				return nil
 			}
 			log.InfoContext(ctx, "configured route", "prefix", r.Destination, "gateway", r.NextHop, "interface", gw.ifIndex)
 			return nil
@@ -460,4 +468,14 @@ func cleanupKillSwitchPlatform(context.Context) error {
 	// A DNS policy rule left by a daemon that did not stop cleanly would send
 	// every query to the unreachable tunnel resolvers.
 	return removeNRPTRule()
+}
+
+// adoptExisting turns ERROR_OBJECT_ALREADY_EXISTS from AddRoute into success, reporting that
+// the route was already there. Windows identifies a route by destination, next hop and
+// interface, so an existing one is identical to the one being added.
+func adoptExisting(err error) (adopted bool, _ error) {
+	if errors.Is(err, windows.ERROR_OBJECT_ALREADY_EXISTS) {
+		return true, nil
+	}
+	return false, err
 }

@@ -106,6 +106,7 @@ type Server struct {
 
 	polls       *pollLimiter
 	flowLimit   *rateLimiter
+	meshLimit   *rateLimiter
 	enrollLimit *rateLimiter // failed enroll attempts per source IP (ST-05)
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
@@ -172,6 +173,7 @@ func New(cfg Config) (*Server, error) {
 		s.oidcClient = &http.Client{Timeout: 10 * time.Second}
 	}
 	s.flowLimit = newRateLimiter(cfg.FlowRate, time.Minute, cfg.Now)
+	s.meshLimit = newRateLimiter(30, time.Minute, cfg.Now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollRate, time.Minute, cfg.Now)
 	s.pool.Store(cfg.Authority.ClientCAPool())
 	s.auditOK.Store(-1)
@@ -221,6 +223,8 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/v1/self/rules", s.handleGetSelfRules)
 		r.Get("/v1/edges", s.handleDeviceEdges)
 		r.Put("/v1/self/rules", s.handleSelfRules)
+		r.Post("/v1/mesh/candidates", s.handleMeshCandidates)
+		r.Get("/v1/mesh/peers", s.handleMeshPeers)
 	})
 	// The superseded certificate of the last renewal is accepted here only (lost response).
 	r.With(short, s.requireRole(roleDevice|roleRenewal)).Post("/v1/renew", s.handleRenew)
@@ -397,6 +401,7 @@ func (s *Server) maintain(ctx context.Context) {
 			s.singletonJobs(ctx)
 		}
 		s.flowLimit.prune()
+		s.meshLimit.prune()
 		s.enrollLimit.prune()
 		select {
 		case <-ctx.Done():
@@ -426,6 +431,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteAuditBefore(ctx, s.now().Add(-s.cfg.AuditRetention)); err != nil && ctx.Err() == nil {
 		s.log.Warn("audit retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteExpiredMeshCandidates(ctx, s.now()); err != nil && ctx.Err() == nil {
+		s.log.Warn("mesh candidate retention failed", "err", err)
 	}
 	s.logAuditHead(ctx)
 }

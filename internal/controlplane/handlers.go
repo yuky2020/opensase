@@ -361,7 +361,10 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 		for _, rec := range b.Records {
 			rec = sanitizeFlow(rec, now)
 			s.tagCategories(&rec)
-			rec.DeviceID, rec.Where = p.device.ID, "device"
+			rec.DeviceID = p.device.ID
+			if rec.Where != "device-mesh" {
+				rec.Where = "device"
+			}
 			byTenant[p.device.TenantID] = append(byTenant[p.device.TenantID], rec)
 		}
 		probes := b.Probes

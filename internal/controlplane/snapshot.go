@@ -399,6 +399,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		snapFW := fw
 		snapApps := apps
 		snapMesh := meshInbound(tp.Mesh, d)
+		snapDirect := tp.Mesh.DirectLinks
 		var postureFailingList []string
 		if !compliant {
 			postureFailingList = failing
@@ -486,26 +487,28 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			}
 			snapApps = nil
 			snapMesh = nil
+			snapDirect = false
 		}
 
 		exp := now.Add(s.cfg.SnapshotTTL)
 		rec, err := s.cfg.Store.SaveSnapshot(ctx, d.ID, now, exp, func(v uint64) ([]byte, error) {
 			snap := &policy.Snapshot{
-				SchemaVersion:  policy.CurrentSchemaVersion,
-				Version:        v,
-				TenantID:       d.TenantID,
-				UserID:         d.UserID,
-				DeviceID:       d.ID,
-				IssuedAt:       now,
-				ExpiresAt:      exp,
-				Firewall:       snapFW,
-				DNS:            dns,
-				PrivateApps:    snapApps,
-				Web:            tp.Web,
-				Categories:     append(slices.Clone(tp.Categories), listCategories(tenantID, tp)...),
-				SafeSearch:     tp.SafeSearch,
-				MeshInbound:    snapMesh,
-				PostureFailing: postureFailingList,
+				SchemaVersion:   policy.CurrentSchemaVersion,
+				Version:         v,
+				TenantID:        d.TenantID,
+				UserID:          d.UserID,
+				DeviceID:        d.ID,
+				IssuedAt:        now,
+				ExpiresAt:       exp,
+				Firewall:        snapFW,
+				DNS:             dns,
+				PrivateApps:     snapApps,
+				Web:             tp.Web,
+				Categories:      append(slices.Clone(tp.Categories), listCategories(tenantID, tp)...),
+				SafeSearch:      tp.SafeSearch,
+				MeshInbound:     snapMesh,
+				MeshDirectLinks: snapDirect,
+				PostureFailing:  postureFailingList,
 			}
 			env, err := policy.Sign(snap, s.cfg.SigningKeyID, s.cfg.SigningKey)
 			if err != nil {
@@ -760,7 +763,7 @@ func (s *Server) invalidateDecide(tenantID string) {
 func meshInbound(m api.MeshPolicy, d store.Device) []policy.MeshGrant {
 	var out []policy.MeshGrant
 	for _, r := range m.Rules {
-		if !r.To.All && !slices.Contains(r.To.Users, d.UserID) && !slices.Contains(r.To.Devices, d.ID) {
+		if !meshSelects(r.To, d) {
 			continue
 		}
 		out = append(out, policy.MeshGrant{RuleID: r.ID, FromAll: r.From.All, FromUsers: r.From.Users,

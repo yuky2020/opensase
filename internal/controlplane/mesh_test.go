@@ -1,38 +1,769 @@
 package controlplane
 
 import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/store"
+	"github.com/yuky2020/opensase/pkg/tunneladdr"
 )
 
-func TestMeshInboundGrants(t *testing.T) {
-	m := api.MeshPolicy{Rules: []api.MeshRule{
-		{ID: "ssh", From: api.MeshSelector{Users: []string{"admin"}}, To: api.MeshSelector{All: true}, Protocol: "tcp", Ports: []policy.PortRange{{From: 22}}},
-		{ID: "nas", From: api.MeshSelector{All: true}, To: api.MeshSelector{Devices: []string{"nas-1"}}},
-	}}
-	if g := meshInbound(m, store.Device{ID: "laptop", UserID: "alice"}); len(g) != 1 || g[0].RuleID != "ssh" {
-		t.Fatalf("laptop grants %+v", g)
+type meshClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newMeshClock() *meshClock {
+	return &meshClock{now: time.Now().UTC().Truncate(time.Second)}
+}
+
+func (c *meshClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *meshClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	c.now = c.now.Add(d)
+	c.mu.Unlock()
+}
+
+func meshTestKey(seed byte) string {
+	var raw [32]byte
+	raw[0] = seed
+	for i := 1; i < len(raw); i++ {
+		raw[i] = byte(i)
 	}
-	if g := meshInbound(m, store.Device{ID: "nas-1", UserID: "it"}); len(g) != 2 {
-		t.Fatalf("nas grants %+v", g)
+	return base64.StdEncoding.EncodeToString(raw[:])
+}
+
+func meshEnrollDevice(t *testing.T, e *env, tenantID, userID, deviceName string, posture *api.Posture) (api.EnrollResponse, *http.Client, tls.Certificate) {
+	t.Helper()
+	var pk api.ProvisioningKey
+	_ = json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/"+tenantID+"/provisioning-keys", api.ProvisioningKeyRequest{
+		UserID:  userID,
+		MaxUses: 1,
+	}, http.StatusCreated), &pk)
+
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
 	}
-	e := newEnv(t)
-	e.setupTenant(1)
-	for name, bad := range map[string]api.MeshPolicy{
-		"no id":    {Rules: []api.MeshRule{{From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true}}}},
-		"empty to": {Rules: []api.MeshRule{{ID: "a", From: api.MeshSelector{All: true}}}},
-		"protocol": {Rules: []api.MeshRule{{ID: "a", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true}, Protocol: "sctp"}}},
-	} {
-		p := examplePolicy()
-		p.Mesh = bad
-		if body := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", p, 400); len(body) == 0 {
-			t.Errorf("%s: no error body", name)
+	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	csr := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
+	resp, body := e.do(e.admin, "POST", "/v1/enroll", api.EnrollRequest{
+		ProvisioningKey: pk.Key,
+		DeviceName:      deviceName,
+		Platform:        "linux",
+		CSRPEM:          string(csr),
+		Posture:         posture,
+	}, nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("enroll %s: %d %s", deviceName, resp.StatusCode, body)
+	}
+	var er api.EnrollResponse
+	if err := json.Unmarshal(body, &er); err != nil {
+		t.Fatal(err)
+	}
+	kd, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := tls.X509KeyPair([]byte(er.CertificatePEM), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kd}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return er, e.client(&cert), cert
+}
+
+func TestMeshCandidates(t *testing.T) {
+	clk := newMeshClock()
+	e := newEnvCfg(t, func(c *Config) { c.Now = clk.Now })
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "acme", Name: "Acme"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u1", Email: "u1@acme"}, http.StatusCreated)
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", examplePolicy(), http.StatusNoContent)
+
+	validKey := meshTestKey(1)
+	erOK, devOK, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-ok", nil)
+
+	t.Run("valid LAN set stored canonical and deduplicated", func(t *testing.T) {
+		req := api.MeshCandidatesRequest{
+			WGPublicKey: validKey,
+			MeshPort:    51821,
+			Candidates: []api.MeshCandidate{
+				{Addr: "192.168.1.10:51821", Kind: api.MeshCandidateLAN},
+				{Addr: "[fd00:0000::10]:51821", Kind: api.MeshCandidateLAN},
+				{Addr: "[::ffff:192.168.1.10]:51821", Kind: api.MeshCandidateLAN}, // duplicate after unmap
+				{Addr: "[::ffff:10.0.0.5]:51821", Kind: api.MeshCandidateLAN},
+				{Addr: "[fd00::10]:51821", Kind: api.MeshCandidateLAN}, // duplicate after canonicalization
+			},
+		}
+		resp, body := e.do(devOK, "POST", "/v1/mesh/candidates", req, nil)
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("POST /v1/mesh/candidates: %d %s", resp.StatusCode, body)
+		}
+		entries, err := e.s.cfg.Store.ListMeshCandidates(context.Background(), "acme", clk.Now())
+		if err != nil {
+			t.Fatalf("ListMeshCandidates: %v", err)
+		}
+		if len(entries) != 1 {
+			t.Fatalf("got %d entries, want 1: %+v", len(entries), entries)
+		}
+		got := entries[0]
+		wantCands := []api.MeshCandidate{
+			{Addr: "192.168.1.10:51821", Kind: api.MeshCandidateLAN},
+			{Addr: "[fd00::10]:51821", Kind: api.MeshCandidateLAN},
+			{Addr: "10.0.0.5:51821", Kind: api.MeshCandidateLAN},
+		}
+		if got.DeviceID != erOK.DeviceID || got.TenantID != "acme" || got.WGPublicKey != validKey || got.MeshPort != 51821 {
+			t.Fatalf("stored entry metadata mismatch: %+v", got)
+		}
+		if !slices.Equal(got.Candidates, wantCands) {
+			t.Fatalf("stored candidates = %+v, want %+v", got.Candidates, wantCands)
+		}
+		if !got.UpdatedAt.Equal(clk.Now()) || !got.ExpiresAt.Equal(clk.Now().Add(5*time.Minute)) {
+			t.Fatalf("stored times updated=%v expires=%v, want %v / %v", got.UpdatedAt, got.ExpiresAt, clk.Now(), clk.Now().Add(5*time.Minute))
+		}
+	})
+
+	t.Run("boundary ports accepted", func(t *testing.T) {
+		for _, port := range []uint16{1, 65534} {
+			resp, body := e.do(devOK, "POST", "/v1/mesh/candidates", api.MeshCandidatesRequest{
+				WGPublicKey: validKey,
+				MeshPort:    port,
+			}, nil)
+			if resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("port %d: %d %s", port, resp.StatusCode, body)
+			}
+		}
+	})
+
+	t.Run("invalid requests rejected with 400", func(t *testing.T) {
+		erBad, devBad, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-bad", nil)
+
+		tooMany := make([]api.MeshCandidate, api.MaxMeshCandidates+1)
+		for i := range tooMany {
+			tooMany[i] = api.MeshCandidate{
+				Addr: "192.168.1." + strconv.Itoa(10+i) + ":51821",
+				Kind: api.MeshCandidateLAN,
+			}
+		}
+		zeroKey := base64.StdEncoding.EncodeToString(make([]byte, 32))
+		shortKey := base64.StdEncoding.EncodeToString(make([]byte, 31))
+		longKey := base64.StdEncoding.EncodeToString(make([]byte, 33))
+
+		tests := []struct {
+			name string
+			req  api.MeshCandidatesRequest
+		}{
+			{"empty key", api.MeshCandidatesRequest{WGPublicKey: "", MeshPort: 51821}},
+			{"bad base64 key", api.MeshCandidatesRequest{WGPublicKey: "not-valid-base64!", MeshPort: 51821}},
+			{"short key", api.MeshCandidatesRequest{WGPublicKey: shortKey, MeshPort: 51821}},
+			{"long key", api.MeshCandidatesRequest{WGPublicKey: longKey, MeshPort: 51821}},
+			{"key with newline", api.MeshCandidatesRequest{WGPublicKey: validKey + "\n", MeshPort: 51821}},
+			{"zero key", api.MeshCandidatesRequest{WGPublicKey: zeroKey, MeshPort: 51821}},
+			{"port 0", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 0}},
+			{"port 65535", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 65535}},
+			{"too many candidates", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: tooMany}},
+			{"public kind", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "198.51.100.10:51821", Kind: api.MeshCandidatePublic}}}},
+			{"empty kind", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "192.168.1.10:51821", Kind: ""}}}},
+			{"unparseable addr", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "not-an-addr", Kind: api.MeshCandidateLAN}}}},
+			{"port mismatch", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "192.168.1.10:51822", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4 loopback", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "127.0.0.1:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv6 loopback", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::1]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4-mapped loopback", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::ffff:127.0.0.1]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4 unspecified", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "0.0.0.0:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv6 unspecified", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4 link-local", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "169.254.1.1:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv6 link-local", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[fe80::1]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4 multicast", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "224.0.0.1:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv6 multicast", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[ff02::1]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"tunnel prefix v4", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "100.64.0.2:51821", Kind: api.MeshCandidateLAN}}}},
+			{"tunnel prefix v6", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[fd7a:5a5e::2]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"synthetic prefix", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "100.96.0.10:51821", Kind: api.MeshCandidateLAN}}}},
+			{"ipv4-mapped tunnel prefix", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::ffff:100.64.0.2]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"zoned ipv6", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[fd00::1%eth0]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"zoned ipv4-mapped", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::ffff:192.168.1.10%eth0]:51821", Kind: api.MeshCandidateLAN}}}},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				clk.Advance(time.Minute)
+				resp, body := e.do(devBad, "POST", "/v1/mesh/candidates", tc.req, nil)
+				if resp.StatusCode != http.StatusBadRequest {
+					t.Fatalf("status %d, want 400: %s", resp.StatusCode, body)
+				}
+			})
+		}
+		entries, err := e.s.cfg.Store.ListMeshCandidates(context.Background(), "acme", clk.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatalf("ListMeshCandidates: %v", err)
+		}
+		for _, entry := range entries {
+			if entry.DeviceID == erBad.DeviceID {
+				t.Fatalf("invalid request stored a row for %s: %+v", erBad.DeviceID, entry)
+			}
+		}
+	})
+
+	t.Run("revoked device gets 403", func(t *testing.T) {
+		erRev, devRev, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-rev", nil)
+		e.adminDo("POST", "/v1/admin/tenants/acme/devices/"+erRev.DeviceID+"/revoke", nil, http.StatusNoContent)
+		if resp, body := e.do(devRev, "POST", "/v1/mesh/candidates", api.MeshCandidatesRequest{
+			WGPublicKey: validKey,
+			MeshPort:    51821,
+		}, nil); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("revoked device candidates: %d, want 403: %s", resp.StatusCode, body)
+		}
+		if resp, body := e.do(devRev, "GET", "/v1/mesh/peers", nil, nil); resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("revoked device peers: %d, want 403: %s", resp.StatusCode, body)
+		}
+	})
+
+	t.Run("rate limit 429 after 30 calls", func(t *testing.T) {
+		_, devLim, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-lim", nil)
+		req := api.MeshCandidatesRequest{
+			WGPublicKey: validKey,
+			MeshPort:    51821,
+			Candidates:  []api.MeshCandidate{{Addr: "192.168.1.50:51821", Kind: api.MeshCandidateLAN}},
+		}
+		for i := range 30 {
+			resp, body := e.do(devLim, "POST", "/v1/mesh/candidates", req, nil)
+			if resp.StatusCode != http.StatusNoContent {
+				t.Fatalf("call %d: %d %s", i+1, resp.StatusCode, body)
+			}
+		}
+		if resp, body := e.do(devLim, "POST", "/v1/mesh/candidates", req, nil); resp.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("31st candidates call: %d, want 429: %s", resp.StatusCode, body)
+		}
+		// Shared per-device mesh bucket also limits GET /v1/mesh/peers.
+		if resp, body := e.do(devLim, "GET", "/v1/mesh/peers", nil, nil); resp.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("peers call while limited: %d, want 429: %s", resp.StatusCode, body)
+		}
+		// After one minute window resets.
+		clk.Advance(time.Minute)
+		if resp, body := e.do(devLim, "POST", "/v1/mesh/candidates", req, nil); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("after window reset: %d %s", resp.StatusCode, body)
+		}
+	})
+}
+
+func TestMeshPeers(t *testing.T) {
+	clk := newMeshClock()
+	e := newEnvCfg(t, func(c *Config) { c.Now = clk.Now })
+
+	// Set up tenant acme with three users and tenant beta with one user.
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "acme", Name: "Acme"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u1", Email: "u1@acme"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u2", Email: "u2@acme"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u3", Email: "u3@acme"}, http.StatusCreated)
+
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "beta", Name: "Beta"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/beta/users", api.AdminUser{ID: "ub", Email: "ub@beta"}, http.StatusCreated)
+
+	// Start with directLinks false on acme, true on beta.
+	acmePol := examplePolicy()
+	acmePol.Posture = api.PosturePolicy{
+		Require:  []string{"diskEncryption"},
+		Restrict: true,
+	}
+	acmePol.Mesh = api.MeshPolicy{
+		DirectLinks: false,
+		Rules: []api.MeshRule{
+			{ID: "u1-to-u2", From: api.MeshSelector{Users: []string{"u1"}}, To: api.MeshSelector{Users: []string{"u2"}}},
+		},
+	}
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", acmePol, http.StatusNoContent)
+
+	betaPol := examplePolicy()
+	betaPol.Mesh = api.MeshPolicy{
+		DirectLinks: true,
+		Rules: []api.MeshRule{
+			{ID: "beta-all", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true}},
+		},
+	}
+	e.adminDo("PUT", "/v1/admin/tenants/beta/policy", betaPol, http.StatusNoContent)
+
+	compliant := &api.Posture{OS: "linux", OSVersion: "6.8", ClientVersion: "1.0", DiskEncrypted: boolPtr(true)}
+	nonCompliant := &api.Posture{OS: "linux", OSVersion: "6.8", ClientVersion: "1.0", DiskEncrypted: boolPtr(false)}
+
+	er1, dev1, cert1 := meshEnrollDevice(t, e, "acme", "u1", "laptop-a", compliant)
+	er2, dev2, cert2 := meshEnrollDevice(t, e, "acme", "u2", "desktop-b", compliant)
+	_, dev3, _ := meshEnrollDevice(t, e, "acme", "u3", "tablet-c", compliant)
+	_, _, _ = meshEnrollDevice(t, e, "acme", "u2", "no-cand", compliant)
+	_, devRestr, _ := meshEnrollDevice(t, e, "acme", "u2", "restricted-b", nonCompliant)
+	_, devBeta, _ := meshEnrollDevice(t, e, "beta", "ub", "beta-dev", nil)
+
+	key1, key2, key3, keyRestr, keyBeta := meshTestKey(1), meshTestKey(2), meshTestKey(3), meshTestKey(4), meshTestKey(5)
+
+	postCands := func(c *http.Client, key string, port uint16, lan string) {
+		t.Helper()
+		resp, body := e.do(c, "POST", "/v1/mesh/candidates", api.MeshCandidatesRequest{
+			WGPublicKey: key,
+			MeshPort:    port,
+			Candidates:  []api.MeshCandidate{{Addr: lan, Kind: api.MeshCandidateLAN}},
+		}, nil)
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("POST /v1/mesh/candidates: %d %s", resp.StatusCode, body)
 		}
 	}
-	p := examplePolicy()
-	p.Mesh = m
-	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", p, 204)
+	postCands(dev1, key1, 51821, "192.168.1.11:51821")
+	postCands(dev2, key2, 51822, "192.168.1.12:51822")
+	postCands(dev3, key3, 51823, "192.168.1.13:51823")
+	postCands(devRestr, keyRestr, 51824, "192.168.1.14:51824")
+	postCands(devBeta, keyBeta, 51825, "192.168.1.15:51825")
+
+	getPeers := func(c *http.Client) (api.MeshPeersResponse, string) {
+		t.Helper()
+		resp, body := e.do(c, "GET", "/v1/mesh/peers", nil, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /v1/mesh/peers: %d %s", resp.StatusCode, body)
+		}
+		var out api.MeshPeersResponse
+		if err := json.Unmarshal(body, &out); err != nil {
+			t.Fatalf("unmarshal peers: %v (%s)", err, body)
+		}
+		return out, string(body)
+	}
+
+	t.Run("directLinks false gives empty non-null peers", func(t *testing.T) {
+		got, raw := getPeers(dev1)
+		if got.PollAfterSeconds != 60 || len(got.Peers) != 0 {
+			t.Fatalf("got %+v, want empty with pollAfterSeconds 60", got)
+		}
+		if !strings.Contains(raw, `"peers":[]`) {
+			t.Fatalf("expected JSON peers:[], got %s", raw)
+		}
+	})
+
+	// Enable directLinks on acme and report an Edge-observed endpoint for dev2.
+	acmePol.Mesh.DirectLinks = true
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", acmePol, http.StatusNoContent)
+
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, http.StatusCreated)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+	if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{
+		DeviceIDs: []string{er2.DeviceID},
+		Endpoints: map[string]string{er2.DeviceID: "198.51.100.20:41234"},
+	}, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("POST /v1/edge/sessions: %d %s", resp.StatusCode, body)
+	}
+
+	stDev1, err := e.s.cfg.Store.GetDevice(context.Background(), er1.DeviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stDev2, err := e.s.cfg.Store.GetDevice(context.Background(), er2.DeviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ip4Dev1, ip6Dev1 := tunneladdr.AddrAt(stDev1.TunnelOffset)
+	ip4Dev2, ip6Dev2 := tunneladdr.AddrAt(stDev2.TunnelOffset)
+
+	t.Run("policy direction, fields, public endpoint, isolation, posture restriction", func(t *testing.T) {
+		tests := []struct {
+			name      string
+			client    *http.Client
+			wantPeers []api.MeshPeer
+		}{
+			{
+				name:   "caller u1 sees allowed u2 peer with Edge public endpoint",
+				client: dev1,
+				wantPeers: []api.MeshPeer{
+					{
+						DeviceID:    er2.DeviceID,
+						UserID:      "u2",
+						DNSName:     "desktop-b.u2",
+						TunnelIPv4:  ip4Dev2.String(),
+						TunnelIPv6:  ip6Dev2.String(),
+						WGPublicKey: key2,
+						MeshPort:    51822,
+						CertSerial:  cert2.Leaf.SerialNumber.String(),
+						Candidates: []api.MeshCandidate{
+							{Addr: "192.168.1.12:51822", Kind: api.MeshCandidateLAN},
+							{Addr: "198.51.100.20:51822", Kind: api.MeshCandidatePublic},
+						},
+					},
+				},
+			},
+			{
+				name:   "reverse direction u2 sees u1 peer",
+				client: dev2,
+				wantPeers: []api.MeshPeer{
+					{
+						DeviceID:    er1.DeviceID,
+						UserID:      "u1",
+						DNSName:     "laptop-a.u1",
+						TunnelIPv4:  ip4Dev1.String(),
+						TunnelIPv6:  ip6Dev1.String(),
+						WGPublicKey: key1,
+						MeshPort:    51821,
+						CertSerial:  cert1.Leaf.SerialNumber.String(),
+						Candidates: []api.MeshCandidate{
+							{Addr: "192.168.1.11:51821", Kind: api.MeshCandidateLAN},
+						},
+					},
+				},
+			},
+			{
+				name:      "user with no matching rule sees empty list",
+				client:    dev3,
+				wantPeers: []api.MeshPeer{},
+			},
+			{
+				name:      "posture-restricted caller sees empty list",
+				client:    devRestr,
+				wantPeers: []api.MeshPeer{},
+			},
+			{
+				name:      "other tenant never sees acme peers or itself",
+				client:    devBeta,
+				wantPeers: []api.MeshPeer{},
+			},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				got, raw := getPeers(tc.client)
+				if got.PollAfterSeconds != 60 {
+					t.Fatalf("pollAfterSeconds = %d, want 60", got.PollAfterSeconds)
+				}
+				if len(tc.wantPeers) == 0 && !strings.Contains(raw, `"peers":[]`) {
+					t.Fatalf("expected non-null empty peers [], got %s", raw)
+				}
+				if len(got.Peers) != len(tc.wantPeers) {
+					t.Fatalf("got %d peers (%+v), want %d (%+v)", len(got.Peers), got.Peers, len(tc.wantPeers), tc.wantPeers)
+				}
+				for i, want := range tc.wantPeers {
+					p := got.Peers[i]
+					if p.DeviceID != want.DeviceID || p.UserID != want.UserID || p.DNSName != want.DNSName ||
+						p.TunnelIPv4 != want.TunnelIPv4 || p.TunnelIPv6 != want.TunnelIPv6 ||
+						p.WGPublicKey != want.WGPublicKey || p.MeshPort != want.MeshPort ||
+						p.CertSerial != want.CertSerial || !slices.Equal(p.Candidates, want.Candidates) {
+						t.Fatalf("peer[%d] = %+v, want %+v", i, p, want)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("multiple peers sorted by deviceId and IPv6 public endpoint", func(t *testing.T) {
+		er2b, dev2b, _ := meshEnrollDevice(t, e, "acme", "u2", "workstation-b", compliant)
+		postCands(dev2b, meshTestKey(6), 51826, "192.168.1.16:51826")
+		if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{
+			DeviceIDs: []string{er2.DeviceID, er2b.DeviceID},
+			Endpoints: map[string]string{
+				er2.DeviceID:  "198.51.100.20:41234",
+				er2b.DeviceID: "[2001:db8::2b]:41235",
+			},
+		}, nil); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("POST /v1/edge/sessions: %d %s", resp.StatusCode, body)
+		}
+		got, _ := getPeers(dev1)
+		if len(got.Peers) != 2 {
+			t.Fatalf("got %d peers, want 2: %+v", len(got.Peers), got.Peers)
+		}
+		wantIDs := []string{er2.DeviceID, er2b.DeviceID}
+		slices.Sort(wantIDs)
+		if got.Peers[0].DeviceID != wantIDs[0] || got.Peers[1].DeviceID != wantIDs[1] {
+			t.Fatalf("peers not sorted by DeviceID: got [%s, %s], want %v", got.Peers[0].DeviceID, got.Peers[1].DeviceID, wantIDs)
+		}
+		for _, peer := range got.Peers {
+			if peer.DeviceID == er2b.DeviceID {
+				want := []api.MeshCandidate{
+					{Addr: "192.168.1.16:51826", Kind: api.MeshCandidateLAN},
+					{Addr: "[2001:db8::2b]:51826", Kind: api.MeshCandidatePublic},
+				}
+				if !slices.Equal(peer.Candidates, want) {
+					t.Fatalf("IPv6 public candidate = %+v, want %+v", peer.Candidates, want)
+				}
+			}
+		}
+	})
+
+	t.Run("expired candidates row not listed and singletonJobs prunes it", func(t *testing.T) {
+		clk.Advance(3 * time.Minute)
+		// Stale Edge session (> edgeSessionTTL = 2m) no longer yields a public candidate,
+		// while dev2's mesh_candidates row (5m TTL) is still active.
+		gotMid, _ := getPeers(dev1)
+		for _, peer := range gotMid.Peers {
+			if peer.DeviceID == er2.DeviceID {
+				for _, c := range peer.Candidates {
+					if c.Kind == api.MeshCandidatePublic {
+						t.Fatalf("stale edge endpoint still emitted as public candidate: %+v", peer.Candidates)
+					}
+				}
+			}
+		}
+
+		// Advance past 5m TTL so all registered candidate rows expire.
+		clk.Advance(3 * time.Minute)
+		gotExp, rawExp := getPeers(dev1)
+		if len(gotExp.Peers) != 0 || !strings.Contains(rawExp, `"peers":[]`) {
+			t.Fatalf("expected empty peers after expiry, got %+v (%s)", gotExp, rawExp)
+		}
+
+		e.s.singletonJobs(context.Background())
+		remaining, err := e.s.cfg.Store.ListMeshCandidates(context.Background(), "acme", clk.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatalf("ListMeshCandidates: %v", err)
+		}
+		if len(remaining) != 0 {
+			t.Fatalf("singletonJobs left %d expired mesh candidate rows", len(remaining))
+		}
+	})
+}
+
+func TestSnapshotMeshDirectLinks(t *testing.T) {
+	e := newEnv(t)
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "acme", Name: "Acme"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u1", Email: "u1@acme"}, http.StatusCreated)
+
+	tp := examplePolicy()
+	tp.Posture = api.PosturePolicy{
+		Require:  []string{"diskEncryption"},
+		Restrict: true,
+	}
+	tp.Mesh = api.MeshPolicy{
+		DirectLinks: false,
+		Rules:       []api.MeshRule{{ID: "all", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true}}},
+	}
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, http.StatusNoContent)
+
+	compliant := &api.Posture{OS: "linux", OSVersion: "6.8", ClientVersion: "1.0", DiskEncrypted: boolPtr(true)}
+	_, dev, _ := meshEnrollDevice(t, e, "acme", "u1", "laptop", compliant)
+
+	fetchSnap := func() *policy.Snapshot {
+		t.Helper()
+		resp, body := e.do(dev, "GET", "/v1/snapshot", nil, nil)
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /v1/snapshot: %d %s", resp.StatusCode, body)
+		}
+		var envl policy.Envelope
+		if err := json.Unmarshal(body, &envl); err != nil {
+			t.Fatal(err)
+		}
+		snap, err := policy.Verify(&envl, e.keys)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return snap
+	}
+
+	if snap := fetchSnap(); snap.MeshDirectLinks {
+		t.Fatal("MeshDirectLinks = true when policy directLinks is false")
+	}
+
+	tp.Mesh.DirectLinks = true
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, http.StatusNoContent)
+	if snap := fetchSnap(); !snap.MeshDirectLinks || len(snap.MeshInbound) == 0 {
+		t.Fatalf("compliant snapshot: MeshDirectLinks=%v MeshInbound=%d, want true and non-empty", snap.MeshDirectLinks, len(snap.MeshInbound))
+	}
+
+	// Noncompliant posture under Restrict forces MeshDirectLinks false and drops MeshInbound.
+	resp, body := e.do(dev, "POST", "/v1/posture", api.Posture{
+		OS:            "linux",
+		OSVersion:     "6.8",
+		ClientVersion: "1.0",
+		DiskEncrypted: boolPtr(false),
+	}, nil)
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("POST /v1/posture: %d %s", resp.StatusCode, body)
+	}
+	if snap := fetchSnap(); snap.MeshDirectLinks || len(snap.MeshInbound) != 0 {
+		t.Fatalf("restricted snapshot: MeshDirectLinks=%v MeshInbound=%d, want false and 0", snap.MeshDirectLinks, len(snap.MeshInbound))
+	}
+}
+
+func TestFlowsDeviceMeshWhere(t *testing.T) {
+	e := newEnv(t)
+	key := e.setupTenant(1)
+	er, cert := e.enroll(key)
+	dev := e.client(&cert)
+
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, http.StatusCreated)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+	if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{DeviceIDs: []string{er.DeviceID}}, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("POST /v1/edge/sessions: %d %s", resp.StatusCode, body)
+	}
+
+	tests := []struct {
+		name      string
+		client    *http.Client
+		sendWhere string
+		wantWhere string
+		port      uint16
+	}{
+		{"device keeps device-mesh", dev, "device-mesh", "device-mesh", 10001},
+		{"device keeps device", dev, "device", "device", 10002},
+		{"device empty becomes device", dev, "", "device", 10003},
+		{"device spoofed edge becomes device", dev, "edge", "device", 10004},
+		{"device spoofed cloud becomes device", dev, "cloud", "device", 10005},
+		{"edge always becomes edge", edge, "device-mesh", "edge", 10006},
+	}
+
+	for _, tc := range tests {
+		resp, body := e.do(tc.client, "POST", "/v1/flows", api.FlowBatch{
+			Records: []api.FlowRecord{
+				{
+					Start:    time.Now(),
+					DeviceID: er.DeviceID,
+					Where:    tc.sendWhere,
+					Flow:     policy.Flow{Protocol: "tcp", DstIP: "100.64.0.9", DstPort: tc.port},
+				},
+			},
+		}, nil)
+		if resp.StatusCode != http.StatusAccepted {
+			t.Fatalf("%s: POST /v1/flows %d %s", tc.name, resp.StatusCode, body)
+		}
+	}
+
+	byPort := map[uint16]api.FlowRecord{}
+	for _, rec := range e.flows() {
+		byPort[rec.Flow.DstPort] = rec
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rec, ok := byPort[tc.port]
+			if !ok {
+				t.Fatalf("flow record for port %d not stored", tc.port)
+			}
+			if rec.Where != tc.wantWhere {
+				t.Fatalf("Where = %q, want %q", rec.Where, tc.wantWhere)
+			}
+			if rec.DeviceID != er.DeviceID {
+				t.Fatalf("DeviceID = %q, want %q", rec.DeviceID, er.DeviceID)
+			}
+		})
+	}
+}
+
+func TestMeshEndpointsRequireDeviceMTLS(t *testing.T) {
+	e := newEnv(t)
+	key := e.setupTenant(1)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, http.StatusCreated)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+
+	_, oldCert := e.enroll(key)
+	superseded := e.client(&oldCert)
+	k2, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := e.do(superseded, "POST", "/v1/renew", api.RenewRequest{CSRPEM: newCSR(t, k2)}, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("renew: %d %s", resp.StatusCode, body)
+	}
+
+	validBody := api.MeshCandidatesRequest{
+		WGPublicKey: meshTestKey(9),
+		MeshPort:    51821,
+	}
+
+	tests := []struct {
+		name   string
+		client *http.Client
+		method string
+		path   string
+		body   any
+		want   int
+	}{
+		{"candidates without cert", e.admin, "POST", "/v1/mesh/candidates", validBody, http.StatusUnauthorized},
+		{"peers without cert", e.admin, "GET", "/v1/mesh/peers", nil, http.StatusUnauthorized},
+		{"candidates with edge cert", edge, "POST", "/v1/mesh/candidates", validBody, http.StatusForbidden},
+		{"peers with edge cert", edge, "GET", "/v1/mesh/peers", nil, http.StatusForbidden},
+		{"candidates with superseded cert", superseded, "POST", "/v1/mesh/candidates", validBody, http.StatusForbidden},
+		{"peers with superseded cert", superseded, "GET", "/v1/mesh/peers", nil, http.StatusForbidden},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			resp, body := e.do(tc.client, tc.method, tc.path, tc.body, nil)
+			if resp.StatusCode != tc.want {
+				t.Fatalf("%s %s: status %d, want %d: %s", tc.method, tc.path, resp.StatusCode, tc.want, body)
+			}
+		})
+	}
+}
+
+func TestMeshPairAllowed(t *testing.T) {
+	d1 := store.Device{ID: "d1", UserID: "u1"}
+	d2 := store.Device{ID: "d2", UserID: "u2"}
+	d3 := store.Device{ID: "d3", UserID: "u3"}
+
+	tests := []struct {
+		name  string
+		rules []api.MeshRule
+		a, b  store.Device
+		want  bool
+	}{
+		{
+			name:  "no rules",
+			rules: nil,
+			a:     d1,
+			b:     d2,
+			want:  false,
+		},
+		{
+			name:  "all to all",
+			rules: []api.MeshRule{{ID: "all", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true}}},
+			a:     d1,
+			b:     d3,
+			want:  true,
+		},
+		{
+			name:  "user rule forward",
+			rules: []api.MeshRule{{ID: "r1", From: api.MeshSelector{Users: []string{"u1"}}, To: api.MeshSelector{Users: []string{"u2"}}}},
+			a:     d1,
+			b:     d2,
+			want:  true,
+		},
+		{
+			name:  "user rule reverse",
+			rules: []api.MeshRule{{ID: "r1", From: api.MeshSelector{Users: []string{"u1"}}, To: api.MeshSelector{Users: []string{"u2"}}}},
+			a:     d2,
+			b:     d1,
+			want:  true,
+		},
+		{
+			name:  "device rule match",
+			rules: []api.MeshRule{{ID: "r2", From: api.MeshSelector{Devices: []string{"d1"}}, To: api.MeshSelector{Devices: []string{"d3"}}}},
+			a:     d3,
+			b:     d1,
+			want:  true,
+		},
+		{
+			name:  "unmatched pair",
+			rules: []api.MeshRule{{ID: "r1", From: api.MeshSelector{Users: []string{"u1"}}, To: api.MeshSelector{Users: []string{"u2"}}}},
+			a:     d1,
+			b:     d3,
+			want:  false,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := meshPairAllowed(tc.rules, tc.a, tc.b); got != tc.want {
+				t.Fatalf("meshPairAllowed = %v, want %v", got, tc.want)
+			}
+		})
+	}
 }

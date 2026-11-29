@@ -91,10 +91,11 @@ type FilteringTUN struct {
 	inner tun.Device
 	log   *slog.Logger
 
-	policy    atomic.Pointer[policyState]
-	meshPeers atomic.Pointer[meshPeersState]
-	network   atomic.Pointer[policy.NetworkType]
-	clock     atomic.Int64 // coarse unix nanos, refreshed by slow paths and the GC loop
+	policy     atomic.Pointer[policyState]
+	meshPeers  atomic.Pointer[meshPeersState]
+	directDeny directDenyLimiter // per-peer budget for denied direct-link flows
+	network    atomic.Pointer[policy.NetworkType]
+	clock      atomic.Int64 // coarse unix nanos, refreshed by slow paths and the GC loop
 
 	ct        *conntrack
 	decisions *decisionCache
@@ -275,6 +276,9 @@ type Counters struct {
 	DropsLocal    uint64 `json:"dropsLocal"` // link-local ICMPv6 (ND, RS, MLD), dropped silently
 	Injected      uint64 `json:"injected"`
 	FlowLogLost   uint64 `json:"flowLogLost"`
+	// DropsDirectRate counts denied direct-link packets dropped silently because their peer
+	// was over its budget (also counted in DropsInbound).
+	DropsDirectRate uint64 `json:"dropsDirectRate"`
 }
 
 // Counters returns internal counters.
@@ -285,7 +289,7 @@ func (f *FilteringTUN) Counters() Counters {
 	return Counters{
 		Flows: f.ct.len(), DropsParse: f.dropsParse.Load(), DropsInbound: f.dropsInbound.Load(),
 		DropsFragment: f.dropsFragment.Load(), DropsPending: f.dropsPending.Load(), DropsLocal: f.dropsLocal.Load(),
-		Injected: f.injected.Load(), FlowLogLost: lost,
+		Injected: f.injected.Load(), FlowLogLost: lost, DropsDirectRate: f.directDeny.dropped.Load(),
 	}
 }
 

@@ -426,3 +426,82 @@ func TestTunnelOffsets(t *testing.T) {
 		t.Fatalf("backfilled offset %d", a.TunnelOffset)
 	}
 }
+
+func TestActiveSnapshotsForTenant(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	if err := s.CreateTenant(ctx, Tenant{ID: "beta", Name: "Beta"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, User{ID: "u-beta", TenantID: "beta", Email: "b@beta", Name: "B"}); err != nil {
+		t.Fatal(err)
+	}
+	enrollDeviceInTenant(t, s, "acme", "u1", "a2")
+	enrollDeviceInTenant(t, s, "acme", "u1", "a1")
+	enrollDeviceInTenant(t, s, "acme", "u1", "a-revoked")
+	enrollDeviceInTenant(t, s, "acme", "u1", "a-nosnap")
+	enrollDeviceInTenant(t, s, "beta", "u-beta", "b1")
+
+	now := time.Now()
+	latest := map[string]uint64{}
+	for _, dev := range []string{"a1", "a2", "a1", "a-revoked", "b1"} {
+		rec, err := s.SaveSnapshot(ctx, dev, now, now.Add(time.Hour), func(v uint64) ([]byte, error) {
+			return []byte(`{"device":"` + dev + `"}`), nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		latest[dev] = rec.Version
+	}
+	if err := s.RevokeDevice(ctx, "acme", "a-revoked"); err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := s.ActiveSnapshots(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tests := []struct {
+		tenant string
+		want   []string
+	}{
+		{"acme", []string{"a1", "a2"}},
+		{"beta", []string{"b1"}},
+		{"ghost", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.tenant, func(t *testing.T) {
+			got, err := s.ActiveSnapshotsForTenant(ctx, tt.tenant)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(got) != len(tt.want) {
+				t.Fatalf("got %d devices %+v, want %v", len(got), got, tt.want)
+			}
+			// Same rows as the unfiltered query restricted to the tenant.
+			var ref []ActiveSnapshot
+			for _, a := range all {
+				if a.Device.TenantID == tt.tenant {
+					ref = append(ref, a)
+				}
+			}
+			for i, a := range got {
+				if a.Device.ID != tt.want[i] || a.Device.TenantID != tt.tenant {
+					t.Fatalf("row %d = %s/%s, want %s/%s", i, a.Device.TenantID, a.Device.ID, tt.tenant, tt.want[i])
+				}
+				if a.Snapshot.Version != latest[a.Device.ID] || a.Snapshot.DeviceID != a.Device.ID {
+					t.Fatalf("row %d snapshot %+v, want version %d", i, a.Snapshot, latest[a.Device.ID])
+				}
+				if string(a.Snapshot.Envelope) != `{"device":"`+a.Device.ID+`"}` {
+					t.Fatalf("row %d envelope %q", i, a.Snapshot.Envelope)
+				}
+				r := ref[i]
+				if a.Device != r.Device || a.Snapshot.Version != r.Snapshot.Version ||
+					!a.Snapshot.IssuedAt.Equal(r.Snapshot.IssuedAt) || !a.Snapshot.ExpiresAt.Equal(r.Snapshot.ExpiresAt) {
+					t.Fatalf("row %d = %+v, ActiveSnapshots has %+v", i, a, r)
+				}
+			}
+		})
+	}
+}

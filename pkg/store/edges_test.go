@@ -4,6 +4,8 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
+	"maps"
 	"testing"
 	"time"
 
@@ -201,6 +203,40 @@ func TestEdgeEndpoints(t *testing.T) {
 		})
 	}
 
+	batchTests := []struct {
+		name  string
+		ids   []string
+		since time.Time
+		want  map[string]string
+	}{
+		{"nil ids", nil, base, map[string]string{}},
+		{"freshest per device, devices without endpoint absent", []string{"d1", "d2", "d3", "ghost"}, base,
+			map[string]string{"d1": "203.0.113.1:51820"}},
+		{"older than since returns none", []string{"d1", "d2"}, base.Add(2 * time.Minute), map[string]string{}},
+		{"duplicate ids", []string{"d1", "d1"}, base, map[string]string{"d1": "203.0.113.1:51820"}},
+	}
+	for _, tc := range batchTests {
+		t.Run("batched "+tc.name, func(t *testing.T) {
+			got, err := s.DeviceEndpoints(ctx, tc.ids, tc.since)
+			if err != nil {
+				t.Fatalf("DeviceEndpoints: %v", err)
+			}
+			if !maps.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+			// Agrees with DeviceEndpoint for every requested device.
+			for _, id := range tc.ids {
+				one, err := s.DeviceEndpoint(ctx, id, tc.since)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got[id] != one {
+					t.Fatalf("%s: batched %q, single %q", id, got[id], one)
+				}
+			}
+		})
+	}
+
 	// Clearing the fresher edge's endpoint falls back to the older non-empty endpoint when within since.
 	if err := s.ReportEdgeEndpoints(ctx, "edge-2", map[string]string{"d1": ""}); err != nil {
 		t.Fatalf("ReportEdgeEndpoints clear: %v", err)
@@ -214,6 +250,15 @@ func TestEdgeEndpoints(t *testing.T) {
 		{"older non-empty excluded by since", base.Add(time.Minute), ""},
 	}
 	for _, tc := range fallbackTests {
+		t.Run("batched "+tc.name, func(t *testing.T) {
+			got, err := s.DeviceEndpoints(ctx, []string{"d1"}, tc.since)
+			if err != nil {
+				t.Fatalf("DeviceEndpoints: %v", err)
+			}
+			if got["d1"] != tc.want {
+				t.Fatalf("got %q, want %q", got["d1"], tc.want)
+			}
+		})
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := s.DeviceEndpoint(ctx, "d1", tc.since)
 			if err != nil {
@@ -223,5 +268,42 @@ func TestEdgeEndpoints(t *testing.T) {
 				t.Fatalf("got %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDeviceEndpointsChunked(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	devices := []string{"d1", "d2", "d3"}
+	for _, id := range devices {
+		enrollDevice(t, s, id)
+	}
+	if err := s.CreateEdge(ctx, "edge-1", ""); err != nil {
+		t.Fatal(err)
+	}
+	base := time.Now().UTC().Truncate(time.Second)
+	if err := s.ReportEdgeSessions(ctx, "edge-1", devices, base, 10*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for i, id := range devices {
+		want[id] = fmt.Sprintf("198.51.100.%d:51820", i+1)
+	}
+	if err := s.ReportEdgeEndpoints(ctx, "edge-1", want); err != nil {
+		t.Fatal(err)
+	}
+	// Spread the real devices over the chunks of unknown IDs.
+	ids := make([]string, 3*deviceEndpointsChunk+7)
+	for i := range ids {
+		ids[i] = fmt.Sprintf("ghost-%d", i)
+	}
+	ids[0], ids[deviceEndpointsChunk+1], ids[len(ids)-1] = devices[0], devices[1], devices[2]
+	got, err := s.DeviceEndpoints(ctx, ids, base)
+	if err != nil {
+		t.Fatalf("DeviceEndpoints: %v", err)
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
 	}
 }

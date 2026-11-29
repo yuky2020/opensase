@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"net/netip"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -947,4 +949,190 @@ func TestWriteDirect(t *testing.T) {
 			t.Fatalf("delivered direct=%d edge=%d, want %d each", directCount, edgeCount, workers*iters)
 		}
 	})
+}
+
+func TestDirectInboundDenyRateLimit(t *testing.T) {
+	sshB := policy.MeshGrant{RuleID: "ssh-b", FromUsers: []string{"user-b"}, Protocol: "tcp", Ports: []policy.PortRange{{From: 22}}}
+	newMesh := func(t *testing.T) *env {
+		t.Helper()
+		// perShard = MaxFlows/numShards+1 leaves room for one allowed flow plus a full
+		// burst of denied ones in a single shard, but not for an unlimited flood.
+		e := newEnv(t, meshDirectSnapshot(policy.ActionBlock, true, sshB),
+			func(c *Config) { c.MaxFlows = numShards * (directDenyBurst + 4) })
+		e.fw.SetMeshPeers(devIP, devIP6, []MeshPeerInfo{peerAInfo, peerBInfo})
+		return e
+	}
+	denied := func(src netip.Addr, port uint16) []byte {
+		return udp(ap(src, port), ap(devIP, 5353), []byte("x"))
+	}
+	// spray sends n denied UDP packets from src on distinct source ports and returns how
+	// many produced a reject.
+	spray := func(t *testing.T, e *env, src netip.Addr, base uint16, n int) int {
+		t.Helper()
+		rejects := 0
+		for i := range n {
+			pass, rej := e.fw.DirectInbound(denied(src, base+uint16(i)))
+			if pass {
+				t.Fatalf("denied packet %d passed", i)
+			}
+			if rej != nil {
+				rejects++
+			}
+		}
+		return rejects
+	}
+
+	t.Run("within budget a denied flow is recorded and rejected once", func(t *testing.T) {
+		e := newMesh(t)
+		pkt := denied(peerA4, 40000)
+		pass, rej := e.fw.DirectInbound(pkt)
+		if pass || rej == nil {
+			t.Fatalf("DirectInbound = (%v, len=%d), want (false, reject)", pass, len(rej))
+		}
+		verifyRejectChecksums(t, rej)
+		// Repeats hit the blocked entry: no new record, no reject, no budget spent.
+		for range 3 * directDenyBurst {
+			if pass, rej := e.fw.DirectInbound(pkt); pass || rej != nil {
+				t.Fatalf("repeat = (%v, len=%d), want (false, nil)", pass, len(rej))
+			}
+		}
+		if n := e.fw.Counters().Flows; n != 1 {
+			t.Fatalf("flows = %d, want 1", n)
+		}
+		if recs := e.fw.Drain(); len(recs) != 1 || recs[0].Decision.Action != policy.ActionBlock {
+			t.Fatalf("records = %+v, want one block record", recs)
+		}
+		if c := e.fw.Counters(); c.DropsDirectRate != 0 {
+			t.Fatalf("DropsDirectRate = %d, want 0", c.DropsDirectRate)
+		}
+	})
+
+	t.Run("flood is capped at the burst and does not evict another peer's flow", func(t *testing.T) {
+		e := newMesh(t)
+		synB := tcp(ap(peerB4, 50000), ap(devIP, 22), packet.FlagSYN, nil)
+		if pass, rej := e.fw.DirectInbound(synB); !pass || rej != nil {
+			t.Fatalf("peer B SYN = (%v, len=%d), want (true, nil)", pass, len(rej))
+		}
+		keyB := keyOf(t, synB).Reverse()
+		shardB := e.fw.ct.shardFor(keyB)
+		// Every flood packet lands in peer B's shard: without the budget it would evict B.
+		const flood = 500
+		sent, rejects := 0, 0
+		for port := uint16(1024); sent < flood; port++ {
+			pkt := denied(peerA4, port)
+			if e.fw.ct.shardFor(keyOf(t, pkt)) != shardB {
+				continue
+			}
+			sent++
+			pass, rej := e.fw.DirectInbound(pkt)
+			if pass {
+				t.Fatalf("flood packet on port %d passed", port)
+			}
+			if rej != nil {
+				rejects++
+			}
+		}
+		if rejects != directDenyBurst {
+			t.Fatalf("rejects = %d, want %d", rejects, directDenyBurst)
+		}
+		c := e.fw.Counters()
+		if c.Flows != 1+directDenyBurst {
+			t.Fatalf("flows = %d, want %d", c.Flows, 1+directDenyBurst)
+		}
+		if c.DropsDirectRate != flood-directDenyBurst {
+			t.Fatalf("DropsDirectRate = %d, want %d", c.DropsDirectRate, flood-directDenyBurst)
+		}
+		if recs := e.fw.Drain(); len(recs) != directDenyBurst {
+			t.Fatalf("records = %d, want %d", len(recs), directDenyBurst)
+		}
+		if e.fw.ct.get(keyB) == nil {
+			t.Fatal("peer B's allowed flow was evicted")
+		}
+		ackB := tcp(ap(peerB4, 50000), ap(devIP, 22), packet.FlagACK, []byte("data"))
+		if pass, rej := e.fw.DirectInbound(ackB); !pass || rej != nil {
+			t.Fatalf("peer B ACK = (%v, len=%d), want (true, nil)", pass, len(rej))
+		}
+	})
+
+	t.Run("budgets are per peer", func(t *testing.T) {
+		e := newMesh(t)
+		if got := spray(t, e, peerA4, 2000, directDenyBurst+10); got != directDenyBurst {
+			t.Fatalf("peer A rejects = %d, want %d", got, directDenyBurst)
+		}
+		if got := spray(t, e, peerB4, 2000, directDenyBurst+10); got != directDenyBurst {
+			t.Fatalf("peer B rejects = %d, want %d", got, directDenyBurst)
+		}
+		if c := e.fw.Counters(); c.DropsDirectRate != 20 {
+			t.Fatalf("DropsDirectRate = %d, want 20", c.DropsDirectRate)
+		}
+	})
+
+	t.Run("bucket refills over time", func(t *testing.T) {
+		tests := []struct {
+			name    string
+			advance time.Duration
+			want    int
+		}{
+			{"no time", 0, 0},
+			{"one token", time.Second / directDenyRate, 1},
+			{"half a second", 500 * time.Millisecond, 5},
+			{"capped at burst", time.Minute, directDenyBurst},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				e := newMesh(t)
+				if got := spray(t, e, peerA4, 3000, directDenyBurst+1); got != directDenyBurst {
+					t.Fatalf("initial rejects = %d, want %d", got, directDenyBurst)
+				}
+				e.clock.advance(tt.advance)
+				if got := spray(t, e, peerA4, 10000, directDenyBurst+5); got != tt.want {
+					t.Fatalf("rejects after %v = %d, want %d", tt.advance, got, tt.want)
+				}
+			})
+		}
+	})
+
+	t.Run("SetMeshPeers drops buckets of removed peers", func(t *testing.T) {
+		e := newMesh(t)
+		spray(t, e, peerA4, 4000, directDenyBurst+1)
+		spray(t, e, peerB4, 4000, 1)
+		e.fw.SetMeshPeers(devIP, devIP6, []MeshPeerInfo{peerBInfo})
+		e.fw.directDeny.mu.Lock()
+		_, hasA := e.fw.directDeny.buckets[peerAInfo.DeviceID]
+		_, hasB := e.fw.directDeny.buckets[peerBInfo.DeviceID]
+		e.fw.directDeny.mu.Unlock()
+		if hasA || !hasB {
+			t.Fatalf("buckets: A=%v B=%v, want A=false B=true", hasA, hasB)
+		}
+		e.fw.SetMeshPeers(devIP, devIP6, []MeshPeerInfo{peerAInfo, peerBInfo})
+		if got := spray(t, e, peerA4, 5000, 1); got != 1 {
+			t.Fatalf("re-added peer A rejects = %d, want 1 (fresh budget)", got)
+		}
+	})
+}
+
+func TestDirectDenyLimiterBounded(t *testing.T) {
+	var l directDenyLimiter
+	now := time.Unix(1_700_000_000, 0).UnixNano()
+	for i := range directDenyMaxPeers {
+		id := fmt.Sprintf("dev-%d", i)
+		for range directDenyBurst {
+			if !l.allow(id, now) {
+				t.Fatalf("%s denied within burst", id)
+			}
+		}
+	}
+	if l.allow("dev-new", now) {
+		t.Fatal("new peer admitted while every bucket is exhausted and the map is full")
+	}
+	if len(l.buckets) != directDenyMaxPeers {
+		t.Fatalf("buckets = %d, want %d", len(l.buckets), directDenyMaxPeers)
+	}
+	later := now + int64(2*time.Second*directDenyBurst/directDenyRate)
+	if !l.allow("dev-new", later) {
+		t.Fatal("new peer denied after the other buckets refilled")
+	}
+	if len(l.buckets) > directDenyMaxPeers {
+		t.Fatalf("buckets = %d, exceeds cap %d", len(l.buckets), directDenyMaxPeers)
+	}
 }

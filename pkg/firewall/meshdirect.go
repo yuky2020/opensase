@@ -2,6 +2,8 @@ package firewall
 
 import (
 	"net/netip"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/packet"
@@ -9,6 +11,83 @@ import (
 )
 
 const whereDeviceMesh = "device-mesh"
+
+// Per-peer budget for denied direct-link flows. Each denied first packet costs a conntrack
+// entry, a flow record and a reject; past the budget it is dropped silently.
+const (
+	directDenyRate     = 10   // denied flows per second per peer device
+	directDenyBurst    = 20   // denied flows a peer may open at once
+	directDenyMaxPeers = 1024 // bound on the number of tracked peer buckets
+)
+
+// directDenyLimiter holds one token bucket per peer device ID, bounded to
+// directDenyMaxPeers entries. Safe for concurrent use.
+type directDenyLimiter struct {
+	mu      sync.Mutex
+	buckets map[string]*denyBucket
+	dropped atomic.Uint64 // denied packets dropped silently over budget
+}
+
+type denyBucket struct {
+	tokens float64
+	last   int64 // unix nanos
+}
+
+func (b *denyBucket) tokensAt(now int64) float64 {
+	if now <= b.last {
+		return b.tokens
+	}
+	return min(directDenyBurst, b.tokens+float64(now-b.last)/float64(time.Second)*directDenyRate)
+}
+
+// allow consumes one token from the bucket of device at now (unix nanos).
+func (l *directDenyLimiter) allow(device string, now int64) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	b, ok := l.buckets[device]
+	if !ok {
+		if l.buckets == nil {
+			l.buckets = make(map[string]*denyBucket)
+		}
+		if len(l.buckets) >= directDenyMaxPeers && !l.reclaimLocked(now) {
+			return false // every tracked peer is mid-flood: fail closed (silent drop)
+		}
+		b = &denyBucket{tokens: directDenyBurst, last: now}
+		l.buckets[device] = b
+	} else if now > b.last {
+		b.tokens = b.tokensAt(now)
+		b.last = now
+	}
+	if b.tokens < 1 {
+		return false
+	}
+	b.tokens--
+	return true
+}
+
+// reclaimLocked removes buckets that have refilled to the burst (indistinguishable from a
+// new bucket) and reports whether any room was made.
+func (l *directDenyLimiter) reclaimLocked(now int64) bool {
+	freed := false
+	for id, b := range l.buckets {
+		if b.tokensAt(now) >= directDenyBurst {
+			delete(l.buckets, id)
+			freed = true
+		}
+	}
+	return freed
+}
+
+// retain drops the buckets of peers not in keep.
+func (l *directDenyLimiter) retain(keep map[string]struct{}) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for id := range l.buckets {
+		if _, ok := keep[id]; !ok {
+			delete(l.buckets, id)
+		}
+	}
+}
 
 // MeshPeerInfo is one direct-link peer as listed by GET /v1/mesh/peers.
 type MeshPeerInfo struct {
@@ -70,6 +149,11 @@ func (f *FilteringTUN) SetMeshPeers(localV4, localV6 netip.Addr, peers []MeshPee
 		}
 	}
 	f.meshPeers.Store(st)
+	keep := make(map[string]struct{}, len(st.byIP))
+	for _, peer := range st.byIP {
+		keep[peer.DeviceID] = struct{}{}
+	}
+	f.directDeny.retain(keep)
 	// Force lazy re-evaluation of active flows (matching SetNetwork), so any live
 	// direct-link entry whose peer was removed or changed is blocked on its next packet.
 	for {
@@ -237,6 +321,14 @@ func (f *FilteringTUN) DirectInbound(pkt []byte) (pass bool, reject []byte) {
 		// A denied flow is tracked as a blocked entry, so it is recorded once and its later
 		// packets are dropped without new records: a peer cannot flood the flow log.
 		dec = policy.Decision{Action: policy.ActionBlock, RuleID: RuleMeshInbound, Layer: policy.LayerTenant, Log: true}
+		// Only within the peer's budget: a peer spraying new denied flows (for example UDP
+		// from many source ports) must not evict other flows from conntrack or flood the
+		// flow log. Over budget the packet is dropped silently, with no entry or reject.
+		if !f.directDeny.allow(peer.DeviceID, now) {
+			f.directDeny.dropped.Add(1)
+			f.dropsInbound.Add(1)
+			return false, nil
+		}
 	}
 	ne := &entry{
 		key:         key,

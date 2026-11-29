@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 )
 
@@ -266,4 +268,44 @@ func (s *Store) DeviceEndpoint(ctx context.Context, deviceID string, since time.
 		return "", mapErr(err)
 	}
 	return ep, nil
+}
+
+// deviceEndpointsChunk bounds the placeholders of one DeviceEndpoints query, well below the
+// SQLite and PostgreSQL parameter limits.
+const deviceEndpointsChunk = 500
+
+// DeviceEndpoints is DeviceEndpoint for several devices in one round trip per chunk of
+// deviceEndpointsChunk IDs. The map holds an entry only for devices with an endpoint.
+func (s *Store) DeviceEndpoints(ctx context.Context, deviceIDs []string, since time.Time) (map[string]string, error) {
+	out := make(map[string]string)
+	for ids := range slices.Chunk(deviceIDs, deviceEndpointsChunk) {
+		args := make([]any, 0, len(ids)+1)
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		args = append(args, since.Unix())
+		// Rows are ordered so the first one per device is the one DeviceEndpoint returns.
+		rows, err := s.db.QueryContext(ctx, `SELECT device_id, endpoint FROM edge_sessions
+			WHERE device_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`) AND updated_at >= ? AND endpoint != ''
+			ORDER BY device_id, updated_at DESC, edge_id ASC`, args...)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		for rows.Next() {
+			var id, ep string
+			if err := rows.Scan(&id, &ep); err != nil {
+				rows.Close()
+				return nil, mapErr(err)
+			}
+			if _, ok := out[id]; !ok {
+				out[id] = ep
+			}
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	return out, nil
 }

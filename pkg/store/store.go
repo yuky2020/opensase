@@ -638,11 +638,22 @@ type ActiveSnapshot struct {
 
 // ActiveSnapshots returns every non-revoked device that has a snapshot, with the newest one.
 func (s *Store) ActiveSnapshots(ctx context.Context) ([]ActiveSnapshot, error) {
+	return s.activeSnapshots(ctx, `WHERE d.revoked = 0 ORDER BY d.id`)
+}
+
+// ActiveSnapshotsForTenant is ActiveSnapshots restricted to the devices of tenantID.
+func (s *Store) ActiveSnapshotsForTenant(ctx context.Context, tenantID string) ([]ActiveSnapshot, error) {
+	return s.activeSnapshots(ctx, `WHERE d.revoked = 0 AND d.tenant_id = ? ORDER BY d.id`, tenantID)
+}
+
+// activeSnapshots runs the ActiveSnapshots query with the given WHERE/ORDER BY tail
+// (a constant; values go through args).
+func (s *Store) activeSnapshots(ctx context.Context, tail string, args ...any) ([]ActiveSnapshot, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.tenant_id, d.user_id, d.name, d.platform, d.cert_serial, d.revoked, d.created_at, d.tunnel_offset,
 			sv.version, sv.envelope, sv.issued_at, sv.expires_at
 		FROM devices d JOIN snapshot_versions sv ON sv.version =
 			(SELECT MAX(version) FROM snapshot_versions WHERE device_id = d.id AND envelope IS NOT NULL)
-		WHERE d.revoked = 0 ORDER BY d.id`)
+		`+tail, args...)
 	if err != nil {
 		return nil, err
 	}

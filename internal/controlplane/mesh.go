@@ -237,23 +237,18 @@ func (s *Server) handleMeshPeers(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, empty)
 		return
 	}
-	act, err := s.cfg.Store.ActiveSnapshots(r.Context())
+	tenantAct, err := s.cfg.Store.ActiveSnapshotsForTenant(r.Context(), p.device.TenantID)
 	if err != nil {
 		s.internalErr(w, r, "active snapshots", err)
 		return
 	}
-	var tenantAct []store.ActiveSnapshot
-	direct := make(map[string]bool)
-	for _, a := range act {
-		if a.Device.TenantID != p.device.TenantID {
-			continue
-		}
+	direct := make(map[string]bool, len(tenantAct))
+	for _, a := range tenantAct {
 		dl, err := snapshotDirectLinks(a.Snapshot.Envelope)
 		if err != nil {
 			s.internalErr(w, r, "decode snapshot", err)
 			return
 		}
-		tenantAct = append(tenantAct, a)
 		direct[a.Device.ID] = dl
 	}
 	if !direct[p.device.ID] {
@@ -271,28 +266,35 @@ func (s *Server) handleMeshPeers(w http.ResponseWriter, r *http.Request) {
 		byDevice[e.DeviceID] = e
 	}
 	names := deviceDNSNames(tenantAct)
-	since := now.Add(-edgeSessionTTL)
-	peers := make([]api.MeshPeer, 0)
+	var listed []store.Device
 	for _, a := range tenantAct {
 		d := a.Device
 		if d.ID == p.device.ID || !direct[d.ID] {
 			continue
 		}
-		entry, ok := byDevice[d.ID]
-		if !ok {
+		if _, ok := byDevice[d.ID]; !ok {
 			continue
 		}
 		if !meshPairAllowed(tp.Mesh.Rules, p.device, d) {
 			continue
 		}
+		listed = append(listed, d)
+	}
+	ids := make([]string, len(listed))
+	for i, d := range listed {
+		ids[i] = d.ID
+	}
+	endpoints, err := s.cfg.Store.DeviceEndpoints(r.Context(), ids, now.Add(-edgeSessionTTL))
+	if err != nil {
+		s.internalErr(w, r, "device endpoints", err)
+		return
+	}
+	peers := make([]api.MeshPeer, 0, len(listed))
+	for _, d := range listed {
+		entry := byDevice[d.ID]
 		ip4, ip6 := tunneladdr.AddrAt(d.TunnelOffset)
 		cands := slices.Clone(entry.Candidates)
-		ep, err := s.cfg.Store.DeviceEndpoint(r.Context(), d.ID, since)
-		if err != nil {
-			s.internalErr(w, r, "device endpoint", err)
-			return
-		}
-		if ep != "" {
+		if ep := endpoints[d.ID]; ep != "" {
 			if pub, ok := meshPublicCandidate(ep, entry.MeshPort); ok {
 				cands = append(cands, pub)
 			}

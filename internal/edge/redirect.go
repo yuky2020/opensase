@@ -37,11 +37,16 @@ type inspectRedirect struct {
 	ipt      func(ctx context.Context, args ...string) error
 	ipt6     func(ctx context.Context, args ...string) error
 	port     string
-	active   bool                       // the IPv4 chain is managed per device
-	applied  map[netip.Addr]bool        // IPv4 addresses with a rule in the chain
-	active6  atomic.Bool                // the IPv6 chain is managed per device; read per new flow
-	applied6 map[netip.Addr]bool        // IPv6 addresses with a rule in the IPv6 chain
-	v6Egress func(context.Context) bool // reports an IPv6 route to the Internet; nil: hasIPv6Route
+	active   bool                  // the IPv4 chain is managed per device
+	applied  map[netip.Prefix]bool // IPv4 sources (device /32, routed subnets) with a rule in the chain
+	active6  atomic.Bool           // the IPv6 chain is managed per device; read per new flow
+	applied6 map[netip.Prefix]bool // IPv6 sources (device /128, routed subnets) with a rule in the IPv6 chain
+	// view6 is a copy of applied6 for the packet filter: IPv6 web flows are let through to the
+	// listener only from sources whose redirect rule is installed (fail closed otherwise).
+	view6    atomic.Pointer[[]netip.Prefix]
+	view4    atomic.Pointer[[]netip.Prefix] // same for IPv4 in per-device mode
+	perDev4  atomic.Bool                    // mirrors active for the packet filter (no lock)
+	v6Egress func(context.Context) bool     // reports an IPv6 route to the Internet; nil: hasIPv6Route
 }
 
 // hasIPv6Route reports whether the Edge has a route to global IPv6 addresses. Connecting a
@@ -59,6 +64,46 @@ func hasIPv6Route(ctx context.Context) bool {
 // safe on a nil receiver (inspection off).
 func (r *inspectRedirect) inspect6() bool {
 	return r != nil && r.active6.Load()
+}
+
+// redirected reports whether web flows from src reach the inspection listener: for IPv4,
+// either every device is redirected (no per-device chain) or a rule covering src is
+// installed; for IPv6, see redirected6. Safe on a nil receiver.
+func (r *inspectRedirect) redirected(src netip.Addr) bool {
+	if r == nil {
+		return false
+	}
+	src = src.Unmap()
+	if src.Is6() {
+		return r.redirected6(src)
+	}
+	if !r.perDev4.Load() {
+		return true // blanket REDIRECT of every device (setupInspectRedirect fell back)
+	}
+	return prefixesContain(r.view4.Load(), src)
+}
+
+func prefixesContain(v *[]netip.Prefix, a netip.Addr) bool {
+	if v == nil {
+		return false
+	}
+	for _, p := range *v {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// redirected6 reports whether IPv6 web flows from src are redirected to the inspection
+// listener: the IPv6 redirect is active and a rule covering src is installed. Until then the
+// filter keeps refusing them (webBlockRule), so a failed or not yet applied rule never lets
+// inspected traffic out uninspected. Safe on a nil receiver.
+func (r *inspectRedirect) redirected6(src netip.Addr) bool {
+	if !r.inspect6() {
+		return false
+	}
+	return prefixesContain(r.view6.Load(), src.Unmap())
 }
 
 func runIPTables(ctx context.Context, args ...string) error {
@@ -109,7 +154,8 @@ func (e *Edge) setupInspectRedirect(ctx context.Context, tunName string) bool {
 		}
 	}
 	r.mu.Lock()
-	r.active, r.applied = true, map[netip.Addr]bool{}
+	r.active, r.applied = true, map[netip.Prefix]bool{}
+	r.perDev4.Store(true)
 	r.mu.Unlock()
 	e.log.Info("inspection: per-device redirect active", "chain", inspectChain, "port", port)
 	return true
@@ -153,7 +199,8 @@ func (e *Edge) setupInspectRedirect6(ctx context.Context, tunName string) bool {
 	}
 	r.mu.Lock()
 	r.port = port
-	r.applied6 = map[netip.Addr]bool{}
+	r.applied6 = map[netip.Prefix]bool{}
+	r.view6.Store(nil)
 	r.active6.Store(true)
 	r.mu.Unlock()
 	e.log.Info("inspection: IPv6 per-device redirect active", "chain", inspectChain6, "port", port)
@@ -175,7 +222,8 @@ func (e *Edge) disableInspect6(ctx context.Context) {
 	if err := r.ipt6(ctx, "-t", "nat", "-F", inspectChain6); err != nil {
 		e.log.Warn("inspection: IPv6 chain not flushed", "err", err)
 	}
-	r.applied6 = map[netip.Addr]bool{}
+	r.applied6 = map[netip.Prefix]bool{}
+	r.view6.Store(nil)
 }
 
 // wantsInspection reports whether a device's web traffic must go through the listener.
@@ -191,13 +239,23 @@ func (e *Edge) reconcileInspect(ctx context.Context) {
 		return
 	}
 	e.reg.mu.Lock()
-	want4 := map[netip.Addr]bool{}
-	want6 := map[netip.Addr]bool{}
+	want4 := map[netip.Prefix]bool{}
+	want6 := map[netip.Prefix]bool{}
 	for _, d := range e.reg.devices {
-		if wantsInspection(d) {
-			want4[d.ip4] = true
-			if d.ip6.IsValid() {
-				want6[d.ip6] = true
+		if !wantsInspection(d) {
+			continue
+		}
+		want4[netip.PrefixFrom(d.ip4, 32)] = true
+		if d.ip6.IsValid() {
+			want6[netip.PrefixFrom(d.ip6, 128)] = true
+		}
+		// Routed subnets behind a Workload Gateway (issue #21) carry the device's policy too:
+		// their web traffic must take the inspection path like the device's own.
+		for _, rt := range d.routes {
+			if rt.Addr().Is4() {
+				want4[rt.Masked()] = true
+			} else {
+				want6[rt.Masked()] = true
 			}
 		}
 	}
@@ -206,20 +264,30 @@ func (e *Edge) reconcileInspect(ctx context.Context) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.active {
-		e.reconcileChain(ctx, r.ipt, inspectChain, 32, r.port, want4, r.applied)
+		e.reconcileChain(ctx, r.ipt, inspectChain, r.port, want4, r.applied)
+		view := make([]netip.Prefix, 0, len(r.applied))
+		for p := range r.applied {
+			view = append(view, p)
+		}
+		r.view4.Store(&view)
 	}
 	if r.active6.Load() {
-		e.reconcileChain(ctx, r.ipt6, inspectChain6, 128, r.port, want6, r.applied6)
+		e.reconcileChain(ctx, r.ipt6, inspectChain6, r.port, want6, r.applied6)
+		view := make([]netip.Prefix, 0, len(r.applied6))
+		for p := range r.applied6 {
+			view = append(view, p)
+		}
+		r.view6.Store(&view)
 	}
 }
 
 // reconcileChain adds and removes per-device REDIRECT rules in chain so that applied matches
 // want. The caller holds the inspectRedirect lock.
-func (e *Edge) reconcileChain(ctx context.Context, ipt func(context.Context, ...string) error, chain string, bits int, port string, want, applied map[netip.Addr]bool) {
-	rule := func(op string, a netip.Addr) error {
-		return ipt(ctx, "-t", "nat", op, chain, "-s", netip.PrefixFrom(a, bits).String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port)
+func (e *Edge) reconcileChain(ctx context.Context, ipt func(context.Context, ...string) error, chain string, port string, want, applied map[netip.Prefix]bool) {
+	rule := func(op string, a netip.Prefix) error {
+		return ipt(ctx, "-t", "nat", op, chain, "-s", a.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port)
 	}
-	var add, del []netip.Addr
+	var add, del []netip.Prefix
 	for a := range want {
 		if !applied[a] {
 			add = append(add, a)
@@ -230,7 +298,12 @@ func (e *Edge) reconcileChain(ctx context.Context, ipt func(context.Context, ...
 			del = append(del, a)
 		}
 	}
-	slices.SortFunc(add, func(x, y netip.Addr) int { return x.Compare(y) })
+	slices.SortFunc(add, func(x, y netip.Prefix) int {
+		if c := x.Addr().Compare(y.Addr()); c != 0 {
+			return c
+		}
+		return x.Bits() - y.Bits()
+	})
 	for _, a := range add {
 		if err := rule("-A", a); err != nil {
 			e.log.Error("inspection redirect not added", "addr", a, "err", err)

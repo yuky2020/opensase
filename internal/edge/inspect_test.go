@@ -288,31 +288,37 @@ func TestWebBlockRule(t *testing.T) {
 	rules, _ := policy.Compile(&policy.Snapshot{SchemaVersion: 1, TenantID: "t", DeviceID: "d", Firewall: policy.FirewallPolicy{DefaultAction: policy.ActionAllow}, Web: policy.WebPolicy{Rules: testWeb.Rules}})
 	v4, v6 := netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")
 	for _, tc := range []struct {
-		c        *policy.Compiled
-		proto    uint8
-		dst      netip.Addr
-		port     uint16
-		inspect6 bool
-		want     string
+		c          *policy.Compiled
+		proto      uint8
+		dst        netip.Addr
+		port       uint16
+		redirected bool
+		want       string
 	}{
-		{on, packet.ProtoUDP, v4, 443, false, ruleQUIC},
-		{on, packet.ProtoTCP, v6, 443, false, ruleIPv6},
-		{on, packet.ProtoTCP, v6, 80, false, ruleIPv6},
-		{on, packet.ProtoTCP, v4, 443, false, ""},
-		{on, packet.ProtoUDP, v4, 53, false, ""},
-		{off, packet.ProtoUDP, v4, 443, false, ""},
-		{rules, packet.ProtoUDP, v4, 443, false, ""},
-		{rules, packet.ProtoTCP, v6, 443, false, ""},
-		{rules, packet.ProtoTCP, v6, 80, false, ruleIPv6},
-		// IPv6 redirected to the listener (issue #92): only QUIC is still refused.
+		// Redirect installed for the source: only QUIC is refused.
+		{on, packet.ProtoUDP, v4, 443, true, ruleQUIC},
+		{on, packet.ProtoUDP, v6, 443, true, ruleQUIC},
+		{on, packet.ProtoTCP, v4, 443, true, ""},
 		{on, packet.ProtoTCP, v6, 443, true, ""},
 		{on, packet.ProtoTCP, v6, 80, true, ""},
 		{rules, packet.ProtoTCP, v6, 80, true, ""},
-		{on, packet.ProtoUDP, v6, 443, true, ruleQUIC},
-		{on, packet.ProtoUDP, v4, 443, true, ruleQUIC},
+		{on, packet.ProtoUDP, v4, 53, true, ""},
+		// No redirect for the source (IPv6 inspection off, rule failed or not yet applied):
+		// inspected web traffic is refused at the first packet (issue #92 review).
+		{on, packet.ProtoTCP, v6, 443, false, ruleIPv6},
+		{on, packet.ProtoTCP, v6, 80, false, ruleIPv6},
+		{on, packet.ProtoTCP, v4, 443, false, ruleNotRedirected},
+		{on, packet.ProtoTCP, v4, 80, false, ruleNotRedirected},
+		{rules, packet.ProtoTCP, v6, 80, false, ruleIPv6},
+		{rules, packet.ProtoTCP, v4, 80, false, ruleNotRedirected},
+		{rules, packet.ProtoTCP, v6, 443, false, ""}, // web rules only: HTTPS is not proxied
+		{rules, packet.ProtoUDP, v4, 443, false, ""},
+		{off, packet.ProtoTCP, v4, 443, false, ""},
+		{off, packet.ProtoUDP, v4, 443, false, ""},
+		{on, packet.ProtoTCP, v4, 22, false, ""},
 	} {
-		if got := webBlockRule(tc.c, tc.proto, tc.dst, tc.port, tc.inspect6); got != tc.want {
-			t.Errorf("%d %s:%d inspect6=%v = %q want %q", tc.proto, tc.dst, tc.port, tc.inspect6, got, tc.want)
+		if got := webBlockRule(tc.c, tc.proto, tc.dst, tc.port, tc.redirected); got != tc.want {
+			t.Errorf("%d %s:%d redirected=%v = %q want %q", tc.proto, tc.dst, tc.port, tc.redirected, got, tc.want)
 		}
 	}
 }

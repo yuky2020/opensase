@@ -43,7 +43,7 @@ func run() error {
 	icapURL := flag.String("icap", "", "ICAP malware scanning service icap://host[:port]/service, instead of -clamd (issue #25)")
 	clamdAddr := flag.String("clamd", "", "ClamAV daemon host:port for malware scanning on the inspected path (ADR-0020)")
 	inspectListen := flag.String("inspect-listen", "off", "TLS inspection listener for tunnel TCP to ports 80/443 the kernel REDIRECTs to it (ADR-0018; \"off\" disables)")
-	inspectIPv6 := flag.Bool("inspect-ipv6", false, "also inspect IPv6 web traffic (issue #92); only when this Edge has working IPv6 Internet access, otherwise IPv6 web traffic of inspected devices is refused so browsers use IPv4")
+	inspectIPv6 := flag.Bool("inspect-ipv6", false, "also inspect IPv6 web traffic (issue #92); only when this Edge has working IPv6 Internet access, otherwise IPv6 web traffic of inspected devices is refused so browsers use IPv4. The host firewall must accept tunnel IPv6 TCP to the inspection port that was REDIRECTed from ports 80/443 (the dev entrypoint does with EDGE_INSPECT_IPV6=1); without it IPv6 web traffic hangs instead of falling back")
 	ztnaListen := flag.String("ztna-listen", "0.0.0.0:15001", "ZTNA broker listener for TCP the kernel REDIRECTs from the tunnel to 100.96.0.0/12 (\"off\" disables)")
 	brokerListen := flag.String("broker-listen", ":8444", "Connector listener (mTLS, ALPN opensase-broker/1; \"off\" disables)")
 	tenant := flag.String("tenant", "", "Private Edge: serve only this tenant (must match the edge registration, opensasectl edge add -tenant)")

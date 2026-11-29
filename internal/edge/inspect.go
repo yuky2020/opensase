@@ -66,11 +66,12 @@ const (
 
 // Web decision rule IDs of the inspection path.
 const (
-	ruleHostMismatch = "web:host-mismatch"
-	ruleUpstreamCert = "web:upstream-certificate"
-	ruleNoCA         = "web:inspection-unavailable"
-	ruleQUIC         = "web:quic"
-	ruleIPv6         = "web:ipv6"
+	ruleHostMismatch  = "web:host-mismatch"
+	ruleUpstreamCert  = "web:upstream-certificate"
+	ruleNoCA          = "web:inspection-unavailable"
+	ruleQUIC          = "web:quic"
+	ruleIPv6          = "web:ipv6"
+	ruleNotRedirected = "web:not-redirected" // inspected device, redirect rule not (yet) installed
 )
 
 // inspector issues interception certificates. It holds, per tenant, the Edge's inspection
@@ -895,19 +896,21 @@ func (l *oneConnListener) Close() error   { return nil }
 func (l *oneConnListener) Addr() net.Addr { return l.addr }
 
 // webBlockRule is the rule that blocks a new flow which would escape the inspection path, or
-// "": QUIC (UDP 443) of a device with TLS inspection on, and, when inspect6 is false (no IPv6
-// redirect to the listener, issue #92), IPv6 HTTPS of a device with TLS inspection on and IPv6
-// plain HTTP of a device with web rules. Browsers fall back to TCP, and to IPv4.
-func webBlockRule(c *policy.Compiled, proto uint8, dst netip.Addr, port uint16, inspect6 bool) string {
+// "": QUIC (UDP 443) of a device with TLS inspection on; and, when redirected is false (no
+// installed redirect covers the flow's source yet, or IPv6 inspection is off: issue #92),
+// HTTPS of a device with TLS inspection on and plain HTTP of a device with web rules. Refusing
+// at the first packet fails closed and lets browsers fall back (to TCP, and to IPv4).
+func webBlockRule(c *policy.Compiled, proto uint8, dst netip.Addr, port uint16, redirected bool) string {
 	switch {
 	case proto == packet.ProtoUDP && port == 443 && c.InspectEnabled():
 		return ruleQUIC
-	case inspect6:
+	case redirected || proto != packet.ProtoTCP:
 		return ""
-	case proto == packet.ProtoTCP && dst.Is6() && port == 443 && c.InspectEnabled():
-		return ruleIPv6
-	case proto == packet.ProtoTCP && dst.Is6() && port == 80 && (c.InspectEnabled() || c.HasWebRules()):
-		return ruleIPv6
+	case port == 443 && c.InspectEnabled(), port == 80 && (c.InspectEnabled() || c.HasWebRules()):
+		if dst.Is6() {
+			return ruleIPv6
+		}
+		return ruleNotRedirected
 	}
 	return ""
 }

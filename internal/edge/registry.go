@@ -342,11 +342,44 @@ func (r *registry) sync(peers api.EdgePeers, keys map[string]ed25519.PublicKey) 
 func parseRoutes(ss []string) []netip.Prefix {
 	var out []netip.Prefix
 	for _, s := range ss {
-		if p, err := netip.ParsePrefix(s); err == nil && p.IsValid() {
+		if p, err := netip.ParsePrefix(s); err == nil && p.IsValid() && routeAcceptable(p.Masked()) {
 			out = append(out, p.Masked())
 		}
 	}
 	return out
+}
+
+var (
+	privateRoutes4 = []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/8"),
+		netip.MustParsePrefix("172.16.0.0/12"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+	}
+	ulaRoutes6     = netip.MustParsePrefix("fc00::/7")
+	reservedRoute6 = netip.MustParsePrefix("fd7a:5a5e::/32")
+)
+
+// routeAcceptable is the Edge's own check of a routed Workload Gateway subnet before it goes
+// into WireGuard allowed IPs and the kernel routing table (defence in depth: the Control
+// Plane validates routes the same way). A route covering the tunnel pools or the synthetic
+// range would hand other devices' addresses to one peer.
+func routeAcceptable(p netip.Prefix) bool {
+	a := p.Addr()
+	if a.Is4() {
+		if p.Bits() < 16 || TunnelPrefix4.Overlaps(p) || SyntheticPrefix.Overlaps(p) {
+			return false
+		}
+		for _, r := range privateRoutes4 {
+			if r.Contains(a) && p.Bits() >= r.Bits() {
+				return true
+			}
+		}
+		return false
+	}
+	if a.Is4In6() || p.Bits() < 48 || !ulaRoutes6.Contains(a) || p.Overlaps(reservedRoute6) || TunnelPrefix6.Overlaps(p) {
+		return false
+	}
+	return true
 }
 
 func routesEqual(a, b []netip.Prefix) bool {

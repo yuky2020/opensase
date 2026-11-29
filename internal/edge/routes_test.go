@@ -264,3 +264,31 @@ func TestEdgeFilter_RoutedWorkload(t *testing.T) {
 		t.Fatalf("flow record for routed workload not found in swept records: %+v", recs)
 	}
 }
+
+func TestRouteAcceptable(t *testing.T) {
+	tests := []struct {
+		route string
+		want  bool
+	}{
+		{"10.30.0.0/24", true},
+		{"192.168.5.0/24", true},
+		{"172.16.0.0/16", true},
+		{"172.16.0.0/12", false},     // shorter than /16 (the store refuses it too)
+		{"10.0.0.0/7", false},        // wider than the private range
+		{"100.64.0.0/16", false},     // tunnel pool
+		{"100.96.0.0/16", false},     // synthetic ZTNA range
+		{"8.8.8.0/24", false},        // public
+		{"10.0.0.0/15", false},       // shorter than /16
+		{"fd00:1::/48", true},        // ULA
+		{"fd7a:5a5e::/64", false},    // tunnel pool
+		{"fd7a:5a5e:ff::/64", false}, // reserved range
+		{"fd00::/40", false},         // shorter than /48
+		{"2001:db8::/48", false},     // not ULA
+		{"::ffff:10.0.0.0/120", false},
+	}
+	for _, tc := range tests {
+		if got := routeAcceptable(netip.MustParsePrefix(tc.route).Masked()); got != tc.want {
+			t.Errorf("routeAcceptable(%s) = %v, want %v", tc.route, got, tc.want)
+		}
+	}
+}

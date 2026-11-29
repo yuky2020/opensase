@@ -74,7 +74,10 @@ func fakeIPT(t *testing.T, failOn string) *[]string {
 		return nil
 	}
 	enableForwarding = func() error { calls = append(calls, "FORWARDING ON"); return nil }
-	enableForwarding6 = func() error { calls = append(calls, "FORWARDING6 ON"); return nil }
+	enableForwarding6 = func() (func(), error) {
+		calls = append(calls, "FORWARDING6 ON")
+		return func() { calls = append(calls, "FORWARDING6 RESTORED") }, nil
+	}
 	return &calls
 }
 

@@ -269,7 +269,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 	// Inspection (ADR-0018): web flows that would escape the inspection path are refused,
 	// so the browser falls back to TCP (and to IPv4 when IPv6 is not redirected).
 	if dec.Action == policy.ActionAllow && f.e.insp != nil {
-		if rule := webBlockRule(c, p.Protocol, dst, p.DstPort, f.e.redir.inspect6()); rule != "" {
+		if rule := webBlockRule(c, p.Protocol, dst, p.DstPort, f.e.redir.redirected(p.Src)); rule != "" {
 			dec = policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}
 		}
 	}

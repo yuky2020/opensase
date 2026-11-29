@@ -273,9 +273,15 @@ func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns net
 		}
 	}
 	if len(cidrs6) > 0 {
-		if err := enableForwarding6(); err != nil {
+		restore6, err := enableForwarding6()
+		if err != nil {
 			cleanup()
 			return nil, err
+		}
+		rulesCleanup := cleanup
+		cleanup = func() {
+			restore6() // forwarding off first, then the rules go
+			rulesCleanup()
 		}
 	}
 	if geneveDev != "" {
@@ -343,13 +349,18 @@ var enableForwarding = func() error {
 
 // enableForwarding6 turns IPv6 forwarding on (a container must allow it with the
 // net.ipv6.conf.all.forwarding sysctl). Called only when at least one IPv6 subnet is configured.
-var enableForwarding6 = func() error {
+// It returns a function that turns forwarding off again if it was off before, so a stopped
+// gateway does not leave the host routing IPv6 (and ignoring router advertisements, which the
+// kernel does while forwarding unless accept_ra is 2).
+var enableForwarding6 = func() (restore func(), err error) {
 	b, err := os.ReadFile(ip6ForwardPath)
 	if err == nil && strings.TrimSpace(string(b)) == "1" {
-		return nil
+		return func() {}, nil
 	}
 	if err := os.WriteFile(ip6ForwardPath, []byte("1\n"), 0o644); err != nil { //nolint:gosec // G306: procfs sysctl, mode unused
-		return fmt.Errorf("enable IPv6 forwarding (%s): %w", ip6ForwardPath, err)
+		return nil, fmt.Errorf("enable IPv6 forwarding (%s): %w", ip6ForwardPath, err)
 	}
-	return nil
+	return func() {
+		_ = os.WriteFile(ip6ForwardPath, []byte("0\n"), 0o644) //nolint:gosec // G306: procfs sysctl, mode unused
+	}, nil
 }

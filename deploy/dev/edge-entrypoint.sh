@@ -129,6 +129,15 @@ if ip6tables -L -n >/dev/null 2>&1; then
   else
     log "ip6tables nat table unavailable; IPv6 NAT66 and egress skipped"
   fi
+  if [ "$IP6_NAT" = 1 ]; then
+    # Routed Workload Gateway IPv6 subnets (issue #92) are ULA prefixes inside fc00::/7 only
+    # (the Control Plane refuses others); their traffic leaves masqueraded like the tunnel pool.
+    # WireGuard accepts from each peer only the sources in its allowed IPs, so a peer cannot use
+    # another peer's subnet.
+    ip6tables -t nat -C POSTROUTING -s fc00::/7 -o "$WAN" -j MASQUERADE 2>/dev/null ||
+      ip6tables -t nat -A POSTROUTING -s fc00::/7 -o "$WAN" -j MASQUERADE 2>/dev/null ||
+      log "ip6tables MASQUERADE for routed IPv6 subnets unavailable"
+  fi
   if ip6tables -t mangle -L -n >/dev/null 2>&1; then
     ip6tables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null ||
       ip6tables -t mangle -A FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-mss-to-pmtu 2>/dev/null ||
@@ -159,6 +168,7 @@ if ip6tables -L -n >/dev/null 2>&1; then
   done
   if [ "$IP6_NAT" = 1 ]; then
     ip6tables -A OSASE_FWD6 -i "$TUN" -o "$WAN" -s "$POOL6" -j ACCEPT
+    ip6tables -A OSASE_FWD6 -i "$TUN" -o "$WAN" -s fc00::/7 -j ACCEPT
   fi
 
   # INPUT from the tunnel: only DNS and ICMPv6 to the Edge tunnel address.

@@ -79,5 +79,20 @@ func startHealthServer(ctx context.Context, addr string, isTunnelUp func() bool,
 
 // prefixContains reports whether parent contains child.
 func prefixContains(parent, child netip.Prefix) bool {
-	return parent.Bits() <= child.Bits() && parent.Contains(child.Addr())
+	return parent.IsValid() && child.IsValid() &&
+		parent.Addr().Is4() == child.Addr().Is4() &&
+		parent.Bits() <= child.Bits() &&
+		parent.Contains(child.Addr())
+}
+
+// splitGatewayCIDRs partitions cidrs into IPv4 and IPv6 prefixes, preserving order.
+func splitGatewayCIDRs(cidrs []netip.Prefix) (v4, v6 []netip.Prefix) {
+	for _, c := range cidrs {
+		if c.Addr().Is4() {
+			v4 = append(v4, c)
+		} else if c.Addr().Is6() && !c.Addr().Is4In6() {
+			v6 = append(v6, c)
+		}
+	}
+	return v4, v6
 }

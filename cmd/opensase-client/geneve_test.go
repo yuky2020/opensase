@@ -147,6 +147,28 @@ func buildIPv4TCP(src, dst netip.Addr, sport, dport uint16, payload []byte) []by
 	return b
 }
 
+func buildIPv6TCP(src, dst netip.Addr, sport, dport uint16, payload []byte) []byte {
+	payloadLen := 20 + len(payload)
+	b := make([]byte, 40+payloadLen)
+	b[0] = 0x60
+	binary.BigEndian.PutUint16(b[4:6], uint16(payloadLen))
+	b[6] = packet.ProtoTCP
+	b[7] = 64
+	copy(b[8:24], src.AsSlice())
+	copy(b[24:40], dst.AsSlice())
+
+	binary.BigEndian.PutUint16(b[40:42], sport)
+	binary.BigEndian.PutUint16(b[42:44], dport)
+	binary.BigEndian.PutUint32(b[44:48], 1)
+	binary.BigEndian.PutUint32(b[48:52], 1)
+	b[52] = 0x50 // 20-byte TCP header
+	b[53] = packet.FlagACK
+	binary.BigEndian.PutUint16(b[54:56], 65535)
+
+	copy(b[60:], payload)
+	return b
+}
+
 func TestGeneveIngressReceiveAndReturn(t *testing.T) {
 	conn := newFakePacketConn()
 	dev := newFakePacketDev()
@@ -233,21 +255,21 @@ func TestGeneveIngressReceiveAndReturn(t *testing.T) {
 		t.Errorf("droppedOutsideCIDR = %d, want 1", ingress.droppedOutsideCIDR)
 	}
 
-	// 4. Non-IPv4 protocol dropped.
-	nonIPv4Hdr := geneve.Header{
+	// 4. Unsupported EtherType dropped.
+	unsupportedHdr := geneve.Header{
 		VNI:      1001,
-		Protocol: geneve.ProtoIPv6,
+		Protocol: 0x0806,
 	}
-	nonIPv4Datagram, err := nonIPv4Hdr.AppendTo(nil, innerTCP)
+	unsupportedDatagram, err := unsupportedHdr.AppendTo(nil, innerTCP)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress.handleReceive(nonIPv4Datagram, senderAddr)
+	ingress.handleReceive(unsupportedDatagram, senderAddr)
 	if len(dev.in) != 0 {
-		t.Error("non-IPv4 protocol datagram was forwarded to TUN")
+		t.Error("unsupported protocol datagram was forwarded to TUN")
 	}
-	if ingress.droppedNonIPv4Proto != 1 {
-		t.Errorf("droppedNonIPv4Proto = %d, want 1", ingress.droppedNonIPv4Proto)
+	if ingress.droppedUnsupportedProto != 1 {
+		t.Errorf("droppedUnsupportedProto = %d, want 1", ingress.droppedUnsupportedProto)
 	}
 
 	// 5. Malformed GENEVE dropped.
@@ -267,6 +289,123 @@ func TestGeneveIngressReceiveAndReturn(t *testing.T) {
 	}
 	if ingress.droppedUnknownReturn != 1 {
 		t.Errorf("droppedUnknownReturn = %d, want 1", ingress.droppedUnknownReturn)
+	}
+}
+
+func TestGeneveIngressIPv6(t *testing.T) {
+	conn := newFakePacketConn()
+	dev := newFakePacketDev()
+	cidrs := []netip.Prefix{
+		netip.MustParsePrefix("10.31.0.0/24"),
+		netip.MustParsePrefix("fd00:1::/64"),
+	}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	ingress := newGeneveIngress(conn, dev, cidrs, log, maxFlowEntries)
+
+	encapBuf := make([]byte, 65535)
+	senderAddr, _ := net.ResolveUDPAddr("udp", "192.0.2.10:6081")
+
+	src6 := netip.MustParseAddr("fd00:1::5")
+	dst6 := netip.MustParseAddr("2606:4700::1111")
+	inner6 := buildIPv6TCP(src6, dst6, 23456, 443, []byte("v6 request"))
+	hdr6 := geneve.Header{
+		VNI:      2002,
+		Protocol: geneve.ProtoIPv6,
+		Options: []geneve.Option{
+			{Class: 0x0100, Type: 0x03, Data: []byte{5, 6, 7, 8}},
+		},
+	}
+
+	// 1. IPv6 packet with ProtoIPv6 inside configured CIDR is accepted.
+	dg, err := hdr6.AppendTo(nil, inner6)
+	if err != nil {
+		t.Fatalf("AppendTo failed: %v", err)
+	}
+	ingress.handleReceive(dg, senderAddr)
+
+	select {
+	case pkt := <-dev.in:
+		if !bytes.Equal(pkt, inner6) {
+			t.Errorf("received IPv6 packet on fake TUN mismatch")
+		}
+	default:
+		t.Fatal("accepted IPv6 packet did not reach fake TUN")
+	}
+	if ingress.accepted != 1 {
+		t.Errorf("ingress.accepted = %d, want 1", ingress.accepted)
+	}
+
+	// 2. Return IPv6 packet is re-encapsulated with ProtoIPv6, VNI, and options.
+	return6 := buildIPv6TCP(dst6, src6, 443, 23456, []byte("v6 response"))
+	ingress.handleReturn(return6, encapBuf)
+
+	select {
+	case out := <-conn.out:
+		if out.addr.String() != senderAddr.String() {
+			t.Errorf("return packet sent to %v, want %v", out.addr, senderAddr)
+		}
+		parsedHdr, payload, err := geneve.Parse(out.b)
+		if err != nil {
+			t.Fatalf("parse return GENEVE datagram: %v", err)
+		}
+		if parsedHdr.VNI != 2002 {
+			t.Errorf("return VNI = %d, want 2002", parsedHdr.VNI)
+		}
+		if parsedHdr.Protocol != geneve.ProtoIPv6 {
+			t.Errorf("return Protocol = 0x%04x, want 0x%04x", parsedHdr.Protocol, geneve.ProtoIPv6)
+		}
+		if len(parsedHdr.Options) != 1 || !slices.Equal(parsedHdr.Options[0].Data, []byte{5, 6, 7, 8}) {
+			t.Errorf("return options mismatch: %+v", parsedHdr.Options)
+		}
+		if !bytes.Equal(payload, return6) {
+			t.Errorf("return payload mismatch")
+		}
+	default:
+		t.Fatal("IPv6 return packet was not sent over UDP")
+	}
+	if ingress.returnAccepted != 1 {
+		t.Errorf("ingress.returnAccepted = %d, want 1", ingress.returnAccepted)
+	}
+
+	// 3. IPv6 source outside configured CIDRs is dropped.
+	outside6 := buildIPv6TCP(netip.MustParseAddr("fd00:2::5"), dst6, 23456, 443, []byte("outside"))
+	outsideDG, err := hdr6.AppendTo(nil, outside6)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingress.handleReceive(outsideDG, senderAddr)
+	if len(dev.in) != 0 {
+		t.Error("IPv6 packet outside CIDR was forwarded to TUN")
+	}
+	if ingress.droppedOutsideCIDR != 1 {
+		t.Errorf("droppedOutsideCIDR = %d, want 1", ingress.droppedOutsideCIDR)
+	}
+
+	// 4. EtherType/version mismatch is dropped in both directions.
+	inner4 := buildIPv4TCP(netip.MustParseAddr("10.31.0.5"), netip.MustParseAddr("8.8.8.8"), 12345, 80, []byte("v4"))
+	mismatchCases := []struct {
+		name  string
+		proto uint16
+		inner []byte
+	}{
+		{"ProtoIPv6 with IPv4 inner packet", geneve.ProtoIPv6, inner4},
+		{"ProtoIPv4 with IPv6 inner packet", geneve.ProtoIPv4, inner6},
+	}
+	for i, tc := range mismatchCases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := geneve.Header{VNI: 2002, Protocol: tc.proto}
+			b, err := h.AppendTo(nil, tc.inner)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ingress.handleReceive(b, senderAddr)
+			if len(dev.in) != 0 {
+				t.Fatal("mismatched packet was forwarded to TUN")
+			}
+			if want := uint64(i + 1); ingress.droppedProtoMismatch != want {
+				t.Errorf("droppedProtoMismatch = %d, want %d", ingress.droppedProtoMismatch, want)
+			}
+		})
 	}
 }
 
@@ -342,6 +481,25 @@ func TestValidateGeneveFlags(t *testing.T) {
 				geneveCIDRs:  "10.31.0.0/24",
 			},
 			wantErr: false,
+		},
+		{
+			name: "valid mixed ipv4 and ipv6 geneve cidrs",
+			opts: options{
+				gateway:      "10.30.0.0/24,fd00:1::/48",
+				geneveListen: ":6081",
+				geneveCIDRs:  "10.30.0.0/24,fd00:1:0:2::/64",
+			},
+			wantErr: false,
+		},
+		{
+			name: "ipv6 geneve cidr outside gateway is an error",
+			opts: options{
+				gateway:      "10.30.0.0/24,fd00:1::/64",
+				geneveListen: ":6081",
+				geneveCIDRs:  "fd00:2::/64",
+			},
+			wantErr:     true,
+			errContains: "-gateway",
 		},
 	}
 

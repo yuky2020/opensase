@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -24,7 +25,12 @@ var gatewayChains = []struct{ table, chain, from string }{
 	{"mangle", "OSASE_GW_MSS", "FORWARD"},
 }
 
-// parseGatewayCIDRs parses the -gateway flag: comma-separated IPv4 prefixes.
+var (
+	gwLinkLocal6 = netip.MustParsePrefix("fe80::/10")
+	gwReserved6  = netip.MustParsePrefix("fd7a:5a5e::/32")
+)
+
+// parseGatewayCIDRs parses the -gateway flag: comma-separated IPv4 or IPv6 prefixes.
 func parseGatewayCIDRs(s string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, f := range strings.Split(s, ",") {
@@ -35,13 +41,22 @@ func parseGatewayCIDRs(s string) ([]netip.Prefix, error) {
 		if err != nil {
 			return nil, fmt.Errorf("-gateway: %w", err)
 		}
-		if !p.Addr().Is4() {
-			return nil, fmt.Errorf("-gateway: %s: only IPv4 subnets are forwarded (IPv6 forwarding stays off)", p)
-		}
 		if p.Bits() == 0 {
 			return nil, fmt.Errorf("-gateway: %s would forward everything; list the workload subnets", p)
 		}
-		out = append(out, p.Masked())
+		p = p.Masked()
+		if p.Addr().Is6() {
+			if p.Addr().Is4In6() {
+				return nil, fmt.Errorf("-gateway: %s: IPv4-mapped IPv6 subnets are not allowed", p)
+			}
+			if p.Overlaps(gwLinkLocal6) {
+				return nil, fmt.Errorf("-gateway: %s overlaps IPv6 link-local range (%s)", p, gwLinkLocal6)
+			}
+			if p.Overlaps(gwReserved6) {
+				return nil, fmt.Errorf("-gateway: %s overlaps reserved tunnel range (%s)", p, gwReserved6)
+			}
+		}
+		out = append(out, p)
 	}
 	if len(out) == 0 {
 		return nil, errors.New("-gateway: no subnet given")
@@ -49,10 +64,14 @@ func parseGatewayCIDRs(s string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
-// gatewayRules returns the iptables rules (table, chain, rule args) for the gateway CIDRs.
+// gatewayRules returns the iptables rules (table, chain, rule args) for the IPv4 gateway CIDRs.
 // dns is the Edge resolver the workloads' port-53 traffic is sent to.
 // If routed is true, MASQUERADE is omitted so packets retain workload source addresses.
 func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bool) [][]string {
+	cidrs4, _ := splitGatewayCIDRs(cidrs)
+	if len(cidrs4) == 0 {
+		return nil
+	}
 	isRouted := len(routed) > 0 && routed[0]
 	r := [][]string{
 		// Return traffic of forwarded connections.
@@ -60,7 +79,7 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bo
 		// Nothing unsolicited from the tunnel into the subnets.
 		{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"},
 	}
-	for _, c := range cidrs {
+	for _, c := range cidrs4 {
 		s := c.String()
 		r = append(r,
 			[]string{"filter", "OSASE_GW_FWD", "-s", s, "-o", tun, "-j", "ACCEPT"},
@@ -84,6 +103,56 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bo
 	return r
 }
 
+// gatewayRules6 returns the ip6tables rules (table, chain, rule args) for the IPv6 gateway CIDRs.
+// When dns is a valid IPv6 address, workload port-53 traffic is DNATed to it; otherwise IPv6
+// port-53 traffic from the subnets is dropped before forwarding into the tunnel.
+// If routed is true, MASQUERADE is omitted so packets retain workload source addresses.
+func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bool) [][]string {
+	_, cidrs6 := splitGatewayCIDRs(cidrs)
+	if len(cidrs6) == 0 {
+		return nil
+	}
+	isRouted := len(routed) > 0 && routed[0]
+	hasDNS := dns.IsValid() && dns.Is6() && !dns.Is4In6()
+	r := [][]string{
+		// Return traffic of forwarded connections.
+		{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+		// Nothing unsolicited from the tunnel into the subnets.
+		{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"},
+	}
+	for _, c := range cidrs6 {
+		s := c.String()
+		if !hasDNS {
+			r = append(r,
+				[]string{"filter", "OSASE_GW_FWD", "-s", s, "-p", "udp", "--dport", "53", "-j", "DROP"},
+				[]string{"filter", "OSASE_GW_FWD", "-s", s, "-p", "tcp", "--dport", "53", "-j", "DROP"},
+			)
+		}
+		r = append(r,
+			[]string{"filter", "OSASE_GW_FWD", "-s", s, "-o", tun, "-j", "ACCEPT"},
+			// Fail closed: workload traffic never leaves another way.
+			[]string{"filter", "OSASE_GW_FWD", "-s", s, "-j", "DROP"},
+		)
+		if !isRouted {
+			r = append(r,
+				[]string{"nat", "OSASE_GW_NAT", "-s", s, "-o", tun, "-j", "MASQUERADE"},
+			)
+		}
+		if hasDNS {
+			dest := net.JoinHostPort(dns.String(), "53")
+			r = append(r,
+				[]string{"nat", "OSASE_GW_DNS", "-s", s, "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", dest},
+				[]string{"nat", "OSASE_GW_DNS", "-s", s, "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", dest},
+			)
+		}
+	}
+	r = append(r,
+		[]string{"mangle", "OSASE_GW_MSS", "-o", tun, "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+		[]string{"mangle", "OSASE_GW_MSS", "-i", tun, "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+	)
+	return r
+}
+
 // iptables runs iptables with args; it is a variable so tests can record the calls.
 var iptables = func(ctx context.Context, args ...string) error {
 	var stderr bytes.Buffer
@@ -91,6 +160,17 @@ var iptables = func(ctx context.Context, args ...string) error {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("iptables %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
+// ip6tables runs ip6tables with args; it is a variable so tests can record the calls.
+var ip6tables = func(ctx context.Context, args ...string) error {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ip6tables", append([]string{"-w"}, args...)...) //nolint:gosec // G204: fixed binary; args are built from parsed prefixes and constants
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("ip6tables %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
 	}
 	return nil
 }
@@ -106,44 +186,115 @@ var runRoute = func(ctx context.Context, args ...string) error {
 	return nil
 }
 
-// setupGateway enables IPv4 forwarding and installs the gateway rules. It returns a cleanup
-// function that removes them. If geneveDev is supplied and non-empty, routes for the geneveCIDRs
-// are installed via that device so return traffic reaches the GENEVE ingress.
-func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns netip.Addr, log *slog.Logger, routed bool, geneveDev string, geneveCIDRs []netip.Prefix) (func(), error) {
-	cleanup := func() { teardownGateway(context.WithoutCancel(ctx), cidrs, geneveCIDRs, geneveDev, log) }
+// runRoute6 runs ip -6 route with args; it is a variable so tests can record the calls.
+var runRoute6 = func(ctx context.Context, args ...string) error {
+	var stderr bytes.Buffer
+	cmd := exec.CommandContext(ctx, "ip", append([]string{"-6", "route"}, args...)...) //nolint:gosec // G204: fixed binary; args built from parsed prefixes
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("ip -6 route %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
+}
+
+func installGatewayChains(ctx context.Context, ipt func(context.Context, ...string) error, rules [][]string) error {
 	for _, c := range gatewayChains {
 		// Create (or reuse after an unclean exit) and empty the chain.
-		_ = iptables(ctx, "-t", c.table, "-N", c.chain)
-		if err := iptables(ctx, "-t", c.table, "-F", c.chain); err != nil {
-			return nil, err
+		_ = ipt(ctx, "-t", c.table, "-N", c.chain)
+		if err := ipt(ctx, "-t", c.table, "-F", c.chain); err != nil {
+			return err
 		}
-		if iptables(ctx, "-t", c.table, "-C", c.from, "-j", c.chain) != nil {
-			if err := iptables(ctx, "-t", c.table, "-I", c.from, "1", "-j", c.chain); err != nil {
-				cleanup()
-				return nil, err
+		if ipt(ctx, "-t", c.table, "-C", c.from, "-j", c.chain) != nil {
+			if err := ipt(ctx, "-t", c.table, "-I", c.from, "1", "-j", c.chain); err != nil {
+				return err
 			}
 		}
 	}
-	for _, r := range gatewayRules(tun, cidrs, dns, routed) {
-		if err := iptables(ctx, append([]string{"-t", r[0], "-A", r[1]}, r[2:]...)...); err != nil {
+	for _, r := range rules {
+		if err := ipt(ctx, append([]string{"-t", r[0], "-A", r[1]}, r[2:]...)...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func teardownGatewayChains(ctx context.Context, ipt func(context.Context, ...string) error, cidrs []netip.Prefix, log *slog.Logger) {
+	for _, c := range gatewayChains {
+		if c.table == "filter" {
+			_ = ipt(ctx, "-t", c.table, "-F", c.chain)
+			for _, p := range cidrs {
+				if err := ipt(ctx, "-t", c.table, "-A", c.chain, "-s", p.String(), "-j", "DROP"); err != nil {
+					log.Error("gateway kill switch not installed", "subnet", p.String(), "err", err)
+				}
+			}
+			continue
+		}
+		for range 8 { // remove every jump (duplicates after unclean exits)
+			if ipt(ctx, "-t", c.table, "-D", c.from, "-j", c.chain) != nil {
+				break
+			}
+		}
+		_ = ipt(ctx, "-t", c.table, "-F", c.chain)
+		if err := ipt(ctx, "-t", c.table, "-X", c.chain); err != nil {
+			log.Debug("gateway chain not removed", "table", c.table, "chain", c.chain, "err", err)
+		}
+	}
+}
+
+// setupGateway enables forwarding for the configured address families and installs the gateway
+// rules. It returns a cleanup function that removes them. If geneveDev is supplied and non-empty,
+// routes for the geneveCIDRs are installed via that device so return traffic reaches the GENEVE
+// ingress. Optional dns6 supplies the Edge's IPv6 DNS resolver for IPv6 subnets.
+func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns netip.Addr, log *slog.Logger, routed bool, geneveDev string, geneveCIDRs []netip.Prefix, dns6 ...netip.Addr) (func(), error) {
+	cidrs4, cidrs6 := splitGatewayCIDRs(cidrs)
+	var dns6Addr netip.Addr
+	if len(dns6) > 0 {
+		dns6Addr = dns6[0]
+	}
+	cleanup := func() { teardownGateway(context.WithoutCancel(ctx), cidrs, geneveCIDRs, geneveDev, log) }
+
+	if len(cidrs4) > 0 {
+		if err := installGatewayChains(ctx, iptables, gatewayRules(tun, cidrs4, dns, routed)); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+	if len(cidrs6) > 0 {
+		if err := installGatewayChains(ctx, ip6tables, gatewayRules6(tun, cidrs6, dns6Addr, routed)); err != nil {
 			cleanup()
 			return nil, err
 		}
 	}
 	// Forwarding goes on only once the fail-closed rules are in place.
-	if err := enableForwarding(); err != nil {
-		cleanup()
-		return nil, err
+	if len(cidrs4) > 0 {
+		if err := enableForwarding(); err != nil {
+			cleanup()
+			return nil, err
+		}
+	}
+	if len(cidrs6) > 0 {
+		if err := enableForwarding6(); err != nil {
+			cleanup()
+			return nil, err
+		}
 	}
 	if geneveDev != "" {
 		for _, c := range geneveCIDRs {
-			if err := runRoute(ctx, "replace", c.String(), "dev", geneveDev); err != nil {
+			run := runRoute
+			if c.Addr().Is6() {
+				run = runRoute6
+			}
+			if err := run(ctx, "replace", c.String(), "dev", geneveDev); err != nil {
 				cleanup()
 				return nil, err
 			}
 		}
 	}
-	log.Info("workload gateway active", "subnets", fmt.Sprint(cidrs), "tun", tun, "dns", dns.String())
+	if dns6Addr.IsValid() {
+		log.Info("workload gateway active", "subnets", fmt.Sprint(cidrs), "tun", tun, "dns", dns.String(), "dns6", dns6Addr.String())
+	} else {
+		log.Info("workload gateway active", "subnets", fmt.Sprint(cidrs), "tun", tun, "dns", dns.String())
+	}
 	return cleanup, nil
 }
 
@@ -153,38 +304,32 @@ func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns net
 func teardownGateway(ctx context.Context, cidrs []netip.Prefix, geneveCIDRs []netip.Prefix, gnv string, log *slog.Logger) {
 	if gnv != "" {
 		for _, c := range geneveCIDRs {
-			if err := runRoute(ctx, "del", c.String(), "dev", gnv); err != nil {
+			run := runRoute
+			if c.Addr().Is6() {
+				run = runRoute6
+			}
+			if err := run(ctx, "del", c.String(), "dev", gnv); err != nil {
 				log.Debug("gateway route not removed", "subnet", c.String(), "dev", gnv, "err", err)
 			}
 		}
 	}
-	for _, c := range gatewayChains {
-		if c.table == "filter" {
-			_ = iptables(ctx, "-t", c.table, "-F", c.chain)
-			for _, p := range cidrs {
-				if err := iptables(ctx, "-t", c.table, "-A", c.chain, "-s", p.String(), "-j", "DROP"); err != nil {
-					log.Error("gateway kill switch not installed", "subnet", p.String(), "err", err)
-				}
-			}
-			continue
-		}
-		for range 8 { // remove every jump (duplicates after unclean exits)
-			if iptables(ctx, "-t", c.table, "-D", c.from, "-j", c.chain) != nil {
-				break
-			}
-		}
-		_ = iptables(ctx, "-t", c.table, "-F", c.chain)
-		if err := iptables(ctx, "-t", c.table, "-X", c.chain); err != nil {
-			log.Debug("gateway chain not removed", "table", c.table, "chain", c.chain, "err", err)
-		}
+	cidrs4, cidrs6 := splitGatewayCIDRs(cidrs)
+	if len(cidrs4) > 0 {
+		teardownGatewayChains(ctx, iptables, cidrs4, log)
+	}
+	if len(cidrs6) > 0 {
+		teardownGatewayChains(ctx, ip6tables, cidrs6, log)
 	}
 	log.Info("workload gateway stopped; forwarding from its subnets stays blocked", "subnets", fmt.Sprint(cidrs))
 }
 
-const ipForwardPath = "/proc/sys/net/ipv4/ip_forward"
+const (
+	ipForwardPath  = "/proc/sys/net/ipv4/ip_forward"
+	ip6ForwardPath = "/proc/sys/net/ipv6/conf/all/forwarding"
+)
 
 // enableForwarding turns IPv4 forwarding on (a container must allow it with the
-// net.ipv4.ip_forward sysctl). IPv6 forwarding is deliberately left alone (off).
+// net.ipv4.ip_forward sysctl).
 var enableForwarding = func() error {
 	b, err := os.ReadFile(ipForwardPath)
 	if err == nil && strings.TrimSpace(string(b)) == "1" {
@@ -192,6 +337,19 @@ var enableForwarding = func() error {
 	}
 	if err := os.WriteFile(ipForwardPath, []byte("1\n"), 0o644); err != nil { //nolint:gosec // G306: procfs sysctl, mode unused
 		return fmt.Errorf("enable IPv4 forwarding (%s): %w", ipForwardPath, err)
+	}
+	return nil
+}
+
+// enableForwarding6 turns IPv6 forwarding on (a container must allow it with the
+// net.ipv6.conf.all.forwarding sysctl). Called only when at least one IPv6 subnet is configured.
+var enableForwarding6 = func() error {
+	b, err := os.ReadFile(ip6ForwardPath)
+	if err == nil && strings.TrimSpace(string(b)) == "1" {
+		return nil
+	}
+	if err := os.WriteFile(ip6ForwardPath, []byte("1\n"), 0o644); err != nil { //nolint:gosec // G306: procfs sysctl, mode unused
+		return fmt.Errorf("enable IPv6 forwarding (%s): %w", ip6ForwardPath, err)
 	}
 	return nil
 }

@@ -19,7 +19,19 @@ opensase-client -gateway 10.30.0.0/24 -enroll -control https://cp:9443 -key-file
   (ZTNA) work for workloads.
 - Fail closed: forwarded traffic can only leave through the tunnel, and after shutdown a kill
   switch keeps blocking the subnets.
-- Needs `iptables` and the `net.ipv4.ip_forward` sysctl. IPv6 forwarding stays off.
+- Needs `iptables` and the `net.ipv4.ip_forward` sysctl for IPv4 subnets.
+
+### IPv6 subnets (issue #92)
+
+`-gateway`, `-geneve-cidrs`, and GENEVE ingress (EtherType `0x86DD`) also accept IPv6 subnets alongside IPv4 subnets (excluding `::/0`, link-local `fe80::/10`, IPv4-mapped prefixes, and `fd7a:5a5e::/32`):
+
+```
+opensase-client -gateway 10.30.0.0/24,fd00:1::/64 -gateway-routed -enroll -control https://cp:9443 -key-file /run/secrets/pk -state /var/lib/opensase-gw
+```
+
+- **Routed IPv6 prefix rules:** Authorized device routes in the Control Plane accept IPv6 Unique Local Addresses (ULA) inside `fc00::/7` with prefix length 48 to 128, never overlapping `fd7a:5a5e::/32` (reserved for the Edge tunnel pool and dev network).
+- **Gateway host:** IPv6 forwarding (`net.ipv6.conf.all.forwarding`) and `ip6tables` rules (`OSASE_GW_FWD`, `OSASE_GW_NAT`, `OSASE_GW_DNS`, `OSASE_GW_MSS`) are enabled only when at least one IPv6 subnet is configured. Return traffic, unsolicited-tunnel drops, TCP MSS clamping, and the shutdown kill switch mirror IPv4. Workload IPv6 port-53 DNS is redirected to the Edge's IPv6 resolver when the session provides one, and dropped otherwise.
+- **Edge requirements:** Routed IPv6 subnets require IPv6 enabled on the Edge (IPv6 forwarding active and `ip6tables` NAT66 available). The Edge installs `ip -6 route` entries into the tunnel, restricts each peer to its authorized prefixes via WireGuard allowed IPs, and applies egress NAT66 (`MASQUERADE`) for `fc00::/7` leaving the WAN interface.
 
 Not yet built:
 - GENEVE behind a cloud gateway load balancer;

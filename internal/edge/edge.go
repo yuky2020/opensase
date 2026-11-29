@@ -417,6 +417,7 @@ func (e *Edge) configureInterface(ctx context.Context, name string) error {
 	e.redirectDNS(ctx, name)
 	if e.kroutes != nil {
 		e.kroutes.tunName = name
+		e.kroutes.ipv6 = e.ipv6
 		e.syncKernelRoutes(ctx)
 	}
 	return nil

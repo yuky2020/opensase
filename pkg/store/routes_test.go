@@ -53,7 +53,17 @@ func TestDeviceRoutesValidation(t *testing.T) {
 		{"100.64.1.0/24 cgnat forbidden", "100.64.1.0/24", true},
 		{"public 8.8.8.0/24 forbidden", "8.8.8.0/24", true},
 		{"public 1.1.1.0/24 forbidden", "1.1.1.0/24", true},
-		{"ipv6 fd00::/64 forbidden", "fd00::/64", true},
+		{"ipv6 ula fd00::/64 valid", "fd00::/64", false},
+		{"ipv6 ula fc00::/48 valid", "fc00::/48", false},
+		{"ipv6 ula fd12:3456:789a::1/128 valid", "fd12:3456:789a::1/128", false},
+		{"ipv6 ula adjacent to reserved fd7a:5a5f::/48 valid", "fd7a:5a5f::/48", false},
+		{"ipv6 global unicast forbidden", "2001:db8::/48", true},
+		{"ipv6 link-local forbidden", "fe80::/64", true},
+		{"ipv6 reserved fd7a:5a5e::/48 forbidden", "fd7a:5a5e::/48", true},
+		{"ipv6 reserved fd7a:5a5e:ff::/64 forbidden", "fd7a:5a5e:ff::/64", true},
+		{"ipv6 ula /40 too short", "fd00::/40", true},
+		{"ipv6 default ::/0 forbidden", "::/0", true},
+		{"ipv6 v4-mapped forbidden", "::ffff:10.30.0.0/120", true},
 	}
 
 	for _, tc := range tests {
@@ -90,8 +100,11 @@ func TestDeviceRoutesOverlapAcrossTenants(t *testing.T) {
 	createTestDevice(t, s, "acme", "u1", "d1")
 	createTestDevice(t, s, "beta", "u2", "d2")
 
-	// Set initial routes for d1 in tenant acme
-	d1Routes := []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24")}
+	// Set initial routes for d1 in tenant acme (both IPv4 and IPv6)
+	d1Routes := []netip.Prefix{
+		netip.MustParsePrefix("10.30.0.0/24"),
+		netip.MustParsePrefix("fd00:1::/64"),
+	}
 	if err := s.SetDeviceRoutes(ctx, "acme", "d1", d1Routes); err != nil {
 		t.Fatalf("set d1 routes: %v", err)
 	}
@@ -108,6 +121,11 @@ func TestDeviceRoutesOverlapAcrossTenants(t *testing.T) {
 		{"single host inside", "10.30.0.1/32", true},
 		{"non-overlapping adjacent", "10.30.1.0/24", false},
 		{"different private range", "192.168.1.0/24", false},
+		{"ipv6 exact match across tenants", "fd00:1::/64", true},
+		{"ipv6 sub-prefix overlap", "fd00:1::/80", true},
+		{"ipv6 super-prefix overlap", "fd00:1::/48", true},
+		{"ipv6 single host inside", "fd00:1::42/128", true},
+		{"ipv6 non-overlapping adjacent", "fd00:2::/64", false},
 	}
 
 	for _, tc := range overlapTests {

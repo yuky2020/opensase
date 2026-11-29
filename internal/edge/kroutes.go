@@ -18,6 +18,7 @@ import (
 type kernelRoutes struct {
 	mu        sync.Mutex
 	tunName   string
+	ipv6      bool
 	log       *slog.Logger
 	runner    func(ctx context.Context, args ...string) error
 	installed map[netip.Prefix]bool
@@ -45,7 +46,8 @@ func defaultIPRunner(ctx context.Context, args ...string) error {
 	return nil
 }
 
-// sync reconciles installed kernel routes with the union of wanted IPv4 prefixes.
+// sync reconciles installed kernel routes with the union of wanted prefixes.
+// IPv6 prefixes are managed only when ipv6 is true.
 func (kr *kernelRoutes) sync(ctx context.Context, want []netip.Prefix) {
 	kr.mu.Lock()
 	defer kr.mu.Unlock()
@@ -56,7 +58,10 @@ func (kr *kernelRoutes) sync(ctx context.Context, want []netip.Prefix) {
 
 	wantSet := make(map[netip.Prefix]bool, len(want))
 	for _, p := range want {
-		if p.IsValid() && p.Addr().Is4() {
+		if !p.IsValid() {
+			continue
+		}
+		if p.Addr().Is4() || (kr.ipv6 && p.Addr().Is6() && !p.Addr().Is4In6()) {
 			wantSet[p.Masked()] = true
 		}
 	}
@@ -95,8 +100,15 @@ func (kr *kernelRoutes) sync(ctx context.Context, want []netip.Prefix) {
 		run = defaultIPRunner
 	}
 
+	routeArgs := func(op string, p netip.Prefix) []string {
+		if p.Addr().Is6() {
+			return []string{"-6", "route", op, p.String(), "dev", kr.tunName}
+		}
+		return []string{"route", op, p.String(), "dev", kr.tunName}
+	}
+
 	for _, p := range toAdd {
-		if err := run(ctx, "route", "replace", p.String(), "dev", kr.tunName); err != nil {
+		if err := run(ctx, routeArgs("replace", p)...); err != nil {
 			if kr.log != nil {
 				kr.log.Error("kernel route replace failed", "prefix", p, "err", err)
 			}
@@ -106,7 +118,7 @@ func (kr *kernelRoutes) sync(ctx context.Context, want []netip.Prefix) {
 	}
 
 	for _, p := range toDel {
-		if err := run(ctx, "route", "del", p.String(), "dev", kr.tunName); err != nil {
+		if err := run(ctx, routeArgs("del", p)...); err != nil {
 			if kr.log != nil {
 				kr.log.Error("kernel route del failed", "prefix", p, "err", err)
 			}

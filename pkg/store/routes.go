@@ -11,7 +11,7 @@ import (
 var (
 	// ErrRouteOverlap is returned when a CIDR overlaps a CIDR of another device in any tenant.
 	ErrRouteOverlap = errors.New("store: route overlap")
-	// ErrInvalidRoute is returned when a CIDR is outside allowed IPv4 private ranges or has an invalid prefix length.
+	// ErrInvalidRoute is returned when a CIDR is outside allowed private ranges or has an invalid prefix length.
 	ErrInvalidRoute = errors.New("store: invalid route")
 )
 
@@ -20,26 +20,55 @@ var (
 	rfc1918_172 = netip.MustParsePrefix("172.16.0.0/12")
 	rfc1918_192 = netip.MustParsePrefix("192.168.0.0/16")
 	cgnat100    = netip.MustParsePrefix("100.64.0.0/10")
+	ula6        = netip.MustParsePrefix("fc00::/7")
+	reserved6   = netip.MustParsePrefix("fd7a:5a5e::/32")
 )
 
-// validateRoute checks that p is an IPv4 prefix within private ranges (10/8, 172.16/12, 192.168/16)
-// with prefix length 16..32, and never 100.64.0.0/10.
+// validateRoute checks that p is either:
+//   - an IPv4 prefix within private ranges (10/8, 172.16/12, 192.168/16) with prefix length 16..32,
+//     never 100.64.0.0/10; or
+//   - an IPv6 unique local prefix within fc00::/7 with prefix length 48..128,
+//     never overlapping fd7a:5a5e::/32 (reserved for the tunnel pool and dev network).
 func validateRoute(p netip.Prefix) error {
-	if !p.IsValid() || !p.Addr().Is4() {
-		return fmt.Errorf("%w: must be a valid IPv4 prefix", ErrInvalidRoute)
-	}
-	bits := p.Bits()
-	if bits < 16 || bits > 32 {
-		return fmt.Errorf("%w: prefix length %d must be between 16 and 32", ErrInvalidRoute, bits)
+	if !p.IsValid() {
+		return fmt.Errorf("%w: must be a valid IPv4 or IPv6 prefix", ErrInvalidRoute)
 	}
 	addr := p.Addr()
-	if cgnat100.Contains(addr) {
-		return fmt.Errorf("%w: 100.64.0.0/10 is reserved for tunnel addresses", ErrInvalidRoute)
+	if addr.Is4() {
+		bits := p.Bits()
+		if bits < 16 || bits > 32 {
+			return fmt.Errorf("%w: prefix length %d must be between 16 and 32", ErrInvalidRoute, bits)
+		}
+		if cgnat100.Contains(addr) {
+			return fmt.Errorf("%w: 100.64.0.0/10 is reserved for tunnel addresses", ErrInvalidRoute)
+		}
+		if !rfc1918_10.Contains(addr) && !rfc1918_172.Contains(addr) && !rfc1918_192.Contains(addr) {
+			return fmt.Errorf("%w: %s is not in IPv4 private ranges (10/8, 172.16/12, 192.168/16)", ErrInvalidRoute, p)
+		}
+		return nil
 	}
-	if !rfc1918_10.Contains(addr) && !rfc1918_172.Contains(addr) && !rfc1918_192.Contains(addr) {
-		return fmt.Errorf("%w: %s is not in IPv4 private ranges (10/8, 172.16/12, 192.168/16)", ErrInvalidRoute, p)
+	if addr.Is4In6() {
+		return fmt.Errorf("%w: %s is an IPv4-mapped IPv6 prefix", ErrInvalidRoute, p)
+	}
+	bits := p.Bits()
+	if bits < 48 || bits > 128 {
+		return fmt.Errorf("%w: prefix length %d must be between 48 and 128", ErrInvalidRoute, bits)
+	}
+	if !ula6.Contains(addr) {
+		return fmt.Errorf("%w: %s is not in IPv6 ULA range (fc00::/7)", ErrInvalidRoute, p)
+	}
+	if p.Overlaps(reserved6) {
+		return fmt.Errorf("%w: %s overlaps reserved range %s", ErrInvalidRoute, p, reserved6)
 	}
 	return nil
+}
+
+// routesOverlap reports whether a and b overlap. IPv4 and IPv6 prefixes never overlap.
+func routesOverlap(a, b netip.Prefix) bool {
+	if a.Addr().Is4() != b.Addr().Is4() {
+		return false
+	}
+	return a.Overlaps(b)
 }
 
 func normalizeAndCheckInternalOverlap(cidrs []netip.Prefix) ([]netip.Prefix, error) {
@@ -61,7 +90,7 @@ func normalizeAndCheckInternalOverlap(cidrs []netip.Prefix) ([]netip.Prefix, err
 	}
 	for i := 0; i < len(unique); i++ {
 		for j := i + 1; j < len(unique); j++ {
-			if unique[i].Overlaps(unique[j]) {
+			if routesOverlap(unique[i], unique[j]) {
 				return nil, fmt.Errorf("%w: %s overlaps with %s", ErrRouteOverlap, unique[i], unique[j])
 			}
 		}
@@ -71,7 +100,8 @@ func normalizeAndCheckInternalOverlap(cidrs []netip.Prefix) ([]netip.Prefix, err
 
 // SetDeviceRoutes replaces the authorised CIDRs for deviceID of tenantID in one transaction.
 // It refuses any CIDR that overlaps a CIDR of ANOTHER device in ANY tenant with ErrRouteOverlap.
-// Only IPv4 private ranges (10/8, 172.16/12, 192.168/16) with prefix length 16..32 are accepted.
+// Accepted ranges are IPv4 private prefixes (10/8, 172.16/12, 192.168/16) with length 16..32
+// and IPv6 ULA prefixes (fc00::/7, outside fd7a:5a5e::/32) with length 48..128.
 func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, cidrs []netip.Prefix) error {
 	norm, err := normalizeAndCheckInternalOverlap(cidrs)
 	if err != nil {
@@ -108,7 +138,7 @@ func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, 
 					continue
 				}
 				for _, p := range norm {
-					if p.Overlaps(otherP) {
+					if routesOverlap(p, otherP) {
 						return fmt.Errorf("%w: %s overlaps %s of device %s", ErrRouteOverlap, p, otherCIDR, otherDev)
 					}
 				}

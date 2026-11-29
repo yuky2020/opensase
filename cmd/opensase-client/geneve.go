@@ -244,20 +244,20 @@ type geneveIngress struct {
 	cancel context.CancelFunc
 	wg     sync.WaitGroup
 
-	mu                     sync.Mutex
-	accepted               uint64
-	droppedMalformedGeneve uint64
-	droppedNonIPv4Proto    uint64
-	droppedMalformedIP     uint64
-	droppedNonIPv4Version  uint64
-	droppedOutsideCIDR     uint64
-	droppedTUNWrite        uint64
-	returnAccepted         uint64
-	droppedUnknownReturn   uint64
-	droppedReturnParse     uint64
-	droppedEncapErr        uint64
-	droppedUDPSend         uint64
-	droppedReasons         map[string]bool
+	mu                      sync.Mutex
+	accepted                uint64
+	droppedMalformedGeneve  uint64
+	droppedUnsupportedProto uint64
+	droppedMalformedIP      uint64
+	droppedProtoMismatch    uint64
+	droppedOutsideCIDR      uint64
+	droppedTUNWrite         uint64
+	returnAccepted          uint64
+	droppedUnknownReturn    uint64
+	droppedReturnParse      uint64
+	droppedEncapErr         uint64
+	droppedUDPSend          uint64
+	droppedReasons          map[string]bool
 }
 
 func newGeneveIngress(conn packetConn, dev packetDev, cidrs []netip.Prefix, log *slog.Logger, maxFlows int) *geneveIngress {
@@ -327,12 +327,12 @@ func (g *geneveIngress) recordDrop(reason string, src, dst netip.Addr) {
 	switch reason {
 	case "malformed_geneve":
 		g.droppedMalformedGeneve++
-	case "non_ipv4_proto":
-		g.droppedNonIPv4Proto++
+	case "unsupported_proto":
+		g.droppedUnsupportedProto++
 	case "malformed_ip":
 		g.droppedMalformedIP++
-	case "non_ipv4_version":
-		g.droppedNonIPv4Version++
+	case "proto_version_mismatch":
+		g.droppedProtoMismatch++
 	case "outside_cidr":
 		g.droppedOutsideCIDR++
 	case "tun_write":
@@ -370,9 +370,15 @@ func (g *geneveIngress) handleReceive(datagram []byte, sender net.Addr) {
 		g.recordDrop("malformed_geneve", netip.Addr{}, netip.Addr{})
 		return
 	}
-	if hdr.Protocol != geneve.ProtoIPv4 {
+	var wantVersion uint8
+	switch hdr.Protocol {
+	case geneve.ProtoIPv4:
+		wantVersion = 4
+	case geneve.ProtoIPv6:
+		wantVersion = 6
+	default:
 		src, dst := ipAddrs(inner)
-		g.recordDrop("non_ipv4_proto", src, dst)
+		g.recordDrop("unsupported_proto", src, dst)
 		return
 	}
 	var pkt packet.Packet
@@ -381,8 +387,8 @@ func (g *geneveIngress) handleReceive(datagram []byte, sender net.Addr) {
 		g.recordDrop("malformed_ip", src, dst)
 		return
 	}
-	if pkt.Version != 4 {
-		g.recordDrop("non_ipv4_version", pkt.Src, pkt.Dst)
+	if pkt.Version != wantVersion {
+		g.recordDrop("proto_version_mismatch", pkt.Src, pkt.Dst)
 		return
 	}
 	allowed := false
@@ -444,7 +450,7 @@ func (g *geneveIngress) txLoop() {
 
 func (g *geneveIngress) handleReturn(packetBytes []byte, encapBuf []byte) {
 	var pkt packet.Packet
-	if err := packet.Parse(packetBytes, &pkt); err != nil || pkt.Version != 4 {
+	if err := packet.Parse(packetBytes, &pkt); err != nil || (pkt.Version != 4 && pkt.Version != 6) {
 		src, dst := ipAddrs(packetBytes)
 		g.recordDrop("return_parse", src, dst)
 		return
@@ -513,9 +519,9 @@ func (g *geneveIngress) logStats() {
 	acc := g.accepted
 	retAcc := g.returnAccepted
 	dMalformed := g.droppedMalformedGeneve
-	dNonIPv4 := g.droppedNonIPv4Proto
+	dUnsupportedProto := g.droppedUnsupportedProto
 	dMalformedIP := g.droppedMalformedIP
-	dNon4Ver := g.droppedNonIPv4Version
+	dProtoMismatch := g.droppedProtoMismatch
 	dOutside := g.droppedOutsideCIDR
 	dTUN := g.droppedTUNWrite
 	dUnknown := g.droppedUnknownReturn
@@ -532,9 +538,9 @@ func (g *geneveIngress) logStats() {
 		"accepted", acc,
 		"return_accepted", retAcc,
 		"dropped_malformed_geneve", dMalformed,
-		"dropped_non_ipv4_proto", dNonIPv4,
+		"dropped_unsupported_proto", dUnsupportedProto,
 		"dropped_malformed_ip", dMalformedIP,
-		"dropped_non_ipv4_version", dNon4Ver,
+		"dropped_proto_version_mismatch", dProtoMismatch,
 		"dropped_outside_cidr", dOutside,
 		"dropped_tun_write", dTUN,
 		"dropped_unknown_return", dUnknown,

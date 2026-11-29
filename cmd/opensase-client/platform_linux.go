@@ -26,10 +26,15 @@ type gatewayConfig struct {
 
 func setupGatewayPlatform(ctx context.Context, cfg gatewayConfig, log *slog.Logger) (func(), error) {
 	dns := netip.MustParseAddr("100.64.0.1")
+	var dns6 netip.Addr // the Edge's IPv6 resolver, when the Edge has IPv6 (issue #92)
 	for _, d := range cfg.dns {
-		if a, err := netip.ParseAddr(d); err == nil && a.Is4() {
+		a, err := netip.ParseAddr(d)
+		switch {
+		case err != nil:
+		case a.Is4() && dns == netip.MustParseAddr("100.64.0.1"):
 			dns = a
-			break
+		case a.Is6() && !a.Is4In6() && !dns6.IsValid():
+			dns6 = a
 		}
 	}
 	var gnvCloser func()
@@ -43,7 +48,7 @@ func setupGatewayPlatform(ctx context.Context, cfg gatewayConfig, log *slog.Logg
 		gnvCloser = func() { _ = gnvIngress.Close() }
 		log.Info("geneve ingress active", "listen", cfg.geneveListen, "tun", geneveTUNName)
 	}
-	cleanup, err := setupGateway(ctx, cfg.name, cfg.gwCIDRs, dns, log, cfg.gatewayRouted, gnvDev, cfg.gnvCIDRs)
+	cleanup, err := setupGateway(ctx, cfg.name, cfg.gwCIDRs, dns, log, cfg.gatewayRouted, gnvDev, cfg.gnvCIDRs, dns6)
 	if err != nil {
 		if gnvCloser != nil {
 			gnvCloser()

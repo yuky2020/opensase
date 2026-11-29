@@ -57,6 +57,7 @@ type meshDiscovery interface {
 type meshConfig struct {
 	port       uint16              // UDP port; TLS on port+1. 0 = choose (decision 5)
 	localAddrs func() []netip.Addr // LAN addresses for candidates; nil = net.InterfaceAddrs
+	bypass     meshBypassFunc      // hook for public candidates (ADR-0034); nil = engine hook or none
 	retry      time.Duration       // default 2 min
 	handshake  time.Duration       // WireGuard handshake wait per candidate, default 5 s
 	rotate     time.Duration       // PSK rotation by the initiator, default 30 min
@@ -97,6 +98,7 @@ type meshPeerState struct {
 	epoch     uint64
 	endpoint  netip.AddrPort
 	candKind  string
+	bypassIP  netip.Addr
 	nextTry   time.Time
 	nextRot   time.Time
 	dialing   bool
@@ -241,10 +243,15 @@ type meshManager struct {
 	live    atomic.Pointer[meshLiveState]
 
 	// Lock ordering: always ipcMu before mu, never mu before ipcMu.
+	// bypassMu is a leaf lock; never acquire ipcMu or mu while holding bypassMu.
 	ipcMu      sync.Mutex
 	mu         sync.Mutex
 	discovered map[string]*meshDiscoveredPeer
 	links      map[string]*meshPeerState
+
+	bypassSlot *atomic.Pointer[meshBypassFunc]
+	bypassMu   sync.Mutex
+	bypass     map[netip.Addr]int
 
 	workWG sync.WaitGroup
 }
@@ -274,6 +281,12 @@ func newMeshManager(en *enrollment, fw *firewall.FilteringTUN, mt *meshTUN, disc
 	if cfg.rotate <= 0 {
 		cfg.rotate = meshDefaultRotate
 	}
+	var bypassSlot *atomic.Pointer[meshBypassFunc]
+	if cfg.bypass == nil {
+		if cp, ok := disc.(cpMeshDiscovery); ok && cp.id != nil {
+			bypassSlot = cp.id.meshBypass
+		}
+	}
 	m := &meshManager{
 		en:         en,
 		fw:         fw,
@@ -286,6 +299,8 @@ func newMeshManager(en *enrollment, fw *firewall.FilteringTUN, mt *meshTUN, disc
 		cfg:        cfg,
 		discovered: make(map[string]*meshDiscoveredPeer),
 		links:      make(map[string]*meshPeerState),
+		bypassSlot: bypassSlot,
+		bypass:     make(map[netip.Addr]int),
 	}
 	m.live.Store(&meshLiveState{})
 	return m
@@ -369,6 +384,7 @@ func (m *meshManager) run(ctx context.Context) {
 		clear(m.links)
 		clear(m.discovered)
 		m.mu.Unlock()
+		m.clearBypasses()
 	}()
 
 	m.log.Info("mesh manager started", "udpPort", port, "tlsPort", port+1)
@@ -591,9 +607,10 @@ func (m *meshManager) syncPeers(ctx context.Context) time.Duration {
 	}
 
 	var (
-		toCancel   []context.CancelFunc
-		toRemove   [][32]byte
-		removedIDs []string
+		toCancel        []context.CancelFunc
+		toRemove        [][32]byte
+		removedIDs      []string
+		toReleaseBypass []netip.Addr
 	)
 	m.ipcMu.Lock()
 	m.mu.Lock()
@@ -609,6 +626,10 @@ func (m *meshManager) syncPeers(ctx context.Context) time.Duration {
 				toRemove = append(toRemove, st.wgPub)
 				removedIDs = append(removedIDs, id)
 			}
+			if st.bypassIP.IsValid() {
+				toReleaseBypass = append(toReleaseBypass, st.bypassIP)
+				st.bypassIP = netip.Addr{}
+			}
 			delete(m.links, id)
 		}
 	}
@@ -623,6 +644,9 @@ func (m *meshManager) syncPeers(ctx context.Context) time.Duration {
 
 	for _, c := range toCancel {
 		c()
+	}
+	for _, addr := range toReleaseBypass {
+		m.releaseBypass(addr)
 	}
 	for _, id := range removedIDs {
 		m.log.Info("mesh direct link torn down", "peer", id)
@@ -685,6 +709,13 @@ func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
 		return
 	}
 
+	var oldBypass netip.Addr
+	defer func() {
+		if oldBypass.IsValid() {
+			m.releaseBypass(oldBypass)
+		}
+	}()
+
 	m.ipcMu.Lock()
 	defer m.ipcMu.Unlock()
 
@@ -734,6 +765,10 @@ func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
 	if updateOnly && m.links[keys.PeerDeviceID] == existing {
 		existing.epoch = keys.Epoch
 	} else {
+		if prev := m.links[keys.PeerDeviceID]; prev != nil && prev.bypassIP.IsValid() {
+			oldBypass = prev.bypassIP
+			prev.bypassIP = netip.Addr{}
+		}
 		m.links[keys.PeerDeviceID] = &meshPeerState{
 			deviceID:   keys.PeerDeviceID,
 			wgPub:      keys.PeerWGPub,
@@ -836,66 +871,9 @@ func (m *meshManager) connectPeer(ctx context.Context, cancel context.CancelFunc
 		if ctx.Err() != nil {
 			return
 		}
-		tlsAddr := netip.AddrPortFrom(cand.udp.Addr(), cand.udp.Port()+1).String()
-		dialCtx, dialCancel := context.WithTimeout(ctx, meshDialTimeout)
-		conn, err := d.DialContext(dialCtx, "tcp", tlsAddr)
-		dialCancel()
-		if err != nil {
-			if ctx.Err() == nil {
-				m.log.Debug("mesh candidate dial failed", "peer", peerID, "kind", cand.kind, "err", err)
-			}
-			continue
-		}
-
-		linkID, err := newMeshLinkID()
-		if err != nil {
-			_ = conn.Close()
-			continue
-		}
-		keys, err := meshInitiate(ctx, conn, m.en, peerID, m.wgPub, linkID, 0, m.peerCheck)
-		_ = conn.Close()
-		if err != nil {
-			clear(keys.PSK[:])
-			if ctx.Err() == nil {
-				m.log.Debug("mesh candidate handshake failed", "peer", peerID, "kind", cand.kind, "err", err)
-			}
-			continue
-		}
-
-		if !m.installInitiatorPeer(ctx, st, keys, cand.udp) {
-			clear(keys.PSK[:])
-			if ctx.Err() != nil {
-				return
-			}
-			continue
-		}
-		clear(keys.PSK[:])
-
-		if m.waitForHandshake(ctx, st.wgPub, m.cfg.handshake) {
-			m.mu.Lock()
-			active := m.links[peerID] == st && ctx.Err() == nil
-			if active {
-				st.initiator = true
-				st.linkID = linkID
-				st.epoch = 0
-				st.endpoint = cand.udp
-				st.candKind = cand.kind
-				st.nextTry = time.Time{}
-				st.nextRot = time.Now().Add(m.cfg.rotate)
-			}
-			m.mu.Unlock()
-			if active {
-				m.refreshLive()
-				m.log.Info("mesh direct link established", "peer", peerID, "kind", cand.kind)
-			}
+		if m.tryCandidate(ctx, &d, st, cand) {
 			return
 		}
-
-		if ctx.Err() != nil {
-			return
-		}
-		m.log.Debug("mesh WireGuard handshake timed out", "peer", peerID, "kind", cand.kind)
-		m.removeInitiatorPeer(st)
 	}
 
 	m.mu.Lock()
@@ -903,6 +881,158 @@ func (m *meshManager) connectPeer(ctx context.Context, cancel context.CancelFunc
 		st.nextTry = time.Now().Add(m.cfg.retry)
 	}
 	m.mu.Unlock()
+}
+
+func (m *meshManager) tryCandidate(ctx context.Context, d *net.Dialer, st *meshPeerState, cand meshCandidateTarget) bool {
+	peerID := st.deviceID
+	var bypassIP netip.Addr
+	if cand.kind == api.MeshCandidatePublic {
+		addr := cand.udp.Addr()
+		ok, err := m.acquireBypass(addr)
+		if err != nil {
+			if ctx.Err() == nil {
+				m.log.Debug("mesh public candidate bypass failed", "peer", peerID, "addr", addr, "err", err)
+			}
+			return false
+		}
+		if ok {
+			bypassIP = addr
+		}
+	}
+	keepBypass := false
+	defer func() {
+		if !keepBypass && bypassIP.IsValid() {
+			m.releaseBypass(bypassIP)
+		}
+	}()
+
+	tlsAddr := netip.AddrPortFrom(cand.udp.Addr(), cand.udp.Port()+1).String()
+	dialCtx, dialCancel := context.WithTimeout(ctx, meshDialTimeout)
+	conn, err := d.DialContext(dialCtx, "tcp", tlsAddr)
+	dialCancel()
+	if err != nil {
+		if ctx.Err() == nil {
+			m.log.Debug("mesh candidate dial failed", "peer", peerID, "kind", cand.kind, "err", err)
+		}
+		return false
+	}
+
+	linkID, err := newMeshLinkID()
+	if err != nil {
+		_ = conn.Close()
+		return false
+	}
+	keys, err := meshInitiate(ctx, conn, m.en, peerID, m.wgPub, linkID, 0, m.peerCheck)
+	_ = conn.Close()
+	if err != nil {
+		clear(keys.PSK[:])
+		if ctx.Err() == nil {
+			m.log.Debug("mesh candidate handshake failed", "peer", peerID, "kind", cand.kind, "err", err)
+		}
+		return false
+	}
+
+	if !m.installInitiatorPeer(ctx, st, keys, cand.udp) {
+		clear(keys.PSK[:])
+		return ctx.Err() != nil
+	}
+	clear(keys.PSK[:])
+
+	if m.waitForHandshake(ctx, st.wgPub, m.cfg.handshake) {
+		m.mu.Lock()
+		active := m.links[peerID] == st && ctx.Err() == nil
+		if active {
+			st.initiator = true
+			st.linkID = linkID
+			st.epoch = 0
+			st.endpoint = cand.udp
+			st.candKind = cand.kind
+			st.bypassIP = bypassIP
+			st.nextTry = time.Time{}
+			st.nextRot = time.Now().Add(m.cfg.rotate)
+			keepBypass = true
+		}
+		m.mu.Unlock()
+		if active {
+			m.refreshLive()
+			m.log.Info("mesh direct link established", "peer", peerID, "kind", cand.kind)
+		}
+		return true
+	}
+
+	if ctx.Err() != nil {
+		return true
+	}
+	m.log.Debug("mesh WireGuard handshake timed out", "peer", peerID, "kind", cand.kind)
+	m.removeInitiatorPeer(st)
+	return false
+}
+
+func (m *meshManager) bypassHook() meshBypassFunc {
+	if m.cfg.bypass != nil {
+		return m.cfg.bypass
+	}
+	if m.bypassSlot != nil {
+		if fn := m.bypassSlot.Load(); fn != nil {
+			return *fn
+		}
+	}
+	return nil
+}
+
+func (m *meshManager) acquireBypass(addr netip.Addr) (bool, error) {
+	addr = addr.Unmap()
+	m.bypassMu.Lock()
+	defer m.bypassMu.Unlock()
+	fn := m.bypassHook()
+	if fn == nil {
+		return false, nil
+	}
+	if n := m.bypass[addr]; n > 0 {
+		m.bypass[addr] = n + 1
+		return true, nil
+	}
+	if err := fn(addr, true); err != nil {
+		return false, err
+	}
+	if m.bypass == nil {
+		m.bypass = make(map[netip.Addr]int)
+	}
+	m.bypass[addr] = 1
+	return true, nil
+}
+
+func (m *meshManager) releaseBypass(addr netip.Addr) {
+	addr = addr.Unmap()
+	m.bypassMu.Lock()
+	defer m.bypassMu.Unlock()
+	n := m.bypass[addr]
+	if n <= 0 {
+		return
+	}
+	if n > 1 {
+		m.bypass[addr] = n - 1
+		return
+	}
+	delete(m.bypass, addr)
+	if fn := m.bypassHook(); fn != nil {
+		_ = fn(addr, false)
+	}
+}
+
+func (m *meshManager) clearBypasses() {
+	m.bypassMu.Lock()
+	defer m.bypassMu.Unlock()
+	if len(m.bypass) == 0 {
+		return
+	}
+	fn := m.bypassHook()
+	for addr := range m.bypass {
+		delete(m.bypass, addr)
+		if fn != nil {
+			_ = fn(addr, false)
+		}
+	}
 }
 
 func (m *meshManager) installInitiatorPeer(ctx context.Context, st *meshPeerState, keys meshLinkKeys, ep netip.AddrPort) bool {

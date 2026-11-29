@@ -1256,3 +1256,311 @@ func TestEngineMeshWiring(t *testing.T) {
 		}
 	})
 }
+
+type meshBypassEvent struct {
+	addr netip.Addr
+	add  bool
+}
+
+type fakeMeshBypass struct {
+	mu     sync.Mutex
+	events []meshBypassEvent
+	active map[netip.Addr]int
+	addErr error
+}
+
+func (f *fakeMeshBypass) hook(addr netip.Addr, add bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.events = append(f.events, meshBypassEvent{addr: addr, add: add})
+	if add {
+		if f.addErr != nil {
+			return f.addErr
+		}
+		if f.active == nil {
+			f.active = make(map[netip.Addr]int)
+		}
+		f.active[addr]++
+		return nil
+	}
+	f.active[addr]--
+	if f.active[addr] <= 0 {
+		delete(f.active, addr)
+	}
+	return nil
+}
+
+func (f *fakeMeshBypass) snapshot() ([]meshBypassEvent, map[netip.Addr]int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	ev := append([]meshBypassEvent(nil), f.events...)
+	act := make(map[netip.Addr]int, len(f.active))
+	for k, v := range f.active {
+		act[k] = v
+	}
+	return ev, act
+}
+
+func (f *fakeMeshBypass) countActive(addr netip.Addr) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.active[addr]
+}
+
+func TestMeshBypassHook(t *testing.T) {
+	loopback := netip.MustParseAddr("127.0.0.1")
+
+	t.Run("candidate dialing", func(t *testing.T) {
+		tests := []struct {
+			name            string
+			kind            string
+			addErr          error
+			wantDial        bool
+			wantActiveAtAcc int
+			wantEvents      []meshBypassEvent
+		}{
+			{
+				name:            "public candidate adds before dial and removes after failure",
+				kind:            api.MeshCandidatePublic,
+				wantDial:        true,
+				wantActiveAtAcc: 1,
+				wantEvents: []meshBypassEvent{
+					{addr: loopback, add: true},
+					{addr: loopback, add: false},
+				},
+			},
+			{
+				name:       "public candidate skipped when add fails",
+				kind:       api.MeshCandidatePublic,
+				addErr:     errors.New("no physical gateway"),
+				wantDial:   false,
+				wantEvents: []meshBypassEvent{{addr: loopback, add: true}},
+			},
+			{
+				name:            "LAN candidate never calls hook",
+				kind:            api.MeshCandidateLAN,
+				wantDial:        true,
+				wantActiveAtAcc: 0,
+			},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				tp := newMeshTestPKI(t)
+				hub := newFakeMeshHub(60)
+				portA := allocTestPortPair(t)
+				peerPort := allocTestPortPair(t, portA)
+
+				rec := &fakeMeshBypass{addErr: tc.addErr}
+
+				tcpLn, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", peerPort+1))
+				if err != nil {
+					t.Fatalf("listen tcp4: %v", err)
+				}
+				var dialed atomic.Bool
+				activeAtAccept := make(chan int, 1)
+				var srvWG sync.WaitGroup
+				srvWG.Add(1)
+				go func() {
+					defer srvWG.Done()
+					conn, aerr := tcpLn.Accept()
+					if aerr != nil {
+						return
+					}
+					dialed.Store(true)
+					// Read active state before closing conn so meshInitiate is still waiting.
+					activeAtAccept <- rec.countActive(loopback)
+					_ = conn.Close()
+				}()
+				defer func() {
+					_ = tcpLn.Close()
+					srvWG.Wait()
+				}()
+
+				devB := tp.newDevice(t, "acme", "dev-b")
+				hub.register(fakeMeshPeerSpec{
+					deviceID:      devB.deviceID,
+					userID:        "user-b",
+					tunnel4:       netip.MustParseAddr("100.64.0.9"),
+					tunnel6:       netip.MustParseAddr("fd7a:5a5e::9"),
+					certSerial:    devB.serial(),
+					overrideWGPub: base64.StdEncoding.EncodeToString(devB.wgPub[:]),
+					overrideCands: []api.MeshCandidate{{
+						Addr: netip.AddrPortFrom(loopback, peerPort).String(),
+						Kind: tc.kind,
+					}},
+				})
+
+				cfg := meshConfig{
+					retry:     30 * time.Second,
+					handshake: 300 * time.Millisecond,
+					rotate:    30 * time.Minute,
+					bypass:    rec.hook,
+				}
+				nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
+					netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), portA, nil, cfg)
+
+				if tc.wantDial {
+					select {
+					case gotActive := <-activeAtAccept:
+						if gotActive != tc.wantActiveAtAcc {
+							t.Fatalf("active bypass count during dial = %d, want %d", gotActive, tc.wantActiveAtAcc)
+						}
+					case <-time.After(5 * time.Second):
+						t.Fatal("timeout waiting for TCP dial to candidate")
+					}
+					waitUntil(t, "hook events settled", func() bool {
+						ev, act := rec.snapshot()
+						return len(ev) == len(tc.wantEvents) && len(act) == 0
+					})
+				} else {
+					waitUntil(t, "add hook attempted", func() bool {
+						ev, _ := rec.snapshot()
+						return len(ev) >= len(tc.wantEvents)
+					})
+					time.Sleep(150 * time.Millisecond)
+					if dialed.Load() {
+						t.Fatal("candidate was dialed despite bypass add failure")
+					}
+				}
+
+				nodeA.stop()
+
+				gotEvents, gotActive := rec.snapshot()
+				if !slices.Equal(gotEvents, tc.wantEvents) {
+					t.Errorf("hook events = %+v, want %+v", gotEvents, tc.wantEvents)
+				}
+				if len(gotActive) != 0 {
+					t.Errorf("active bypass routes remaining: %v", gotActive)
+				}
+			})
+		}
+	})
+
+	t.Run("established public link teardown and manager exit", func(t *testing.T) {
+		tests := []struct {
+			name             string
+			removePeerBefore bool
+		}{
+			{name: "manager exit removes everything it added", removePeerBefore: false},
+			{name: "peer teardown removes route once and exit does not double-remove", removePeerBefore: true},
+		}
+
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				tp := newMeshTestPKI(t)
+				hub := newFakeMeshHub(1)
+				portA := allocTestPortPair(t)
+				portB := allocTestPortPair(t, portA)
+
+				grant := []policy.MeshGrant{{RuleID: "all", FromAll: true}}
+				baseCfg := meshConfig{
+					retry:     200 * time.Millisecond,
+					handshake: 3 * time.Second,
+					rotate:    30 * time.Minute,
+				}
+				nodeB := newMeshTestNode(t, tp, hub, "acme", "dev-b", "user-b",
+					netip.MustParseAddr("100.64.0.9"), netip.MustParseAddr("fd7a:5a5e::9"), portB, grant, baseCfg)
+
+				// Expose nodeB's endpoint as a public candidate so nodeA uses the bypass hook.
+				hub.mu.Lock()
+				hub.specs["dev-b"].overrideCands = []api.MeshCandidate{{
+					Addr: netip.AddrPortFrom(loopback, portB).String(),
+					Kind: api.MeshCandidatePublic,
+				}}
+				hub.mu.Unlock()
+
+				rec := &fakeMeshBypass{}
+				cfgA := baseCfg
+				cfgA.bypass = rec.hook
+				nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
+					netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), portA, grant, cfgA)
+
+				waitUntil(t, "public direct link up", func() bool {
+					return nodeA.mgr.linkUp(nodeB.ip4) && nodeB.mgr.linkUp(nodeA.ip4)
+				})
+
+				evWhileUp, actWhileUp := rec.snapshot()
+				if len(evWhileUp) == 0 || evWhileUp[len(evWhileUp)-1] != (meshBypassEvent{addr: loopback, add: true}) || actWhileUp[loopback] != 1 {
+					t.Fatalf("while link up: events=%+v active=%v, want trailing add and active=1", evWhileUp, actWhileUp)
+				}
+				addsWhileUp := 0
+				removesWhileUp := 0
+				for _, ev := range evWhileUp {
+					if ev.addr != loopback {
+						t.Fatalf("unexpected bypass address %s, want %s", ev.addr, loopback)
+					}
+					if ev.add {
+						addsWhileUp++
+					} else {
+						removesWhileUp++
+					}
+				}
+				if addsWhileUp != removesWhileUp+1 {
+					t.Fatalf("while link up: adds=%d removes=%d, want adds=removes+1 (events=%+v)", addsWhileUp, removesWhileUp, evWhileUp)
+				}
+
+				wantDone := append(append([]meshBypassEvent(nil), evWhileUp...), meshBypassEvent{addr: loopback, add: false})
+
+				if tc.removePeerBefore {
+					hub.setHidden("dev-b", true)
+					waitUntil(t, "public link torn down and bypass removed", func() bool {
+						return !nodeA.mgr.linkUp(nodeB.ip4) && rec.countActive(loopback) == 0
+					})
+					evAfterTeardown, actAfterTeardown := rec.snapshot()
+					if !slices.Equal(evAfterTeardown, wantDone) || len(actAfterTeardown) != 0 {
+						t.Fatalf("after peer teardown: events=%+v active=%v, want %+v empty", evAfterTeardown, actAfterTeardown, wantDone)
+					}
+				}
+
+				nodeA.stop()
+
+				gotEvents, gotActive := rec.snapshot()
+				if !slices.Equal(gotEvents, wantDone) {
+					t.Errorf("events after exit = %+v, want %+v", gotEvents, wantDone)
+				}
+				if len(gotActive) != 0 {
+					t.Errorf("active bypass routes after exit: %v", gotActive)
+				}
+			})
+		}
+	})
+
+	t.Run("Engine.SetMeshBypassHook wires and clears hook on manager", func(t *testing.T) {
+		fc := newFakeCloud(t)
+		e, _ := newTestEngine(t, fc)
+		if err := e.Enroll(fc.cp.URL, "pk-good", "pixel"); err != nil {
+			t.Fatal(err)
+		}
+		id := e.en.Load()
+		rec := &fakeMeshBypass{}
+		e.SetMeshBypassHook(rec.hook)
+
+		mgr := newMeshManager(
+			id.enrollment, nil, nil, cpMeshDiscovery{id: id},
+			netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"),
+			nil, slog.New(slog.DiscardHandler), meshConfig{},
+		)
+		target := netip.MustParseAddr("198.51.100.10")
+		ok, err := mgr.acquireBypass(target)
+		if err != nil || !ok {
+			t.Fatalf("acquireBypass = (%v, %v), want (true, nil)", ok, err)
+		}
+		mgr.releaseBypass(target)
+
+		e.SetMeshBypassHook(nil)
+		ok, err = mgr.acquireBypass(target)
+		if err != nil || ok {
+			t.Fatalf("acquireBypass after nil clear = (%v, %v), want (false, nil)", ok, err)
+		}
+
+		gotEvents, gotActive := rec.snapshot()
+		want := []meshBypassEvent{
+			{addr: target, add: true},
+			{addr: target, add: false},
+		}
+		if !slices.Equal(gotEvents, want) || len(gotActive) != 0 {
+			t.Fatalf("events=%+v active=%v, want %+v empty", gotEvents, gotActive, want)
+		}
+	})
+}

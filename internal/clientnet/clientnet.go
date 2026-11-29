@@ -27,6 +27,9 @@ type Config struct {
 	// MeshMark, when non-zero, configures Linux policy routing and the kill switch
 	// so sockets marked with SO_MARK=MeshMark leave via the physical interface (ADR-0034).
 	MeshMark uint32
+	// MeshBypass, when non-nil, is configured on Windows to add and remove physical
+	// host routes for direct-link peers' public addresses (ADR-0034).
+	MeshBypass *MeshBypass
 }
 
 // Configure configures the TUN device, addresses, routes, and DNS.

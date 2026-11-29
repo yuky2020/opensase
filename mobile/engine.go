@@ -108,6 +108,8 @@ type Engine struct {
 	postureMu sync.RWMutex
 	posture   *api.Posture
 
+	meshBypass atomic.Pointer[meshBypassFunc]
+
 	// Options for tests and the headless Linux client.
 	flowInterval           time.Duration
 	pollWait               int // seconds
@@ -125,14 +127,17 @@ type Engine struct {
 	postureDelay           time.Duration
 }
 
+type meshBypassFunc = func(addr netip.Addr, add bool) error
+
 // identity is the enrolled device plus its Control Plane client. Every cp connection must
 // prove spiffe://opensase/controlplane; tr is swapped when the certificate is renewed.
 type identity struct {
 	*enrollment
-	cp    *http.Client
-	tr    *swapTransport
-	keys  atomic.Pointer[map[string]ed25519.PublicKey] // snapshot keys; refreshed from /v1/pki/ca
-	edges atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
+	cp         *http.Client
+	tr         *swapTransport
+	keys       atomic.Pointer[map[string]ed25519.PublicKey] // snapshot keys; refreshed from /v1/pki/ca
+	edges      atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
+	meshBypass *atomic.Pointer[meshBypassFunc]              // points to Engine.meshBypass
 }
 
 // NewEngine opens (or creates) stateDir and loads any previous enrollment and snapshot.
@@ -194,6 +199,17 @@ func (e *Engine) SetLogHandler(h slog.Handler) {
 	e.log = slog.New(&eventHandler{emit: e.emitRaw, next: h, level: slog.LevelInfo})
 }
 
+// SetMeshBypassHook sets the function the mesh manager calls before it uses a public
+// candidate (add=true) and after it stops using it (add=false). nil clears it. Go-only
+// (not exported by gomobile).
+func (e *Engine) SetMeshBypassHook(fn func(addr netip.Addr, add bool) error) {
+	if fn == nil {
+		e.meshBypass.Store(nil)
+		return
+	}
+	e.meshBypass.Store(&fn)
+}
+
 func (e *Engine) setIdentity(en *enrollment) {
 	if en == nil {
 		e.en.Store(nil)
@@ -201,7 +217,7 @@ func (e *Engine) setIdentity(en *enrollment) {
 	}
 	tr := &swapTransport{}
 	tr.swap(pqTransport(mtlsConfig(en, pki.ServerControlPlane, ""), e.protect, e.hosts, true))
-	id := &identity{enrollment: en, cp: &http.Client{Transport: tr}, tr: tr}
+	id := &identity{enrollment: en, cp: &http.Client{Transport: tr}, tr: tr, meshBypass: &e.meshBypass}
 	keys := snapshotKeys(en.resp.SnapshotKeys)
 	id.keys.Store(&keys)
 	e.loadEdges(id)

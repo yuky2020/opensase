@@ -189,7 +189,7 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 	// From here on the adapter, its DNS, the routing table, the DNS policy rule
 	// and the kill switch are modified in order. Every step pushes its teardown
 	// onto rb so both error rollback and normal disconnect undo in exact LIFO
-	// order: kill switch -> NRPT -> tunnel routes -> bypass routes -> DNS.
+	// order: kill switch -> NRPT -> mesh bypass routes -> tunnel routes -> bypass routes -> DNS.
 	var rb rollbackStack
 	defer func() {
 		if err != nil {
@@ -353,6 +353,49 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 		return nil, err
 	}
 	rb.push(undoRoutes)
+
+	if c.MeshBypass != nil {
+		gwForAddr := func(addr netip.Addr) physicalGateway {
+			if addr.Is4() {
+				return gw4
+			}
+			return gw6
+		}
+		c.MeshBypass.set(
+			func(addr netip.Addr) error {
+				gw := gwForAddr(addr)
+				if !gw.nextHop.IsValid() {
+					return fmt.Errorf("no physical gateway for mesh bypass %s", addr)
+				}
+				prefix := netip.PrefixFrom(addr, addr.BitLen())
+				nextHop := gw.nextHop.Unmap().WithZone("")
+				adopted, err := adoptExisting(gw.luid.AddRoute(prefix, nextHop, 1))
+				if err != nil {
+					return fmt.Errorf("add mesh bypass route %s via %s: %w", prefix, nextHop, err)
+				}
+				if adopted {
+					log.Info("adopted existing mesh bypass route", "prefix", prefix, "gateway", nextHop, "interface", gw.ifIndex)
+					return nil
+				}
+				log.Info("configured mesh bypass route", "prefix", prefix, "gateway", nextHop, "interface", gw.ifIndex)
+				return nil
+			},
+			func(addr netip.Addr) {
+				gw := gwForAddr(addr)
+				if !gw.nextHop.IsValid() {
+					return
+				}
+				prefix := netip.PrefixFrom(addr, addr.BitLen())
+				nextHop := gw.nextHop.Unmap().WithZone("")
+				if err := gw.luid.DeleteRoute(prefix, nextHop); err != nil {
+					log.Warn("delete mesh bypass route failed", "prefix", prefix, "gateway", nextHop, "interface", gw.ifIndex, "err", err)
+				} else {
+					log.Info("removed mesh bypass route", "prefix", prefix, "gateway", nextHop, "interface", gw.ifIndex)
+				}
+			},
+		)
+		rb.push(c.MeshBypass.clear)
+	}
 
 	// The DNS policy rule is set once the tunnel routes exist, so the tunnel
 	// resolvers are reachable as soon as every name is sent to them.

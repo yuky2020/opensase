@@ -355,7 +355,7 @@ func TestMeshTLSHandshakeAndPSK(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			defer sConn.Close()
-			respKeys, respErr = meshRespondTLS(ctx, srvTLS, devB.en, devB.wgPub, checkB)
+			respKeys, respErr = meshRespondTLS(ctx, srvTLS, devB.en, devB.wgPub, checkB, nil)
 		}()
 		initKeys, initErr := meshInitiateTLS(ctx, cliTLS, devA.en, devB.deviceID, devA.wgPub, linkID, 0, checkA)
 		defer clear(initKeys.PSK[:])
@@ -850,7 +850,7 @@ func TestMeshTLSCertificateRenewal(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			defer sConn.Close()
-			respKeys, srvErr = meshRespondTLS(ctx, srvTLS, devB.en, devB.wgPub, dynCheck)
+			respKeys, srvErr = meshRespondTLS(ctx, srvTLS, devB.en, devB.wgPub, dynCheck, nil)
 			if srvErr == nil {
 				if pcs := srvTLS.ConnectionState().PeerCertificates; len(pcs) > 0 {
 					srvSeenSerial = pcs[0].SerialNumber.String()

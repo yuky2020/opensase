@@ -4,16 +4,13 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/netip"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -54,10 +51,6 @@ type fakeEngine struct {
 	postureCalls int
 	lastPosture  string
 	postureErr   error
-
-	meshBypassHook  func(addr netip.Addr, add bool) error
-	meshBypassCalls int
-	onMeshBypass    func(set bool)
 }
 
 func (f *fakeEngine) IsEnrolled() bool {
@@ -142,17 +135,6 @@ func (f *fakeEngine) SetPosture(postureJSON string) error {
 }
 
 func (f *fakeEngine) SetSocketMark(uint32) {}
-
-func (f *fakeEngine) SetMeshBypassHook(fn func(addr netip.Addr, add bool) error) {
-	f.mu.Lock()
-	f.meshBypassHook = fn
-	f.meshBypassCalls++
-	cb := f.onMeshBypass
-	f.mu.Unlock()
-	if cb != nil {
-		cb(fn != nil)
-	}
-}
 
 type fakeNetManager struct {
 	mu          sync.Mutex
@@ -666,129 +648,5 @@ func TestDaemonPosture(t *testing.T) {
 	}
 	if eng.postureCalls <= callsAfterEnroll {
 		t.Fatalf("expected SetPosture call before Start, got %d calls total", eng.postureCalls)
-	}
-}
-
-func TestConnectDisconnectMeshBypassHook(t *testing.T) {
-	tests := []struct {
-		name           string
-		configErr      error
-		connectCount   int
-		disconnectCnt  int
-		wantConnectErr bool
-		wantBypassCfg  bool
-		wantEvents     []string
-		wantHookAfter  bool
-	}{
-		{
-			name:          "connect sets hook and disconnect clears it before undo",
-			connectCount:  1,
-			disconnectCnt: 1,
-			wantBypassCfg: true,
-			wantEvents:    []string{"hook:set", "hook:clear", "undo"},
-		},
-		{
-			name:          "idempotent connect and disconnect do not repeat hook updates",
-			connectCount:  2,
-			disconnectCnt: 2,
-			wantBypassCfg: true,
-			wantEvents:    []string{"hook:set", "hook:clear", "undo"},
-		},
-		{
-			name:          "connected daemon keeps hook installed",
-			connectCount:  1,
-			disconnectCnt: 0,
-			wantBypassCfg: true,
-			wantEvents:    []string{"hook:set"},
-			wantHookAfter: true,
-		},
-		{
-			name:           "configure error does not set hook",
-			configErr:      errors.New("configure failed"),
-			connectCount:   1,
-			disconnectCnt:  0,
-			wantConnectErr: true,
-			wantBypassCfg:  true,
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			var mu sync.Mutex
-			var events []string
-			record := func(ev string) {
-				mu.Lock()
-				events = append(events, ev)
-				mu.Unlock()
-			}
-
-			eng := &fakeEngine{
-				enrolled: true,
-				onMeshBypass: func(set bool) {
-					if set {
-						record("hook:set")
-					} else {
-						record("hook:clear")
-					}
-				},
-			}
-			netMgr := &fakeNetManager{
-				configErr: tc.configErr,
-				onUndo: func() {
-					record("undo")
-				},
-			}
-			d := setupTestDaemon(t, eng, netMgr)
-
-			for i := range tc.connectCount {
-				err := d.Connect(context.Background())
-				if (err != nil) != tc.wantConnectErr {
-					t.Fatalf("Connect #%d: err = %v, wantErr = %v", i+1, err, tc.wantConnectErr)
-				}
-			}
-
-			netMgr.mu.Lock()
-			gotBypass := netMgr.lastCfg.MeshBypass
-			netMgr.mu.Unlock()
-			if (gotBypass != nil) != tc.wantBypassCfg {
-				t.Fatalf("MeshBypass in clientnet.Config non-nil = %v, want %v", gotBypass != nil, tc.wantBypassCfg)
-			}
-
-			if !tc.wantConnectErr {
-				eng.mu.Lock()
-				hook := eng.meshBypassHook
-				eng.mu.Unlock()
-				if hook == nil {
-					t.Fatal("expected non-nil mesh bypass hook after Connect")
-				}
-				probe := netip.MustParseAddr("198.51.100.10")
-				if err := hook(probe, true); err != nil {
-					t.Fatalf("hook add: %v", err)
-				}
-				if err := hook(probe, false); err != nil {
-					t.Fatalf("hook remove: %v", err)
-				}
-			}
-
-			for i := range tc.disconnectCnt {
-				if err := d.Disconnect(); err != nil {
-					t.Fatalf("Disconnect #%d: %v", i+1, err)
-				}
-			}
-
-			eng.mu.Lock()
-			hookAfter := eng.meshBypassHook != nil
-			eng.mu.Unlock()
-			if hookAfter != tc.wantHookAfter {
-				t.Errorf("hook set after test = %v, want %v", hookAfter, tc.wantHookAfter)
-			}
-
-			mu.Lock()
-			gotEvents := append([]string(nil), events...)
-			mu.Unlock()
-			if !slices.Equal(gotEvents, tc.wantEvents) {
-				t.Errorf("events = %v, want %v", gotEvents, tc.wantEvents)
-			}
-		})
 	}
 }

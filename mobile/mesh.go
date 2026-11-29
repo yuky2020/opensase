@@ -13,6 +13,8 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -55,13 +57,14 @@ type meshDiscovery interface {
 }
 
 type meshConfig struct {
-	port       uint16              // UDP port; TLS on port+1. 0 = choose (decision 5)
-	localAddrs func() []netip.Addr // LAN addresses for candidates; nil = net.InterfaceAddrs
-	bypass     meshBypassFunc      // hook for public candidates (ADR-0034); nil = engine hook or none
-	fwmark     uint32              // SO_MARK for the mesh UDP socket (Linux, ADR-0034); 0 = engine value or none
-	retry      time.Duration       // default 2 min
-	handshake  time.Duration       // WireGuard handshake wait per candidate, default 5 s
-	rotate     time.Duration       // PSK rotation by the initiator, default 30 min
+	port          uint16              // UDP port; TLS on port+1. 0 = choose (decision 5)
+	localAddrs    func() []netip.Addr // LAN addresses for candidates; nil = net.InterfaceAddrs
+	bypass        meshBypassFunc      // hook for public candidates (ADR-0034); nil = engine hook or none
+	fwmark        uint32              // SO_MARK for the mesh UDP socket (Linux, ADR-0034); 0 = engine value or none
+	allowLoopback bool                // tests only: accept 127.0.0.1 candidates
+	retry         time.Duration       // default 2 min
+	handshake     time.Duration       // WireGuard handshake wait per candidate, default 5 s
+	rotate        time.Duration       // PSK rotation by the initiator, default 30 min
 }
 
 // meshLiveState is an immutable view of tunnel addresses with a fresh WireGuard handshake,
@@ -102,6 +105,7 @@ type meshPeerState struct {
 	bypassIP  netip.Addr
 	nextTry   time.Time
 	nextRot   time.Time
+	liveAt    time.Time // last time the WireGuard handshake was fresh (or the link was installed)
 	dialing   bool
 	cancel    context.CancelFunc
 }
@@ -646,6 +650,22 @@ func (m *meshManager) syncPeers(ctx context.Context) time.Duration {
 		})
 	}
 
+	// A WireGuard key listed for two devices cannot be trusted for either: one of them
+	// registered the other's key. Neither gets a direct link (the Control Plane refuses such
+	// registrations too).
+	keyOwners := make(map[[32]byte]int, len(nextDisc))
+	for _, dp := range nextDisc {
+		if dp.hasWGPub {
+			keyOwners[dp.wgPub]++
+		}
+	}
+	for _, dp := range nextDisc {
+		if dp.hasWGPub && keyOwners[dp.wgPub] > 1 {
+			dp.hasWGPub = false
+			dp.wgPub = [32]byte{}
+		}
+	}
+
 	var (
 		toCancel        []context.CancelFunc
 		toRemove        [][32]byte
@@ -707,8 +727,20 @@ func (m *meshManager) peerCheck(deviceID string) (string, [32]byte, bool) {
 	return dp.certSerial, dp.wgPub, true
 }
 
+// Limits for inbound handshakes, which arrive before any authentication: anyone who can
+// reach the TLS port could otherwise hold every slot (review of #61).
+const (
+	meshMaxPerSource      = 2               // concurrent inbound handshakes per source address
+	meshInboundTimeout    = 5 * time.Second // whole inbound TLS handshake and hello exchange
+	meshAcceptBackoffMax  = time.Second
+	meshAcceptBackoffBase = 50 * time.Millisecond
+)
+
 func (m *meshManager) acceptLoop(ctx context.Context, ln net.Listener) {
 	sem := make(chan struct{}, meshMaxHandshakes)
+	var srcMu sync.Mutex
+	perSrc := make(map[netip.Addr]int)
+	backoff := time.Duration(0)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -716,11 +748,38 @@ func (m *meshManager) acceptLoop(ctx context.Context, ln net.Listener) {
 				return
 			}
 			m.log.Debug("mesh accept failed", "err", err)
+			backoff = min(max(2*backoff, meshAcceptBackoffBase), meshAcceptBackoffMax)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(backoff):
+			}
 			continue
+		}
+		backoff = 0
+		var src netip.Addr
+		if ta, ok := conn.RemoteAddr().(*net.TCPAddr); ok {
+			src = ta.AddrPort().Addr().Unmap()
+		}
+		srcMu.Lock()
+		if perSrc[src] >= meshMaxPerSource {
+			srcMu.Unlock()
+			_ = conn.Close()
+			continue
+		}
+		perSrc[src]++
+		srcMu.Unlock()
+		release := func() {
+			srcMu.Lock()
+			if perSrc[src]--; perSrc[src] <= 0 {
+				delete(perSrc, src)
+			}
+			srcMu.Unlock()
 		}
 		select {
 		case sem <- struct{}{}:
 		default:
+			release()
 			_ = conn.Close()
 			continue
 		}
@@ -728,24 +787,28 @@ func (m *meshManager) acceptLoop(ctx context.Context, ln net.Listener) {
 		go func() {
 			defer m.workWG.Done()
 			defer func() { <-sem }()
+			defer release()
 			defer conn.Close()
-			m.handleInbound(ctx, conn)
+			hctx, cancel := context.WithTimeout(ctx, meshInboundTimeout)
+			defer cancel()
+			m.handleInbound(hctx, conn)
 		}()
 	}
 }
 
 func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
-	keys, err := meshRespond(ctx, conn, m.en, m.wgPub, m.peerCheck)
+	accept := func(peerID, linkID string, epoch uint64) bool {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		ok, _ := m.inboundDecisionLocked(peerID, linkID, epoch)
+		return ok
+	}
+	keys, err := meshRespondWith(ctx, conn, m.en, m.wgPub, m.peerCheck, accept)
 	defer clear(keys.PSK[:])
 	if err != nil {
 		if ctx.Err() == nil {
 			m.log.Debug("mesh inbound handshake failed", "err", err)
 		}
-		return
-	}
-	// Glare rule (decision 3): only the smaller device ID may initiate.
-	if !meshShouldInitiate(keys.PeerDeviceID, m.en.resp.DeviceID) {
-		m.log.Debug("mesh inbound handshake rejected by glare rule", "peer", keys.PeerDeviceID)
 		return
 	}
 
@@ -770,18 +833,8 @@ func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
 	m.mu.Lock()
 	dp := m.discovered[keys.PeerDeviceID]
 	existing := m.links[keys.PeerDeviceID]
-	if dp == nil || !dp.hasWGPub || dp.wgPub != keys.PeerWGPub || (!dp.tunnel4.IsValid() && !dp.tunnel6.IsValid()) {
-		m.mu.Unlock()
-		return
-	}
-	updateOnly := false
-	if existing != nil && existing.installed && existing.wgPub == keys.PeerWGPub && existing.linkID == keys.LinkID {
-		if keys.Epoch != existing.epoch+1 {
-			m.mu.Unlock()
-			return
-		}
-		updateOnly = true
-	} else if keys.Epoch != 0 {
+	ok, updateOnly := m.inboundDecisionLocked(keys.PeerDeviceID, keys.LinkID, keys.Epoch)
+	if !ok || dp == nil || dp.wgPub != keys.PeerWGPub {
 		m.mu.Unlock()
 		return
 	}
@@ -818,6 +871,7 @@ func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
 			installed:  true,
 			linkID:     keys.LinkID,
 			epoch:      keys.Epoch,
+			liveAt:     time.Now(),
 		}
 	}
 	m.mu.Unlock()
@@ -827,6 +881,37 @@ func (m *meshManager) handleInbound(ctx context.Context, conn net.Conn) {
 	} else {
 		m.log.Info("mesh link accepted", "peer", keys.PeerDeviceID)
 	}
+}
+
+// inboundDecisionLocked decides whether an inbound link (peer, linkID, epoch) is accepted and
+// whether it only rotates the PSK of the installed link. The caller holds m.mu.
+//   - Glare rule (decision 3): only the peer with the smaller device ID initiates.
+//   - The peer must be in discovery with a WireGuard key that no other linked device uses
+//     (a device must not take over another device's WireGuard peer).
+//   - Same link: epoch+1 rotates; the current epoch again re-syncs a rotation whose answer
+//     the initiator lost (both sides then install the PSK of this handshake).
+//   - New link: epoch 0 only.
+func (m *meshManager) inboundDecisionLocked(peerID, linkID string, epoch uint64) (ok, updateOnly bool) {
+	if !meshShouldInitiate(peerID, m.en.resp.DeviceID) {
+		return false, false
+	}
+	dp := m.discovered[peerID]
+	if dp == nil || !dp.hasWGPub || (!dp.tunnel4.IsValid() && !dp.tunnel6.IsValid()) {
+		return false, false
+	}
+	for id, st := range m.links {
+		if id != peerID && st.installed && st.wgPub == dp.wgPub {
+			return false, false
+		}
+	}
+	existing := m.links[peerID]
+	if existing != nil && existing.installed && existing.wgPub == dp.wgPub && existing.linkID == linkID {
+		if epoch == existing.epoch+1 || epoch == existing.epoch {
+			return true, true
+		}
+		return false, false
+	}
+	return epoch == 0, false
 }
 
 func (m *meshManager) reconcileInitiators(ctx context.Context) {
@@ -863,7 +948,7 @@ func (m *meshManager) reconcileInitiators(ctx context.Context) {
 			if !st.nextTry.IsZero() && now.Before(st.nextTry) {
 				continue
 			}
-			cands := orderMeshCandidates(dp.candidates)
+			cands := orderMeshCandidates(dp.candidates, m.cfg.allowLoopback)
 			if len(cands) == 0 {
 				continue
 			}
@@ -875,6 +960,24 @@ func (m *meshManager) reconcileInitiators(ctx context.Context) {
 				defer m.workWG.Done()
 				m.connectPeer(peerCtx, peerCancel, st, cands)
 			}(st, cands)
+			continue
+		}
+		if st.initiator && now.Sub(st.liveAt) >= meshHandshakeFresh {
+			// The link went stale (peer moved network, NAT mapping expired): drop it and
+			// dial again from the current candidates; the Edge path carries traffic meanwhile.
+			st.dialing = true
+			m.workWG.Add(1)
+			go func(st *meshPeerState) {
+				defer m.workWG.Done()
+				m.removeInitiatorPeer(st)
+				m.mu.Lock()
+				if m.links[st.deviceID] == st {
+					st.dialing = false
+					st.nextTry = time.Time{}
+				}
+				m.mu.Unlock()
+				m.log.Info("mesh direct link stale, dialing again", "peer", st.deviceID)
+			}(st)
 			continue
 		}
 		if st.initiator && !st.nextRot.IsZero() && !now.Before(st.nextRot) {
@@ -1105,6 +1208,7 @@ func (m *meshManager) installInitiatorPeer(ctx context.Context, st *meshPeerStat
 	m.mu.Lock()
 	if m.links[st.deviceID] == st {
 		st.installed = true
+		st.liveAt = time.Now()
 	}
 	m.mu.Unlock()
 	return true
@@ -1237,8 +1341,13 @@ func (m *meshManager) peerHandshakes() map[[32]byte]time.Time {
 	if dev == nil {
 		return nil
 	}
+	// The dump holds the private key and every PSK: size the buffer for all peers so it never
+	// reallocates, which would leave copies that the clear below does not reach.
+	m.mu.Lock()
+	n := len(m.links)
+	m.mu.Unlock()
 	var buf bytes.Buffer
-	buf.Grow(4096)
+	buf.Grow(1024 + 1024*n)
 	if err := dev.IpcGetOperation(&buf); err != nil {
 		clear(buf.Bytes())
 		return nil
@@ -1269,6 +1378,7 @@ func (m *meshManager) refreshLive() {
 		if age >= meshHandshakeFresh {
 			continue
 		}
+		st.liveAt = now
 		added := false
 		if st.tunnel4.IsValid() {
 			addrs[st.tunnel4] = struct{}{}
@@ -1383,7 +1493,22 @@ func meshLocalCandidates(addrs []netip.Addr, port uint16) []api.MeshCandidate {
 	return out
 }
 
-func orderMeshCandidates(cands []api.MeshCandidate) []meshCandidateTarget {
+// meshPrivatePrefixes are the only addresses a LAN candidate may have (the Control Plane
+// enforces the same), so a peer cannot point direct-link attempts at arbitrary hosts.
+var meshPrivatePrefixes = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("fc00::/7"),
+}
+
+// meshPublicCandidates reports whether public candidates are tried on this platform. Linux and
+// Android send mesh sockets outside the tunnel per socket (mark, VpnService.protect); Windows
+// would need a host-wide route to the peer's public address, which would also take every other
+// application's traffic to that address out of the tunnel, so it uses LAN candidates only.
+var meshPublicCandidates = runtime.GOOS != "windows"
+
+func orderMeshCandidates(cands []api.MeshCandidate, allowLoopback bool) []meshCandidateTarget {
 	var lan, pub []meshCandidateTarget
 	seen := make(map[netip.AddrPort]struct{}, len(cands))
 	for _, c := range cands {
@@ -1396,7 +1521,13 @@ func orderMeshCandidates(cands []api.MeshCandidate) []meshCandidateTarget {
 			continue
 		}
 		addr = addr.Unmap()
-		if addr.IsUnspecified() || addr.IsMulticast() {
+		if !meshCandidateAddrAllowed(addr) && (!allowLoopback || !addr.IsLoopback()) {
+			continue
+		}
+		if c.Kind == api.MeshCandidateLAN && !addr.IsLoopback() && !slices.ContainsFunc(meshPrivatePrefixes, func(p netip.Prefix) bool { return p.Contains(addr) }) {
+			continue
+		}
+		if c.Kind == api.MeshCandidatePublic && !meshPublicCandidates {
 			continue
 		}
 		norm := netip.AddrPortFrom(addr, ap.Port())

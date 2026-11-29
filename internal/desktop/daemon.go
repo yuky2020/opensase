@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"net/netip"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,7 +43,6 @@ type Engine interface {
 	BypassHosts() []string
 	KillSwitch() bool
 	SetPosture(postureJSON string) error
-	SetMeshBypassHook(fn func(addr netip.Addr, add bool) error)
 	SetSocketMark(mark uint32)
 }
 
@@ -255,7 +253,6 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		meshMark = clientnet.MeshMark
 	}
 
-	meshBypass := &clientnet.MeshBypass{}
 	netCfg := clientnet.Config{
 		Dev:        devName,
 		IPv4:       tc.IPv4,
@@ -265,7 +262,6 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		DNS:        tc.DNS,
 		KillSwitch: d.eng.KillSwitch(),
 		MeshMark:   meshMark,
-		MeshBypass: meshBypass,
 	}
 
 	undo, err := d.netMgr.Configure(ctx, dev, netCfg, d.log)
@@ -273,14 +269,6 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		d.eng.Stop()
 		return fmt.Errorf("configure network: %w", err)
 	}
-
-	d.eng.SetMeshBypassHook(func(addr netip.Addr, add bool) error {
-		if add {
-			return meshBypass.Add(addr)
-		}
-		meshBypass.Remove(addr)
-		return nil
-	})
 
 	d.undo = undo
 	d.dev = dev
@@ -297,8 +285,6 @@ func (d *Daemon) Disconnect() error {
 	if !d.connected {
 		return nil
 	}
-
-	d.eng.SetMeshBypassHook(nil)
 
 	if d.undo != nil {
 		d.undo()

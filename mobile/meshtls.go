@@ -277,6 +277,16 @@ func meshInitiateTLS(ctx context.Context, tlsConn *tls.Conn, en *enrollment, pee
 // meshRespond runs the server side of a direct-link post-quantum mutual TLS handshake on
 // conn, exchanges hellos, and derives the WireGuard PSK matching the initiator.
 func meshRespond(ctx context.Context, conn net.Conn, en *enrollment, selfWGPub [32]byte, check meshPeerCheck) (meshLinkKeys, error) {
+	return meshRespondWith(ctx, conn, en, selfWGPub, check, nil)
+}
+
+// meshAccept decides, after the initiator's hello and before the responder answers, whether
+// the link (peer, linkID, epoch) is acceptable. Refusing before the answer keeps both sides'
+// PSKs in step: an initiator never installs a PSK the responder did not take.
+type meshAccept func(peerDeviceID, linkID string, epoch uint64) bool
+
+// meshRespondWith is meshRespond with an accept check (nil accepts everything).
+func meshRespondWith(ctx context.Context, conn net.Conn, en *enrollment, selfWGPub [32]byte, check meshPeerCheck, accept meshAccept) (meshLinkKeys, error) {
 	if conn == nil {
 		return meshLinkKeys{}, errors.New("mesh tls: connection is required")
 	}
@@ -287,10 +297,10 @@ func meshRespond(ctx context.Context, conn net.Conn, en *enrollment, selfWGPub [
 	if err != nil {
 		return meshLinkKeys{}, err
 	}
-	return meshRespondTLS(ctx, tls.Server(conn, cfg), en, selfWGPub, check)
+	return meshRespondTLS(ctx, tls.Server(conn, cfg), en, selfWGPub, check, accept)
 }
 
-func meshRespondTLS(ctx context.Context, tlsConn *tls.Conn, en *enrollment, selfWGPub [32]byte, check meshPeerCheck) (meshLinkKeys, error) {
+func meshRespondTLS(ctx context.Context, tlsConn *tls.Conn, en *enrollment, selfWGPub [32]byte, check meshPeerCheck, accept meshAccept) (meshLinkKeys, error) {
 	if tlsConn == nil {
 		return meshLinkKeys{}, errors.New("mesh tls: TLS connection is required")
 	}
@@ -350,6 +360,10 @@ func meshRespondTLS(ctx context.Context, tlsConn *tls.Conn, en *enrollment, self
 	}
 	if !validMeshLinkID(initHello.LinkID) {
 		return meshLinkKeys{}, fmt.Errorf("mesh tls: linkId length must be %d..%d bytes", meshMinLinkIDLen, meshMaxLinkIDLen)
+	}
+
+	if accept != nil && !accept(peerID.DeviceID, initHello.LinkID, initHello.Epoch) {
+		return meshLinkKeys{}, errors.New("mesh tls: link refused by the responder")
 	}
 
 	respHello := meshHello{

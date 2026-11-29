@@ -158,6 +158,18 @@ func TestMeshCandidates(t *testing.T) {
 		}
 	})
 
+	t.Run("key of another device rejected with 409", func(t *testing.T) {
+		_, devDup, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-dup", nil)
+		resp, body := e.do(devDup, "POST", "/v1/mesh/candidates", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821}, nil)
+		if resp.StatusCode != http.StatusConflict {
+			t.Fatalf("status %d, want 409: %s", resp.StatusCode, body)
+		}
+		resp, body = e.do(devDup, "POST", "/v1/mesh/candidates", api.MeshCandidatesRequest{WGPublicKey: meshTestKey(77), MeshPort: 51821}, nil)
+		if resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("own key: status %d, want 204: %s", resp.StatusCode, body)
+		}
+	})
+
 	t.Run("invalid requests rejected with 400", func(t *testing.T) {
 		erBad, devBad, _ := meshEnrollDevice(t, e, "acme", "u1", "dev-bad", nil)
 
@@ -202,6 +214,8 @@ func TestMeshCandidates(t *testing.T) {
 			{"tunnel prefix v6", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[fd7a:5a5e::2]:51821", Kind: api.MeshCandidateLAN}}}},
 			{"synthetic prefix", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "100.96.0.10:51821", Kind: api.MeshCandidateLAN}}}},
 			{"ipv4-mapped tunnel prefix", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::ffff:100.64.0.2]:51821", Kind: api.MeshCandidateLAN}}}},
+			{"public address as lan", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "198.51.100.10:51821", Kind: api.MeshCandidateLAN}}}},
+			{"global ipv6 as lan", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[2001:db8::10]:51821", Kind: api.MeshCandidateLAN}}}},
 			{"zoned ipv6", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[fd00::1%eth0]:51821", Kind: api.MeshCandidateLAN}}}},
 			{"zoned ipv4-mapped", api.MeshCandidatesRequest{WGPublicKey: validKey, MeshPort: 51821, Candidates: []api.MeshCandidate{{Addr: "[::ffff:192.168.1.10%eth0]:51821", Kind: api.MeshCandidateLAN}}}},
 		}

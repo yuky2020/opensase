@@ -54,6 +54,25 @@ func validWGPublicKey(s string) bool {
 	return acc != 0
 }
 
+var meshLANPrefixes = []netip.Prefix{
+	netip.MustParsePrefix("10.0.0.0/8"),
+	netip.MustParsePrefix("172.16.0.0/12"),
+	netip.MustParsePrefix("192.168.0.0/16"),
+	netip.MustParsePrefix("fc00::/7"),
+}
+
+// meshLANAddr reports whether addr is a private (RFC 1918) or unique local address, the only
+// kind a device may report as a LAN candidate. Public addresses come only from the Edge, so a
+// device cannot steer its peers' direct-link attempts at arbitrary Internet hosts.
+func meshLANAddr(addr netip.Addr) bool {
+	for _, p := range meshLANPrefixes {
+		if p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
 // meshAddrAllowed reports whether an unmapped, zoneless IP address may be advertised as a
 // mesh direct-link candidate.
 func meshAddrAllowed(addr netip.Addr) bool {
@@ -152,8 +171,8 @@ func (s *Server) handleMeshCandidates(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		addr = addr.Unmap()
-		if !meshAddrAllowed(addr) {
-			writeErr(w, http.StatusBadRequest, "candidate address is not allowed")
+		if !meshAddrAllowed(addr) || !meshLANAddr(addr) {
+			writeErr(w, http.StatusBadRequest, "candidate address is not allowed (LAN candidates must be private addresses)")
 			return
 		}
 		canon := netip.AddrPortFrom(addr, ap.Port()).String()
@@ -164,7 +183,20 @@ func (s *Server) handleMeshCandidates(w http.ResponseWriter, r *http.Request) {
 		cands = append(cands, api.MeshCandidate{Addr: canon, Kind: api.MeshCandidateLAN})
 	}
 	now := s.now().UTC()
-	err := s.cfg.Store.UpsertMeshCandidates(r.Context(), store.MeshEntry{
+	// A mesh WireGuard key belongs to one device: a device that registered a peer's key would
+	// make a third device rewrite its WireGuard peer for that key (review of #61).
+	existing, err := s.cfg.Store.ListMeshCandidates(r.Context(), p.device.TenantID, now)
+	if err != nil {
+		s.internalErr(w, r, "list mesh candidates", err)
+		return
+	}
+	for _, e := range existing {
+		if e.DeviceID != p.device.ID && e.WGPublicKey == req.WGPublicKey {
+			writeErr(w, http.StatusConflict, "wgPublicKey is registered by another device")
+			return
+		}
+	}
+	err = s.cfg.Store.UpsertMeshCandidates(r.Context(), store.MeshEntry{
 		DeviceID:    p.device.ID,
 		TenantID:    p.device.TenantID,
 		WGPublicKey: req.WGPublicKey,

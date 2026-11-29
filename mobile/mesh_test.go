@@ -531,15 +531,23 @@ func TestOrderMeshCandidates(t *testing.T) {
 		{Addr: "[fe80::1%eth0]:51821", Kind: api.MeshCandidateLAN},
 		{Addr: "192.168.1.13:51821", Kind: "other"},
 		{Addr: "not-an-endpoint", Kind: api.MeshCandidateLAN},
+		{Addr: "8.8.8.8:51821", Kind: api.MeshCandidateLAN},       // public address reported as LAN
+		{Addr: "100.64.0.9:51821", Kind: api.MeshCandidateLAN},    // tunnel address
+		{Addr: "100.64.0.9:51821", Kind: api.MeshCandidatePublic}, // tunnel address
 	}
-	got := orderMeshCandidates(in)
 	want := []meshCandidateTarget{
 		{udp: netip.MustParseAddrPort("192.168.1.10:51821"), kind: api.MeshCandidateLAN},
 		{udp: netip.MustParseAddrPort("127.0.0.1:52000"), kind: api.MeshCandidateLAN},
-		{udp: netip.MustParseAddrPort("198.51.100.1:51821"), kind: api.MeshCandidatePublic},
 	}
-	if !slices.Equal(got, want) {
+	if meshPublicCandidates {
+		want = append(want, meshCandidateTarget{udp: netip.MustParseAddrPort("198.51.100.1:51821"), kind: api.MeshCandidatePublic})
+	}
+	if got := orderMeshCandidates(in, true); !slices.Equal(got, want) {
 		t.Fatalf("orderMeshCandidates = %+v, want %+v", got, want)
+	}
+	// Without the test override loopback is dropped too.
+	if got := orderMeshCandidates(in, false); slices.ContainsFunc(got, func(c meshCandidateTarget) bool { return c.udp.Addr().IsLoopback() }) {
+		t.Fatalf("loopback candidate kept: %+v", got)
 	}
 }
 
@@ -601,9 +609,10 @@ func TestMeshDirectLinkDataPathAndPolicy(t *testing.T) {
 	portB := allocTestPortPair(t, portA)
 
 	cfg := meshConfig{
-		retry:     200 * time.Millisecond,
-		handshake: 3 * time.Second,
-		rotate:    30 * time.Minute,
+		allowLoopback: true,
+		retry:         200 * time.Millisecond,
+		handshake:     3 * time.Second,
+		rotate:        30 * time.Minute,
 	}
 	grantsA := []policy.MeshGrant{{
 		RuleID:      "ssh-from-b",
@@ -766,9 +775,10 @@ func TestMeshPeerDisappearsAndSerialChange(t *testing.T) {
 			portB := allocTestPortPair(t, portA)
 
 			cfg := meshConfig{
-				retry:     200 * time.Millisecond,
-				handshake: 3 * time.Second,
-				rotate:    30 * time.Minute,
+				allowLoopback: true,
+				retry:         200 * time.Millisecond,
+				handshake:     3 * time.Second,
+				rotate:        30 * time.Minute,
 			}
 			grant := []policy.MeshGrant{{RuleID: "all", FromAll: true}}
 			nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
@@ -816,9 +826,10 @@ func TestMeshUnreachableCandidate(t *testing.T) {
 		})
 
 		cfg := meshConfig{
-			retry:     30 * time.Second,
-			handshake: 300 * time.Millisecond,
-			rotate:    30 * time.Minute,
+			allowLoopback: true,
+			retry:         30 * time.Second,
+			handshake:     300 * time.Millisecond,
+			rotate:        30 * time.Minute,
 		}
 		nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
 			netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), portA, nil, cfg)
@@ -916,9 +927,10 @@ func TestMeshUnreachableCandidate(t *testing.T) {
 		}()
 
 		cfg := meshConfig{
-			retry:     30 * time.Second,
-			handshake: 300 * time.Millisecond,
-			rotate:    30 * time.Minute,
+			allowLoopback: true,
+			retry:         30 * time.Second,
+			handshake:     300 * time.Millisecond,
+			rotate:        30 * time.Minute,
 		}
 		nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
 			netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), portA, nil, cfg)
@@ -966,7 +978,7 @@ func TestMeshCancelAndCleanup(t *testing.T) {
 	})
 
 	node := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
-		netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), port, nil, meshConfig{})
+		netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), port, nil, meshConfig{allowLoopback: true})
 
 	waitUntil(t, "manager started and synced peer to firewall", func() bool {
 		return hub.reportedPort("dev-a") == port && node.fw.IsDirectPeer(peer4)
@@ -1023,7 +1035,8 @@ func TestMeshPortChoice(t *testing.T) {
 				defer udpOcc.Close()
 			}
 			if tt.occupyTCP {
-				tcpOcc, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", meshDefaultUDPPort+1))
+				// "tcp" (dual-stack) like the mesh TLS listener, so it conflicts on every OS.
+				tcpOcc, err := net.Listen("tcp", fmt.Sprintf(":%d", meshDefaultUDPPort+1))
 				if err != nil {
 					t.Skipf("cannot bind TCP :%d to test conflict fallback: %v", meshDefaultUDPPort+1, err)
 				}
@@ -1049,8 +1062,9 @@ func TestMeshPortChoice(t *testing.T) {
 				netip.MustParseAddr("100.64.0.20"), netip.MustParseAddr("fd7a:5a5e::20"),
 				nil, slog.New(slog.DiscardHandler),
 				meshConfig{
-					port:       0,
-					localAddrs: func() []netip.Addr { return nil },
+					allowLoopback: true,
+					port:          0,
+					localAddrs:    func() []netip.Addr { return nil },
 				},
 			)
 
@@ -1099,9 +1113,10 @@ func TestMeshPSKRotation(t *testing.T) {
 	portB := allocTestPortPair(t, portA)
 
 	cfg := meshConfig{
-		retry:     200 * time.Millisecond,
-		handshake: 3 * time.Second,
-		rotate:    800 * time.Millisecond,
+		allowLoopback: true,
+		retry:         200 * time.Millisecond,
+		handshake:     3 * time.Second,
+		rotate:        800 * time.Millisecond,
 	}
 	grant := []policy.MeshGrant{{RuleID: "all", FromAll: true}}
 	nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
@@ -1310,6 +1325,11 @@ func (f *fakeMeshBypass) countActive(addr netip.Addr) int {
 }
 
 func TestMeshBypassHook(t *testing.T) {
+	// The hook serves public candidates, which Windows does not try (meshPublicCandidates);
+	// exercise the logic on every OS.
+	old := meshPublicCandidates
+	meshPublicCandidates = true
+	t.Cleanup(func() { meshPublicCandidates = old })
 	loopback := netip.MustParseAddr("127.0.0.1")
 
 	t.Run("candidate dialing", func(t *testing.T) {
@@ -1394,10 +1414,11 @@ func TestMeshBypassHook(t *testing.T) {
 				})
 
 				cfg := meshConfig{
-					retry:     30 * time.Second,
-					handshake: 300 * time.Millisecond,
-					rotate:    30 * time.Minute,
-					bypass:    rec.hook,
+					allowLoopback: true,
+					retry:         30 * time.Second,
+					handshake:     300 * time.Millisecond,
+					rotate:        30 * time.Minute,
+					bypass:        rec.hook,
 				}
 				nodeA := newMeshTestNode(t, tp, hub, "acme", "dev-a", "user-a",
 					netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"), portA, nil, cfg)
@@ -1457,9 +1478,10 @@ func TestMeshBypassHook(t *testing.T) {
 
 				grant := []policy.MeshGrant{{RuleID: "all", FromAll: true}}
 				baseCfg := meshConfig{
-					retry:     200 * time.Millisecond,
-					handshake: 3 * time.Second,
-					rotate:    30 * time.Minute,
+					allowLoopback: true,
+					retry:         200 * time.Millisecond,
+					handshake:     3 * time.Second,
+					rotate:        30 * time.Minute,
 				}
 				nodeB := newMeshTestNode(t, tp, hub, "acme", "dev-b", "user-b",
 					netip.MustParseAddr("100.64.0.9"), netip.MustParseAddr("fd7a:5a5e::9"), portB, grant, baseCfg)
@@ -1541,7 +1563,7 @@ func TestMeshBypassHook(t *testing.T) {
 		mgr := newMeshManager(
 			id.enrollment, nil, nil, cpMeshDiscovery{id: id},
 			netip.MustParseAddr("100.64.0.7"), netip.MustParseAddr("fd7a:5a5e::7"),
-			nil, slog.New(slog.DiscardHandler), meshConfig{},
+			nil, slog.New(slog.DiscardHandler), meshConfig{allowLoopback: true},
 		)
 		target := netip.MustParseAddr("198.51.100.10")
 		ok, err := mgr.acquireBypass(target)

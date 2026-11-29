@@ -38,9 +38,27 @@ Mesh rules are part of the tenant policy. Edit them in the [Policy editor](polic
 
 ## Direct links
 
-`mesh.directLinks` (default `false`) will let two devices that can reach each other connect
-directly instead of through the Edge. The receiving device then enforces the rules itself, and
-the Edge no longer sees or inspects that traffic. This is being built in
-[issue #61](https://github.com/yuky2020/opensase/issues/61); until the clients support it,
-the setting has no effect and all mesh traffic goes through the Edge. Posture-restricted
-devices never use direct links.
+By default (`"directLinks": false`), all mesh traffic goes through the Edge. To let devices
+with a mesh rule between them try a direct WireGuard link, set `"directLinks": true` under
+`mesh` on the **JSON** tab of the [Policy editor](policy.md):
+
+```json
+"mesh": {
+  "directLinks": true,
+  "rules": [
+    ...
+  ]
+}
+```
+
+Traffic stays on the Edge path until the direct link is up and falls back to the Edge when the
+link is down. Posture-restricted devices never use direct links. Direct-link flows appear in
+[Activity](activity.md) with **Where** `device-mesh`, from both devices.
+
+!!! warning "Edge inspection does not apply to direct links"
+    The Edge does not see direct-link traffic. Edge-only controls (TLS inspection, DLP,
+    malware scanning, and Edge flow logs) do not apply to it. Only the mesh rules, enforced
+    by the devices, apply. Leave `directLinks` off where Edge inspection matters.
+
+See [Device mesh operations](../operations/mesh.md#direct-links) for discovery, ports,
+platform notes, and revocation timing.

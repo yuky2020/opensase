@@ -58,6 +58,7 @@ type meshConfig struct {
 	port       uint16              // UDP port; TLS on port+1. 0 = choose (decision 5)
 	localAddrs func() []netip.Addr // LAN addresses for candidates; nil = net.InterfaceAddrs
 	bypass     meshBypassFunc      // hook for public candidates (ADR-0034); nil = engine hook or none
+	fwmark     uint32              // SO_MARK for the mesh UDP socket (Linux, ADR-0034); 0 = engine value or none
 	retry      time.Duration       // default 2 min
 	handshake  time.Duration       // WireGuard handshake wait per candidate, default 5 s
 	rotate     time.Duration       // PSK rotation by the initiator, default 30 min
@@ -282,6 +283,9 @@ func newMeshManager(en *enrollment, fw *firewall.FilteringTUN, mt *meshTUN, disc
 	if cp, ok := disc.(cpMeshDiscovery); ok && cp.id != nil {
 		if cfg.localAddrs == nil {
 			localAddrsSlot = cp.id.localAddrs
+		}
+		if cfg.fwmark == 0 && cp.id.socketMark != nil {
+			cfg.fwmark = cp.id.socketMark.Load()
 		}
 		if cfg.bypass == nil {
 			bypassSlot = cp.id.meshBypass
@@ -553,7 +557,7 @@ func (m *meshManager) openMeshDevice(key *wgKey, port uint16) (*device.Device, e
 		Verbosef: device.DiscardLogf,
 		Errorf:   func(format string, args ...any) { wgLog.Warn(fmt.Sprintf(format, args...)) },
 	})
-	cfg := uapiMeshDevice(key, port)
+	cfg := uapiMeshDevice(key, port, m.cfg.fwmark)
 	err := dev.IpcSetOperation(bytes.NewReader(cfg))
 	clear(cfg)
 	if err == nil {
@@ -1435,7 +1439,7 @@ func parseTunnelAddr(s string) netip.Addr {
 
 // uapiMeshDevice builds the initial WireGuard UAPI configuration for the mesh device.
 // The caller must clear the returned slice.
-func uapiMeshDevice(key *wgKey, port uint16) []byte {
+func uapiMeshDevice(key *wgKey, port uint16, fwmark uint32) []byte {
 	var b bytes.Buffer
 	b.Grow(128) // no reallocation: private key lives in one buffer
 	priv := key.priv.Bytes()
@@ -1445,6 +1449,13 @@ func uapiMeshDevice(key *wgKey, port uint16) []byte {
 	b.WriteString("\nlisten_port=")
 	b.WriteString(strconv.FormatUint(uint64(port), 10))
 	b.WriteString("\n")
+	if fwmark != 0 {
+		// The kill switch and policy routing recognise the client's own sockets by this mark
+		// (Linux). The UDP bind does not go through Platform.Protect outside Android.
+		b.WriteString("fwmark=")
+		b.WriteString(strconv.FormatUint(uint64(fwmark), 10))
+		b.WriteString("\n")
+	}
 	return b.Bytes()
 }
 

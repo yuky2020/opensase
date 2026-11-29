@@ -141,6 +141,8 @@ func (f *fakeEngine) SetPosture(postureJSON string) error {
 	return f.postureErr
 }
 
+func (f *fakeEngine) SetSocketMark(uint32) {}
+
 func (f *fakeEngine) SetMeshBypassHook(fn func(addr netip.Addr, add bool) error) {
 	f.mu.Lock()
 	f.meshBypassHook = fn

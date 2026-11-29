@@ -45,6 +45,7 @@ type Engine interface {
 	KillSwitch() bool
 	SetPosture(postureJSON string) error
 	SetMeshBypassHook(fn func(addr netip.Addr, add bool) error)
+	SetSocketMark(mark uint32)
 }
 
 // NetworkManager abstracts TUN creation and network/route configuration.
@@ -241,6 +242,9 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		devName = name
 	}
 
+	if runtime.GOOS == "linux" {
+		d.eng.SetSocketMark(clientnet.MeshMark) // mesh UDP socket passes the kill switch (ADR-0034)
+	}
 	if err := d.eng.StartDevice(dev, d.netType); err != nil {
 		// dev is closed by StartDevice on error
 		return fmt.Errorf("start engine device: %w", err)

@@ -267,6 +267,9 @@ func run(o options, log *slog.Logger) error {
 		clientnet.PrintRouteInstructions(netCfg)
 	}
 
+	if runtime.GOOS == "linux" {
+		eng.SetSocketMark(clientnet.MeshMark) // mesh UDP socket passes the kill switch (ADR-0034)
+	}
 	if err := eng.StartDevice(dev, o.network); err != nil {
 		return err
 	}

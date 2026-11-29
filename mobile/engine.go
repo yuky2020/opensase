@@ -111,6 +111,7 @@ type Engine struct {
 
 	meshBypass atomic.Pointer[meshBypassFunc]
 	localAddrs atomic.Pointer[[]netip.Addr]
+	socketMark atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
 
 	// Options for tests and the headless Linux client.
 	flowInterval           time.Duration
@@ -141,6 +142,7 @@ type identity struct {
 	edges      atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
 	meshBypass *atomic.Pointer[meshBypassFunc]              // points to Engine.meshBypass
 	localAddrs *atomic.Pointer[[]netip.Addr]                // points to Engine.localAddrs
+	socketMark *atomic.Uint32                               // points to Engine.socketMark
 }
 
 // NewEngine opens (or creates) stateDir and loads any previous enrollment and snapshot.
@@ -226,6 +228,7 @@ func (e *Engine) setIdentity(en *enrollment) {
 		tr:         tr,
 		meshBypass: &e.meshBypass,
 		localAddrs: &e.localAddrs,
+		socketMark: &e.socketMark,
 	}
 	keys := snapshotKeys(en.resp.SnapshotKeys)
 	id.keys.Store(&keys)
@@ -423,6 +426,11 @@ func (e *Engine) SetLocalAddrs(addrsJSON string) error {
 	}
 	return nil
 }
+
+// SetSocketMark sets the firewall mark for the mesh WireGuard socket (Go-only; the Linux
+// daemon and headless client pass clientnet.MeshMark, which the kill switch and policy
+// routing accept). Call it before the tunnel starts.
+func (e *Engine) SetSocketMark(mark uint32) { e.socketMark.Store(mark) }
 
 func (e *Engine) getLocalAddrs() []netip.Addr {
 	if p := e.localAddrs.Load(); p != nil {

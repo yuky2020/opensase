@@ -15,6 +15,7 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import eu.opensase.android.MainActivity
 import eu.opensase.android.R
+import eu.opensase.android.core.CoreEngine
 import eu.opensase.android.core.CoreEvent
 import eu.opensase.android.core.PostureCollector
 import eu.opensase.android.core.classifyCoreError
@@ -184,11 +185,12 @@ class OpenSaseVpnService : VpnService() {
             // From here the fd belongs to the Go core, which closes it on stop() and on a
             // failed start. Never close it from Kotlin.
             val fd = pfd.detachFd()
-            val net = monitor.current.value.type.wire
+            val cur = monitor.current.value
             withContext(NonCancellable + Dispatchers.IO) {
                 g.engine.setPosture(PostureCollector.collect(this@OpenSaseVpnService))
-                g.engine.start(fd, net)
+                g.engine.start(fd, cur.type.wire)
                 running = true
+                pushLocalAddrs(g.engine, cur.localAddrs)
             }
             g.vpnState.value = VpnState.Running
             watch()
@@ -230,7 +232,10 @@ class OpenSaseVpnService : VpnService() {
         watchJobs += scope.launch {
             monitor.current.collect { cur ->
                 setUnderlyingNetworks(cur.network?.let { arrayOf(it) })
-                withContext(Dispatchers.IO) { g.engine.setNetworkType(cur.type.wire) }
+                withContext(Dispatchers.IO) {
+                    g.engine.setNetworkType(cur.type.wire)
+                    pushLocalAddrs(g.engine, cur.localAddrs)
+                }
             }
         }
         // "stats" events carry the appStats() array every 5 s.
@@ -265,6 +270,15 @@ class OpenSaseVpnService : VpnService() {
                 }
                 delay(STATUS_POLL_MILLIS)
             }
+        }
+    }
+
+    private fun pushLocalAddrs(engine: CoreEngine, addrs: List<String>) {
+        val json = JSONArray(addrs).toString()
+        try {
+            engine.setLocalAddrs(json)
+        } catch (e: Exception) {
+            Log.w(TAG, "setLocalAddrs failed: ${classifyCoreError(e).message ?: e.javaClass.simpleName}")
         }
     }
 

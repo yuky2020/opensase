@@ -39,6 +39,11 @@ type Platform interface {
 //	    FilteringTUN, DNS interceptor, snapshot long-poll, flow log upload, PSK rotation.
 //	func (e *Engine) Stop()
 //	func (e *Engine) SetNetworkType(networkType string)     // "wifi","cellular","roaming","ethernet","unknown"
+//	func (e *Engine) SetLocalAddrs(addrsJSON string) error
+//	    JSON []string of IP addresses of the active physical network, used as mesh direct-link
+//	    LAN candidates when net.InterfaceAddrs is restricted (Android 11+). Invalid entries are
+//	    ignored; at most 32 are kept; an empty array clears them and falls back to
+//	    net.InterfaceAddrs. A change triggers a prompt candidate report.
 //	func (e *Engine) SetPosture(postureJSON string) error
 //	    JSON api.Posture collected by the host (ADR-0035); clientVersion and collectedAt are
 //	    filled by the core. Call it before Enroll and Start and whenever a signal changes. The

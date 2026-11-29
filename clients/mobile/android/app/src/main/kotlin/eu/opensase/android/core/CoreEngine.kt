@@ -20,6 +20,7 @@ interface CoreEngine {
     fun start(tunFd: Int, networkType: String)
     fun stop()
     fun setNetworkType(networkType: String)
+    fun setLocalAddrs(json: String) {}
     fun setPosture(json: String)
     fun postureFailing(): String
 

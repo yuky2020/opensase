@@ -135,6 +135,12 @@ func (r *swapMeshRouter) directPeers() int {
 	return m.directPeers()
 }
 
+func (r *swapMeshRouter) notifyLocalAddrs() {
+	if m := r.cur.Load(); m != nil {
+		m.notifyLocalAddrs()
+	}
+}
+
 // meshDevTUN adapts a shared *meshTUN to the lifecycle of one wireguard-go device.
 // Closing it unblocks the device's Read and Events goroutines without closing the
 // underlying meshTUN, so a subsequent meshManager can reuse the same meshTUN if
@@ -253,6 +259,8 @@ type meshManager struct {
 	bypassMu   sync.Mutex
 	bypass     map[netip.Addr]int
 
+	reportNotify chan struct{}
+
 	workWG sync.WaitGroup
 }
 
@@ -269,8 +277,27 @@ func newMeshManager(en *enrollment, fw *firewall.FilteringTUN, mt *meshTUN, disc
 	if local6.IsValid() {
 		local6 = local6.Unmap().WithZone("")
 	}
+	var localAddrsSlot *atomic.Pointer[[]netip.Addr]
+	var bypassSlot *atomic.Pointer[meshBypassFunc]
+	if cp, ok := disc.(cpMeshDiscovery); ok && cp.id != nil {
+		if cfg.localAddrs == nil {
+			localAddrsSlot = cp.id.localAddrs
+		}
+		if cfg.bypass == nil {
+			bypassSlot = cp.id.meshBypass
+		}
+	}
 	if cfg.localAddrs == nil {
-		cfg.localAddrs = defaultMeshLocalAddrs
+		if localAddrsSlot != nil {
+			cfg.localAddrs = func() []netip.Addr {
+				if p := localAddrsSlot.Load(); p != nil && len(*p) > 0 {
+					return *p
+				}
+				return defaultMeshLocalAddrs()
+			}
+		} else {
+			cfg.localAddrs = defaultMeshLocalAddrs
+		}
 	}
 	if cfg.retry <= 0 {
 		cfg.retry = meshDefaultRetry
@@ -281,26 +308,21 @@ func newMeshManager(en *enrollment, fw *firewall.FilteringTUN, mt *meshTUN, disc
 	if cfg.rotate <= 0 {
 		cfg.rotate = meshDefaultRotate
 	}
-	var bypassSlot *atomic.Pointer[meshBypassFunc]
-	if cfg.bypass == nil {
-		if cp, ok := disc.(cpMeshDiscovery); ok && cp.id != nil {
-			bypassSlot = cp.id.meshBypass
-		}
-	}
 	m := &meshManager{
-		en:         en,
-		fw:         fw,
-		mt:         mt,
-		disc:       disc,
-		local4:     local4,
-		local6:     local6,
-		protect:    protect,
-		log:        log,
-		cfg:        cfg,
-		discovered: make(map[string]*meshDiscoveredPeer),
-		links:      make(map[string]*meshPeerState),
-		bypassSlot: bypassSlot,
-		bypass:     make(map[netip.Addr]int),
+		en:           en,
+		fw:           fw,
+		mt:           mt,
+		disc:         disc,
+		local4:       local4,
+		local6:       local6,
+		protect:      protect,
+		log:          log,
+		cfg:          cfg,
+		discovered:   make(map[string]*meshDiscoveredPeer),
+		links:        make(map[string]*meshPeerState),
+		bypassSlot:   bypassSlot,
+		bypass:       make(map[netip.Addr]int),
+		reportNotify: make(chan struct{}, 1),
 	}
 	m.live.Store(&meshLiveState{})
 	return m
@@ -335,6 +357,17 @@ func (m *meshManager) listenPort() uint16 {
 		return 0
 	}
 	return uint16(v)
+}
+
+// notifyLocalAddrs wakes the manager to report candidates promptly after local addresses change.
+func (m *meshManager) notifyLocalAddrs() {
+	if m == nil || m.reportNotify == nil {
+		return
+	}
+	select {
+	case m.reportNotify <- struct{}{}:
+	default:
+	}
 }
 
 // run starts the mesh WireGuard device, TCP handshake listener and discovery loops, blocking
@@ -426,6 +459,9 @@ func (m *meshManager) run(ctx context.Context) {
 			return
 		case <-reportTicker.C:
 			m.reportCandidates(runCtx, port)
+		case <-m.reportNotify:
+			m.reportCandidates(runCtx, port)
+			reportTicker.Reset(meshReportInterval)
 		case <-pollTimer.C:
 			pollInterval = m.syncPeers(runCtx)
 			pollTimer.Reset(pollInterval)

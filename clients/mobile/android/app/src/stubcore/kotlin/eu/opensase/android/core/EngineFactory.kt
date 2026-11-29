@@ -18,6 +18,7 @@ class StubCoreEngine : CoreEngine {
     override fun start(tunFd: Int, networkType: String) = missing()
     override fun stop() {}
     override fun setNetworkType(networkType: String) {}
+    override fun setLocalAddrs(json: String) {}
     override fun snapshot() = ""
     override fun setUserRules(json: String) = missing()
     override fun setAppPolicy(pkg: String, wifi: String, cellular: String, roaming: String) = missing()

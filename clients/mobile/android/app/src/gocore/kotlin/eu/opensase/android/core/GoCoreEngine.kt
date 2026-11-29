@@ -40,6 +40,7 @@ class GoCoreEngine(stateDir: File, bridge: PlatformBridge) : CoreEngine {
     // stop() uploads remaining flow records (3 s budget), wipes keys and closes the TUN fd.
     override fun stop() = call { engine.stop() }
     override fun setNetworkType(networkType: String) = call { engine.setNetworkType(networkType) }
+    override fun setLocalAddrs(json: String) = call { engine.setLocalAddrs(json) }
     override fun snapshot(): String = call { engine.snapshot() }
     override fun setUserRules(json: String) = call { engine.setUserRules(json) }
     override fun setAppPolicy(pkg: String, wifi: String, cellular: String, roaming: String) =

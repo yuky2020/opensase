@@ -21,6 +21,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -109,6 +110,7 @@ type Engine struct {
 	posture   *api.Posture
 
 	meshBypass atomic.Pointer[meshBypassFunc]
+	localAddrs atomic.Pointer[[]netip.Addr]
 
 	// Options for tests and the headless Linux client.
 	flowInterval           time.Duration
@@ -138,6 +140,7 @@ type identity struct {
 	keys       atomic.Pointer[map[string]ed25519.PublicKey] // snapshot keys; refreshed from /v1/pki/ca
 	edges      atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
 	meshBypass *atomic.Pointer[meshBypassFunc]              // points to Engine.meshBypass
+	localAddrs *atomic.Pointer[[]netip.Addr]                // points to Engine.localAddrs
 }
 
 // NewEngine opens (or creates) stateDir and loads any previous enrollment and snapshot.
@@ -217,7 +220,13 @@ func (e *Engine) setIdentity(en *enrollment) {
 	}
 	tr := &swapTransport{}
 	tr.swap(pqTransport(mtlsConfig(en, pki.ServerControlPlane, ""), e.protect, e.hosts, true))
-	id := &identity{enrollment: en, cp: &http.Client{Transport: tr}, tr: tr, meshBypass: &e.meshBypass}
+	id := &identity{
+		enrollment: en,
+		cp:         &http.Client{Transport: tr},
+		tr:         tr,
+		meshBypass: &e.meshBypass,
+		localAddrs: &e.localAddrs,
+	}
 	keys := snapshotKeys(en.resp.SnapshotKeys)
 	id.keys.Store(&keys)
 	e.loadEdges(id)
@@ -374,6 +383,52 @@ func parseNetwork(s string) policy.NetworkType {
 		return nt
 	}
 	return policy.NetworkUnknown
+}
+
+const maxLocalAddrs = 32
+
+// SetLocalAddrs sets the IP addresses of the active physical network, encoded as a JSON
+// array of IP strings (used on Android 11+ where net.InterfaceAddrs is restricted).
+// Invalid entries are ignored; at most 32 are kept; an empty array clears the stored
+// addresses. A change wakes a running mesh manager to report candidates promptly.
+func (e *Engine) SetLocalAddrs(addrsJSON string) error {
+	var raw []string
+	if err := json.Unmarshal([]byte(addrsJSON), &raw); err != nil {
+		return fmt.Errorf("mobile: set local addrs: invalid JSON: %w", err)
+	}
+	var addrs []netip.Addr
+	for _, s := range raw {
+		addr, err := netip.ParseAddr(s)
+		if err != nil {
+			continue
+		}
+		addrs = append(addrs, addr.Unmap())
+		if len(addrs) >= maxLocalAddrs {
+			break
+		}
+	}
+	var next *[]netip.Addr
+	if len(addrs) > 0 {
+		next = &addrs
+	}
+	prev := e.localAddrs.Swap(next)
+	var prevAddrs []netip.Addr
+	if prev != nil {
+		prevAddrs = *prev
+	}
+	if !slices.Equal(prevAddrs, addrs) {
+		if rs := e.running.Load(); rs != nil && rs.meshRouter != nil {
+			rs.meshRouter.notifyLocalAddrs()
+		}
+	}
+	return nil
+}
+
+func (e *Engine) getLocalAddrs() []netip.Addr {
+	if p := e.localAddrs.Load(); p != nil {
+		return *p
+	}
+	return nil
 }
 
 // tunnelConfigJSON is the TunnelConfig result.

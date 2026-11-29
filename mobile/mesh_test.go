@@ -1564,3 +1564,187 @@ func TestMeshBypassHook(t *testing.T) {
 		}
 	})
 }
+
+func TestEngineSetLocalAddrs(t *testing.T) {
+	e, err := NewEngine(t.TempDir(), nil)
+	if err != nil {
+		t.Fatalf("NewEngine: %v", err)
+	}
+
+	if err := e.SetLocalAddrs(`["192.168.1.10","2001:db8::5","::ffff:10.0.0.5"]`); err != nil {
+		t.Fatalf("SetLocalAddrs valid: %v", err)
+	}
+	wantValid := []netip.Addr{
+		netip.MustParseAddr("192.168.1.10"),
+		netip.MustParseAddr("2001:db8::5"),
+		netip.MustParseAddr("10.0.0.5"),
+	}
+	if got := e.getLocalAddrs(); !slices.Equal(got, wantValid) {
+		t.Fatalf("getLocalAddrs = %v, want %v", got, wantValid)
+	}
+
+	// Invalid JSON returns an error and preserves the previously stored addresses.
+	for _, bad := range []string{"", "not-json", `{"ip":"10.0.0.1"}`, `[123]`} {
+		if err := e.SetLocalAddrs(bad); err == nil {
+			t.Fatalf("SetLocalAddrs(%q) succeeded, want error", bad)
+		}
+	}
+	if got := e.getLocalAddrs(); !slices.Equal(got, wantValid) {
+		t.Fatalf("getLocalAddrs mutated after invalid JSON: %v, want %v", got, wantValid)
+	}
+
+	// Invalid entries inside a valid JSON array are ignored.
+	if err := e.SetLocalAddrs(`["not-an-ip","192.168.2.20","","10.0.0.1/24","2001:db8::20","999.999.999.999"]`); err != nil {
+		t.Fatalf("SetLocalAddrs mixed: %v", err)
+	}
+	wantMixed := []netip.Addr{
+		netip.MustParseAddr("192.168.2.20"),
+		netip.MustParseAddr("2001:db8::20"),
+	}
+	if got := e.getLocalAddrs(); !slices.Equal(got, wantMixed) {
+		t.Fatalf("getLocalAddrs mixed = %v, want %v", got, wantMixed)
+	}
+
+	// At most 32 valid addresses are kept; invalid entries do not count toward the cap.
+	manyRaw := make([]string, 0, maxLocalAddrs+11)
+	manyRaw = append(manyRaw, "bad-1", "bad-2", "bad-3")
+	wantCap := make([]netip.Addr, 0, maxLocalAddrs)
+	for i := 1; i <= maxLocalAddrs+8; i++ {
+		addr := netip.AddrFrom4([4]byte{192, 168, 50, byte(i)})
+		manyRaw = append(manyRaw, addr.String())
+		if len(wantCap) < maxLocalAddrs {
+			wantCap = append(wantCap, addr)
+		}
+	}
+	manyJSON, err := json.Marshal(manyRaw)
+	if err != nil {
+		t.Fatalf("json.Marshal: %v", err)
+	}
+	if err := e.SetLocalAddrs(string(manyJSON)); err != nil {
+		t.Fatalf("SetLocalAddrs cap: %v", err)
+	}
+	if got := e.getLocalAddrs(); !slices.Equal(got, wantCap) {
+		t.Fatalf("getLocalAddrs capped len=%d (%v), want len=%d", len(got), got, len(wantCap))
+	}
+
+	// Empty array clears the stored addresses.
+	if err := e.SetLocalAddrs(`[]`); err != nil {
+		t.Fatalf("SetLocalAddrs empty: %v", err)
+	}
+	if got := e.getLocalAddrs(); len(got) != 0 || e.localAddrs.Load() != nil {
+		t.Fatalf("getLocalAddrs after empty = %v (ptr=%v), want nil", got, e.localAddrs.Load())
+	}
+
+	// An array of only invalid entries also clears previously stored addresses.
+	if err := e.SetLocalAddrs(`["192.168.1.10"]`); err != nil {
+		t.Fatalf("SetLocalAddrs single: %v", err)
+	}
+	if err := e.SetLocalAddrs(`["bad","also-bad"]`); err != nil {
+		t.Fatalf("SetLocalAddrs all invalid: %v", err)
+	}
+	if got := e.getLocalAddrs(); len(got) != 0 || e.localAddrs.Load() != nil {
+		t.Fatalf("getLocalAddrs after all invalid = %v (ptr=%v), want nil", got, e.localAddrs.Load())
+	}
+}
+
+func TestEngineSetLocalAddrsReportsCandidates(t *testing.T) {
+	fc := newFakeCloud(t)
+
+	var (
+		repMu   sync.Mutex
+		reports []api.MeshCandidatesRequest
+	)
+	latestReport := func() (api.MeshCandidatesRequest, int) {
+		repMu.Lock()
+		defer repMu.Unlock()
+		if len(reports) == 0 {
+			return api.MeshCandidatesRequest{}, 0
+		}
+		return reports[len(reports)-1], len(reports)
+	}
+
+	mux := fc.cp.Config.Handler.(*http.ServeMux)
+	mux.HandleFunc("POST /v1/mesh/candidates", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
+		var req api.MeshCandidatesRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		repMu.Lock()
+		reports = append(reports, req)
+		repMu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	mux.HandleFunc("GET /v1/mesh/peers", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(api.MeshPeersResponse{PollAfterSeconds: 60})
+	}))
+
+	e, _ := newTestEngine(t, fc)
+	if err := e.Enroll(fc.cp.URL, "pk-good", "pixel"); err != nil {
+		t.Fatalf("Enroll: %v", err)
+	}
+
+	// Set addresses before starting; disallowed ones must still be filtered by meshLocalCandidates.
+	if err := e.SetLocalAddrs(`["192.168.10.20","127.0.0.1","fe80::1","224.0.0.251","100.64.0.7","fd7a:5a5e::7","100.127.0.5","2001:db8::20"]`); err != nil {
+		t.Fatalf("SetLocalAddrs initial: %v", err)
+	}
+
+	ct := tuntest.NewChannelTUN()
+	if err := e.StartDevice(ct.TUN(), "wifi"); err != nil {
+		t.Fatalf("StartDevice: %v", err)
+	}
+	defer e.Stop()
+
+	fc.publish(func(s *policy.Snapshot) { s.MeshDirectLinks = true })
+
+	waitUntil(t, "initial candidates reported from SetLocalAddrs", func() bool {
+		_, n := latestReport()
+		return n >= 1
+	})
+	first, count1 := latestReport()
+	wantFirst := []api.MeshCandidate{
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("192.168.10.20"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("2001:db8::20"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+	}
+	if !slices.Equal(first.Candidates, wantFirst) {
+		t.Fatalf("initial candidates = %+v, want %+v", first.Candidates, wantFirst)
+	}
+
+	// Changing local addresses wakes the running manager promptly without waiting 2 minutes.
+	if err := e.SetLocalAddrs(`["10.20.30.40","2001:db8:1::40"]`); err != nil {
+		t.Fatalf("SetLocalAddrs update: %v", err)
+	}
+	wantSecond := []api.MeshCandidate{
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("10.20.30.40"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("2001:db8:1::40"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+	}
+	waitUntil(t, "updated candidates reported promptly after SetLocalAddrs", func() bool {
+		req, n := latestReport()
+		return n > count1 && slices.Equal(req.Candidates, wantSecond)
+	})
+	_, count2 := latestReport()
+
+	// Clearing local addresses wakes the manager and falls back to net.InterfaceAddrs.
+	if err := e.SetLocalAddrs(`[]`); err != nil {
+		t.Fatalf("SetLocalAddrs clear: %v", err)
+	}
+	waitUntil(t, "fallback candidates reported after clearing SetLocalAddrs", func() bool {
+		_, n := latestReport()
+		return n > count2
+	})
+	cleared, _ := latestReport()
+	sortCands := func(in []api.MeshCandidate) []api.MeshCandidate {
+		cp := append([]api.MeshCandidate(nil), in...)
+		slices.SortFunc(cp, func(a, b api.MeshCandidate) int {
+			if c := cmp.Compare(a.Addr, b.Addr); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.Kind, b.Kind)
+		})
+		return cp
+	}
+	wantFallback := meshLocalCandidates(defaultMeshLocalAddrs(), cleared.MeshPort)
+	if !slices.Equal(sortCands(cleared.Candidates), sortCands(wantFallback)) {
+		t.Fatalf("cleared candidates = %+v, want fallback %+v", cleared.Candidates, wantFallback)
+	}
+}

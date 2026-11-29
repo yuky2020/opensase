@@ -104,6 +104,19 @@ func (f *FilteringTUN) isDirectPeerForPacket(p *packet.Packet) bool {
 	return f.IsDirectPeer(p.Dst)
 }
 
+// WriteDirect delivers one packet that DirectInbound passed to the OS tunnel (the inner
+// device), the same way Write delivers Edge traffic. pkt is the IP packet; the method copies
+// it into a buffer with the offset the inner device needs.
+func (f *FilteringTUN) WriteDirect(pkt []byte) error {
+	if len(pkt) == 0 {
+		return nil
+	}
+	buf := make([]byte, injectHeadroom+len(pkt))
+	copy(buf[injectHeadroom:], pkt)
+	_, err := f.inner.Write([][]byte{buf}, injectHeadroom)
+	return err
+}
+
 // DirectInbound filters one packet received from a direct link (decrypted by the mesh
 // WireGuard device), before it is written to the OS. pass reports whether to deliver it.
 // When the packet opens a new flow that policy denies, reject holds a TCP RST (for TCP) or

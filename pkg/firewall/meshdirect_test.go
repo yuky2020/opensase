@@ -1,7 +1,9 @@
 package firewall
 
 import (
+	"bytes"
 	"encoding/binary"
+	"errors"
 	"net/netip"
 	"sync"
 	"testing"
@@ -796,4 +798,153 @@ func TestDirectInboundConcurrent(t *testing.T) {
 	wg.Wait()
 	_ = e.fw.RecentFlows(10)
 	_ = e.fw.Drain()
+}
+
+type errWriteTUN struct {
+	*memTUN
+	err error
+}
+
+func (w *errWriteTUN) Write([][]byte, int) (int, error) { return 0, w.err }
+
+func TestWriteDirect(t *testing.T) {
+	v4Pkt := tcp(ap(peerA4, 50000), ap(devIP, 22), packet.FlagSYN, []byte("hello-v4"))
+	v6Pkt := tcp6(ap(peerA6, 50001), ap(devIP6, 22), packet.FlagSYN, []byte("hello-v6"))
+
+	tests := []struct {
+		name    string
+		snap    *policy.Snapshot
+		pkt     []byte
+		wantLen int
+	}{
+		{
+			name:    "ipv4 delivered unchanged without policy or conntrack",
+			snap:    nil,
+			pkt:     v4Pkt,
+			wantLen: 1,
+		},
+		{
+			name:    "ipv6 delivered unchanged under default block without directLinks",
+			snap:    meshDirectSnapshot(policy.ActionBlock, false),
+			pkt:     v6Pkt,
+			wantLen: 1,
+		},
+		{
+			name:    "nil packet is a no-op",
+			snap:    nil,
+			pkt:     nil,
+			wantLen: 0,
+		},
+		{
+			name:    "empty packet is a no-op",
+			snap:    nil,
+			pkt:     []byte{},
+			wantLen: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newEnv(t, tt.snap)
+			in := append([]byte(nil), tt.pkt...)
+			if err := e.fw.WriteDirect(in); err != nil {
+				t.Fatalf("WriteDirect: %v", err)
+			}
+			// Mutate caller buffer after WriteDirect to ensure delivery copied the packet.
+			clear(in)
+
+			got := e.inner.take()
+			if len(got) != tt.wantLen {
+				t.Fatalf("inner received %d packets, want %d", len(got), tt.wantLen)
+			}
+			if tt.wantLen == 1 && !bytes.Equal(got[0], tt.pkt) {
+				t.Fatalf("delivered packet mismatch:\ngot  %x\nwant %x", got[0], tt.pkt)
+			}
+			c := e.fw.Counters()
+			if c.DropsInbound != 0 || c.Injected != 0 {
+				t.Fatalf("unexpected counters after WriteDirect: %+v", c)
+			}
+		})
+	}
+
+	t.Run("propagates inner write error", func(t *testing.T) {
+		wantErr := errors.New("inner write failed")
+		fw, err := New(Config{
+			Inner:      &errWriteTUN{memTUN: newMemTUN(), err: wantErr},
+			GCInterval: -1,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = fw.Close() })
+		if err := fw.WriteDirect(v4Pkt); !errors.Is(err, wantErr) {
+			t.Fatalf("WriteDirect err = %v, want %v", err, wantErr)
+		}
+	})
+
+	t.Run("concurrent with Write", func(t *testing.T) {
+		e := newEnv(t, meshDirectSnapshot(policy.ActionAllow, true,
+			policy.MeshGrant{RuleID: "ssh", FromUsers: []string{"user-a"}, Protocol: "tcp", Ports: []policy.PortRange{{From: 22}}},
+		))
+		e.fw.SetMeshPeers(devIP, devIP6, []MeshPeerInfo{peerAInfo})
+
+		// Establish an outbound Edge flow so Write delivers its replies to inner.
+		if !e.fw.outbound(tcp(ap(devIP, 40000), ap(webIP, 443), packet.FlagSYN, nil)) {
+			t.Fatal("outbound SYN dropped")
+		}
+		edgeReply := tcp(ap(webIP, 443), ap(devIP, 40000), packet.FlagSYN|packet.FlagACK, []byte("edge"))
+		directPkt := tcp(ap(peerA4, 50000), ap(devIP, 22), packet.FlagSYN, []byte("direct"))
+		if pass, rej := e.fw.DirectInbound(directPkt); !pass || rej != nil {
+			t.Fatalf("DirectInbound = (%v, len=%d), want (true, nil)", pass, len(rej))
+		}
+
+		const (
+			workers = 4
+			iters   = 100
+			offset  = 16
+		)
+		var wg sync.WaitGroup
+		for range workers {
+			wg.Go(func() {
+				for range iters {
+					if err := e.fw.WriteDirect(directPkt); err != nil {
+						t.Errorf("WriteDirect: %v", err)
+						return
+					}
+				}
+			})
+			wg.Go(func() {
+				buf := make([]byte, offset+len(edgeReply))
+				copy(buf[offset:], edgeReply)
+				for range iters {
+					n, err := e.fw.Write([][]byte{buf}, offset)
+					if err != nil || n != 1 {
+						t.Errorf("Write = (%d, %v), want (1, nil)", n, err)
+						return
+					}
+				}
+			})
+		}
+		wg.Wait()
+
+		got := e.inner.take()
+		wantTotal := 2 * workers * iters
+		if len(got) != wantTotal {
+			t.Fatalf("inner received %d packets, want %d", len(got), wantTotal)
+		}
+		var directCount, edgeCount int
+		for _, p := range got {
+			switch {
+			case bytes.Equal(p, directPkt):
+				directCount++
+			case bytes.Equal(p, edgeReply):
+				edgeCount++
+			default:
+				t.Fatalf("unexpected packet delivered to inner: %x", p)
+			}
+		}
+		if directCount != workers*iters || edgeCount != workers*iters {
+			t.Fatalf("delivered direct=%d edge=%d, want %d each", directCount, edgeCount, workers*iters)
+		}
+	})
 }

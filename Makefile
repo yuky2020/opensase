@@ -5,7 +5,7 @@ GOMOBILE ?= $(HOME)/go/bin/gomobile
 FLUTTER ?= $(shell command -v flutter 2>/dev/null || echo $(HOME)/opt/flutter/bin/flutter)
 AAR := clients/mobile/android/app/libs/opensase-core.aar
 
-.PHONY: test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
+.PHONY: apk-release test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
 
 test:
 	go test -race ./...
@@ -23,6 +23,11 @@ aar:
 
 apk: aar
 	cd clients/mobile && env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) $(FLUTTER) build apk --debug
+
+# Release APK, signed with the keystore in ANDROID_KEYSTORE_FILE (and ANDROID_KEYSTORE_PASSWORD,
+# ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) when set, otherwise with the debug keys (issue #82).
+apk-release: aar
+	cd clients/mobile && env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) $(FLUTTER) build apk --release
 
 app-test:
 	cd clients/mobile && $(FLUTTER) analyze && $(FLUTTER) test

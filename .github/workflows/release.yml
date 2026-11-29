@@ -459,6 +459,8 @@ jobs:
     name: Android APK
     needs: gate
     runs-on: ubuntu-latest
+    outputs:
+      signed: ${{ steps.apk.outputs.signed }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -501,15 +503,49 @@ jobs:
           channel: stable
           cache: true
 
+      # Release signing (issue #82). The keystore exists only in RUNNER_TEMP for this job and
+      # is deleted at the end; passwords reach Gradle through the environment, never the log.
+      - name: Decode release keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          else
+            echo "::warning::ANDROID_KEYSTORE_BASE64 is not set: publishing a debug-signed APK"
+          fi
+
       - name: Build APK
-        run: make apk
+        id: apk
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
-
-      - name: Rename and prepare APK
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           mkdir -p dist
-          cp clients/mobile/build/app/outputs/flutter-apk/app-debug.apk dist/opensase-${VERSION}-android-debug.apk
+          if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
+            make apk-release
+            apk=clients/mobile/build/app/outputs/flutter-apk/app-release.apk
+            # Fail if the APK is not signed with the release key (prints the public certificate only).
+            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | tee apk-cert.txt
+            if grep -qi 'CN=Android Debug' apk-cert.txt; then
+              echo "::error::release APK is signed with the debug key"
+              exit 1
+            fi
+            cp "$apk" "dist/opensase-${VERSION}-android.apk"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            make apk
+            cp clients/mobile/build/app/outputs/flutter-apk/app-debug.apk "dist/opensase-${VERSION}-android-debug.apk"
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Remove release keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"
 
       - name: Upload APK
         uses: actions/upload-artifact@v7
@@ -572,6 +608,14 @@ jobs:
             PRERELEASE_FLAG="--prerelease"
           fi
 
+          if [ "${{ needs.apk.outputs.signed }}" = "true" ]; then
+            APK_ROW="| \`opensase-${VERSION}-android.apk\` | Android | Android client application (release-signed) |"
+            APK_NOTE=""
+          else
+            APK_ROW="| \`opensase-${VERSION}-android-debug.apk\` | Android | Android client application (debug-signed build) |"
+            APK_NOTE="- The Android APK is a debug-signed build."
+          fi
+
           cat << EOF > release-notes.md
           ### Container Images
 
@@ -591,7 +635,7 @@ jobs:
           | \`opensase_${VERSION}_amd64.deb\` | Linux (amd64) | Debian package (systemd service and desktop app) |
           | \`opensase-${VERSION}-1.x86_64.rpm\` | Fedora (x86_64) | Fedora .rpm package (systemd service and desktop app) |
           | \`opensase-${VERSION}-1-x86_64.pkg.tar.zst\` | Arch Linux (x86_64) | Arch Linux package (systemd service and desktop app) |
-          | \`opensase-${VERSION}-android-debug.apk\` | Android | Android client application (debug-signed build) |
+          ${APK_ROW}
           | \`opensase-${VERSION}-<os>-<arch>.*\` | Linux (amd64, arm64), Windows (amd64) | Standalone command-line binaries and tools |
 
           ### Verify
@@ -608,7 +652,7 @@ jobs:
           ### Known Limitations
 
           - The Windows MSI installer is not code-signed.
-          - The Android APK is a debug-signed build.
+          ${APK_NOTE}
           - Container images are available for linux/amd64 only.
           EOF
 

@@ -46,10 +46,28 @@ android {
         }
     }
 
+    // Release signing (issue #82): the release workflow decodes the maintainer's keystore from
+    // repository secrets into a temporary file and passes it through the environment. Without
+    // it, release builds use the debug keys so `flutter run --release` keeps working locally.
+    val releaseKeystore = System.getenv("ANDROID_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.isFile }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
+            // No code shrinking: R8 could remove the classes the Go core (gomobile) reaches
+            // through JNI, which would only fail at run time.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 

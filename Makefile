@@ -26,8 +26,10 @@ apk: aar
 
 # Release APK, signed with the keystore in ANDROID_KEYSTORE_FILE (and ANDROID_KEYSTORE_PASSWORD,
 # ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD) when set, otherwise with the debug keys (issue #82).
+# APK_VERSION and APK_BUILD set versionName and versionCode (the release workflow passes the
+# tag version and its run number, so every release can update the previous one).
 apk-release: aar
-	cd clients/mobile && env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) $(FLUTTER) build apk --release
+	cd clients/mobile && env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) $(FLUTTER) build apk --release $(if $(APK_VERSION),--build-name=$(APK_VERSION)) $(if $(APK_BUILD),--build-number=$(APK_BUILD))
 
 app-test:
 	cd clients/mobile && $(FLUTTER) analyze && $(FLUTTER) test

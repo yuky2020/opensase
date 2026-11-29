@@ -527,7 +527,7 @@ jobs:
         run: |
           mkdir -p dist
           if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
-            make apk-release
+            make apk-release APK_VERSION="${VERSION}" APK_BUILD="${{ github.run_number }}"
             apk=clients/mobile/build/app/outputs/flutter-apk/app-release.apk
             # Fail if the APK is not signed with the release key (prints the public certificate only).
             "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | tee apk-cert.txt

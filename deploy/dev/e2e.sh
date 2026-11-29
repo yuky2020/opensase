@@ -308,6 +308,65 @@ else
   rm -f .e2e-policy-mesh.json
 fi
 
+# Device mesh direct links (ADR-0034, issue #61): client and gateway share the dev network, so
+# with mesh.directLinks on they open a direct WireGuard link (PQ mutual TLS on mesh port+1) and
+# stop relaying through the Edge. The receiving device enforces the mesh rule itself.
+gw_ip4="$(docker compose --profile e2e exec -T gateway ip -4 -o addr show "$TUN" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | head -1 || true)"
+if [ -z "$gw_ip4" ]; then
+  ko "direct links: gateway has no tunnel IPv4 address on $TUN"
+else
+  docker compose --profile e2e exec -d -T gateway sh -c 'nc -lk 7777 >/dev/null 2>&1' >/dev/null 2>&1 || true
+  jq '.mesh = {directLinks: true, rules: [{id: "e2e-direct", from: {all: true}, to: {all: true}, protocol: "tcp", ports: [{from: 7777}]}]}' \
+    policy.example.json >.e2e-policy-direct.json
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-direct.json
+  i=0
+  until docker compose --profile e2e logs --since 20s client 2>/dev/null | grep -q '"meshDirectPeers":[1-9]'; do
+    i=$((i + 1))
+    [ "$i" -ge 60 ] && break
+    sleep 3
+  done
+  if [ "$i" -lt 60 ]; then
+    ok "direct links: client reports a live direct link (meshDirectPeers > 0)"
+  else
+    ko "direct links: no direct link within 180s"
+  fi
+  if cexec nc -z -w 5 "$gw_ip4" 7777; then
+    ok "direct links: TCP 7777 client -> gateway ($gw_ip4) allowed by the mesh rule"
+  else
+    ko "direct links: TCP 7777 client -> gateway ($gw_ip4) failed"
+  fi
+  if cexec nc -z -w 5 "$gw_ip4" 7778; then
+    ko "direct links: TCP 7778 to the gateway passed without a mesh rule"
+  else
+    ok "direct links: TCP 7778 to the gateway refused (no mesh rule for that port)"
+  fi
+  i=0
+  until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | jq -e '[.records[] | select(.where == "device-mesh")] | length > 0' >/dev/null 2>&1; do
+    i=$((i + 1))
+    [ "$i" -ge 20 ] && break
+    sleep 3
+  done
+  if [ "$i" -lt 20 ]; then
+    ok "direct links: flow records with where=device-mesh"
+  else
+    ko "direct links: no device-mesh flow record"
+  fi
+  ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+  ctl app set -tenant "$TENANT" -file /work/apps.example.json
+  i=0
+  until ! docker compose --profile e2e logs --since 10s client 2>/dev/null | grep -q '"meshDirectPeers":[1-9]'; do
+    i=$((i + 1))
+    [ "$i" -ge 20 ] && break
+    sleep 3
+  done
+  if [ "$i" -lt 20 ]; then
+    ok "direct links: link torn down after mesh.directLinks is turned off"
+  else
+    ko "direct links: link still up after mesh.directLinks is turned off"
+  fi
+  rm -f .e2e-policy-direct.json
+fi
+
 ctl device-routes set -tenant "$TENANT" -device "$gw_dev"
 docker compose --profile e2e rm -sf gateway workload >/dev/null 2>&1 || true
 

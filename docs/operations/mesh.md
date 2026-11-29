@@ -97,8 +97,9 @@ when the direct link is down.
 - **Linux:** mesh sockets are marked `0x6f73`. The nftables kill switch accepts that mark
   (only a process with `CAP_NET_ADMIN` can set it). Policy routing keeps LAN routes and sends
   the rest out the physical interface.
-- **Windows:** LAN candidates work as is. A host route via the physical gateway is added for a
-  public candidate while it is in use.
+- **Windows:** LAN candidates only. A public candidate would need a host-wide route to the
+  peer's public address, which would also take every other application's traffic to that
+  address out of the tunnel, so peers that are not on the same LAN use the Edge path.
 - **Android:** mesh sockets are protected from the VPN, and the app passes its LAN addresses.
 
 ### Check direct links

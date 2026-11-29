@@ -218,5 +218,12 @@
   "postureHintDiskEncryption": "Attiva la crittografia del dispositivo",
   "postureHintScreenLock": "Imposta un blocco schermo",
   "postureHintManaged": "Usa il profilo di lavoro o un dispositivo aziendale",
-  "postureHintFirewall": "Attiva il firewall del dispositivo"
+  "postureHintFirewall": "Attiva il firewall del dispositivo",
+  "trayTooltip": "OpenSASE: {state}",
+  "trayOpen": "Apri OpenSASE",
+  "trayConnect": "Connetti",
+  "trayDisconnect": "Disconnetti",
+  "trayQuit": "Esci",
+  "trayServiceUnavailable": "Servizio non in esecuzione",
+  "trayNotEnrolled": "Non registrato"
 }

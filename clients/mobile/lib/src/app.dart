@@ -16,6 +16,7 @@ import 'ui/rules_screen.dart';
 import 'ui/settings_screen.dart';
 import 'ui/stats_screen.dart';
 import 'ui/theme.dart';
+import 'ui/tray.dart';
 
 const appVersion = '0.1.0';
 
@@ -133,6 +134,7 @@ class OpenSaseApp extends ConsumerWidget {
       routerConfig: ref.watch(routerProvider),
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
       supportedLocales: AppLocalizations.supportedLocales,
+      builder: (context, child) => DesktopTrayHost(child: child ?? const SizedBox.shrink()),
       debugShowCheckedModeBanner: false,
     );
   }

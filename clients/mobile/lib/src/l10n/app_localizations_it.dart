@@ -704,4 +704,27 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get postureHintFirewall => 'Attiva il firewall del dispositivo';
+
+  @override
+  String trayTooltip(String state) {
+    return 'OpenSASE: $state';
+  }
+
+  @override
+  String get trayOpen => 'Apri OpenSASE';
+
+  @override
+  String get trayConnect => 'Connetti';
+
+  @override
+  String get trayDisconnect => 'Disconnetti';
+
+  @override
+  String get trayQuit => 'Esci';
+
+  @override
+  String get trayServiceUnavailable => 'Servizio non in esecuzione';
+
+  @override
+  String get trayNotEnrolled => 'Non registrato';
 }

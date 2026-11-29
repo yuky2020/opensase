@@ -355,5 +355,19 @@
   "postureHintDiskEncryption": "Turn on device encryption",
   "postureHintScreenLock": "Set a screen lock",
   "postureHintManaged": "Use your work profile or a company device",
-  "postureHintFirewall": "Turn on device firewall"
+  "postureHintFirewall": "Turn on device firewall",
+  "trayTooltip": "OpenSASE: {state}",
+  "@trayTooltip": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "trayOpen": "Open OpenSASE",
+  "trayConnect": "Connect",
+  "trayDisconnect": "Disconnect",
+  "trayQuit": "Quit",
+  "trayServiceUnavailable": "Service not running",
+  "trayNotEnrolled": "Not enrolled"
 }

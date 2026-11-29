@@ -1405,6 +1405,48 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Turn on device firewall'**
   String get postureHintFirewall;
+
+  /// No description provided for @trayTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenSASE: {state}'**
+  String trayTooltip(String state);
+
+  /// No description provided for @trayOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open OpenSASE'**
+  String get trayOpen;
+
+  /// No description provided for @trayConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get trayConnect;
+
+  /// No description provided for @trayDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect'**
+  String get trayDisconnect;
+
+  /// No description provided for @trayQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit'**
+  String get trayQuit;
+
+  /// No description provided for @trayServiceUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Service not running'**
+  String get trayServiceUnavailable;
+
+  /// No description provided for @trayNotEnrolled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enrolled'**
+  String get trayNotEnrolled;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

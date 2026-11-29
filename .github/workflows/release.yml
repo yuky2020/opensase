@@ -264,7 +264,11 @@ jobs:
           echo "$REGISTRY_TOKEN" | cosign login ghcr.io -u "$REGISTRY_USER" --password-stdin
           for chart in opensase-controlplane opensase-edge; do
             helm package "deploy/helm/$chart" --version "$VERSION" --app-version "$VERSION" -d dist
-            out=$(helm push "dist/$chart-$VERSION.tgz" "oci://$CHART_REPO" 2>&1)
+            if ! out=$(helm push "dist/$chart-$VERSION.tgz" "oci://$CHART_REPO" 2>&1); then
+              echo "$out"
+              echo "::error::helm push $chart failed"
+              exit 1
+            fi
             echo "$out"
             digest=$(echo "$out" | sed -n 's/^Digest: //p')
             test -n "$digest"
@@ -530,7 +534,11 @@ jobs:
             make apk-release APK_VERSION="${VERSION}" APK_BUILD="${{ github.run_number }}"
             apk=clients/mobile/build/app/outputs/flutter-apk/app-release.apk
             # Fail if the APK is not signed with the release key (prints the public certificate only).
-            "$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs "$apk" | tee apk-cert.txt
+            # Newest build-tools only: a glob over several versions would pass the others as arguments.
+            apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+            "$apksigner" verify --print-certs "$apk" > apk-cert.txt
+            cat apk-cert.txt
+            grep -q 'Signer #1 certificate DN' apk-cert.txt
             if grep -qi 'CN=Android Debug' apk-cert.txt; then
               echo "::error::release APK is signed with the debug key"
               exit 1

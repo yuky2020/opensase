@@ -1014,14 +1014,16 @@ func TestMeshPortChoice(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			if tt.occupyUDP {
-				udpOcc, err := net.ListenPacket("udp", fmt.Sprintf(":%d", meshDefaultUDPPort))
+				// udp4 on 0.0.0.0: on Windows a dual-stack [::] socket does not conflict with
+				// WireGuard's separate IPv4 socket on the same port.
+				udpOcc, err := net.ListenPacket("udp4", fmt.Sprintf("0.0.0.0:%d", meshDefaultUDPPort))
 				if err != nil {
 					t.Skipf("cannot bind UDP :%d to test conflict fallback: %v", meshDefaultUDPPort, err)
 				}
 				defer udpOcc.Close()
 			}
 			if tt.occupyTCP {
-				tcpOcc, err := net.Listen("tcp", fmt.Sprintf(":%d", meshDefaultUDPPort+1))
+				tcpOcc, err := net.Listen("tcp4", fmt.Sprintf("0.0.0.0:%d", meshDefaultUDPPort+1))
 				if err != nil {
 					t.Skipf("cannot bind TCP :%d to test conflict fallback: %v", meshDefaultUDPPort+1, err)
 				}

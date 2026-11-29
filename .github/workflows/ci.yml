@@ -100,7 +100,7 @@ jobs:
 
       - name: Run tests
         shell: bash
-        run: go test ./cmd/opensase-client ./pkg/policy/... ./pkg/packet/... ./pkg/pqsession/... ./mobile/... ./internal/desktop/...
+        run: go test ./cmd/opensase-client ./pkg/policy/... ./pkg/packet/... ./pkg/pqsession/... ./mobile/... ./internal/desktop/... ./internal/clientnet/... ./internal/wfp/...
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2

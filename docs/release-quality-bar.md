@@ -68,13 +68,13 @@ A manual checklist executed by the maintainer on one machine prior to release:
 
 The following known limitations must be resolved before tagging 1.0:
 
-- **Release signatures**: Sign container images and `SHA256SUMS` with keyless cosign, and publish an SBOM and build provenance. Windows code signing is not required for 1.0: the MSI ships unsigned, so SmartScreen warns, and is verified through the signed `SHA256SUMS`.
+- **Release signatures** (done, issue #72): Sign container images and `SHA256SUMS` with keyless cosign, and publish an SBOM and build provenance. Windows code signing is not required for 1.0: the MSI ships unsigned, so SmartScreen warns, and is verified through the signed `SHA256SUMS`.
 - **Android APK signing** (done, issue #82): release APKs are signed with the project key kept as repository secrets; the release fails if the APK carries the debug certificate.
 - **Windows kill switch** (done, issue #78): dynamic WFP filters, verified on Windows 11.
 - **Real install testing** (done, issue #54): the manual checklist passed on Debian 13, Fedora 45 and Windows 11 after the fixes it found.
-- **Linux display driver defect**: Resolve the Linux app drawing only part of the window on the NVIDIA EGL driver.
-- **Edge high availability**: Deploy at least two Edges with client failover within 30 seconds, and Edge selection by region and latency.
-- **Control Plane availability**: Support several Control Plane replicas on PostgreSQL. A single Control Plane on SQLite stays the default for single-node installs, with backup and restore tested.
+- **Linux display driver defect** (worked around, issue #32: the `opensase-app` launcher uses the Mesa EGL driver when installed; the upstream fix is pending): Resolve the Linux app drawing only part of the window on the NVIDIA EGL driver.
+- **Edge high availability** (done, issues #70 #71: failover measured at about 25 s in the dev failover test): Deploy at least two Edges with client failover within 30 seconds, and Edge selection by region and latency.
+- **Control Plane availability** (done, issues #65 #66, ADR-0033): Support several Control Plane replicas on PostgreSQL. A single Control Plane on SQLite stays the default for single-node installs, with backup and restore tested.
 
 ## Packages for 1.0
 

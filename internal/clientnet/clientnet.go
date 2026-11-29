@@ -9,6 +9,11 @@ import (
 	"golang.zx2c4.com/wireguard/tun"
 )
 
+// MeshMark is the firewall mark of the client's own direct-link sockets (ADR-0034).
+// Marked packets bypass the tunnel's split routes via a dedicated Linux routing table
+// and are permitted past the kill switch.
+const MeshMark uint32 = 0x6f73
+
 // Config holds network interface and routing parameters.
 type Config struct {
 	Dev    string
@@ -19,6 +24,9 @@ type Config struct {
 	DNS    []string
 	// KillSwitch blocks traffic outside the tunnel while it is up (issues #78, #79).
 	KillSwitch bool
+	// MeshMark, when non-zero, configures Linux policy routing and the kill switch
+	// so sockets marked with SO_MARK=MeshMark leave via the physical interface (ADR-0034).
+	MeshMark uint32
 }
 
 // Configure configures the TUN device, addresses, routes, and DNS.

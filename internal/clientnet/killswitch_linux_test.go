@@ -10,7 +10,7 @@ import (
 )
 
 func TestKillSwitchScript(t *testing.T) {
-	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")})
+	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")}, 0)
 	for _, want := range []string{
 		"delete table inet opensase_killswitch",
 		"policy drop;",
@@ -29,7 +29,7 @@ func TestKillSwitchScript(t *testing.T) {
 			t.Errorf("script lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(killSwitchScript("osase0", nil), "daddr") {
+	if strings.Contains(killSwitchScript("osase0", nil, 0), "daddr") {
 		t.Error("empty allow list must not produce an empty set")
 	}
 }
@@ -83,7 +83,7 @@ func TestKillSwitchForwardChain(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := killSwitchScript(tc.tunDev, tc.allow)
+			s := killSwitchScript(tc.tunDev, tc.allow, 0)
 			outPart, fwdPart, ok := strings.Cut(s, "\tchain forward {\n")
 			if !ok {
 				t.Fatalf("script missing forward chain:\n%s", s)
@@ -116,16 +116,68 @@ func TestEnableKillSwitch(t *testing.T) {
 	}
 	lookNft = func() error { return nil }
 	defer func() { nft, lookNft = orig, origLook }()
-	undo, err := enableKillSwitch(context.Background(), "osase0", []netip.Addr{netip.MustParseAddr("192.0.2.1")}, discardLog())
+	undo, err := enableKillSwitch(context.Background(), "osase0", []netip.Addr{netip.MustParseAddr("192.0.2.1")}, MeshMark, discardLog())
 	if err != nil {
 		t.Fatal(err)
 	}
 	undo()
-	if len(scripts) != 2 || !strings.Contains(scripts[0], "policy drop") || strings.Contains(scripts[1], "policy drop") || !strings.Contains(scripts[1], "delete table inet opensase_killswitch") {
+	if len(scripts) != 2 || !strings.Contains(scripts[0], "policy drop") || !strings.Contains(scripts[0], "meta mark 0x6f73 accept") || strings.Contains(scripts[1], "policy drop") || !strings.Contains(scripts[1], "delete table inet opensase_killswitch") {
 		t.Fatalf("scripts %q", scripts)
 	}
 	if got := resolveAllow(context.Background(), []string{"192.0.2.7", "::ffff:192.0.2.8"}); len(got) != 2 || !got[1].Is4() {
 		t.Fatalf("resolveAllow %v", got)
+	}
+}
+
+func TestKillSwitchMeshMark(t *testing.T) {
+	tests := []struct {
+		name     string
+		meshMark uint32
+		wantRule string
+	}{
+		{
+			name:     "zero mark omits meta mark rule",
+			meshMark: 0,
+			wantRule: "",
+		},
+		{
+			name:     "MeshMark adds meta mark 0x6f73 accept right after loopback and before reject",
+			meshMark: MeshMark,
+			wantRule: "\t\tmeta mark 0x6f73 accept\n",
+		},
+		{
+			name:     "custom mark formatted in lowercase hex",
+			meshMark: 0x1234,
+			wantRule: "\t\tmeta mark 0x1234 accept\n",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("198.51.100.1")}, tc.meshMark)
+			outPart, fwdPart, ok := strings.Cut(s, "\tchain forward {\n")
+			if !ok {
+				t.Fatalf("script missing forward chain:\n%s", s)
+			}
+			if strings.Contains(fwdPart, "meta mark") {
+				t.Errorf("forward chain must not contain meta mark:\n%s", fwdPart)
+			}
+			if tc.wantRule == "" {
+				if strings.Contains(outPart, "meta mark") {
+					t.Errorf("output chain unexpectedly contains meta mark:\n%s", outPart)
+				}
+				return
+			}
+			loRule := "\t\toifname \"lo\" accept\n"
+			if !strings.Contains(outPart, loRule+tc.wantRule) {
+				t.Errorf("output chain must place %q right after loopback accept:\n%s", strings.TrimSpace(tc.wantRule), outPart)
+			}
+			markIdx := strings.Index(outPart, tc.wantRule)
+			rejectIdx := strings.Index(outPart, "\t\treject\n")
+			if markIdx < 0 || rejectIdx < 0 || markIdx >= rejectIdx {
+				t.Errorf("expected %q before reject (markIdx=%d, rejectIdx=%d):\n%s", strings.TrimSpace(tc.wantRule), markIdx, rejectIdx, outPart)
+			}
+		})
 	}
 }
 

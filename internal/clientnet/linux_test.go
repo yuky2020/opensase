@@ -16,7 +16,7 @@ import (
 
 func TestRouteCommands(t *testing.T) {
 	ctx := context.Background()
-	cmds, err := routeCommands(ctx, "osase0", "100.64.0.2/32", "fd00::2/128", 1420, []string{"127.0.0.1"})
+	cmds, err := routeCommands(ctx, "osase0", "100.64.0.2/32", "fd00::2/128", 1420, []string{"127.0.0.1"}, 0)
 	if err != nil {
 		// If running in a test container without default route, routeCommands returns error.
 		t.Logf("routeCommands returned err (no default gateway in test environment): %v", err)
@@ -207,7 +207,7 @@ func TestRouteCommandsIPv6Bypass(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, tc.deps)
 			if err != nil {
 				t.Fatalf("routeCommandsWith: %v", err)
 			}
@@ -294,7 +294,7 @@ func TestRouteCommandsIPv6OnlyHost(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, tc.deps)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
 			}
@@ -392,7 +392,7 @@ func TestRouteCommandsNoTunnelIPv6Blackhole(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "", 1280, tc.bypass, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "", 1280, tc.bypass, 0, tc.deps)
 			if err != nil {
 				t.Fatalf("routeCommandsWith: %v", err)
 			}
@@ -406,6 +406,225 @@ func TestRouteCommandsNoTunnelIPv6Blackhole(t *testing.T) {
 				if cmd.optional {
 					t.Errorf("unexpected optional command %q", strings.Join(cmd.args, " "))
 				}
+			}
+		})
+	}
+}
+
+func TestRouteCommandsMeshMark(t *testing.T) {
+	noGW4 := errors.New("no IPv4 default route")
+	noGW6 := errors.New("no IPv6 default route")
+
+	tests := []struct {
+		name     string
+		meshMark uint32
+		deps     routeDeps
+		wantCmds []string
+		wantUndo []string
+	}{
+		{
+			name:     "MeshMark 0 adds no mesh rules or table 51820 route",
+			meshMark: 0,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("192.168.1.1", "eth0", nil),
+				defaultGW6:  fixedGW("fe80::1", "eth0", nil),
+				ipv6Enabled: fixedBool(true),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"route replace 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"route del 198.51.100.10/32 via 192.168.1.1 dev eth0",
+			},
+		},
+		{
+			name:     "dual-stack with IPv6 enabled installs IPv4 and IPv6 table 51820 routes and rules in order",
+			meshMark: MeshMark,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("192.168.1.1", "eth0", nil),
+				defaultGW6:  fixedGW("fe80::1", "eth0", nil),
+				ipv6Enabled: fixedBool(true),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"route replace 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route replace default via 192.168.1.1 dev eth0 table 51820",
+				"rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"-6 route replace default via fe80::1 dev eth0 table 51820",
+				"-6 rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"route del 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route del default via 192.168.1.1 dev eth0 table 51820",
+				"rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule del fwmark 0x6f73 lookup 51820 priority 5201",
+				"-6 route del default via fe80::1 dev eth0 table 51820",
+				"-6 rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule del fwmark 0x6f73 lookup 51820 priority 5201",
+			},
+		},
+		{
+			name:     "IPv6 disabled omits IPv6 mesh rules and route",
+			meshMark: MeshMark,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("192.168.1.1", "eth0", nil),
+				defaultGW6:  fixedGW("fe80::1", "eth0", nil),
+				ipv6Enabled: fixedBool(false),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"route replace 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route replace default via 192.168.1.1 dev eth0 table 51820",
+				"rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"route del 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route del default via 192.168.1.1 dev eth0 table 51820",
+				"rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule del fwmark 0x6f73 lookup 51820 priority 5201",
+			},
+		},
+		{
+			name:     "IPv6 enabled without IPv6 default route installs only IPv4 mesh rules and route",
+			meshMark: MeshMark,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("192.168.1.1", "eth0", nil),
+				defaultGW6:  fixedGW("", "", noGW6),
+				ipv6Enabled: fixedBool(true),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"route replace 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route replace default via 192.168.1.1 dev eth0 table 51820",
+				"rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"route del 198.51.100.10/32 via 192.168.1.1 dev eth0",
+				"route del default via 192.168.1.1 dev eth0 table 51820",
+				"rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule del fwmark 0x6f73 lookup 51820 priority 5201",
+			},
+		},
+		{
+			name:     "IPv6-only host skips IPv4 mesh routing and installs IPv6 mesh rules and route",
+			meshMark: MeshMark,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("", "", noGW4),
+				defaultGW6:  fixedGW("fe80::1", "eth0", nil),
+				ipv6Enabled: fixedBool(true),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"-6 route replace default via fe80::1 dev eth0 table 51820",
+				"-6 rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"-6 route del default via fe80::1 dev eth0 table 51820",
+				"-6 rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule del fwmark 0x6f73 lookup 51820 priority 5201",
+			},
+		},
+		{
+			name:     "on-link default gateways omit via in table 51820 routes",
+			meshMark: MeshMark,
+			deps: routeDeps{
+				defaultGW4:  fixedGW("", "ppp0", nil),
+				defaultGW6:  fixedGW("", "eth0", nil),
+				ipv6Enabled: fixedBool(true),
+			},
+			wantCmds: []string{
+				"address replace 100.64.0.2/32 dev osase0",
+				"-6 address replace fd7a:5a5e::2/128 dev osase0",
+				"link set dev osase0 mtu 1280 up",
+				"route replace 198.51.100.10/32 dev ppp0",
+				"route replace default dev ppp0 table 51820",
+				"rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"-6 route replace default dev eth0 table 51820",
+				"-6 rule add fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule add fwmark 0x6f73 lookup 51820 priority 5201",
+				"route replace 0.0.0.0/1 dev osase0",
+				"route replace 128.0.0.0/1 dev osase0",
+				"-6 route replace ::/1 dev osase0",
+				"-6 route replace 8000::/1 dev osase0",
+			},
+			wantUndo: []string{
+				"route del 198.51.100.10/32 dev ppp0",
+				"route del default dev ppp0 table 51820",
+				"rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"rule del fwmark 0x6f73 lookup 51820 priority 5201",
+				"-6 route del default dev eth0 table 51820",
+				"-6 rule del fwmark 0x6f73 lookup main suppress_prefixlength 1 priority 5200",
+				"-6 rule del fwmark 0x6f73 lookup 51820 priority 5201",
+			},
+		},
+	}
+
+	log := slog.New(slog.DiscardHandler)
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10"}, tc.meshMark, tc.deps)
+			if err != nil {
+				t.Fatalf("routeCommandsWith: %v", err)
+			}
+			if got := joinIPCmds(cmds); !slices.Equal(got, tc.wantCmds) {
+				t.Errorf("cmds:\ngot:  %v\nwant: %v", got, tc.wantCmds)
+			}
+			if got := joinUndoCmds(cmds); !slices.Equal(got, tc.wantUndo) {
+				t.Errorf("undo:\ngot:  %v\nwant: %v", got, tc.wantUndo)
+			}
+
+			var ran []string
+			runner := func(_ context.Context, c ipCmd, _ *slog.Logger) error {
+				ran = append(ran, strings.Join(c.args, " "))
+				return nil
+			}
+			undo, err := applyIPCommands(context.Background(), cmds, runner, log)
+			if err != nil {
+				t.Fatalf("applyIPCommands: %v", err)
+			}
+			ran = nil
+			undo()
+			wantTeardown := slices.Clone(tc.wantUndo)
+			slices.Reverse(wantTeardown)
+			if !slices.Equal(ran, wantTeardown) {
+				t.Errorf("undo teardown:\ngot:  %v\nwant: %v", ran, wantTeardown)
 			}
 		})
 	}
@@ -508,7 +727,7 @@ func TestApplyIPCommandsTeardownAndFallback(t *testing.T) {
 		defaultGW6:  fixedGW("fe80::1", "eth0", nil),
 		ipv6Enabled: fixedBool(true),
 	}
-	cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10", "2001:db8::10"}, deps)
+	cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10", "2001:db8::10"}, 0, deps)
 	if err != nil {
 		t.Fatalf("routeCommandsWith: %v", err)
 	}

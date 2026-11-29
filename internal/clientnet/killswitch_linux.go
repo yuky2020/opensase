@@ -24,7 +24,7 @@ import (
 const ksTable = "opensase_killswitch"
 
 // killSwitchScript returns the nft script installing the kill switch.
-func killSwitchScript(tunDev string, allow []netip.Addr) string {
+func killSwitchScript(tunDev string, allow []netip.Addr, meshMark uint32) string {
 	var v4, v6 []string
 	seen := make(map[netip.Addr]bool, len(allow))
 	for _, a := range allow {
@@ -46,6 +46,11 @@ func killSwitchScript(tunDev string, allow []netip.Addr) string {
 	fmt.Fprintf(&b, "table inet %s {}\ndelete table inet %s\ntable inet %s {\n", ksTable, ksTable, ksTable)
 	b.WriteString("\tchain output {\n\t\ttype filter hook output priority 0; policy drop;\n")
 	b.WriteString("\t\toifname \"lo\" accept\n")
+	if meshMark != 0 {
+		// Direct-link sockets set SO_MARK=meshMark (ADR-0034). Setting SO_MARK requires
+		// CAP_NET_ADMIN, so unprivileged processes cannot spoof this mark to bypass the kill switch.
+		fmt.Fprintf(&b, "\t\tmeta mark 0x%x accept\n", meshMark)
+	}
 	fmt.Fprintf(&b, "\t\toifname %q accept\n", tunDev)
 	if len(v4) > 0 {
 		fmt.Fprintf(&b, "\t\tip daddr { %s } accept\n", strings.Join(v4, ", "))
@@ -99,11 +104,11 @@ var nft = func(ctx context.Context, script string, args ...string) error {
 }
 
 // enableKillSwitch installs the kill switch and returns the function that removes it.
-func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, log *slog.Logger) (func(), error) {
+func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, meshMark uint32, log *slog.Logger) (func(), error) {
 	if lookNft() != nil {
 		return nil, errors.New("nft not found: install nftables, or turn the kill switch off with the tenant policy's disableKillSwitch")
 	}
-	if err := nft(ctx, killSwitchScript(tunDev, allow), "-f", "-"); err != nil {
+	if err := nft(ctx, killSwitchScript(tunDev, allow, meshMark), "-f", "-"); err != nil {
 		return nil, err
 	}
 	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow))

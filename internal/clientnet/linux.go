@@ -22,6 +22,7 @@ const (
 	resolvConfPath       = "/etc/resolv.conf"
 	resolvConfBackupPath = "/etc/resolv.conf.opensase.bak"
 	resolvConfMarker     = "# Managed by OpenSASE"
+	meshTable            = 51820
 )
 
 func defaultTUNNamePlatform() string {
@@ -87,14 +88,16 @@ func ipv6BlackholeCmds() []ipCmd {
 }
 
 // routeCommands builds the ip(8) commands: interface addresses, host routes (/32 and /128)
-// for the bypass hosts via the current IPv4/IPv6 default gateways, then 0.0.0.0/1 +
-// 128.0.0.0/1 (and ::/1 + 8000::/1, or unreachable IPv6 split routes when kernel IPv6 is
-// enabled without a tunnel IPv6 address), which override the default route without deleting it.
-func routeCommands(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string) ([]ipCmd, error) {
-	return routeCommandsWith(ctx, dev, ipv4, ipv6, mtu, bypass, systemRouteDeps())
+// for the bypass hosts via the current IPv4/IPv6 default gateways, optional fwmark policy
+// routing rules and table 51820 default routes when meshMark is non-zero (ADR-0034), then
+// 0.0.0.0/1 + 128.0.0.0/1 (and ::/1 + 8000::/1, or unreachable IPv6 split routes when
+// kernel IPv6 is enabled without a tunnel IPv6 address), which override the default route
+// without deleting it.
+func routeCommands(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32) ([]ipCmd, error) {
+	return routeCommandsWith(ctx, dev, ipv4, ipv6, mtu, bypass, meshMark, systemRouteDeps())
 }
 
-func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, deps routeDeps) ([]ipCmd, error) {
+func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32, deps routeDeps) ([]ipCmd, error) {
 	var cmds []ipCmd
 	add := func(optional, ipv6Fallback bool, undoArgs []string, args ...string) {
 		cmds = append(cmds, ipCmd{
@@ -189,6 +192,41 @@ func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, byp
 						"-6", "route", "replace", dst, "dev", gwDev6)
 				}
 			}
+		}
+	}
+
+	if meshMark != 0 {
+		// Optional: without these rules direct links fall back to the Edge, the tunnel still works.
+		mark := fmt.Sprintf("0x%x", meshMark)
+		table := fmt.Sprint(meshTable)
+		if hasGW4 {
+			if gw4 != "" {
+				add(true, false, []string{"route", "del", "default", "via", gw4, "dev", gwDev4, "table", table},
+					"route", "replace", "default", "via", gw4, "dev", gwDev4, "table", table)
+			} else {
+				add(true, false, []string{"route", "del", "default", "dev", gwDev4, "table", table},
+					"route", "replace", "default", "dev", gwDev4, "table", table)
+			}
+			// LAN and other specific routes in main win; the tunnel's /1 and default routes are skipped.
+			add(true, false, []string{"rule", "del", "fwmark", mark, "lookup", "main", "suppress_prefixlength", "1", "priority", "5200"},
+				"rule", "add", "fwmark", mark, "lookup", "main", "suppress_prefixlength", "1", "priority", "5200")
+			add(true, false, []string{"rule", "del", "fwmark", mark, "lookup", table, "priority", "5201"},
+				"rule", "add", "fwmark", mark, "lookup", table, "priority", "5201")
+		} else {
+			slog.WarnContext(ctx, "no IPv4 default route; skipping IPv4 mesh routing table", "err", err4)
+		}
+		if ipv6On && hasGW6 {
+			if gw6 != "" {
+				add(true, false, []string{"-6", "route", "del", "default", "via", gw6, "dev", gwDev6, "table", table},
+					"-6", "route", "replace", "default", "via", gw6, "dev", gwDev6, "table", table)
+			} else {
+				add(true, false, []string{"-6", "route", "del", "default", "dev", gwDev6, "table", table},
+					"-6", "route", "replace", "default", "dev", gwDev6, "table", table)
+			}
+			add(true, false, []string{"-6", "rule", "del", "fwmark", mark, "lookup", "main", "suppress_prefixlength", "1", "priority", "5200"},
+				"-6", "rule", "add", "fwmark", mark, "lookup", "main", "suppress_prefixlength", "1", "priority", "5200")
+			add(true, false, []string{"-6", "rule", "del", "fwmark", mark, "lookup", table, "priority", "5201"},
+				"-6", "rule", "add", "fwmark", mark, "lookup", table, "priority", "5201")
 		}
 	}
 
@@ -335,7 +373,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	if c.KillSwitch {
 		allow = resolveAllow(ctx, c.Bypass)
 	}
-	cmds, err := routeCommands(ctx, c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass)
+	cmds, err := routeCommands(ctx, c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark)
 	if err != nil {
 		return nil, err
 	}
@@ -345,7 +383,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	}
 	undo = undoRoutes
 	if c.KillSwitch {
-		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, log)
+		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, c.MeshMark, log)
 		if err != nil {
 			undo()
 			return nil, fmt.Errorf("kill switch: %w", err)
@@ -365,7 +403,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 }
 
 func printRouteInstructionsPlatform(c Config) {
-	cmds, err := routeCommands(context.Background(), c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass)
+	cmds, err := routeCommands(context.Background(), c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "# Routes are not configured (no -routes); error computing routes: %v\n", err)
 		return

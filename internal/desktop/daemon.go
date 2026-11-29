@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -100,7 +101,9 @@ type daemonPlatform struct {
 
 func (daemonPlatform) ConnectionOwnerUID(int, string, int, string, int) int { return -1 }
 func (daemonPlatform) PackagesForUID(int) string                            { return "" }
-func (daemonPlatform) Protect(int) bool                                     { return true }
+func (daemonPlatform) Protect(fd int) bool {
+	return clientnet.MarkSocket(fd, clientnet.MeshMark) == nil
+}
 func (p daemonPlatform) OnEvent(kind, payload string) {
 	if p.d != nil {
 		p.d.RecordEvent(kind, payload)
@@ -241,6 +244,11 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		return fmt.Errorf("start engine device: %w", err)
 	}
 
+	var meshMark uint32
+	if runtime.GOOS == "linux" {
+		meshMark = clientnet.MeshMark
+	}
+
 	netCfg := clientnet.Config{
 		Dev:        devName,
 		IPv4:       tc.IPv4,
@@ -249,6 +257,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		Bypass:     d.eng.BypassHosts(),
 		DNS:        tc.DNS,
 		KillSwitch: d.eng.KillSwitch(),
+		MeshMark:   meshMark,
 	}
 
 	undo, err := d.netMgr.Configure(ctx, dev, netCfg, d.log)

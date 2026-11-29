@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -87,8 +88,9 @@ func hostname() string {
 	return h
 }
 
-// stubPlatform implements mobile.Platform for Linux: no UID attribution, nothing to protect
-// (bypass is done with host routes), events printed as JSON lines on stdout.
+// stubPlatform implements mobile.Platform for the headless client: no UID attribution,
+// sockets are marked with clientnet.MeshMark on Linux so they leave via the physical
+// interface (ADR-0034), and events are printed as JSON lines on stdout.
 type stubPlatform struct {
 	verbose bool
 	onState func(state string)
@@ -96,7 +98,9 @@ type stubPlatform struct {
 
 func (stubPlatform) ConnectionOwnerUID(int, string, int, string, int) int { return -1 }
 func (stubPlatform) PackagesForUID(int) string                            { return "" }
-func (stubPlatform) Protect(int) bool                                     { return true }
+func (stubPlatform) Protect(fd int) bool {
+	return clientnet.MarkSocket(fd, clientnet.MeshMark) == nil
+}
 func (p stubPlatform) OnEvent(kind, payload string) {
 	if kind == "state" && p.onState != nil {
 		var s struct {
@@ -234,6 +238,11 @@ func run(o options, log *slog.Logger) error {
 		log.Warn("kill switch disabled by -kill-switch=false; traffic may leak outside the tunnel")
 	}
 
+	var meshMark uint32
+	if runtime.GOOS == "linux" {
+		meshMark = clientnet.MeshMark
+	}
+
 	netCfg := clientnet.Config{
 		Dev:        name,
 		IPv4:       tc.IPv4,
@@ -242,6 +251,7 @@ func run(o options, log *slog.Logger) error {
 		Bypass:     eng.BypassHosts(),
 		DNS:        tc.DNS,
 		KillSwitch: killSwitch,
+		MeshMark:   meshMark,
 	}
 
 	if o.routes {

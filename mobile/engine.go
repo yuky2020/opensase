@@ -480,6 +480,20 @@ type runState struct {
 	pendingSamples []api.ExperienceSample
 
 	postureNotify chan struct{}
+
+	meshTUN    *meshTUN
+	meshRouter *swapMeshRouter
+	meshNotify chan struct{}
+}
+
+func (rs *runState) notifyMesh() {
+	if rs.meshNotify == nil {
+		return
+	}
+	select {
+	case rs.meshNotify <- struct{}{}:
+	default:
+	}
 }
 
 const (
@@ -572,6 +586,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		started:       now,
 		sessSince:     now,
 		postureNotify: make(chan struct{}, 1),
+		meshNotify:    make(chan struct{}, 1),
 	}
 	rs.dns = dnsfilter.New(dnsfilter.Config{})
 	var dnsServers []netip.Addr
@@ -607,8 +622,20 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	}
 	e.snapMu.RUnlock()
 
+	mtu := sess.resp.MTU
+	if mtu <= 0 {
+		if m, merr := rs.fw.MTU(); merr == nil && m > 0 {
+			mtu = m
+		} else {
+			mtu = 1280
+		}
+	}
+	rs.meshTUN = newMeshTUN(rs.fw, mtu)
+	rs.meshRouter = &swapMeshRouter{}
+	edgeDevTUN := &edgeTUN{fw: rs.fw, router: rs.meshRouter, mesh: rs.meshTUN}
+
 	wgLog := e.log.With("component", "wireguard")
-	rs.dev = device.NewDevice(rs.fw, newProtectedBind(e.protect, wgLog), &device.Logger{
+	rs.dev = device.NewDevice(edgeDevTUN, newProtectedBind(e.protect, wgLog), &device.Logger{
 		Verbosef: device.DiscardLogf,
 		Errorf:   func(format string, args ...any) { wgLog.Warn(fmt.Sprintf(format, args...)) },
 	})
@@ -620,7 +647,8 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	}
 	if err != nil {
 		cancel()
-		rs.dev.Close() // closes the bind and rs.fw, which closes dev
+		_ = rs.meshTUN.Close()
+		rs.dev.Close() // closes the bind and edgeDevTUN -> rs.fw, which closes dev
 		sess.wipe()
 		return fmt.Errorf("mobile: configure WireGuard: %w", err)
 	}
@@ -628,7 +656,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	e.lastFW.Store(rs.fw)
 	e.lastDNS.Store(rs.dns)
 
-	rs.wg.Add(8)
+	rs.wg.Add(9)
 	go e.edgesLoop(rs)
 	go e.snapshotLoop(rs)
 	go e.flowLoop(rs)
@@ -637,6 +665,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	go e.renewLoop(rs)
 	go e.experienceLoop(rs)
 	go e.postureLoop(rs)
+	go e.meshLoop(rs)
 	e.setState(StateConnected, "")
 	e.log.Info("tunnel started", "edge", sess.edge.ID, "network", string(*e.network.Load()))
 	return nil
@@ -656,6 +685,9 @@ func (e *Engine) Stop() {
 	}
 	rs.cancel()
 	rs.wg.Wait()
+	if rs.meshTUN != nil {
+		_ = rs.meshTUN.Close()
+	}
 	rs.dev.Close()
 	rs.fw.Flush()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
@@ -850,6 +882,7 @@ type statusJSON struct {
 	CertExpiresAt   string   `json:"certExpiresAt,omitempty"` // device certificate NotAfter, RFC 3339 UTC
 	TxBytes         uint64   `json:"txBytes"`
 	RxBytes         uint64   `json:"rxBytes"`
+	MeshDirectPeers int      `json:"meshDirectPeers,omitempty"`
 }
 
 // Status returns the engine status JSON. "pq" is true and "kex" is set only when the live
@@ -884,6 +917,9 @@ func (e *Engine) Status() string {
 		}
 		rs.sessMu.Unlock()
 		st.LastHandshake, st.TxBytes, st.RxBytes = peerStats(rs.dev)
+		if rs.meshRouter != nil {
+			st.MeshDirectPeers = rs.meshRouter.directPeers()
+		}
 		// Never report "connected" for a dead tunnel, even before the session loop notices.
 		if st.State == StateConnected {
 			if age := e.handshakeAge(rs, st.LastHandshake, now); age > e.livenessTimeout {
@@ -962,6 +998,13 @@ func (e *Engine) KillSwitch() bool {
 	e.snapMu.RLock()
 	defer e.snapMu.RUnlock()
 	return e.snap == nil || !e.snap.Firewall.DisableKillSwitch
+}
+
+func (e *Engine) meshDirectLinks() bool {
+	e.snapMu.RLock()
+	c := e.compiled
+	e.snapMu.RUnlock()
+	return c.MeshDirectLinks()
 }
 
 // BypassHosts returns the host names or IPs the core talks to outside the tunnel (Control

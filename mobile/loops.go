@@ -166,6 +166,7 @@ func (e *Engine) installEnvelope(id *identity, env *policy.Envelope, persist boo
 
 	if rs := e.running.Load(); rs != nil {
 		rs.fw.SetPolicy(c, s.Firewall.DefaultAction)
+		rs.notifyMesh()
 	}
 	if persist {
 		if b, err := json.Marshal(env); err == nil {
@@ -675,4 +676,100 @@ func (d cloudDecider) Decide(ctx context.Context, f policy.Flow) (policy.Decisio
 		return policy.Decision{}, 0, err
 	}
 	return resp.Decision, time.Duration(resp.TTL) * time.Second, nil
+}
+
+const meshCheckInterval = 30 * time.Second
+
+// cpMeshDiscovery implements meshDiscovery against the Control Plane using id.cp.
+type cpMeshDiscovery struct {
+	id *identity
+}
+
+func (d cpMeshDiscovery) report(ctx context.Context, req api.MeshCandidatesRequest) error {
+	_, err := doJSON(ctx, d.id.cp, http.MethodPost, joinURL(d.id.resp.ControlURL, "/v1/mesh/candidates"), nil, &req, nil)
+	return err
+}
+
+func (d cpMeshDiscovery) peers(ctx context.Context) (api.MeshPeersResponse, error) {
+	var resp api.MeshPeersResponse
+	_, err := doJSON(ctx, d.id.cp, http.MethodGet, joinURL(d.id.resp.ControlURL, "/v1/mesh/peers"), nil, nil, &resp)
+	return resp, err
+}
+
+// meshLoop starts a meshManager while the compiled snapshot enables MeshDirectLinks and
+// stops it when that turns false or the tunnel stops (ADR-0034).
+func (e *Engine) meshLoop(rs *runState) {
+	defer rs.wg.Done()
+
+	var (
+		mgrCancel context.CancelFunc
+		mgrDone   chan struct{}
+	)
+	stopManager := func() {
+		if mgrCancel == nil {
+			return
+		}
+		rs.meshRouter.cur.Store(nil)
+		mgrCancel()
+		<-mgrDone
+		mgrCancel = nil
+		mgrDone = nil
+	}
+	defer stopManager()
+
+	reconcile := func() {
+		if !e.meshDirectLinks() {
+			stopManager()
+			return
+		}
+		if mgrCancel != nil {
+			return
+		}
+		sess := rs.session()
+		if sess == nil {
+			return
+		}
+		local4 := parseTunnelAddr(sess.resp.TunnelIPv4)
+		local6 := parseTunnelAddr(sess.resp.TunnelIPv6)
+		mgr := newMeshManager(
+			rs.id.enrollment,
+			rs.fw,
+			rs.meshTUN,
+			cpMeshDiscovery{id: rs.id},
+			local4,
+			local6,
+			e.protect,
+			e.log.With("component", "mesh"),
+			meshConfig{},
+		)
+		mctx, mcancel := context.WithCancel(rs.ctx) //nolint:gosec // G118: kept in mgrCancel, called by stopManager or when the manager exits
+		done := make(chan struct{})
+		rs.meshRouter.cur.Store(mgr)
+		mgrCancel = mcancel
+		mgrDone = done
+		go func() {
+			defer close(done)
+			mgr.run(mctx)
+		}()
+	}
+
+	reconcile()
+
+	ticker := time.NewTicker(meshCheckInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-rs.ctx.Done():
+			return
+		case <-rs.meshNotify:
+			reconcile()
+		case <-mgrDone:
+			rs.meshRouter.cur.Store(nil)
+			mgrCancel()
+			mgrCancel = nil
+			mgrDone = nil
+		case <-ticker.C:
+			reconcile()
+		}
+	}
 }

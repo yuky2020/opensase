@@ -55,4 +55,4 @@ type Platform interface {
 //	func (e *Engine) SetAppPolicy(pkg string, wifi, cellular, roaming string) error // convenience over SetUserRules
 //	func (e *Engine) RecentFlows(limit int) string     // JSON []api.FlowRecord, newest first
 //	func (e *Engine) AppStats() string                 // JSON [{"app":..,"bytesIn":..,"bytesOut":..,"allowed":..,"blocked":..}]
-//	func (e *Engine) Status() string                   // JSON {"state":"connected|connecting|stopped|error","edge":..,"snapshotVersion":..,"stale":bool,"pq":true,"kex":"X25519MLKEM768"}
+//	func (e *Engine) Status() string                   // JSON {"state":"connected|connecting|stopped|error","edge":..,"snapshotVersion":..,"stale":bool,"pq":true,"kex":"X25519MLKEM768","meshDirectPeers":..}

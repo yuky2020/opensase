@@ -1,7 +1,8 @@
 # Device mesh
 
-Enrolled devices of a tenant can reach each other when a mesh rule allows it (ADR-0034).
-Without rules, device-to-device traffic is blocked.
+This guide is for operators and tenant admins configuring and troubleshooting device-to-device
+mesh routing and direct WireGuard links. Enrolled devices of a tenant can reach each other when
+a mesh rule allows it (ADR-0034). Without rules, device-to-device traffic is blocked.
 
 ```json
 "mesh": {
@@ -111,3 +112,5 @@ when the direct link is down.
 
 A peer that leaves the discovery list (revoked device, removed rule, or posture-restricted) or
 whose certificate changes is torn down at the next poll, within about 60 seconds.
+
+**See also:** [Device mesh admin guide](../admin/mesh.md), [DNS security](dns-security.md#internal-dns), and [Device posture](posture.md).

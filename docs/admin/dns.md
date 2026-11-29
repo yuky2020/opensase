@@ -1,8 +1,9 @@
 # DNS management
 
-The **DNS** screen (`/dns`) configures the tenant's DNS security settings and the Edge internal resolver.
-Every enrolled device resolves domain names through its Edge resolver (`100.64.0.1`), which enforces
-these policies.
+This page is for tenant admins and policy editors configuring DNS resolution, internal zones, and
+domain blocklists. The **DNS** screen (`/dns`) configures the tenant's DNS security settings and
+the Edge internal resolver. Every enrolled device resolves domain names through its Edge resolver
+(`100.64.0.1`), which enforces these policies.
 
 For technical details on how the Edge resolver implements DNS protection and internal resolution,
 see [DNS security](../operations/dns-security.md).
@@ -21,37 +22,26 @@ flowchart TD
 
 The **Resolver** section configures how the Edge resolver handles and logs queries:
 
-- **Block response (`dns.blockResponse`):** Specifies the DNS response returned when a query is blocked
-  by blocklists, categories, or domain rules:
-    - `nxdomain` (default): Returns `RCODE 3` (Non-Existent Domain).
-    - `zero`: Returns `0.0.0.0` for IPv4 (A) queries and `::` for IPv6 (AAAA) queries.
-- **Redirect plain queries (`dns.redirectQueries`):** When enabled, plain UDP/TCP port 53 DNS queries
-  addressed by client applications to external resolvers are redirected to the Edge resolver and
-  evaluated against the tenant policy.
-    > [!NOTE]
-    > DNS over TLS (port 853), known DNS-over-HTTPS endpoints, and external IPv6 DNS queries remain
-    > blocked regardless of this setting.
-- **Log queries (`dns.logQueries`):** When enabled, allowed DNS queries are recorded as flow records
-  (layer `dns`) and visible in flow logs. Blocked DNS queries are always recorded regardless of this setting.
+| Setting | Field | Description |
+|---|---|---|
+| **Block response** | `dns.blockResponse` | DNS response for blocked queries: `nxdomain` (default, returns `RCODE 3`) or `zero` (returns `0.0.0.0` for `A` queries and `::` for `AAAA` queries). |
+| **Redirect plain queries** | `dns.redirectQueries` | When enabled, plain UDP/TCP port 53 DNS queries addressed by client applications to external resolvers are redirected to the Edge resolver and evaluated against the tenant policy. |
+| **Log queries** | `dns.logQueries` | When enabled, allowed DNS queries are recorded as flow records (layer `dns`) and visible in flow logs. Blocked DNS queries are always recorded regardless of this setting. |
+
+!!! note
+    DNS over TLS (port 853), known DNS-over-HTTPS endpoints, and external IPv6 DNS queries remain
+    blocked regardless of `dns.redirectQueries`.
 
 ## Internal DNS zone
 
 The **Internal zone** section configures tenant-local name resolution answered directly by the Edge
 without consulting upstream resolvers:
 
-- **Internal zone (`dns.zone`):** Sets the tenant's internal domain suffix (for example `corp.internal`).
-    - **Device naming:** When set, every enrolled device is automatically assigned a name formatted as
-      `<device>.<user>.<zone>` (e.g. `laptop.alice.corp.internal`). The Edge resolver answers this
-      name with the device's tunnel IP addresses, which are static across all Edges.
-- **Custom records (`dns.records`):** Static DNS records served by the Edge resolver:
-    - **Name:** Fully qualified domain name (e.g. `nas.corp.internal`).
-    - **Type:** `A`, `AAAA`, `CNAME`, or `TXT`.
-    - **Value:** IP address, target hostname, or text string.
-    - **TTL:** Time to live in seconds (defaults to 300 seconds; maximum 86400 seconds).
-- **Conditional forwarders (`dns.forwarders`):** Delegates specific zones to upstream internal nameservers:
-    - **Zone:** Domain prefix to forward (e.g. `ad.example.com`).
-    - **Servers:** Comma-separated list of nameserver IP addresses reachable from the Edge (e.g. `10.0.0.53, 10.0.0.54`).
-    - The most specific matching zone forwarder wins.
+| Setting | Field | Description |
+|---|---|---|
+| **Internal zone** | `dns.zone` | Tenant internal domain suffix (for example `corp.internal`). Every enrolled device automatically gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) pointing to its tunnel IP addresses, which are static across all Edges. |
+| **Custom records** | `dns.records` | Static DNS records served by the Edge resolver: **Name** (FQDN, for example `nas.corp.internal`), **Type** (`A`, `AAAA`, `CNAME`, or `TXT`), **Value** (IP address, target hostname, or text string), and **TTL** (seconds; default `300`, maximum `86400`). |
+| **Conditional forwarders** | `dns.forwarders` | Delegates specific zones to upstream internal nameservers: **Zone** (domain prefix, for example `ad.example.com`) and **Servers** (comma-separated nameserver IP addresses reachable from the Edge, for example `10.0.0.53, 10.0.0.54`). The most specific matching zone forwarder wins. |
 
 Internal zone names, static records, and forwarders are evaluated before blocklists and are never sent
 to public upstream resolvers.
@@ -97,3 +87,5 @@ The **Domain overrides** section allows explicit exclusions or manual blocks:
 - **Block domains (`dns.blockDomains`):** Explicit domains blocked by the Edge resolver.
 
 Click **Save** in the top action bar to write changes to `PUT /v1/admin/tenants/{t}/policy`.
+
+**See also:** [Policy editor](policy.md), [Web and SaaS security](web-security.md), and [DNS security operations](../operations/dns-security.md).

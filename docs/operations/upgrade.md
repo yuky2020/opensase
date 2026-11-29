@@ -1,7 +1,7 @@
 # Upgrading
 
-This page describes how to upgrade OpenSASE components in place across Docker Compose,
-Kubernetes with Helm, and client packages.
+This guide is for operators upgrading OpenSASE server deployments and client packages in place
+across Docker Compose, Kubernetes with Helm, and desktop or mobile endpoints.
 
 ## Upgrade principles
 
@@ -13,8 +13,10 @@ OpenSASE commits to semantic versioning starting at v1.0 ([Release quality bar](
   automatically at startup when a new binary or container image boots.
 - **In-place upgrades:** Upgrades proceed in place without re-enrolling devices and without
   losing PKI state or tenant policies.
-- **Backup first:** Always back up the database and PKI directory before upgrading (see
-  [Backup and restore](backup.md)).
+
+!!! warning "Back up before upgrading"
+    Always back up the database and the PKI directory before upgrading (see
+    [Backup and restore](backup.md)).
 
 ---
 
@@ -206,3 +208,5 @@ Verify the deployment health after upgrading:
 4. **Verify client connectivity:**
    Run `opensase status` on an enrolled client to confirm the tunnel state is `connected` and
    post-quantum key exchange (`X25519MLKEM768`) is established.
+
+**See also:** [Backup and restore](backup.md), [Monitoring](monitoring.md), [Download](../download.md), and [Release quality bar](../release-quality-bar.md).

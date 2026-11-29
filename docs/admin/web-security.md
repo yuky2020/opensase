@@ -1,10 +1,12 @@
 # Web and SaaS security
 
-Three portal screens control what users reach on the web: **SaaS apps**, **Web categories** and
-**Web inspection**. The first two work on every device without decrypting anything. Web
-inspection decrypts HTTPS at the Edge for URL rules, request headers, data loss prevention and
-malware scanning. How the pieces work inside the Edge is in [SWG](../components/swg.md),
-[CASB](../components/casb.md) and [DLP](../components/dlp.md).
+This page is for tenant admins and policy editors configuring SaaS controls, web category
+filtering, TLS inspection, data loss prevention, and malware scanning. Three portal screens
+control what users reach on the web: **SaaS apps**, **Web categories** and **Web inspection**.
+The first two work on every device without decrypting anything. Web inspection decrypts HTTPS at
+the Edge for URL rules, request headers, data loss prevention and malware scanning. How the pieces
+work inside the Edge is in [SWG](../components/swg.md), [CASB](../components/casb.md) and
+[DLP](../components/dlp.md).
 
 All three screens edit the tenant policy, like the [Policy editor](policy.md): changes reach
 devices and Edges in their next snapshot, within seconds.
@@ -44,9 +46,10 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
 
 ### Before you turn it on
 
-Click **Inspection root** and install that certificate as a trusted root on every device of the
-tenant (MDM or the system certificate store). Devices that do not trust it cannot open inspected
-sites. The root is per tenant; its private key stays on the Control Plane.
+!!! warning "Install the tenant inspection root first"
+    Click **Inspection root** and install that certificate as a trusted root on every device of the
+    tenant (MDM or the system certificate store). Devices that do not trust it cannot open inspected
+    sites. The root is per tenant; its private key stays on the Control Plane.
 
 ### Settings
 
@@ -62,17 +65,16 @@ sites. The root is per tenant; its private key stays on the Control Plane.
 
 ### Data loss prevention rules
 
-**Add DLP rule** creates a rule with:
+**Add DLP rule** creates a rule with the following settings:
 
-- **Detectors**: built-in detectors `credit-card`, `iban`, `private-key`, `it-tax-code` and
-  `email`. Card numbers, IBANs and tax codes are checksum-validated.
-- **Custom patterns**: regular expressions, one per line (at most 20).
-- **Datasets**: exact values or protected documents uploaded with
-  `opensasectl dlp-dataset put`. Only their hashes are stored
-  ([ADR-0029](../adr/0029-dlp-exact-data-match.md)).
-- **Domains**: where the rule applies; empty means every inspected host.
-- **Matches needed** before the rule fires, **Log**, **Also scan file downloads**, and
-  **Block bodies that cannot be scanned** (too large or compressed).
+| Setting | Description |
+|---|---|
+| **Detectors** | Built-in detectors `credit-card`, `iban`, `private-key`, `it-tax-code` and `email`. Card numbers, IBANs and tax codes are checksum-validated. |
+| **Custom patterns** | Regular expressions, one per line (at most 20). |
+| **Datasets** | Exact values or protected documents uploaded with `opensasectl dlp-dataset put`. Only their hashes are stored ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
+| **Domains** | Where the rule applies; empty means every inspected host. |
+| **Matches needed** | Minimum matches required before the rule fires. |
+| **Options** | **Log**, **Also scan file downloads**, and **Block bodies that cannot be scanned** (too large or compressed). |
 
 The scanner reads up to 8 MiB per body, including the text inside Office documents, PDF files
 and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
@@ -82,3 +84,5 @@ and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
 
 Blocks and detections from all three screens appear under **Security events**, and every flow
 under **Activity**. See [Activity, events and audit](activity.md).
+
+**See also:** [Policy editor](policy.md), [Security events](activity.md#security-events), and [Certificates and PKI](../operations/certificates.md#web-inspection-cas).

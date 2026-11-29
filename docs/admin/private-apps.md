@@ -1,7 +1,8 @@
 # Private apps and Connectors (ZTNA)
 
-OpenSASE provides Zero Trust Network Access (ZTNA) to private applications through outbound-only
-Connectors without exposing inbound firewall ports or granting broad subnet access
+This page is for tenant admins who publish internal applications and deploy outbound-only ZTNA
+Connectors. OpenSASE provides Zero Trust Network Access (ZTNA) to private applications without
+exposing inbound firewall ports or granting broad subnet access
 ([ADR-0013](../adr/0013-ztna-connector.md)).
 
 Applications are published strictly by domain name and port, and access is enforced at both the Edge
@@ -82,11 +83,14 @@ connector -control https://<controlplane>:9443#sha256=<root-ca-fingerprint> \
 ```
 
 Flags:
-- `-control`: Control Plane HTTPS URL. Append `#sha256=<hex>` with the SHA-256 fingerprint of the root CA certificate for initial trust pinning.
-- `-key-file`: Path to the file containing the provisioning key (or use environment variable `OPENSASE_CONNECTOR_KEY`).
-- `-state`: Directory (mode `0700`) holding the connector private key, certificate, and root CA.
-- `-allow-loopback`: Permits resolution to loopback addresses (testing only).
-- `-debug`: Enables debug log level.
+
+| Flag | Description |
+|---|---|
+| `-control` | Control Plane HTTPS URL. Append `#sha256=<hex>` with the SHA-256 fingerprint of the root CA certificate for initial trust pinning. |
+| `-key-file` | Path to the file containing the provisioning key (or use environment variable `OPENSASE_CONNECTOR_KEY`). |
+| `-state` | Directory (mode `0700`) holding the connector private key, certificate, and root CA. |
+| `-allow-loopback` | Permits resolution to loopback addresses (testing only). |
+| `-debug` | Enables debug log level. |
 
 Once enrolled, the connector obtains a certificate with URI `spiffe://opensase/tenant/<tenant>/connector/<id>`,
 valid for 24 hours and automatically renewed at 50% of its lifetime.
@@ -109,15 +113,17 @@ broker connections from revoked connectors within seconds.
 Configure private applications in the admin portal under **Private apps** (`/private-apps`):
 
 1. Navigate to **Private apps** and click **Add application**.
-2. Configure the application definition:
-    - **ID:** Unique identifier (e.g. `app-intranet`).
-    - **Name:** Display name (e.g. `Corporate Intranet`).
-    - **Domains:** Comma-separated domain names (e.g. `intranet.corp.internal`, `*.wiki.corp.internal`).
-    - **Ports:** Allowed destination TCP port ranges (e.g. `443`, `80-8080`). UDP is not supported.
-    - **Connector group:** The group of connectors capable of reaching this app (e.g. `default`).
-    - **Users:** Optional comma-separated list of user IDs or emails entitled to the app. Leave empty
-      to grant access to all users in the tenant.
+2. Fill in the application fields listed below.
 3. Click **Save** in the top action bar to write the policy to `PUT /v1/admin/tenants/{t}/policy`.
+
+| Field | Description |
+|---|---|
+| **ID** | Unique identifier (for example `app-intranet`). |
+| **Name** | Display name (for example `Corporate Intranet`). |
+| **Domains** | Comma-separated domain names (for example `intranet.corp.internal`, `*.wiki.corp.internal`). |
+| **Ports** | Allowed destination TCP port ranges (for example `443`, `80-8080`). UDP is not supported. |
+| **Connector group** | The group of connectors capable of reaching this app (for example `default`). |
+| **Users** | Optional comma-separated list of user IDs or emails entitled to the app. Leave empty to grant access to all users in the tenant. |
 
 With the CLI, private apps can be listed or set in bulk:
 
@@ -128,3 +134,5 @@ opensasectl app list -tenant <tenant>
 # Set private apps from a JSON file ([]api.TenantPrivateApp)
 opensasectl app set -tenant <tenant> -file apps.json
 ```
+
+**See also:** [Policy editor](policy.md), [Device posture](posture.md), [Certificates and PKI](../operations/certificates.md), and the [CLI reference](../reference/cli.md).

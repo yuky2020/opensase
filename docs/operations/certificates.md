@@ -1,5 +1,6 @@
 # Certificates and PKI
 
+This guide is for operators managing OpenSASE certificates, trust anchors, and key rotation.
 OpenSASE uses a public key infrastructure (PKI) based on ECDSA P-256 for component identities and
 mTLS communication (`pkg/pki`). All certificates use SPIFFE URI Subject Alternative Names (SANs)
 under the trust domain `opensase`.
@@ -63,7 +64,10 @@ It anchors trust for all Control Plane, Edge, and tenant intermediate certificat
 
 - The Control Plane requires `root.crt` and `root.key` to sign server and tenant certificates.
 - The Edge receives only `pki/edge/root.crt` to verify incoming device certificates and validate
-  the Control Plane identity. The Edge must **never** receive `root.key`.
+  the Control Plane identity.
+
+!!! warning "Keep `root.key` off Edge nodes"
+    The Edge must never receive `root.key`. Mount only `pki/edge/` on Edge hosts.
 
 ### Control Plane certificate
 
@@ -176,3 +180,5 @@ Control Plane and Edge server certificates have a 1-year lifetime (`ServerValidi
 2. Prometheus alert rules warn when any certificate expires in under 14 days.
 3. To renew server certificates, issue a new certificate using the root CA and restart the server
    process with the updated certificate and key files.
+
+**See also:** [Backup and restore](backup.md), [Monitoring](monitoring.md), [Troubleshooting](troubleshooting.md), and [Web inspection](../admin/web-security.md#web-inspection).

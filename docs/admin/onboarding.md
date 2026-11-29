@@ -1,5 +1,6 @@
 # Onboarding wizard
 
+This page is for super-admins and tenant administrators setting up a tenant for the first time.
 The **Get started** page (`/onboarding`) provides a guided 8-step wizard to initialize a tenant,
 configure identity integration, establish baseline security policies, deploy a private access
 connector, and enroll the first device.
@@ -130,3 +131,5 @@ The final screen displays a verification summary confirming each configured subs
 
 Click the shortcut buttons to navigate directly to the **Overview**, **Policy editor**, **Devices**,
 or **Private apps** screens.
+
+**What's next:** Refine rules in the [Policy editor](policy.md), review [DNS management](dns.md), publish [Private apps](private-apps.md), or manage [Users, sign-in and admin tokens](identity.md).

@@ -1,7 +1,7 @@
 # Troubleshooting
 
-This guide details common operational failures across OpenSASE components, their symptoms, real log
-messages from the codebase, diagnostic checks, and remediation steps.
+This guide is for operators and administrators diagnosing operational failures across OpenSASE
+components, with symptoms, log messages from the codebase, diagnostic checks, and recovery steps.
 
 ---
 
@@ -343,3 +343,5 @@ messages from the codebase, diagnostic checks, and remediation steps.
     ```
 
    Verify that all Control Plane replicas mount the identical 32-byte `ca-kek.key` file.
+
+**See also:** [FAQ](../faq.md), [Monitoring](monitoring.md), [Certificates and PKI](certificates.md), and [Deployment status](../admin/status.md).

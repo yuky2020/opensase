@@ -2,7 +2,7 @@
 # Build locally: make docs-serve (needs python3). Files listed in scripts/docs-prepare.sh are
 # copied from the repository root into docs/ at build time and are not committed there.
 site_name: OpenSASE
-site_description: Open-source, post-quantum SASE platform
+site_description: Open-source, self-hosted, post-quantum SASE platform for zero-trust access, DNS and web security, and policy enforcement.
 site_url: https://yuky2020.github.io/opensase/
 repo_url: https://github.com/yuky2020/opensase
 repo_name: yuky2020/opensase
@@ -30,14 +30,20 @@ theme:
       accent: teal
       toggle: { icon: material/weather-night, name: Switch to system preference }
   features:
+    - navigation.instant
+    - navigation.tracking
     - navigation.tabs
     - navigation.sections
+    - navigation.path
     - navigation.top
     - navigation.indexes
     - navigation.footer
     - search.suggest
     - search.highlight
+    - search.share
+    - content.tabs.link
     - content.code.copy
+    - content.code.annotate
     - content.action.edit
     - toc.follow
 
@@ -82,6 +88,7 @@ nav:
       - Android: user/android.md
       - Windows: user/windows.md
       - Linux: user/linux.md
+  - FAQ: faq.md
   - Download:
       - Releases: download.md
       - Run the container images: containers.md

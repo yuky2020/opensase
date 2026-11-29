@@ -1,5 +1,8 @@
 # Users, sign-in and provisioning
 
+This guide is for operators and tenant admins configuring identity provider sign-in for device
+enrolment, user- and group-scoped firewall rules, and SCIM 2.0 user and group provisioning.
+
 ## Enrol with the identity provider
 
 With OIDC configured for the tenant (see the portal sign-in), users enrol by signing in
@@ -65,3 +68,5 @@ What provisioning changes do:
     The Control Plane accepts only TLS 1.3 with X25519MLKEM768. The identity provider's
     SCIM client must support it: current Go, Java and OpenSSL 3.5 based servers do, many
     hosted identity services do not yet.
+
+**See also:** [Users, sign-in and admin tokens](../admin/identity.md), [Policy editor](../admin/policy.md), and the client guides for [Android](../user/android.md), [Windows](../user/windows.md), and [Linux](../user/linux.md).

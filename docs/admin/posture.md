@@ -1,5 +1,6 @@
 # Device posture settings and monitoring
 
+This page is for tenant admins who configure device posture requirements and monitor endpoint compliance.
 The OpenSASE admin portal provides controls to configure posture verification baselines and monitor the compliance of enrolled endpoints ([ADR-0035](../adr/0035-device-posture.md)).
 
 For comprehensive operational details on how posture signals are collected by client platforms and evaluated by the Control Plane, see the [Device posture operational guide](../operations/posture.md).
@@ -51,11 +52,15 @@ Each row in the devices table displays a posture chip:
 
 Tapping any posture chip opens a dialog showing the full posture report:
 
-- **Operating system and OS version**: The reported platform and version string.
-- **Client version**: The installed OpenSASE app version.
-- **Disk encryption**: Whether disk encryption is active on the device.
-- **Screen lock**: Whether a device PIN, password, or biometric lock screen is configured.
-- **Host firewall**: Whether the host firewall is enabled (Windows).
-- **Managed status**: Whether the device runs under a work profile or MDM.
-- **Timestamps**: Device boot time, report collection time, and submission time.
-- **Failing checks**: Specific checks currently failing on the device, or `None` if compliant.
+| Field | Description |
+|---|---|
+| **Operating system and OS version** | The reported platform and version string. |
+| **Client version** | The installed OpenSASE app version. |
+| **Disk encryption** | Whether disk encryption is active on the device. |
+| **Screen lock** | Whether a device PIN, password, or biometric lock screen is configured. |
+| **Host firewall** | Whether the host firewall is enabled (Windows). |
+| **Managed status** | Whether the device runs under a work profile or MDM. |
+| **Timestamps** | Device boot time, report collection time, and submission time. |
+| **Failing checks** | Specific checks currently failing on the device, or `None` if compliant. |
+
+**See also:** [Policy editor](policy.md), [Private apps](private-apps.md), and [Device posture operations](../operations/posture.md).

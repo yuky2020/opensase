@@ -1,7 +1,8 @@
 # DNS security
 
-Every device resolves names through its Edge resolver (`100.64.0.1`), which applies the
-tenant policy. Three tenant policy settings control how DNS is protected (issue #63).
+This guide is for operators and tenant admins configuring Edge DNS filtering, forced DNS, and
+internal name resolution. Every device resolves names through its Edge resolver (`100.64.0.1`),
+which applies the tenant policy. Three tenant policy settings control how DNS is protected (issue #63).
 
 ## Blocklists from URLs
 
@@ -77,18 +78,14 @@ The Edge resolver also answers the tenant's internal names (issue #62):
 }
 ```
 
-- **Device names.** With `zone` set, every device of the tenant is
-  `<device>.<user>.<zone>`, for example `laptop.alice.corp.internal`. It answers with the
-  device's tunnel addresses, which stay the same on every Edge. The Control Plane derives
-  the name from the device name and the user ID, and adds a suffix when two devices of a user
-  have the same name.
-- **Records.** `records` holds A, AAAA, CNAME and TXT records the Edge answers itself.
-  The TTL defaults to 300 seconds and is at most 86400.
-- **Forwarding.** `forwarders` sends a zone and its subdomains to other resolvers, for
-  example the company's own DNS reachable from the Edge (a Private Edge in the office). The
-  most specific zone wins.
-- **Query log.** `logQueries` also records allowed queries as flow records (layer `dns`), so
-  the portal can show them. Blocked queries are always recorded. Mind the volume and the
-  retention of flow records.
+| Setting | Description |
+|---|---|
+| `zone` | With `zone` set, every device of the tenant gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) answering with the device's tunnel addresses, which stay the same on every Edge. The Control Plane derives the name from the device name and user ID, adding a suffix when two devices of a user share a name. |
+| `records` | Holds `A`, `AAAA`, `CNAME`, and `TXT` records the Edge answers itself. The TTL defaults to `300` seconds and is at most `86400`. |
+| `forwarders` | Sends a zone and its subdomains to other resolvers, for example internal DNS reachable from a Private Edge. The most specific zone wins. |
+| `logQueries` | Also records allowed queries as flow records (layer `dns`), so the portal can show them. Blocked queries are always recorded. Mind the volume and retention of flow records. |
 
-Internal names and records are answered before blocklists and never go upstream.
+!!! note
+    Internal names and records are answered before blocklists and never go upstream.
+
+**See also:** [DNS management](../admin/dns.md), [Device mesh](mesh.md), and [Troubleshooting](troubleshooting.md#4-dns-not-resolving).

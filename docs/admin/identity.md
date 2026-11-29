@@ -1,8 +1,8 @@
 # Users, sign-in and admin tokens
 
-This page covers the portal screens that decide who uses the tenant and who administers it:
-**Users**, **Sign-in (SSO)** and **Admin tokens**. How users enrol with the identity provider,
-user and group rules, and SCIM provisioning are in
+This page is for tenant admins who manage tenant users, administrator single sign-on, and scoped
+admin tokens. It covers the **Users**, **Sign-in (SSO)** and **Admin tokens** portal screens. How
+users enrol with the identity provider, user and group rules, and SCIM provisioning are in
 [Users, sign-in and provisioning](../operations/identity.md).
 
 ## Users
@@ -73,3 +73,5 @@ opensasectl admin-token add -tenant <tenant> -name "Security operator" -role pol
 ```
 
 Every token creation, revocation and SSO change is recorded in the [audit log](activity.md#audit).
+
+**See also:** [Onboarding wizard](onboarding.md), [Activity, events and audit](activity.md#audit), and [Users and provisioning operations](../operations/identity.md).

@@ -1,8 +1,9 @@
 # Linux client
 
-The OpenSASE Linux desktop client consists of a background system daemon (`opensased`) and a CLI
-control tool (`opensase`) ([ADR-0032](../adr/0032-windows-client.md)). It communicates over a secure
-local Unix domain socket (`/run/opensase/opensased.sock`).
+This guide is for users and workstation administrators installing, enrolling, and operating the
+OpenSASE desktop client on Linux. The client consists of a background system daemon (`opensased`)
+and a CLI control tool (`opensase`) ([ADR-0032](../adr/0032-windows-client.md)). It communicates
+over a secure local Unix domain socket (`/run/opensase/opensased.sock`).
 
 ## Prerequisites
 
@@ -34,7 +35,8 @@ sudo groupadd -f opensase
 sudo usermod -aG opensase $USER
 ```
 
-Log out and back in for the group membership to take effect.
+!!! tip
+    Log out and back in for the `opensase` group membership to take effect.
 
 ### 3. Create the systemd service
 
@@ -77,7 +79,9 @@ ls -l /run/opensase/opensased.sock
 ## Enrol
 
 Enrolling registers the device and saves cryptographic certificates in `/var/lib/opensase`.
-Because enrollment writes machine credentials, it requires **root elevation** (`sudo`).
+
+!!! note "Root privileges required"
+    Because enrollment writes machine credentials, it requires root elevation (`sudo`).
 
 ```mermaid
 flowchart TD
@@ -191,14 +195,16 @@ Linux clients enforce a **fail-closed kill switch** using `nftables` (issue #79)
     - Permits DHCP client requests (`udp sport 68 udp dport 67` and `udp sport 546 udp dport 547`).
     - Permits IPv6 neighbour discovery (`nd-router-solicit`, `nd-neighbor-solicit`, `nd-neighbor-advert`).
 - On disconnect (`opensase disconnect`), the nftables table is removed, restoring standard network routing.
-- If the daemon crashes unexpectedly, the table remains active to prevent data leakage outside the tunnel.
-  Normal traffic can be restored by restarting the service or manually deleting the table:
-
-  ```bash
-  sudo nft delete table inet opensase_killswitch
-  ```
-
 - To disable the kill switch across your fleet, configure `disableKillSwitch: true` in the tenant policy.
+
+!!! warning "Crash recovery"
+    If the daemon crashes unexpectedly, the `nftables` table remains active to prevent data leakage
+    outside the tunnel. Normal traffic can be restored by restarting the service or manually
+    deleting the table:
+
+    ```bash
+    sudo nft delete table inet opensase_killswitch
+    ```
 
 ## Unenroll and uninstall
 
@@ -226,3 +232,5 @@ sudo systemctl daemon-reload
 sudo rm -f /usr/local/bin/opensased /usr/local/bin/opensase
 sudo rm -rf /var/lib/opensase /run/opensase
 ```
+
+**See also:** [FAQ](../faq.md), [Download](../download.md), and [Upgrading client packages](../operations/upgrade.md#linux-deb).

@@ -1,6 +1,9 @@
 # Device posture
 
-Tenant policies can inspect device posture signals to enforce baseline security standards, restrict non-compliant endpoints, and scope network access (ADR-0035).
+This guide is for operators and tenant admins configuring endpoint posture checks, per-platform
+signal collection, and compliance enforcement. Tenant policies can inspect device posture signals
+to enforce baseline security standards, restrict non-compliant endpoints, and scope network access
+(ADR-0035).
 
 ```json
 "posture": {
@@ -29,19 +32,33 @@ Tenant policies can inspect device posture signals to enforce baseline security 
 
 The client core queries platform interfaces to gather advisory health signals without requiring elevated privileges:
 
-- **Operating system and version (`os`, `osVersion`)**: The platform name and release version.
-- **Client version (`clientVersion`)**: The installed software version.
-- **Disk encryption (`diskEncryption`)**: Whether full disk encryption is active on the system volume.
-- **Screen lock (`screenLock`)**: Whether a device PIN, password, or biometric lock screen is configured.
-- **Host firewall (`firewall`)**: Whether the operating system host firewall is active (evaluated on Windows only).
-- **Device management (`managed`)**: Whether the device is enrolled in enterprise or mobile device management.
-- **Boot time (`bootTime`)**: System boot timestamp.
+| Signal | Field | Description |
+|---|---|---|
+| **Operating system and version** | `os`, `osVersion` | The platform name and release version. |
+| **Client version** | `clientVersion` | The installed software version. |
+| **Disk encryption** | `diskEncryption` | Whether full disk encryption is active on the system volume. |
+| **Screen lock** | `screenLock` | Whether a device PIN, password, or biometric lock screen is configured. |
+| **Host firewall** | `firewall` | Whether the operating system host firewall is active (evaluated on Windows only). |
+| **Device management** | `managed` | Whether the device is enrolled in enterprise or mobile device management. |
+| **Boot time** | `bootTime` | System boot timestamp. |
 
 The client sends these signals to `POST /v1/posture` over its mutual TLS session at connection time, every 15 minutes thereafter, and whenever a local signal changes. Signals that cannot be determined on a platform are reported as `null`.
 
 ## What each platform reports
 
 Different platforms report different signals based on operating system interfaces without requiring elevated privileges:
+
+| Signal | Linux | Windows | Android | Other |
+|---|---|---|---|---|
+| `os` | `"linux"` | `"windows"` | `"android"` | Runtime OS name |
+| `osVersion` | Reported | Reported | Reported | `null` |
+| `diskEncryption` | Reported | `null` | Reported | `null` |
+| `screenLock` | `null` | `null` | Reported | `null` |
+| `firewall` | `null` | Reported | `null` | `null` |
+| `managed` | `null` | Reported | Reported | `null` |
+| `bootTime` | Reported | Reported | Reported | `null` |
+
+Collection details per platform:
 
 - **Linux**:
   - `os`: `"linux"`.
@@ -68,7 +85,10 @@ Different platforms report different signals based on operating system interface
   - `os`: runtime operating system name.
   - All other signals: `null`.
 
-Unknown signals (`null`) fail required checks: if a check is listed in `require`, any device on a platform that cannot report that signal (reporting `null`) fails the check and is evaluated as non-compliant.
+!!! note "Unknown signals fail required checks"
+    Unknown signals (`null`) fail required checks: if a check is listed in `require`, any device on
+    a platform that cannot report that signal (reporting `null`) fails the check and is evaluated as
+    non-compliant.
 
 ## Checks
 
@@ -121,6 +141,13 @@ The posture condition is resolved during snapshot compilation and stripped from 
 
 ## Advisory evidence, not hardware attestation
 
-Device posture reports are advisory signals reported by the client application over mutual TLS. The report is authenticated to the device key, but it does not represent cryptographically verifiable hardware attestation (such as TPM or secure enclave cryptographic measurements).
+!!! warning "Operational guardrails, not hardware attestation"
+    Device posture reports are advisory signals reported by the client application over mutual TLS.
+    The report is authenticated to the device key, but it does not represent cryptographically
+    verifiable hardware attestation (such as TPM or secure enclave cryptographic measurements).
 
-A modified operating system kernel or client binary can report arbitrary posture values. Posture checks serve as operational guardrails to prevent accidental access from misconfigured devices, not as a boundary against determined attackers controlling the client host.
+    A modified operating system kernel or client binary can report arbitrary posture values. Posture
+    checks serve as operational guardrails to prevent accidental access from misconfigured devices,
+    not as a boundary against determined attackers controlling the client host.
+
+**See also:** [Device posture admin guide](../admin/posture.md), [Android client remediation](../user/android.md#device-needs-attention), and [Device mesh](mesh.md).

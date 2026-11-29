@@ -1,8 +1,12 @@
 # Monitoring
 
-The Control Plane and each Edge can serve three plain-HTTP endpoints on a separate address
-(`-ops-listen`). Keep that address reachable only by your monitoring, for example
-`127.0.0.1:9090` or a cluster-internal port.
+This guide is for operators monitoring OpenSASE Control Plane and Edge health, metrics, alerts,
+and digital experience telemetry. The Control Plane and each Edge can serve three plain-HTTP
+endpoints on a separate address (`-ops-listen`).
+
+!!! warning "Keep `-ops-listen` internal"
+    Bind `-ops-listen` only to a local or cluster-internal address reachable by your monitoring,
+    for example `127.0.0.1:9090` or a cluster-internal port.
 
 | Endpoint | Answers |
 |---|---|
@@ -59,7 +63,7 @@ Each sample measures:
 
 Administrators query aggregated metrics by tenant, Edge, and device:
 
-```
+```http
 GET /v1/admin/tenants/{tenant}/experience?since=<unix-seconds>&device=<device-id>
 ```
 
@@ -92,3 +96,5 @@ Name the scrape jobs `opensase-controlplane` and `opensase-edge`.
 
 Both components log structured JSON with `log/slog`. Secrets (keys, PSKs, tokens,
 provisioning keys) are never logged.
+
+**See also:** [Deployment status](../admin/status.md), [Activity, events and audit](../admin/activity.md), [Metrics reference](../reference/metrics.md), and [Troubleshooting](troubleshooting.md).

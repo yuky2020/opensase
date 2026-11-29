@@ -1,5 +1,6 @@
 # Device mesh
 
+This page is for tenant admins and policy editors configuring device-to-device connectivity.
 The device mesh lets enrolled devices of the tenant reach each other, for example an IT laptop
 opening SSH to a workstation, or every device reaching a file server
 ([ADR-0034](../adr/0034-device-mesh.md)). Without mesh rules, device-to-device traffic is
@@ -62,3 +63,5 @@ link is down. Posture-restricted devices never use direct links. Direct-link flo
 
 See [Device mesh operations](../operations/mesh.md#direct-links) for discovery, ports,
 platform notes, and revocation timing.
+
+**See also:** [Policy editor](policy.md), [Activity, events and audit](activity.md), and [Device mesh operations](../operations/mesh.md).

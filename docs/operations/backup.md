@@ -1,8 +1,8 @@
 # Backup and restore
 
-This page explains how to back up and restore the OpenSASE Control Plane state for SQLite and
-PostgreSQL, how to configure scheduled automated backups, how to migrate from SQLite to
-PostgreSQL, and which PKI keys must be preserved.
+This guide is for operators who back up, restore, or migrate OpenSASE Control Plane state. It
+covers SQLite and PostgreSQL backups, scheduled automated backups, migrating from SQLite to
+PostgreSQL, and the PKI keys that must be preserved.
 
 ## What to back up
 
@@ -177,3 +177,5 @@ To migrate an existing single-replica SQLite installation to PostgreSQL ([ADR-00
 2. Configure the Control Plane with `-db "$OPENSASE_DB"` (or the `OPENSASE_DB` environment variable).
 3. Start the Control Plane replicas. Verify leader election via the Prometheus metric
    `opensase_cp_leader` (see [Monitoring](monitoring.md)).
+
+**See also:** [Certificates and PKI](certificates.md), [Upgrading](upgrade.md), [Monitoring](monitoring.md), and the [CLI reference](../reference/cli.md).

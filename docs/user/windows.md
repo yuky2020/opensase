@@ -1,8 +1,9 @@
 # Windows client
 
-The OpenSASE Windows client operates as a background Windows Service (`opensased.exe`) managed through
-a local command-line interface (`opensase.exe`) or desktop application ([ADR-0032](../adr/0032-windows-client.md)).
-It requires 64-bit Windows 10, Windows 11, or Windows Server 2022+.
+This guide is for users and workstation administrators installing, enrolling, and operating the
+OpenSASE client on 64-bit Windows 10, Windows 11, or Windows Server 2022+. The Windows client
+operates as a background Windows Service (`opensased.exe`) managed through a local command-line
+interface (`opensase.exe`) or desktop application ([ADR-0032](../adr/0032-windows-client.md)).
 
 ## Prerequisites and driver
 
@@ -43,7 +44,10 @@ local interactive users to view status and control tunnels.
 ## Enrol
 
 Device enrollment creates local cryptographic keys, generates a CSR, and registers the device with
-the Control Plane. Enrollment modifies device identity and requires an **elevated administrator prompt**.
+the Control Plane.
+
+!!! note "Administrator privileges required"
+    Enrollment modifies device identity and requires an elevated administrator prompt.
 
 ```mermaid
 flowchart TD
@@ -153,11 +157,15 @@ The Windows client features an integrated kill switch built on the Windows Filte
 - **What it blocks**: While the tunnel is connected, dynamic WFP filters block all IPv4 and IPv6 traffic leaving outside the tunnel, as well as plain DNS queries (port 53) to external public resolvers. Permitted exceptions are loopback, DHCPv4/v6, IPv6 neighbour discovery (NDP), and designated bypass IP addresses for reaching the Edge and Control Plane endpoints directly.
 - **On by default**: The kill switch is active by default on Windows clients whenever a tunnel is established.
 - **Tenant policy control**: Tenants can disable the kill switch by setting `disableKillSwitch: true` in their tenant policy snapshot if unconstrained local egress is required.
-- **Emergency path**: If network recovery is needed during an incident, stopping the service from an elevated command prompt immediately closes the dynamic session and flushes all filtering rules:
-  ```cmd
-  sc stop OpenSASE
-  ```
-  Because the kill switch uses a dynamic WFP session tied to the process, unexpected termination of `opensased.exe` automatically cleans up all filters, failing open while the service restarts.
+
+!!! tip "Emergency recovery"
+    If network recovery is needed during an incident, stopping the service from an elevated command prompt immediately closes the dynamic session and flushes all filtering rules:
+
+    ```cmd
+    sc stop OpenSASE
+    ```
+
+    Because the kill switch uses a dynamic WFP session tied to the process, unexpected termination of `opensased.exe` automatically cleans up all filters, failing open while the service restarts.
 
 ## Unenroll and uninstall
 
@@ -186,3 +194,5 @@ first, or delete that folder after uninstalling:
 ```powershell
 Remove-Item -Recurse -Force "C:\ProgramData\OpenSASE"
 ```
+
+**See also:** [FAQ](../faq.md), [Download](../download.md), and [Upgrading client packages](../operations/upgrade.md#windows-msi).

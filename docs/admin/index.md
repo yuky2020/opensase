@@ -1,5 +1,8 @@
 # Admin guide
 
+This guide is for super-admins and tenant administrators who manage OpenSASE through the web
+portal or `opensasectl`.
+
 The OpenSASE admin portal is a web application served directly by the Control Plane at `/admin/`
 when started with `-portal-dir` (or `OPENSASE_PORTAL_DIR`). It provides administrative management
 for multi-tenant zero-trust access, policy enforcement, network security, and infrastructure monitoring.
@@ -76,3 +79,5 @@ The portal navigation includes the following sections based on the active role a
 - **Security events:** Aggregated view of blocked traffic flows categorized by detection layer (DLP, malware, URL rules, web categories, SafeSearch, and SaaS control) ([Security events](activity.md#security-events)).
 - **Audit:** Immutable append-only log of administrative mutations secured by a cryptographic hash chain ([Audit](activity.md#audit)).
 - **Experience:** Round-trip time, loss and DNS latency from each device to its Edge ([Experience](activity.md#experience)).
+
+**What's next:** Start with the [Onboarding wizard](onboarding.md), or open the [Policy editor](policy.md), [Users, sign-in and admin tokens](identity.md), and [Deployment status](status.md).

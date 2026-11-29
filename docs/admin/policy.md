@@ -1,8 +1,9 @@
 # Policy editor
 
-The **Policy** screen (`/policy`) manages the tenant's security policy. When saved, the Control Plane
-compiles and signs a new Policy Snapshot for every device of the tenant ([ADR-0005](../adr/0005-policy-language.md),
-[ADR-0012](../adr/0012-android-client-first.md)).
+This page is for tenant admins and policy editors who author, update, and test tenant security
+policies. The **Policy** screen (`/policy`) manages the tenant's security policy. When saved, the
+Control Plane compiles and signs a new Policy Snapshot for every device of the tenant
+([ADR-0005](../adr/0005-policy-language.md), [ADR-0012](../adr/0012-android-client-first.md)).
 
 ```mermaid
 flowchart TD
@@ -19,16 +20,12 @@ following main sections:
 
 ### General settings
 
-- **Default action (`defaultAction`):** Fallback verdict when no rule matches. Values:
-    - `allow`: Permit the flow.
-    - `block`: Drop the flow.
-    - `ask`: Defer the decision to the Control Plane cloud decision API (`POST /v1/decide`).
-- **Allow user rules (`allowUserRules`):** When enabled, client users may configure their own user-layer
-  rules on their devices. User rules are evaluated only after all tenant rules have been evaluated.
-- **Lockdown mode (`lockdown`):** When enabled, applications not explicitly listed in the tenant or user
-  per-app policies are blocked, and unclassified traffic is dropped.
-- **Disable desktop kill switch (`disableKillSwitch`):** When set to `true`, turns off the desktop kill
-  switch on Linux and Windows clients (default is `false`, keeping the kill switch active).
+| Setting | Field | Description |
+|---|---|---|
+| **Default action** | `defaultAction` | Fallback verdict when no rule matches: `allow` (permit the flow), `block` (drop the flow), or `ask` (defer to the Control Plane cloud decision API at `POST /v1/decide`). |
+| **Allow user rules** | `allowUserRules` | When enabled, client users may configure their own user-layer rules on their devices. User rules are evaluated only after all tenant rules have been evaluated. |
+| **Lockdown mode** | `lockdown` | When enabled, applications not explicitly listed in the tenant or user per-app policies are blocked, and unclassified traffic is dropped. |
+| **Disable desktop kill switch** | `disableKillSwitch` | When set to `true`, turns off the desktop kill switch on Linux and Windows clients (default is `false`, keeping the kill switch active). |
 
 ### Firewall rules (`rules`)
 
@@ -127,12 +124,14 @@ DNS lookups and Edge TLS SNI/HTTP Host headers without requiring decryption.
 
 The Edge decrypts and inspects HTTPS traffic for tenant devices ([ADR-0018](../adr/0018-tls-inspection.md)):
 
-- `web.inspect`: Boolean enabling TLS interception.
-- `web.blockECH`: Strips Encrypted Client Hello parameters from DNS HTTPS/SVCB responses ([ADR-0030](../adr/0030-ech-and-http3.md)).
-- `web.bypass`: Domains exempted from TLS decryption (e.g. banking, health, certificate-pinned apps).
-- `web.rules`: Ordered URL path and method rules matching `domains`, `pathPrefixes`, and `methods` with `action: allow | block`.
-- `web.headers`: Injects custom HTTP headers into matching requests (e.g. limiting login to corporate tenants).
-- `web.malware`: Malware scanning on uploads and downloads using ClamAV or ICAP ([ADR-0020](../adr/0020-malware-scanning.md)).
+| Field | Description |
+|---|---|
+| `web.inspect` | Boolean enabling TLS interception. |
+| `web.blockECH` | Strips Encrypted Client Hello parameters from DNS HTTPS/SVCB responses ([ADR-0030](../adr/0030-ech-and-http3.md)). |
+| `web.bypass` | Domains exempted from TLS decryption (for example banking, health, or certificate-pinned apps). |
+| `web.rules` | Ordered URL path and method rules matching `domains`, `pathPrefixes`, and `methods` with `action: allow \| block`. |
+| `web.headers` | Injects custom HTTP headers into matching requests (for example limiting login to corporate tenants). |
+| `web.malware` | Malware scanning on uploads and downloads using ClamAV or ICAP ([ADR-0020](../adr/0020-malware-scanning.md)). |
 
 Devices must install the tenant inspection root CA, downloadable via the portal or CLI:
 
@@ -204,4 +203,6 @@ Administrators in any tenant role can test how firewall rules, mandatory app pol
    - **Network type:** Network interface (`wifi`, `cellular`, `roaming`, `ethernet`, or `unknown`).
 3. **Evaluate as the Edge:** Toggle to simulate evaluation on an Edge node. In Edge mode, client-only attributes (application package and network interface) are ignored.
 4. **Test:** Click **Test** to view the verdict chip (`allow` or `block`), decision layer (`tenant`, `user`, `app`, `lockdown`, `ztna`, `default`, or `cloud`), matched rule identifier, reason (if the decision has one), and the snapshot version evaluated.
+
+**See also:** [DNS management](dns.md), [Web and SaaS security](web-security.md), [Device mesh](mesh.md), [Device posture](posture.md), and the [Tenant policy reference](../reference/policy.md).
 

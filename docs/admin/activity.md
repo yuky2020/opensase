@@ -1,9 +1,10 @@
 # Activity, events and audit
 
-Four portal screens show what happens in the tenant: **Activity** (every flow), **Security
-events** (blocks and detections), **Audit** (admin changes) and **Experience** (connection
-quality). Metrics for Prometheus and the APIs behind these screens are in
-[Monitoring](../operations/monitoring.md).
+This page is for tenant admins, policy editors, viewers, and super-admins who review flow records,
+security events, audit history, and connection quality. Four portal screens show what happens in
+the tenant: **Activity** (every flow), **Security events** (blocks and detections), **Audit**
+(admin changes) and **Experience** (connection quality). Metrics and the APIs behind these screens
+are in [Monitoring](../operations/monitoring.md).
 
 ## Activity
 
@@ -61,3 +62,5 @@ flow reports.
 
 A device with high loss or RTT on one Edge but not another points to its network path, not to
 OpenSASE. Samples follow the flow retention period.
+
+**See also:** [Web and SaaS security](web-security.md), [Deployment status](status.md), and [Monitoring](../operations/monitoring.md).

@@ -13,12 +13,69 @@ exchange. There is no classic fallback.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Download](download.md){ .md-button }
+[FAQ](faq.md){ .md-button }
 [Architecture](architecture.md){ .md-button }
 [GitHub](https://github.com/yuky2020/opensase){ .md-button }
 
 !!! warning "Pre-alpha"
     The full path works end to end in the dev stack, and APIs and on-disk formats can still
     change. Do not run it in production yet.
+
+## Documentation
+
+<div class="grid cards" markdown>
+
+-   :material-rocket-launch-outline:{ .lg .middle } __Getting started__
+
+    ---
+
+    Run the dev stack, test the full path end to end, or download release packages and container images.
+
+    [:octicons-arrow-right-24: Getting started](getting-started.md) · [Download](download.md) · [FAQ](faq.md)
+
+-   :material-shield-account-outline:{ .lg .middle } __Admin guide__
+
+    ---
+
+    Set up a tenant, edit policies, configure DNS, publish private apps, manage web security, mesh, and posture.
+
+    [:octicons-arrow-right-24: Admin guide](admin/index.md) · [Onboarding](admin/onboarding.md)
+
+-   :material-devices:{ .lg .middle } __User guides__
+
+    ---
+
+    Install, enrol, connect, and manage the OpenSASE client on desktop and mobile devices.
+
+    [:octicons-arrow-right-24: Android](user/android.md) · [Windows](user/windows.md) · [Linux](user/linux.md)
+
+-   :material-cog-outline:{ .lg .middle } __Operations__
+
+    ---
+
+    Monitor health and metrics, upgrade in place, back up and restore state, rotate certificates, and troubleshoot failures.
+
+    [:octicons-arrow-right-24: Monitoring](operations/monitoring.md) · [Upgrading](operations/upgrade.md) · [Troubleshooting](operations/troubleshooting.md)
+
+-   :material-book-open-variant:{ .lg .middle } __Reference__
+
+    ---
+
+    Exact flags, HTTP API endpoints, operational metrics, and the tenant policy JSON schema.
+
+    [:octicons-arrow-right-24: CLI](reference/cli.md) · [API](reference/admin-api.md) · [Policy](reference/policy.md) · [Metrics](reference/metrics.md)
+
+-   :material-lock-check-outline:{ .lg .middle } __Security__
+
+    ---
+
+    Vulnerability reporting policy, threat model, and the automated security test suite.
+
+    [:octicons-arrow-right-24: Security policy](security-policy.md) · [Threat model](security/threat-model.md) · [Test suite](security/test-suite.md)
+
+</div>
+
+## Key capabilities
 
 <div class="grid cards" markdown>
 

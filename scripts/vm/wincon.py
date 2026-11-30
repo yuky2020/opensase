@@ -45,7 +45,7 @@ KEYS = {
     "@": "shift-2", "#": "shift-3", "+": "shift-equal",
     "{": "shift-bracket_left", "}": "shift-bracket_right",
     "[": "bracket_left", "]": "bracket_right", "~": "shift-grave_accent",
-    "!": "shift-1", "%": "shift-5", "?": "shift-slash",
+    "!": "shift-1", "%": "shift-5", "?": "shift-slash", "`": "grave_accent",
 }
 
 

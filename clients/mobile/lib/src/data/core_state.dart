@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -277,11 +278,19 @@ class CoreNotifier extends Notifier<CoreState> {
 
   Future<T> _guard<T>(Future<T> Function() f, T fallback) async {
     try {
-      return await f();
-    } catch (_) {
+      final r = await f();
+      if (isDesktop && !state.daemonConnected) {
+        state = state.copyWith(daemonConnected: true); // the service answered again
+      }
+      return r;
+    } on IOException {
+      // Only a transport failure (pipe or socket) means the service is unreachable. An error
+      // the service returned (for example an expired device certificate) is not.
       if (isDesktop) {
         state = state.copyWith(daemonConnected: false);
       }
+      return fallback;
+    } catch (_) {
       return fallback;
     }
   }

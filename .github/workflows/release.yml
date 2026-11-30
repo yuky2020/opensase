@@ -378,7 +378,9 @@ jobs:
             cp "/c/Windows/System32/$f" clients/mobile/build/windows/x64/runner/Release/
           done
           ROOT=$(cygpath -w "$PWD")
-          wix build deploy/desktop/windows/opensase.wxs -wx -ext WixToolset.Util.wixext -arch x64 -d Version=$VERSION -d DaemonDir="$ROOT\dist\daemon" -d WintunDir="$ROOT\wintun\bin\amd64" -d AppDir="$ROOT\clients\mobile\build\windows\x64\runner\Release" -o dist/opensase-$VERSION-x64.msi
+          # Windows Installer versions are numeric (major.minor.build): 1.0.0-rc.1 installs as 1.0.0.
+          MSI_VERSION="${VERSION%%-*}"
+          wix build deploy/desktop/windows/opensase.wxs -wx -ext WixToolset.Util.wixext -arch x64 -d Version=$MSI_VERSION -d DaemonDir="$ROOT\dist\daemon" -d WintunDir="$ROOT\wintun\bin\amd64" -d AppDir="$ROOT\clients\mobile\build\windows\x64\runner\Release" -o dist/opensase-$VERSION-x64.msi
 
       - name: Upload OpenSASE MSI
         uses: actions/upload-artifact@v7
@@ -543,7 +545,7 @@ jobs:
             apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
             "$apksigner" verify --print-certs "$apk" > apk-cert.txt
             cat apk-cert.txt
-            grep -q 'Signer #1 certificate DN' apk-cert.txt
+            grep -qE 'certificate DN' apk-cert.txt # 'Signer #1 certificate DN' or 'V2 Signer: certificate DN'
             if grep -qi 'CN=Android Debug' apk-cert.txt; then
               echo "::error::release APK is signed with the debug key"
               exit 1

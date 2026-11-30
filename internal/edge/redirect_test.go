@@ -188,7 +188,7 @@ func TestInspectRedirect6(t *testing.T) {
 			var want6 []string
 			if tc.wantRule {
 				want6 = []string{inspectChain6 + " -s " + d1.ip6.String() + "/128 -p tcp -j REDIRECT --to-ports 15002"}
-				if !ipt6.rules["PREROUTING -i wg0 -p tcp -m multiport --dports 80,443 -j "+inspectChain6] {
+				if !ipt6.rules["PREROUTING -i wg0 ! -d "+SyntheticPrefix6.String()+" -p tcp -m multiport --dports 80,443 -j "+inspectChain6] {
 					t.Fatal("no IPv6 jump to the chain")
 				}
 			}

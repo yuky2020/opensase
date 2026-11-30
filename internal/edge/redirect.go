@@ -185,7 +185,7 @@ func (e *Edge) setupInspectRedirect6(ctx context.Context, tunName string) bool {
 		return false
 	}
 	ipt := r.ipt6
-	jump := []string{"PREROUTING", "-i", tunName, "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-j", inspectChain6}
+	jump := []string{"PREROUTING", "-i", tunName, "!", "-d", SyntheticPrefix6.String(), "-p", "tcp", "-m", "multiport", "--dports", "80,443", "-j", inspectChain6}
 	_ = ipt(ctx, "-t", "nat", "-N", inspectChain6) // exists after a restart
 	if err := ipt(ctx, "-t", "nat", "-F", inspectChain6); err != nil {
 		e.log.Warn("inspection: IPv6 redirect unavailable, IPv6 web traffic stays blocked for inspected devices", "err", err)

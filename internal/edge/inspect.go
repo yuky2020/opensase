@@ -321,7 +321,7 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 // filter has already applied the built-in deny list and policy to dst.
 func upstreamOK(a netip.Addr) bool {
 	a = a.Unmap()
-	return a.IsValid() && !a.IsLoopback() && !a.IsUnspecified() && !TunnelPrefix4.Contains(a) && !TunnelPrefix6.Contains(a) && !SyntheticPrefix.Contains(a)
+	return a.IsValid() && !a.IsLoopback() && !a.IsUnspecified() && !TunnelPrefix4.Contains(a) && !TunnelPrefix6.Contains(a) && !SyntheticPrefix.Contains(a) && !SyntheticPrefix6.Contains(a)
 }
 
 // readHead reads until the ClientHello or request head names a host, or proves there is

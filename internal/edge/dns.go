@@ -259,13 +259,15 @@ func (rs *resolver) answerInternal(w dns.ResponseWriter, req *dns.Msg, c *policy
 }
 
 // synthesize answers a private app name: A with the sticky synthetic address of
-// (tenant, name), TTL synthTTL; every other type (AAAA included) with an empty NOERROR.
+// (tenant, name), TTL synthTTL; AAAA with its IPv6 form when the Edge has IPv6 (issue #92);
+// every other type with an empty NOERROR.
 func (rs *resolver) synthesize(w dns.ResponseWriter, req *dns.Msg, deviceID, tenant, name string, q dns.Question) {
 	m := new(dns.Msg)
 	m.SetReply(req)
 	m.Authoritative = true
 	m.RecursionAvailable = true
-	if q.Qtype == dns.TypeA && q.Qclass == dns.ClassINET {
+	wantV6 := q.Qtype == dns.TypeAAAA && rs.e.ipv6
+	if (q.Qtype == dns.TypeA || wantV6) && q.Qclass == dns.ClassINET {
 		now := time.Now()
 		ip, err := rs.e.synth.assign(tenant, name, now)
 		if err != nil {
@@ -274,10 +276,18 @@ func (rs *resolver) synthesize(w dns.ResponseWriter, req *dns.Msg, deviceID, ten
 			_ = w.WriteMsg(m)
 			return
 		}
-		m.Answer = append(m.Answer, &dns.A{
-			Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: synthTTL},
-			A:   ip.AsSlice(),
-		})
+		if wantV6 {
+			ip = synth6(ip)
+			m.Answer = append(m.Answer, &dns.AAAA{
+				Hdr:  dns.RR_Header{Name: q.Name, Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Ttl: synthTTL},
+				AAAA: ip.AsSlice(),
+			})
+		} else {
+			m.Answer = append(m.Answer, &dns.A{
+				Hdr: dns.RR_Header{Name: q.Name, Rrtype: dns.TypeA, Class: dns.ClassINET, Ttl: synthTTL},
+				A:   ip.AsSlice(),
+			})
+		}
 		rs.e.snoop.add(deviceID, ip, name, synthTTL*time.Second, now)
 	}
 	_ = w.WriteMsg(m)

@@ -15,6 +15,33 @@ import (
 // addresses the registry allocates to devices.
 var SyntheticPrefix = netip.MustParsePrefix(policy.SyntheticPrefix)
 
+// SyntheticPrefix6 holds the IPv6 form of every synthetic address (issue #92): prefix plus
+// the 32 bits of the IPv4 synthetic address. One mapping serves both families.
+var SyntheticPrefix6 = netip.MustParsePrefix(policy.SyntheticPrefix6)
+
+// synth6 returns the IPv6 form of a synthetic IPv4 address.
+func synth6(v4 netip.Addr) netip.Addr {
+	b := SyntheticPrefix6.Addr().As16()
+	a := v4.As4()
+	copy(b[12:], a[:])
+	return netip.AddrFrom16(b)
+}
+
+// synthV4 returns the synthetic IPv4 address a synthetic address stands for: itself for
+// IPv4, the embedded address for SyntheticPrefix6. ok is false for any other address.
+func synthV4(a netip.Addr) (netip.Addr, bool) {
+	a = a.Unmap()
+	if a.Is4() {
+		return a, SyntheticPrefix.Contains(a)
+	}
+	if !SyntheticPrefix6.Contains(a) {
+		return netip.Addr{}, false
+	}
+	b := a.As16()
+	v4 := netip.AddrFrom4([4]byte(b[12:]))
+	return v4, SyntheticPrefix.Contains(v4)
+}
+
 const (
 	synthTTL     = 30             // seconds, DNS TTL of synthetic answers
 	synthIdle    = 24 * time.Hour // a mapping unused for this long is dropped

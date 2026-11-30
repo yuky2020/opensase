@@ -388,12 +388,13 @@ case "$synth" in
   100.9[6-9].* | 100.10[0-9].* | 100.11[01].*) ok "intranet.acme.internal -> synthetic $synth (100.96.0.0/12)" ;;
   *) ko "intranet.acme.internal did not resolve to a synthetic address: '$synth'" ;;
 esac
-aaaa="$(cexec dig +time=5 +tries=1 @100.64.0.1 intranet.acme.internal AAAA 2>/dev/null)"
-if echo "$aaaa" | grep -q 'status: NOERROR' && echo "$aaaa" | grep -q 'ANSWER: 0'; then
-  ok "intranet.acme.internal AAAA -> empty NOERROR"
-else
-  ko "AAAA for the private app: $(echo "$aaaa" | grep -E 'status|ANSWER' | head -2)"
-fi
+# Private apps over IPv6 (issue #92): the Edge has IPv6, so AAAA gives the IPv6 form of the
+# synthetic address (fd7a:5a5e:5::/96) and the app is reachable over IPv6 through the broker.
+aaaa="$(cexec dig +short +time=5 +tries=1 @100.64.0.1 intranet.acme.internal AAAA 2>/dev/null | head -1)"
+case "$aaaa" in
+  fd7a:5a5e:5::*) ok "intranet.acme.internal AAAA -> synthetic $aaaa (fd7a:5a5e:5::/96)" ;;
+  *) ko "intranet.acme.internal AAAA is not an IPv6 synthetic address: '$aaaa'" ;;
+esac
 if docker compose exec -T edge wget -qO- -T 3 http://intranet.acme.internal/ >/dev/null 2>&1; then
   ko "the Edge itself reaches the intranet (corp must be isolated)"
 else
@@ -408,6 +409,16 @@ if [ "$body" = "hello from intranet" ]; then
   ok "wget http://intranet.acme.internal/ -> '$body' (via connector)"
 else
   ko "wget http://intranet.acme.internal/: $body"
+fi
+body6=""
+for _ in 1 2 3 4 5; do
+  body6="$(cexec curl -6 -s -m 10 http://intranet.acme.internal/ 2>&1)" && break
+  sleep 2
+done
+if [ "$body6" = "hello from intranet" ]; then
+  ok "curl -6 http://intranet.acme.internal/ -> '$body6' (IPv6 via connector)"
+else
+  ko "curl -6 http://intranet.acme.internal/: $body6"
 fi
 if out="$(cexec wget -qO- -T 5 http://intranet.acme.internal:81/ 2>&1)"; then
   ko "port 81 (not in the app) reachable: $out"

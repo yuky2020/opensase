@@ -453,6 +453,10 @@ func (e *Edge) redirectZTNA(ctx context.Context, tunName string) error {
 		return fmt.Errorf("edge: -ztna-listen %q: %w", e.cfg.ZTNAListen, err)
 	}
 	e.ensureRedirect(ctx, "iptables", "ztna", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
+	if e.ipv6 {
+		// Private apps for IPv6 clients (issue #92): the IPv6 form of the synthetic addresses.
+		e.ensureRedirect(ctx, "ip6tables", "ztna6", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix6.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
+	}
 	return nil
 }
 
@@ -560,6 +564,18 @@ func (e *Edge) startZTNA(ctx context.Context) error {
 		}
 		go e.serveBroker(ctx, ln)
 		e.log.Info("ztna broker listening", "addr", e.cfg.ZTNAListen, "prefix", SyntheticPrefix)
+		if e.ipv6 {
+			// Connections REDIRECTed from SyntheticPrefix6 arrive on the tunnel's IPv6 address.
+			_, port, _ := net.SplitHostPort(e.cfg.ZTNAListen)
+			addr6 := net.JoinHostPort("::", port)
+			ln6, err := (&net.ListenConfig{}).Listen(ctx, "tcp6", addr6)
+			if err != nil {
+				e.log.Warn("ipv6 ztna listener failed, private apps over IPv6 unavailable", "addr", addr6, "err", err)
+			} else {
+				go e.serveBroker(ctx, ln6)
+				e.log.Info("ztna broker listening", "addr", addr6, "prefix", SyntheticPrefix6)
+			}
+		}
 	}
 	if e.cfg.BrokerListen != listenOff {
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", e.cfg.BrokerListen)
@@ -579,7 +595,11 @@ func (e *Edge) ztnaName(d *device, dst netip.Addr, now time.Time) (string, bool)
 	if v == nil {
 		return "", false
 	}
-	tenant, name, ok := e.synth.lookup(dst, now)
+	v4, ok := synthV4(dst)
+	if !ok {
+		return "", false
+	}
+	tenant, name, ok := e.synth.lookup(v4, now)
 	if !ok || tenant != v.tenant {
 		return "", false
 	}

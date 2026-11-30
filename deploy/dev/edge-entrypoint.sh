@@ -15,6 +15,7 @@ POOL6="fd7a:5a5e::/64"
 EDGE_IP="100.64.0.1"
 EDGE_IP6="fd7a:5a5e::1"
 SYNTH="100.96.0.0/12"                  # synthetic PrivateApp addresses (ADR-0013)
+SYNTH6="fd7a:5a5e:5::/96"              # their IPv6 form (issue #92; policy.SyntheticPrefix6)
 ZTNA_PORT="${EDGE_ZTNA_PORT:-15001}"  # must match -ztna-listen
 OCR="${EDGE_OCR:-}"                    # OCR service URL for DLP (ADR-0024); adds -ocr
 ICAP="${EDGE_ICAP:-}"                  # ICAP malware service icap://host/service (issue #25); overrides clamd
@@ -178,12 +179,19 @@ if ip6tables -L -n >/dev/null 2>&1; then
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p udp --dport 53 -j ACCEPT
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p tcp --dport 53 -j ACCEPT
   ip6tables -A OSASE_IN6 -d "$EDGE_IP6" -p ipv6-icmp -j ACCEPT
+  if ip6tables -t nat -L -n >/dev/null 2>&1; then
+    # Private apps over IPv6 (issue #92): tunnel TCP to the IPv6 synthetic range goes to the
+    # broker; only such REDIRECTed connections reach the broker port.
+    ip6tables -t nat -C PREROUTING -i "$TUN" -d "$SYNTH6" -p tcp -j REDIRECT --to-ports "$ZTNA_PORT" 2>/dev/null ||
+      ip6tables -t nat -A PREROUTING -i "$TUN" -d "$SYNTH6" -p tcp -j REDIRECT --to-ports "$ZTNA_PORT"
+    ip6tables -A OSASE_IN6 -p tcp --dport "$ZTNA_PORT" -m conntrack --ctstate DNAT --ctorigdst "$SYNTH6" -j ACCEPT
+  fi
   if [ -n "$INSPECT_PORT" ] && [ "${EDGE_INSPECT_IPV6:-0}" = 1 ] && ip6tables -t nat -L -n >/dev/null 2>&1; then
     # TLS inspection over IPv6 (issue #92): same per-device chain as OSASE_INSPECT, managed
     # by the Edge; only connections REDIRECTed from ports 80/443 reach the listener.
     ip6tables -t nat -N OSASE_INSPECT6 2>/dev/null || ip6tables -t nat -F OSASE_INSPECT6
-    ip6tables -t nat -C PREROUTING -i "$TUN" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6 2>/dev/null ||
-      ip6tables -t nat -A PREROUTING -i "$TUN" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6
+    ip6tables -t nat -C PREROUTING -i "$TUN" ! -d "$SYNTH6" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6 2>/dev/null ||
+      ip6tables -t nat -A PREROUTING -i "$TUN" ! -d "$SYNTH6" -p tcp -m multiport --dports 80,443 -j OSASE_INSPECT6
     ip6tables -A OSASE_IN6 -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 80 -j ACCEPT
     ip6tables -A OSASE_IN6 -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 443 -j ACCEPT
   fi

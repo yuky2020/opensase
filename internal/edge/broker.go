@@ -101,7 +101,8 @@ func (e *Edge) brokerConn(ctx context.Context, c net.Conn, src, dst netip.AddrPo
 	}
 
 	d := e.reg.byTunnelIP(src.Addr())
-	if d == nil || !SyntheticPrefix.Contains(dst.Addr()) {
+	dst4, synthetic := synthV4(dst.Addr()) // IPv4 synthetic address, or the one in its IPv6 form
+	if d == nil || !synthetic {
 		deny("ztna:unknown-device", "not from a tunnel device")
 		return
 	}
@@ -111,7 +112,7 @@ func (e *Edge) brokerConn(ctx context.Context, c net.Conn, src, dst netip.AddrPo
 		deny("ztna:no-snapshot", "no snapshot")
 		return
 	}
-	tenant, name, ok := e.synth.lookup(dst.Addr(), time.Now())
+	tenant, name, ok := e.synth.lookup(dst4, time.Now())
 	if !ok || tenant != v.tenant {
 		deny("ztna:unknown-address", "address does not map to a name of this tenant")
 		return

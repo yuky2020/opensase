@@ -24,6 +24,10 @@ const (
 
 var meshSyntheticPrefix = netip.MustParsePrefix(policy.SyntheticPrefix)
 
+// meshReserved6 is the whole OpenSASE IPv6 range: device tunnel pool, IPv6 synthetic
+// addresses (policy.SyntheticPrefix6) and the dev network. Never a direct-link candidate.
+var meshReserved6 = netip.MustParsePrefix("fd7a:5a5e::/32")
+
 // meshSelects reports whether sel selects device d (ADR-0034).
 func meshSelects(sel api.MeshSelector, d store.Device) bool {
 	return sel.All || slices.Contains(sel.Users, d.UserID) || slices.Contains(sel.Devices, d.ID)
@@ -83,7 +87,7 @@ func meshAddrAllowed(addr netip.Addr) bool {
 		addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
 		return false
 	}
-	if tunneladdr.Prefix4.Contains(addr) || tunneladdr.Prefix6.Contains(addr) || meshSyntheticPrefix.Contains(addr) {
+	if tunneladdr.Prefix4.Contains(addr) || meshReserved6.Contains(addr) || meshSyntheticPrefix.Contains(addr) {
 		return false
 	}
 	return true

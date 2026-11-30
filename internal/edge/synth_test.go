@@ -149,6 +149,7 @@ func TestResolverSynthesizesPrivateApps(t *testing.T) {
 	fx.apps = []policy.PrivateApp{{ID: "intranet", Name: "Intranet", Domains: []string{"intranet.acme.internal"}, Ports: []policy.PortRange{{From: 80}}, ConnectorGroup: "default"}}
 	fx.setPeer("d1", 1)
 	_ = fx.e.syncPeers(context.Background())
+	fx.e.ipv6 = true // set before the resolver runs, as at Edge startup (issue #92: AAAA answers)
 	r := fx.e.reg
 	r.mu.Lock()
 	d := r.devices["d1"]
@@ -192,10 +193,22 @@ func TestResolverSynthesizesPrivateApps(t *testing.T) {
 	if tn, name, ok := fx.e.synth.lookup(ip, time.Now()); !ok || tn != "acme" || name != "intranet.acme.internal" {
 		t.Fatalf("reverse %q %q %v", tn, name, ok)
 	}
-	for _, qt := range []uint16{dns.TypeAAAA, dns.TypeMX, dns.TypeHTTPS} {
+	for _, qt := range []uint16{dns.TypeMX, dns.TypeHTTPS} {
 		if r := ask("intranet.acme.internal.", qt); r.Rcode != dns.RcodeSuccess || len(r.Answer) != 0 {
 			t.Fatalf("type %d: %v", qt, r)
 		}
+	}
+	// With IPv6 on the Edge, AAAA gives the IPv6 form of the same synthetic address (issue #92).
+	r6 := ask("intranet.acme.internal.", dns.TypeAAAA)
+	if r6.Rcode != dns.RcodeSuccess || len(r6.Answer) != 1 {
+		t.Fatalf("AAAA with IPv6: %v", r6)
+	}
+	ip6, _ := netip.AddrFromSlice(r6.Answer[0].(*dns.AAAA).AAAA)
+	if ip6 != synth6(ip) {
+		t.Fatalf("AAAA %s, want %s", ip6, synth6(ip))
+	}
+	if name, ok := fx.e.ztnaName(fx.e.reg.get("d1"), ip6, time.Now()); !ok || name != "intranet.acme.internal" {
+		t.Fatalf("ztnaName(%s) = %q %v", ip6, name, ok)
 	}
 	// Ordinary names still go upstream; private names never did.
 	ask("example.com.", dns.TypeA)
@@ -293,5 +306,35 @@ func TestRegistrySkipsSyntheticPrefix(t *testing.T) {
 	}
 	if want := netip.MustParseAddr("100.112.0.0"); d2.ip4 != want {
 		t.Fatalf("second allocation %v, want %v (first after the pool)", d2.ip4, want)
+	}
+}
+
+func TestSynth6RoundTrip(t *testing.T) {
+	tests := []struct {
+		in     string
+		want4  string
+		wantOK bool
+	}{
+		{"100.96.0.7", "100.96.0.7", true},
+		{"100.111.255.254", "100.111.255.254", true},
+		{"fd7a:5a5e:5::6460:7", "100.96.0.7", true}, // synth6(100.96.0.7)
+		{"::ffff:100.96.0.7", "100.96.0.7", true},
+		{"100.64.0.7", "", false},         // device tunnel address
+		{"fd7a:5a5e::7", "", false},       // device tunnel IPv6
+		{"fd7a:5a5e:5::a00:7", "", false}, // IPv6 form of 10.0.0.7, not synthetic
+		{"2001:db8::1", "", false},
+	}
+	for _, tc := range tests {
+		got, ok := synthV4(netip.MustParseAddr(tc.in))
+		if ok != tc.wantOK || (ok && got.String() != tc.want4) {
+			t.Errorf("synthV4(%s) = %v, %v; want %s, %v", tc.in, got, ok, tc.want4, tc.wantOK)
+		}
+	}
+	v4 := netip.MustParseAddr("100.96.0.7")
+	if got := synth6(v4); got.String() != "fd7a:5a5e:5::6460:7" || !SyntheticPrefix6.Contains(got) {
+		t.Fatalf("synth6(%s) = %s", v4, got)
+	}
+	if TunnelPrefix6.Overlaps(SyntheticPrefix6) {
+		t.Fatal("SyntheticPrefix6 overlaps the device tunnel pool")
 	}
 }

@@ -176,6 +176,11 @@ type PrivateApp struct {
 // allocated to devices (pkg/tunneladdr).
 const SyntheticPrefix = "100.96.0.0/12"
 
+// SyntheticPrefix6 carries the same synthetic addresses for IPv6 clients (issue #92): the
+// last 32 bits of an address in it are the IPv4 synthetic address of the same name. It lies
+// inside fd7a:5a5e::/32, outside the device tunnel pool fd7a:5a5e::/64.
+const SyntheticPrefix6 = "fd7a:5a5e:5::/96"
+
 // FirewallPolicy is evaluated per new flow in this order:
 //  1. Rules with Source=tenant, ordered by Priority ascending, first match wins.
 //  2. If AllowUserRules: rules with Source=user, same ordering.

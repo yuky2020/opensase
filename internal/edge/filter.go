@@ -206,7 +206,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 		return false // non-first fragments carry no ports; the client MTU avoids fragmentation
 	}
 	local := dst == EdgeIPv4 || dst == EdgeIPv6
-	synthetic := dst.Is4() && SyntheticPrefix.Contains(dst)
+	_, synthetic := synthV4(dst) // ZTNA address, IPv4 or its IPv6 form (issue #92)
 	key := p.FlowKey()
 	now := time.Now()
 	if !local && !synthetic && (TunnelPrefix4.Contains(dst) || TunnelPrefix6.Contains(dst)) {

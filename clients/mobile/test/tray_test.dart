@@ -190,6 +190,7 @@ void main() {
 
   group('DesktopTrayHost', () {
     const channel = MethodChannel('tray_manager');
+    const windowChannel = MethodChannel('eu.opensase/window');
 
     testWidgets('is a no-op on non-desktop platforms', (t) async {
       isDesktopOverride = false;
@@ -268,6 +269,73 @@ void main() {
           .map((c) => (c.arguments as Map)['toolTip']);
       expect(tooltipsAfterConnect.last, 'OpenSASE: Connected');
       expect(calls.where((c) => c.method == 'setIcon'), hasLength(1));
+    });
+
+    testWidgets('Open sends show and Quit sends quit on the window channel', (t) async {
+      isDesktopOverride = true;
+      final trayCalls = <MethodCall>[];
+      final windowCalls = <MethodCall>[];
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        trayCalls.add(call);
+        return true;
+      });
+      messenger.setMockMethodCallHandler(windowChannel, (call) async {
+        windowCalls.add(call);
+        return null;
+      });
+      addTearDown(() {
+        isDesktopOverride = null;
+        messenger.setMockMethodCallHandler(channel, null);
+        messenger.setMockMethodCallHandler(windowChannel, null);
+      });
+
+      final engine = FakeEngine(liveTraffic: false, enrolled: true);
+      await t.pumpWidget(
+        ProviderScope(
+          overrides: [
+            engineProvider.overrideWithValue(engine),
+            userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
+            pollIntervalProvider.overrideWithValue(null),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DesktopTrayHost(child: SizedBox.shrink()),
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+
+      final menuCall = trayCalls.lastWhere((c) => c.method == 'setContextMenu');
+      final items = ((menuCall.arguments as Map)['menu'] as Map)['items'] as List;
+      int idFor(String key) => items.cast<Map>().firstWhere((m) => m['key'] == key)['id'] as int;
+
+      void clickItem(int id) {
+        final data = const StandardMethodCodec().encodeMethodCall(
+          MethodCall('onTrayMenuItemClick', {'id': id}),
+        );
+        messenger.handlePlatformMessage(channel.name, data, null);
+      }
+
+      clickItem(idFor(TrayMenuKeys.open));
+      await t.pumpAndSettle();
+
+      expect(windowCalls.map((c) => c.method), ['show']);
+
+      clickItem(idFor(TrayMenuKeys.quit));
+      await t.pumpAndSettle();
+
+      expect(windowCalls.map((c) => c.method), ['show', 'quit']);
+      expect(trayCalls.where((c) => c.method == 'destroy'), hasLength(1));
+    });
+
+    testWidgets('show and quit fail quietly when window channel is missing', (t) async {
+      // Real (unmocked) platform channels need the real event loop, not the fake async zone.
+      await t.runAsync(() async {
+        await showAndFocusDesktopWindow();
+        await quitDesktopWindow();
+      });
     });
   });
 }

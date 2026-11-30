@@ -1,12 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 
-import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:tray_manager/tray_manager.dart';
-import 'package:win32/win32.dart' as win32;
 
 import '../contracts/engine_types.dart';
 import '../data/core_state.dart';
@@ -79,30 +76,28 @@ TrayViewModel buildTrayViewModel(CoreState state, AppLocalizations l10n) {
   );
 }
 
-/// Shows and focuses the main desktop window when activated from the tray.
-void showAndFocusDesktopWindow() {
-  if (Platform.isWindows) {
-    final className = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16();
-    final windowTitle = 'OpenSASE'.toNativeUtf16();
-    try {
-      final hwnd = win32.FindWindow(className, windowTitle);
-      if (hwnd != 0) {
-        win32.ShowWindow(hwnd, win32.IsIconic(hwnd) != 0 ? win32.SW_RESTORE : win32.SW_SHOW);
-        win32.SetForegroundWindow(hwnd);
-      }
-    } finally {
-      calloc.free(className);
-      calloc.free(windowTitle);
-    }
+/// Method channel handled by the desktop runners for window show and quit requests.
+const desktopWindowChannel = MethodChannel('eu.opensase/window');
+
+Future<void> _invokeWindowMethod(String method) async {
+  try {
+    await desktopWindowChannel.invokeMethod<void>(method);
+  } on MissingPluginException {
+    // Channel is absent in tests and on non-desktop platforms such as Android.
+  } on PlatformException {
+    // Ignore platform errors so tray actions fail quietly.
   }
-  // TODO(#93): Raise and focus the GTK window on Linux once a desktop window plugin or runner channel is added.
 }
+
+/// Shows, restores, and focuses the main desktop window when activated from the tray.
+Future<void> showAndFocusDesktopWindow() => _invokeWindowMethod('show');
+
+/// Requests the desktop runner to quit the UI process; the opensased service keeps running.
+Future<void> quitDesktopWindow() => _invokeWindowMethod('quit');
 
 /// Manages the desktop system tray icon and keeps it synced with [coreProvider].
 ///
 /// No-op on non-desktop platforms (such as Android).
-// TODO(#93): Closing the main window currently quits the UI; intercepting window close to hide to
-// the tray requires a desktop window plugin or runner-level close handling.
 class DesktopTrayHost extends ConsumerStatefulWidget {
   const DesktopTrayHost({
     super.key,
@@ -112,7 +107,7 @@ class DesktopTrayHost extends ConsumerStatefulWidget {
   });
 
   final Widget child;
-  final VoidCallback onShowWindow;
+  final FutureOr<void> Function() onShowWindow;
   final Future<void> Function()? onQuit;
 
   @override
@@ -214,7 +209,7 @@ class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayList
       return;
     }
     await _safeCall(trayManager.destroy);
-    exit(0);
+    await quitDesktopWindow();
   }
 
   @override

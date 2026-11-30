@@ -19,6 +19,7 @@ package() {
     install -Dm644 "$OPENSASE_LINUX_DIR/opensased.service" "$pkgdir/usr/lib/systemd/system/opensased.service"
     install -Dm644 "$OPENSASE_LINUX_DIR/opensase.sysusers" "$pkgdir/usr/lib/sysusers.d/opensase.conf"
     install -Dm644 "$OPENSASE_LINUX_DIR/eu.opensase.opensase.desktop" "$pkgdir/usr/share/applications/eu.opensase.opensase.desktop"
+    install -Dm644 "$OPENSASE_LINUX_DIR/eu.opensase.opensase.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/eu.opensase.opensase.png"
 
     mkdir -p "$pkgdir/opt/opensase"
     cp -a "$OPENSASE_BUNDLE"/. "$pkgdir/opt/opensase/"

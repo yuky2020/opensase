@@ -1,6 +1,8 @@
 [Desktop Entry]
 Name=OpenSASE
 Exec=/usr/bin/opensase-app
+Icon=eu.opensase.opensase
+StartupWMClass=opensase
 Type=Application
 Categories=Network;Security;
 Terminal=false

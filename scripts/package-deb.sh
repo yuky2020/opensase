@@ -80,6 +80,8 @@ chmod 0755 "$STAGE_DIR/usr/bin/opensase-app"
 # Install desktop entry
 cp "$LINUX_DIR/eu.opensase.opensase.desktop" "$STAGE_DIR/usr/share/applications/eu.opensase.opensase.desktop"
 chmod 0644 "$STAGE_DIR/usr/share/applications/eu.opensase.opensase.desktop"
+mkdir -p "$STAGE_DIR/usr/share/icons/hicolor/256x256/apps"
+install -m 0644 "$LINUX_DIR/eu.opensase.opensase.png" "$STAGE_DIR/usr/share/icons/hicolor/256x256/apps/eu.opensase.opensase.png"
 
 # Create package control file
 cat << EOF > "$STAGE_DIR/DEBIAN/control"

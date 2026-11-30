@@ -12,9 +12,11 @@ on:
     - cron: "17 3 * * *"
   workflow_dispatch:
 
+# One group per commit: a newer push must not cancel the suite of an older commit, because
+# the release gate needs a successful E2E run on the exact commit a tag points to.
 concurrency:
-  group: e2e-${{ github.ref }}
-  cancel-in-progress: true
+  group: e2e-${{ github.sha }}-${{ github.event_name }}
+  cancel-in-progress: false
 
 permissions:
   contents: read

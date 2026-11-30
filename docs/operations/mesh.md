@@ -62,6 +62,35 @@ when the direct link is down.
 
 ### Discovery and path choice
 
+Both devices publish their mesh candidates and fetch eligible peers from the Control Plane, after which the device with the smaller device ID initiates a post-quantum mutual TLS handshake (`ALPN opensase-mesh/1`) on the peer's mesh port + 1 to derive the WireGuard PSK. If the direct WireGuard handshake does not complete within 5 seconds, traffic falls back to the Edge path.
+
+```mermaid
+sequenceDiagram
+    participant A as Device A (smaller ID)
+    participant CP as Control Plane
+    participant E as Edge
+    participant B as Device B
+
+    A->>CP: POST /v1/mesh/candidates (WG key, mesh UDP port, LAN IPs)
+    B->>CP: POST /v1/mesh/candidates (WG key, mesh UDP port, LAN IPs)
+    A->>CP: GET /v1/mesh/peers
+    CP-->>A: Peer B (LAN & public candidates, cert serial, WG key)
+    B->>CP: GET /v1/mesh/peers
+    CP-->>B: Peer A (LAN & public candidates, cert serial, WG key)
+
+    A->>B: Dial TCP mesh port + 1
+    A->>B: PQ mTLS (X25519MLKEM768, ALPN opensase-mesh/1) + hello
+    Note over A,B: Both derive WireGuard PSK from TLS exporter
+
+    A->>B: WireGuard handshake on mesh UDP port
+    alt Handshake succeeds within 5 s
+        A->>B: Direct WireGuard traffic (receiver enforces mesh rules)
+    else No handshake within 5 s
+        A->>E: Fallback: traffic keeps the Edge path
+        E->>B: Forwarded through Edge
+    end
+```
+
 - Each device reports its mesh WireGuard key, its mesh UDP port, and its LAN addresses to
   `POST /v1/mesh/candidates`. Entries are kept for 5 minutes and re-reported every 2 minutes.
 - Every 60 seconds, each device calls `GET /v1/mesh/peers` for the peers it may link with:

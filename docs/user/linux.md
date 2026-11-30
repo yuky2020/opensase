@@ -4,6 +4,7 @@ This guide is for users and workstation administrators installing, enrolling, an
 OpenSASE desktop client on Linux. The client consists of a background system daemon (`opensased`)
 and a CLI control tool (`opensase`) ([ADR-0032](../adr/0032-windows-client.md)). It communicates
 over a secure local Unix domain socket (`/run/opensase/opensased.sock`).
+The desktop app has the same screens as the Android app (see the [Android client guide](android.md) for screenshots).
 
 ## Prerequisites
 

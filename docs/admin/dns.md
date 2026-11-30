@@ -5,6 +5,11 @@ domain blocklists. The **DNS** screen (`/dns`) configures the tenant's DNS secur
 the Edge internal resolver. Every enrolled device resolves domain names through its Edge resolver
 (`100.64.0.1`), which enforces these policies.
 
+<figure markdown="span">
+  ![DNS: resolver, internal zone and blocklists](../assets/screenshots/admin/dns.png){ loading=lazy }
+  <figcaption>DNS: resolver, internal zone and blocklists</figcaption>
+</figure>
+
 For technical details on how the Edge resolver implements DNS protection and internal resolution,
 see [DNS security](../operations/dns-security.md).
 

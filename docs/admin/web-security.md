@@ -8,6 +8,21 @@ the Edge for URL rules, request headers, data loss prevention and malware scanni
 work inside the Edge is in [SWG](../components/swg.md), [CASB](../components/casb.md) and
 [DLP](../components/dlp.md).
 
+<figure markdown="span">
+  ![Web inspection: TLS inspection, URL rules, DLP and request headers](../assets/screenshots/admin/web_inspection.png){ loading=lazy }
+  <figcaption>Web inspection: TLS inspection, URL rules, DLP and request headers</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![SaaS apps by category](../assets/screenshots/admin/saas.png){ loading=lazy }
+  <figcaption>SaaS apps by category</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Security events from DLP, malware scanning and URL rules](../assets/screenshots/admin/security_events.png){ loading=lazy }
+  <figcaption>Security events from DLP, malware scanning and URL rules</figcaption>
+</figure>
+
 All three screens edit the tenant policy, like the [Policy editor](policy.md): changes reach
 devices and Edges in their next snapshot, within seconds.
 

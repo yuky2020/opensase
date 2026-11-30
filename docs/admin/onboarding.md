@@ -118,6 +118,31 @@ Enroll your first client device:
 3. Open the Android or desktop client, scan the QR code or run the command, and complete enrollment.
 4. The wizard polls every 5 seconds and updates when the enrolled device appears in the tenant inventory.
 
+Whether a device starts from an admin-issued provisioning key or an identity provider sign-in, it generates a local key pair and CSR, exchanges the provisioning key at `POST /v1/enroll` for a 24-hour device certificate signed by the tenant CA, and fetches its first signed policy snapshot over mTLS.
+
+```mermaid
+sequenceDiagram
+    participant D as Device
+    participant IdP as Identity Provider
+    participant CP as Control Plane
+
+    alt Provisioning key (QR code, deep link, or manual)
+        Note over D: Receives single-use provisioning key<br/>and pinned Control Plane URL
+    else Identity provider sign-in (OIDC)
+        D->>CP: GET /v1/enroll/oidc/{tenant}/start
+        CP-->>D: Redirect to IdP
+        D->>IdP: Authenticate user
+        IdP-->>CP: OIDC callback
+        CP-->>D: Redirect with single-use provisioning key
+    end
+
+    Note over D: Generate key pair and CSR
+    D->>CP: POST /v1/enroll (provisioning key + CSR)
+    CP-->>D: Device certificate (24h, tenant CA) + trust bundle
+    D->>CP: GET /v1/snapshot (mTLS)
+    CP-->>D: First signed Policy Snapshot
+```
+
 ## Step 8: Done
 
 The final screen displays a verification summary confirming each configured subsystem:

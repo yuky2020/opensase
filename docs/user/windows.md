@@ -4,6 +4,7 @@ This guide is for users and workstation administrators installing, enrolling, an
 OpenSASE client on 64-bit Windows 10, Windows 11, or Windows Server 2022+. The Windows client
 operates as a background Windows Service (`opensased.exe`) managed through a local command-line
 interface (`opensase.exe`) or desktop application ([ADR-0032](../adr/0032-windows-client.md)).
+The desktop app has the same screens as the Android app (see the [Android client guide](android.md) for screenshots).
 
 ## Prerequisites and driver
 

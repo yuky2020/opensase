@@ -5,6 +5,11 @@ Connectors. OpenSASE provides Zero Trust Network Access (ZTNA) to private applic
 exposing inbound firewall ports or granting broad subnet access
 ([ADR-0013](../adr/0013-ztna-connector.md)).
 
+<figure markdown="span">
+  ![Private apps published through a Connector group](../assets/screenshots/admin/private_apps.png){ loading=lazy }
+  <figcaption>Private apps published through a Connector group</figcaption>
+</figure>
+
 Applications are published strictly by domain name and port, and access is enforced at both the Edge
 and the Connector.
 

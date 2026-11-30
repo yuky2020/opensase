@@ -6,6 +6,16 @@ the tenant: **Activity** (every flow), **Security events** (blocks and detection
 (admin changes) and **Experience** (connection quality). Metrics and the APIs behind these screens
 are in [Monitoring](../operations/monitoring.md).
 
+<figure markdown="span">
+  ![Activity: recent flows with verdict, layer and rule](../assets/screenshots/admin/activity.png){ loading=lazy }
+  <figcaption>Activity: recent flows with verdict, layer and rule</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Experience: RTT, loss and DNS latency per device](../assets/screenshots/admin/experience.png){ loading=lazy }
+  <figcaption>Experience: RTT, loss and DNS latency per device</figcaption>
+</figure>
+
 ## Activity
 
 **Activity** lists the tenant's recent flow records: one row per connection, from devices,

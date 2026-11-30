@@ -32,6 +32,24 @@ Two slices are in place.
 - **SafeSearch (ADR-0025)** for Google, YouTube, Bing and DuckDuckGo, with a check that flows to
   those names use the safe addresses.
 
+When TLS inspection is enabled for a device, the Edge packet filter refuses QUIC (UDP 443) so browsers fall back to TCP, and redirects web traffic to the inspection listener. Bypassed domains are spliced untouched, while inspected connections terminate TLS with the tenant's inspection certificate, apply URL rules, header injection, DLP, and malware scanning, and re-encrypt upstream with server certificate verification.
+
+```mermaid
+flowchart LR
+    Dev["Device<br/>(inspection on)"] --> PF["Packet filter"]
+    PF --> QUIC{"QUIC<br/>(UDP 443)?"}
+    QUIC -- Yes --> Refuse["Refuse QUIC<br/>(force TCP)"]
+    QUIC -- No --> Redir["REDIRECT to<br/>inspection listener"]
+    Redir --> Bypass{"Bypassed<br/>domain?"}
+    Bypass -- Yes --> Splice["Splice TCP<br/>untouched"]
+    Bypass -- No --> Term["Terminate TLS<br/>(tenant inspection cert)"]
+    Term --> Rules["URL rules &<br/>request headers"]
+    Rules --> Scan["DLP & malware scan<br/>(ClamAV · OCR)"]
+    Scan --> Up["Upstream TLS<br/>(verify server cert)"]
+    Splice --> Origin(("Origin server"))
+    Up --> Origin
+```
+
 Not built yet: PAC and explicit proxy mode. (HTTP/2 on the inspected path: ADR-0023.)
 
 ## Responsibilities

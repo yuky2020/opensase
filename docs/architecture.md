@@ -36,20 +36,43 @@ with these deployable entities:
 
 ## Traffic flows
 
-```
-           ┌────────────────────── Control Plane ───────────────────────┐
-           │ API/UI · Tenants · Policy compiler · PKI · Config bus · Logs│
-           └───────▲──────────────▲────────────────▲───────────────▲────┘
-                   │ mTLS (cfg/telemetry)          │               │
- ┌──────────────┐  │      ┌───────┴────────┐       │      ┌────────┴───────┐
- │Client Conn.  │──┴─────▶│  Edge  │◀──────┴──────│ Connector  │──▶ private apps
- │(user device) │ tunnel  │ (public/private)│ outbound    │ (customer DC)  │
- └──────────────┘         │ ZTNA broker    │ reverse tun. └────────────────┘
-                          │ SWG / FWaaS    │
- ┌──────────────┐ tunnel  │ CASB / DLP     │──────────▶ Internet / SaaS
- │Cloud Conn.   │────────▶│                │
- │(VPC workloads)│        └────────────────┘
- └──────────────┘
+User devices (Android, Windows, and Linux) and Workload Gateways connect to one or more Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while the Control Plane manages PKI, signed policy snapshots, and the admin portal backed by SQLite or PostgreSQL. Edges enforce firewall, DNS, TLS inspection (SWG, DLP, ClamAV malware scanning, and OCR), and ZTNA brokering to outbound-only Connectors, and device mesh traffic flows either through the Edge or over a direct WireGuard link when `mesh.directLinks` is enabled.
+
+```mermaid
+flowchart LR
+    subgraph Clients["User devices"]
+        D1["Android · Windows · Linux<br/>clients"]
+        D2["Peer device<br/>(same tenant)"]
+    end
+
+    GW["Workload Gateway<br/>IPv4 & IPv6 subnets · GENEVE"]
+
+    subgraph Edge["Edge (Public / Private)"]
+        FW["Firewall · DNS resolver"]
+        SWG["TLS inspection<br/>SWG · DLP · ClamAV · OCR"]
+        ZTNA["ZTNA broker"]
+    end
+
+    subgraph CP["Control Plane"]
+        API["API · Admin portal"]
+        PKI["PKI · Signed snapshots"]
+        DB[("SQLite / PostgreSQL")]
+    end
+
+    Conn["Connector<br/>outbound only"] --> Apps[("Private apps")]
+    SWG --> Net(("Internet / SaaS"))
+
+    D1 -- "PQ WireGuard<br/>(X25519MLKEM768 PSK)" --> FW
+    D2 -- "PQ WireGuard" --> FW
+    D1 <-. "Direct mesh link<br/>(mesh.directLinks)" .-> D2
+    GW -- "PQ WireGuard" --> FW
+    FW --> SWG
+    FW --> ZTNA
+    ZTNA <-- "outbound mTLS" --> Conn
+    Edge -. "mTLS · snapshots · flows" .-> CP
+    Clients -. "enrol · snapshots" .-> CP
+    API --- DB
+    PKI --- DB
 ```
 
 - **ZTNA (private apps):** Client → nearest Edge → policy check → Edge stitches the flow onto

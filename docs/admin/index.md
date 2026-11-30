@@ -3,6 +3,16 @@
 This guide is for super-admins and tenant administrators who manage OpenSASE through the web
 portal or `opensasectl`.
 
+<figure markdown="span">
+  ![Overview: devices, Connectors and verdicts by layer](../assets/screenshots/admin/overview.png){ loading=lazy }
+  <figcaption>Overview: devices, Connectors and verdicts by layer</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Devices with platform, posture and status](../assets/screenshots/admin/devices.png){ loading=lazy }
+  <figcaption>Devices with platform, posture and status</figcaption>
+</figure>
+
 The OpenSASE admin portal is a web application served directly by the Control Plane at `/admin/`
 when started with `-portal-dir` (or `OPENSASE_PORTAL_DIR`). It provides administrative management
 for multi-tenant zero-trust access, policy enforcement, network security, and infrastructure monitoring.

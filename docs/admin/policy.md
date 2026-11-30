@@ -5,6 +5,11 @@ policies. The **Policy** screen (`/policy`) manages the tenant's security policy
 Control Plane compiles and signs a new Policy Snapshot for every device of the tenant
 ([ADR-0005](../adr/0005-policy-language.md), [ADR-0012](../adr/0012-android-client-first.md)).
 
+<figure markdown="span">
+  ![Policy page: default action, tenant rules and DNS](../assets/screenshots/admin/policy.png){ loading=lazy }
+  <figcaption>Policy page: default action, tenant rules and DNS</figcaption>
+</figure>
+
 ```mermaid
 flowchart TD
     Admin[Admin portal / CLI] -->|PUT /v1/admin/tenants/{t}/policy| CP[Control Plane]

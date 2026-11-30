@@ -5,6 +5,10 @@ hide:
 
 # OpenSASE
 
+<div class="grid" markdown>
+
+<div markdown>
+
 **Open-source, post-quantum SASE platform: zero-trust access, secure egress and policy in one stack.**
 
 OpenSASE connects users, sites and workloads to the internet and to private apps through Edges
@@ -16,6 +20,15 @@ exchange. There is no classic fallback.
 [FAQ](faq.md){ .md-button }
 [Architecture](architecture.md){ .md-button }
 [GitHub](https://github.com/yuky2020/opensase){ .md-button }
+
+</div>
+
+<figure markdown="span">
+  ![OpenSASE Android client home screen](assets/screenshots/android/home.png){ width="240" loading=lazy }
+  <figcaption>OpenSASE client connected with post-quantum WireGuard</figcaption>
+</figure>
+
+</div>
 
 !!! warning "Pre-alpha"
     The full path works end to end in the dev stack, and APIs and on-disk formats can still
@@ -181,14 +194,15 @@ exchange. There is no classic fallback.
 
 ## Architecture
 
+Devices (Android, Windows, and Linux) and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while outbound-only Connectors expose private apps without inbound ports. The Control Plane issues tenant certificates and signed policy snapshots, and devices can also form direct mesh links when `mesh.directLinks` is enabled.
+
 ```mermaid
 flowchart LR
     subgraph Users
-      A[📱 Android client]
-      L[🐧 Linux client]
+      A[Android · Windows · Linux clients]
     end
     subgraph Site["Workload subnet"]
-      W[Workloads] --> G[🖥️ Workload Gateway]
+      W[Workloads] --> G[Workload Gateway<br/>IPv4 & IPv6 · GENEVE]
     end
     subgraph CP["Control Plane (multi-tenant)"]
       API[Admin API + portal]
@@ -196,13 +210,12 @@ flowchart LR
       POL[Policy · signed snapshots]
     end
     subgraph Edges
-      E[🌐 Public Edge]
-      PE[🏢 Private Edge<br/>single tenant]
+      E[Public Edge]
+      PE[Private Edge<br/>single tenant]
     end
-    C[🔌 Connector<br/>outbound only] --> APP[(Private apps)]
+    C[Connector<br/>outbound only] --> APP[(Private apps)]
 
     A -- PQ WireGuard --> E
-    L -- PQ WireGuard --> E
     G -- PQ WireGuard --> PE
     E -- broker mTLS --- C
     PE -- broker mTLS --- C

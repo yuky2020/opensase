@@ -74,6 +74,20 @@ If your organisation uses an external identity provider ([ADR-0031](../adr/0031-
 Upon enrollment, the client generates a local private key, issues a CSR, receives a device certificate,
 and downloads the tenant's Policy Snapshot.
 
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Welcome onboarding screen](../assets/screenshots/android/onboarding.png){ width="280" loading=lazy }
+  <figcaption>Welcome screen on first launch</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Release build enrolment screen](../assets/screenshots/android/enroll_v0.9.0.png){ width="280" loading=lazy }
+  <figcaption>Enrolment screen (release build) with QR, URL, and provisioning key fields</figcaption>
+</figure>
+
+</div>
+
 ## Connect and disconnect
 
 1. On the **Home** tab, toggle the main connection switch.
@@ -86,6 +100,20 @@ and downloads the tenant's Policy Snapshot.
    Android status bar.
 5. To disconnect, toggle the connection switch off.
 
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Home screen disconnected](../assets/screenshots/android/home_disconnected.png){ width="280" loading=lazy }
+  <figcaption>Home screen before connecting</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Home screen connected](../assets/screenshots/android/home.png){ width="280" loading=lazy }
+  <figcaption>Home screen connected with post-quantum WireGuard</figcaption>
+</figure>
+
+</div>
+
 ## Status and monitoring
 
 The application provides real-time status and activity details across several tabs:
@@ -97,8 +125,63 @@ The application provides real-time status and activity details across several ta
     - Post-quantum security indicator (`PQ: X25519MLKEM768`).
     - Active Policy Snapshot version and status (shows `(stale)` if the snapshot has expired).
     - **Device needs attention card:** Displayed when one or more posture compliance checks fail.
-- **Activity tab:** Live stream of network flows showing timestamps, destinations, protocols, and verdicts
-  (`allow`, `block`, or `ask`).
+- **Rules tab:** View active tenant and user firewall rules and add or edit user rules (when permitted by the tenant policy).
+
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Firewall rules list](../assets/screenshots/android/rules.png){ width="280" loading=lazy }
+  <figcaption>Active tenant and user firewall rules</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Rule editor](../assets/screenshots/android/rule_editor.png){ width="280" loading=lazy }
+  <figcaption>Creating or editing a user firewall rule</figcaption>
+</figure>
+
+</div>
+
+- **Apps tab:** Configure per-app network policies (`allow`, `block`, or `ask`) separately for Wi-Fi, cellular, and roaming.
+
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Per-app policy list](../assets/screenshots/android/apps.png){ width="280" loading=lazy }
+  <figcaption>Installed apps and their network access state</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Per-app policy detail](../assets/screenshots/android/app_detail.png){ width="280" loading=lazy }
+  <figcaption>Per-network rules for an individual app</figcaption>
+</figure>
+
+</div>
+
+- **Activity, DNS, and statistics tabs:**
+    - **Activity tab:** Live stream of network flows showing timestamps, destinations, protocols, and verdicts
+      (`allow`, `block`, or `ask`).
+    - **DNS tab:** DNS policy status, active blocklists, and blocked domain queries.
+    - **Statistics tab:** Per-app traffic counters, allowed and blocked flow counts, and DNS totals.
+
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Activity tab](../assets/screenshots/android/activity.png){ width="280" loading=lazy }
+  <figcaption>Live flow activity and verdicts</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![DNS tab](../assets/screenshots/android/dns.png){ width="280" loading=lazy }
+  <figcaption>DNS filtering status and blocked queries</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Statistics tab](../assets/screenshots/android/stats.png){ width="280" loading=lazy }
+  <figcaption>Per-app traffic and flow statistics</figcaption>
+</figure>
+
+</div>
+
 - **Settings tab:**
     - Certificate expiration timestamp and device ID.
     - Policy fallback action and lockdown status.
@@ -106,6 +189,21 @@ The application provides real-time status and activity details across several ta
     - **Always-on VPN:** Tap **Open VPN Settings** to configure Android's native *Always-on VPN* and
       *Block connections without VPN* settings.
     - **Connect on boot:** Automatically connect when the device powers on.
+    - Language and light/dark theme preferences.
+
+<div class="grid" markdown>
+
+<figure markdown="span">
+  ![Settings tab](../assets/screenshots/android/settings.png){ width="280" loading=lazy }
+  <figcaption>Device settings, certificate expiry, and VPN options</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Home screen in Italian with dark theme](../assets/screenshots/android/home_it_dark.png){ width="280" loading=lazy }
+  <figcaption>Home screen with Italian localisation and dark theme</figcaption>
+</figure>
+
+</div>
 
 ### Device needs attention
 

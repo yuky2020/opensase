@@ -8,9 +8,11 @@ import 'browser_nav_stub.dart' if (dart.library.js_interop) 'browser_nav_web.dar
 export 'browser_nav_stub.dart' if (dart.library.js_interop) 'browser_nav_web.dart';
 
 typedef BrowserNavigator = void Function(String url);
+typedef BrowserDownloader = void Function(String fileName, String text);
 
 final browserNavProvider = Provider<BrowserNavigator>((ref) => openUrl);
 final browserTabNavProvider = Provider<BrowserNavigator>((ref) => openUrlInNewTab);
+final browserDownloadProvider = Provider<BrowserDownloader>((ref) => downloadText);
 
 String buildOidcLoginUrl(String tenant, {Uri? base}) {
   final b = base ?? Uri.base;

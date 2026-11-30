@@ -711,5 +711,51 @@
   "postureCheckManaged": "Managed profile or MDM",
   "postureConditionAny": "Any posture",
   "postureConditionCompliant": "Compliant only",
-  "postureConditionNoncompliant": "Non-compliant only"
+  "postureConditionNoncompliant": "Non-compliant only",
+  "usersExportData": "Export data",
+  "usersExportSuccess": "Exported user data to {file}",
+  "@usersExportSuccess": {
+    "placeholders": {
+      "file": {
+        "type": "String"
+      }
+    }
+  },
+  "usersEraseData": "Delete user and data",
+  "usersEraseTitle": "Delete {user} and all data?",
+  "@usersEraseTitle": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      }
+    }
+  },
+  "usersEraseBody": "This permanently deletes the user, all of their devices (which will disconnect immediately), flow records, experience samples and personal rules. This cannot be undone.",
+  "usersEraseAuditNote": "Admin audit entries are kept for accountability and removed only by audit retention.",
+  "usersEraseIdpNote": "If SSO or SCIM is used, remove the user in the identity provider first, otherwise they can enrol again.",
+  "usersEraseConfirmLabel": "Type {email} to confirm",
+  "@usersEraseConfirmLabel": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "usersEraseSuccess": "User {user} deleted: {devices} devices, {flows} flow records, {experience} experience samples",
+  "@usersEraseSuccess": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "devices": {
+        "type": "int"
+      },
+      "flows": {
+        "type": "int"
+      },
+      "experience": {
+        "type": "int"
+      }
+    }
+  }
 }

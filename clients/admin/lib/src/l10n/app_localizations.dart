@@ -2042,303 +2042,1175 @@ abstract class AppLocalizations {
   /// **'No'**
   String get no;
 
+  /// No description provided for @navDns.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS'**
   String get navDns;
+
+  /// No description provided for @dnsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS'**
   String get dnsTitle;
+
+  /// No description provided for @dnsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Manage resolver settings, internal DNS zone, and domain blocklists.'**
   String get dnsSubtitle;
+
+  /// No description provided for @dnsResolver.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolver'**
   String get dnsResolver;
+
+  /// No description provided for @dnsBlockResponse.
+  ///
+  /// In en, this message translates to:
+  /// **'Block response'**
   String get dnsBlockResponse;
+
+  /// No description provided for @dnsBlockResponseNxdomain.
+  ///
+  /// In en, this message translates to:
+  /// **'NXDOMAIN'**
   String get dnsBlockResponseNxdomain;
+
+  /// No description provided for @dnsBlockResponseZero.
+  ///
+  /// In en, this message translates to:
+  /// **'0.0.0.0 / ::'**
   String get dnsBlockResponseZero;
+
+  /// No description provided for @dnsRedirectQueries.
+  ///
+  /// In en, this message translates to:
+  /// **'Redirect DNS queries to the Edge resolver'**
   String get dnsRedirectQueries;
+
+  /// No description provided for @dnsRedirectQueriesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Answers plain DNS queries sent to other resolvers with this policy instead of blocking them.'**
   String get dnsRedirectQueriesHelp;
+
+  /// No description provided for @dnsLogQueries.
+  ///
+  /// In en, this message translates to:
+  /// **'Log allowed queries'**
   String get dnsLogQueries;
+
+  /// No description provided for @dnsLogQueriesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Record allowed DNS queries as flow records.'**
   String get dnsLogQueriesHelp;
+
+  /// No description provided for @dnsInternalZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal zone'**
   String get dnsInternalZone;
+
+  /// No description provided for @dnsZoneName.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal zone name'**
   String get dnsZoneName;
+
+  /// No description provided for @dnsZoneHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices receive names under <device>.<user>.<zone>.'**
   String get dnsZoneHelp;
+
+  /// No description provided for @dnsRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Records'**
   String get dnsRecords;
+
+  /// No description provided for @dnsRecordName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
   String get dnsRecordName;
+
+  /// No description provided for @dnsRecordType.
+  ///
+  /// In en, this message translates to:
+  /// **'Type'**
   String get dnsRecordType;
+
+  /// No description provided for @dnsRecordValue.
+  ///
+  /// In en, this message translates to:
+  /// **'Value'**
   String get dnsRecordValue;
+
+  /// No description provided for @dnsRecordTtl.
+  ///
+  /// In en, this message translates to:
+  /// **'TTL (seconds)'**
   String get dnsRecordTtl;
+
+  /// No description provided for @dnsAddRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Add record'**
   String get dnsAddRecord;
+
+  /// No description provided for @dnsEditRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit record'**
   String get dnsEditRecord;
+
+  /// No description provided for @dnsForwarders.
+  ///
+  /// In en, this message translates to:
+  /// **'Forwarders'**
   String get dnsForwarders;
+
+  /// No description provided for @dnsForwarderZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Zone'**
   String get dnsForwarderZone;
+
+  /// No description provided for @dnsForwarderServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Servers (comma-separated)'**
   String get dnsForwarderServers;
+
+  /// No description provided for @dnsAddForwarder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add forwarder'**
   String get dnsAddForwarder;
+
+  /// No description provided for @dnsEditForwarder.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit forwarder'**
   String get dnsEditForwarder;
+
+  /// No description provided for @dnsSecurityBlocklists.
+  ///
+  /// In en, this message translates to:
+  /// **'Security blocklists'**
   String get dnsSecurityBlocklists;
+
+  /// No description provided for @dnsBuiltinLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Built-in blocklists'**
   String get dnsBuiltinLists;
+
+  /// No description provided for @dnsBuiltinEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No built-in blocklists available'**
   String get dnsBuiltinEmpty;
+
+  /// No description provided for @dnsCustomLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom blocklists'**
   String get dnsCustomLists;
+
+  /// No description provided for @dnsCustomListId.
+  ///
+  /// In en, this message translates to:
+  /// **'ID'**
   String get dnsCustomListId;
+
+  /// No description provided for @dnsCustomListTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
   String get dnsCustomListTitle;
+
+  /// No description provided for @dnsCustomListUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'URL (https://)'**
   String get dnsCustomListUrl;
+
+  /// No description provided for @dnsAddCustomList.
+  ///
+  /// In en, this message translates to:
+  /// **'Add custom list'**
   String get dnsAddCustomList;
+
+  /// No description provided for @dnsEditCustomList.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit custom list'**
   String get dnsEditCustomList;
+
+  /// No description provided for @dnsDomainOverrides.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain overrides'**
   String get dnsDomainOverrides;
+
+  /// No description provided for @dnsAllowDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed domains'**
   String get dnsAllowDomains;
+
+  /// No description provided for @dnsBlockDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked domains'**
   String get dnsBlockDomains;
+
+  /// No description provided for @dnsAddDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'Add domain'**
   String get dnsAddDomain;
+
+  /// No description provided for @dnsDomainHint.
+  ///
+  /// In en, this message translates to:
+  /// **'example.com or *.example.com'**
   String get dnsDomainHint;
+
+  /// No description provided for @dnsErrorNameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Name is required'**
   String get dnsErrorNameRequired;
+
+  /// No description provided for @dnsErrorValueRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Value is required'**
   String get dnsErrorValueRequired;
+
+  /// No description provided for @dnsErrorInvalidIpv4.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be a valid IPv4 address'**
   String get dnsErrorInvalidIpv4;
+
+  /// No description provided for @dnsErrorInvalidIpv6.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be a valid IPv6 address'**
   String get dnsErrorInvalidIpv6;
+
+  /// No description provided for @dnsErrorInvalidTtl.
+  ///
+  /// In en, this message translates to:
+  /// **'TTL must be 0 or between 1 and 86400'**
   String get dnsErrorInvalidTtl;
+
+  /// No description provided for @dnsErrorZoneRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Zone is required'**
   String get dnsErrorZoneRequired;
+
+  /// No description provided for @dnsErrorInvalidServers.
+  ///
+  /// In en, this message translates to:
+  /// **'Each server must be an IP or IP:port'**
   String get dnsErrorInvalidServers;
+
+  /// No description provided for @dnsErrorInvalidListId.
+  ///
+  /// In en, this message translates to:
+  /// **'ID must contain only lowercase letters, numbers, and hyphens'**
   String get dnsErrorInvalidListId;
+
+  /// No description provided for @dnsErrorInvalidHttpsUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be a valid https:// URL'**
   String get dnsErrorInvalidHttpsUrl;
+
+  /// No description provided for @navOnboarding.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
   String get navOnboarding;
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
   String get onboardingTitle;
+
+  /// No description provided for @onboardingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Initial setup wizard for OpenSASE'**
   String get onboardingSubtitle;
+
+  /// No description provided for @onboardingStepWelcome.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome'**
   String get onboardingStepWelcome;
+
+  /// No description provided for @onboardingStepOrg.
+  ///
+  /// In en, this message translates to:
+  /// **'Organisation'**
   String get onboardingStepOrg;
+
+  /// No description provided for @onboardingStepSso.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in'**
   String get onboardingStepSso;
+
+  /// No description provided for @onboardingStepPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'First policy'**
   String get onboardingStepPolicy;
+
+  /// No description provided for @onboardingStepDns.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS'**
   String get onboardingStepDns;
+
+  /// No description provided for @onboardingStepConnectors.
+  ///
+  /// In en, this message translates to:
+  /// **'Private apps'**
   String get onboardingStepConnectors;
+
+  /// No description provided for @onboardingStepDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
   String get onboardingStepDevices;
+
+  /// No description provided for @onboardingStepDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
   String get onboardingStepDone;
+
+  /// No description provided for @onboardingWelcomeSuper.
+  ///
+  /// In en, this message translates to:
+  /// **'Deployment health and readiness status.'**
   String get onboardingWelcomeSuper;
+
+  /// No description provided for @onboardingWelcomeTenant.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to the OpenSASE admin portal. Complete the steps below to configure your organization.'**
   String get onboardingWelcomeTenant;
+
+  /// No description provided for @onboardingEdgesReporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Edges reporting: {reporting} of {total}'**
   String onboardingEdgesReporting(int reporting, int total);
+
+  /// No description provided for @onboardingCertWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Warning: Certificate \'{name}\' expires in {days} days'**
   String onboardingCertWarning(String name, int days);
+
+  /// No description provided for @onboardingCertsHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'All certificates are healthy'**
   String get onboardingCertsHealthy;
+
+  /// No description provided for @onboardingStepStatusDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
   String get onboardingStepStatusDone;
+
+  /// No description provided for @onboardingStepStatusTodo.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
   String get onboardingStepStatusTodo;
+
+  /// No description provided for @onboardingOrgHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure the tenant display name.'**
   String get onboardingOrgHelp;
+
+  /// No description provided for @onboardingOrgCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current organisation: {name} ({id})'**
   String onboardingOrgCurrent(String name, String id);
+
+  /// No description provided for @onboardingOrgCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create organisation'**
   String get onboardingOrgCreate;
+
+  /// No description provided for @onboardingSsoHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Configure Single Sign-On using your OpenID Connect identity provider.'**
   String get onboardingSsoHelp;
+
+  /// No description provided for @onboardingTestSignin.
+  ///
+  /// In en, this message translates to:
+  /// **'Test sign-in'**
   String get onboardingTestSignin;
+
+  /// No description provided for @onboardingSkipSso.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip, use provisioning keys'**
   String get onboardingSkipSso;
+
+  /// No description provided for @onboardingAddGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Add group mapping'**
   String get onboardingAddGroup;
+
+  /// No description provided for @onboardingPolicyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a baseline security policy template for your tenant.'**
   String get onboardingPolicyHelp;
+
+  /// No description provided for @onboardingTemplateRecommended.
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended'**
   String get onboardingTemplateRecommended;
+
+  /// No description provided for @onboardingTemplateRecommendedDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow default action, block malware and phishing categories, and enforce SafeSearch.'**
   String get onboardingTemplateRecommendedDesc;
+
+  /// No description provided for @onboardingTemplatePermissive.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissive'**
   String get onboardingTemplatePermissive;
+
+  /// No description provided for @onboardingTemplatePermissiveDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow default action with no category blocking.'**
   String get onboardingTemplatePermissiveDesc;
+
+  /// No description provided for @onboardingPolicyPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy JSON preview'**
   String get onboardingPolicyPreview;
+
+  /// No description provided for @onboardingDnsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Set internal DNS resolution and security blocklists.'**
   String get onboardingDnsHelp;
+
+  /// No description provided for @onboardingDnsZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal zone name'**
   String get onboardingDnsZone;
+
+  /// No description provided for @onboardingDnsBlocklist.
+  ///
+  /// In en, this message translates to:
+  /// **'Security blocklist'**
   String get onboardingDnsBlocklist;
+
+  /// No description provided for @onboardingConnectorHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy a Connector to securely broker access to private network applications.'**
   String get onboardingConnectorHelp;
+
+  /// No description provided for @onboardingConnectorCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Create Connector'**
   String get onboardingConnectorCreate;
+
+  /// No description provided for @onboardingConnectorDocker.
+  ///
+  /// In en, this message translates to:
+  /// **'Run with Docker'**
   String get onboardingConnectorDocker;
+
+  /// No description provided for @onboardingConnectorDockerHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Run this command on your connector host. The key is shown only once.'**
   String get onboardingConnectorDockerHelp;
+
+  /// No description provided for @onboardingConnectorStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Live Connector status'**
   String get onboardingConnectorStatus;
+
+  /// No description provided for @onboardingPrivateAppsLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Add private apps'**
   String get onboardingPrivateAppsLink;
+
+  /// No description provided for @onboardingSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
   String get onboardingSkip;
+
+  /// No description provided for @onboardingDevicesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enroll user devices using a provisioning key or QR code.'**
   String get onboardingDevicesHelp;
+
+  /// No description provided for @onboardingKeyCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate provisioning key'**
   String get onboardingKeyCreate;
+
+  /// No description provided for @onboardingPlatformAndroid.
+  ///
+  /// In en, this message translates to:
+  /// **'Android'**
   String get onboardingPlatformAndroid;
+
+  /// No description provided for @onboardingPlatformAndroidDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the OpenSASE app and scan the QR code to enroll.'**
   String get onboardingPlatformAndroidDesc;
+
+  /// No description provided for @onboardingPlatformWindows.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows'**
   String get onboardingPlatformWindows;
+
+  /// No description provided for @onboardingPlatformWindowsDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Download and run the Windows MSI installer, then supply the control URL and provisioning key.'**
   String get onboardingPlatformWindowsDesc;
+
+  /// No description provided for @onboardingPlatformLinux.
+  ///
+  /// In en, this message translates to:
+  /// **'Linux'**
   String get onboardingPlatformLinux;
+
+  /// No description provided for @onboardingPlatformLinuxDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the Linux package (deb or rpm) and run the enrollment command with the provisioning key.'**
   String get onboardingPlatformLinuxDesc;
+
+  /// No description provided for @onboardingDevicesLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Live enrolled devices'**
   String get onboardingDevicesLive;
+
+  /// No description provided for @onboardingDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup complete!'**
   String get onboardingDoneTitle;
+
+  /// No description provided for @onboardingDoneSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your OpenSASE deployment is ready to secure your traffic and private applications.'**
   String get onboardingDoneSubtitle;
+
+  /// No description provided for @onboardingLinkStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Status page'**
   String get onboardingLinkStatus;
+
+  /// No description provided for @onboardingLinkPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy editor'**
   String get onboardingLinkPolicy;
+
+  /// No description provided for @onboardingLinkDns.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS settings'**
   String get onboardingLinkDns;
+
+  /// No description provided for @onboardingLinkDocs.
+  ///
+  /// In en, this message translates to:
+  /// **'Documentation'**
   String get onboardingLinkDocs;
+
+  /// No description provided for @onboardingNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next'**
   String get onboardingNext;
+
+  /// No description provided for @onboardingBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
   String get onboardingBack;
+
+  /// No description provided for @onboardingApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
   String get onboardingApply;
 
+  /// No description provided for @policyTestSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Evaluate a sample flow against a device\'s signed policy snapshot.'**
   String get policyTestSubtitle;
+
+  /// No description provided for @policyTestDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
   String get policyTestDevice;
+
+  /// No description provided for @policyTestSelectDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a device'**
   String get policyTestSelectDevice;
+
+  /// No description provided for @policyTestNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No enrolled devices found in this tenant.'**
   String get policyTestNoDevices;
+
+  /// No description provided for @policyTestProtocol.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol'**
   String get policyTestProtocol;
+
+  /// No description provided for @policyTestDstIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination IP'**
   String get policyTestDstIp;
+
+  /// No description provided for @policyTestDstPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination port'**
   String get policyTestDstPort;
+
+  /// No description provided for @policyTestDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain'**
   String get policyTestDomain;
+
+  /// No description provided for @policyTestApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Application package'**
   String get policyTestApp;
+
+  /// No description provided for @policyTestAppHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Android package name (disabled in Edge mode)'**
   String get policyTestAppHelp;
+
+  /// No description provided for @policyTestNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Network type'**
   String get policyTestNetwork;
+
+  /// No description provided for @policyTestEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Evaluate as the Edge'**
   String get policyTestEdge;
+
+  /// No description provided for @policyTestEdgeHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Simulate evaluation on an Edge node (device attributes like app and network are ignored)'**
   String get policyTestEdgeHelp;
+
+  /// No description provided for @policyTestActionTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
   String get policyTestActionTest;
+
+  /// No description provided for @policyTestTesting.
+  ///
+  /// In en, this message translates to:
+  /// **'Testing...'**
   String get policyTestTesting;
+
+  /// No description provided for @policyTestInvalidIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid IPv4 or IPv6 address'**
   String get policyTestInvalidIp;
+
+  /// No description provided for @policyTestInvalidPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Port must be between 0 and 65535'**
   String get policyTestInvalidPort;
+
+  /// No description provided for @policyTestResultTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Evaluation result'**
   String get policyTestResultTitle;
+
+  /// No description provided for @policyTestResultAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Action'**
   String get policyTestResultAction;
+
+  /// No description provided for @policyTestResultLayer.
+  ///
+  /// In en, this message translates to:
+  /// **'Layer'**
   String get policyTestResultLayer;
+
+  /// No description provided for @policyTestResultRuleId.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule ID'**
   String get policyTestResultRuleId;
+
+  /// No description provided for @policyTestResultReason.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
   String get policyTestResultReason;
+
+  /// No description provided for @policyTestResultSnapshot.
+  ///
+  /// In en, this message translates to:
+  /// **'Snapshot version'**
   String get policyTestResultSnapshot;
 
-  /// Experience page title / nav label.
+  /// No description provided for @navExperience.
+  ///
+  /// In en, this message translates to:
+  /// **'Experience'**
   String get navExperience;
 
-  /// Experience page subtitle.
+  /// No description provided for @experienceSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Digital experience telemetry across devices and Edges.'**
   String get experienceSubtitle;
 
-  /// Period selector label.
+  /// No description provided for @experiencePeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Period'**
   String get experiencePeriod;
 
-  /// 1 hour period.
+  /// No description provided for @experiencePeriodHour1.
+  ///
+  /// In en, this message translates to:
+  /// **'1 hour'**
   String get experiencePeriodHour1;
 
-  /// 24 hours period.
+  /// No description provided for @experiencePeriodHours24.
+  ///
+  /// In en, this message translates to:
+  /// **'24 hours'**
   String get experiencePeriodHours24;
 
-  /// 7 days period.
+  /// No description provided for @experiencePeriodDays7.
+  ///
+  /// In en, this message translates to:
+  /// **'7 days'**
   String get experiencePeriodDays7;
 
-  /// 30 days period.
+  /// No description provided for @experiencePeriodDays30.
+  ///
+  /// In en, this message translates to:
+  /// **'30 days'**
   String get experiencePeriodDays30;
 
-  /// Filter text field label.
+  /// No description provided for @experienceFilterDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter by device name'**
   String get experienceFilterDevice;
 
-  /// Summary card: devices measured.
+  /// No description provided for @experienceStatDevicesMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices measured'**
   String get experienceStatDevicesMeasured;
 
-  /// Summary card: median RTT p50.
+  /// No description provided for @experienceStatMedianRtt.
+  ///
+  /// In en, this message translates to:
+  /// **'Median RTT p50'**
   String get experienceStatMedianRtt;
 
-  /// Summary card: rows with loss > 2%.
+  /// No description provided for @experienceStatHighLossRows.
+  ///
+  /// In en, this message translates to:
+  /// **'Rows with loss > 2%'**
   String get experienceStatHighLossRows;
 
-  /// Table column: Device.
+  /// No description provided for @experienceColDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
   String get experienceColDevice;
 
-  /// Table column: Edge.
+  /// No description provided for @experienceColEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge'**
   String get experienceColEdge;
 
-  /// Table column: Samples.
+  /// No description provided for @experienceColSamples.
+  ///
+  /// In en, this message translates to:
+  /// **'Samples'**
   String get experienceColSamples;
 
-  /// Table column: RTT p50.
+  /// No description provided for @experienceColRttP50.
+  ///
+  /// In en, this message translates to:
+  /// **'RTT p50'**
   String get experienceColRttP50;
 
-  /// Table column: RTT p95.
+  /// No description provided for @experienceColRttP95.
+  ///
+  /// In en, this message translates to:
+  /// **'RTT p95'**
   String get experienceColRttP95;
 
-  /// Table column: Loss.
+  /// No description provided for @experienceColLoss.
+  ///
+  /// In en, this message translates to:
+  /// **'Loss'**
   String get experienceColLoss;
 
-  /// Table column: DNS p50.
+  /// No description provided for @experienceColDnsP50.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS p50'**
   String get experienceColDnsP50;
 
-  /// Table column: Last sample.
+  /// No description provided for @experienceColLast.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sample'**
   String get experienceColLast;
 
-  /// Empty state message.
+  /// No description provided for @experienceEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No digital experience data for this period'**
   String get experienceEmpty;
 
-  /// Field label: Posture.
+  /// No description provided for @fieldPosture.
+  ///
+  /// In en, this message translates to:
+  /// **'Posture'**
   String get fieldPosture;
 
-  /// Posture status: Compliant.
+  /// No description provided for @postureCompliant.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliant'**
   String get postureCompliant;
 
-  /// Posture status: No report.
+  /// No description provided for @postureNoReport.
+  ///
+  /// In en, this message translates to:
+  /// **'No report'**
   String get postureNoReport;
 
-  /// Posture status: failing checks count.
+  /// No description provided for @postureChecksFailing.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 check failing} other{{count} checks failing}}'**
   String postureChecksFailing(int count);
 
-  /// Posture dialog title.
+  /// No description provided for @postureDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Device posture'**
   String get postureDialogTitle;
 
-  /// Posture OS label.
+  /// No description provided for @postureOs.
+  ///
+  /// In en, this message translates to:
+  /// **'Operating system'**
   String get postureOs;
 
-  /// Posture OS version label.
+  /// No description provided for @postureOsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'OS version'**
   String get postureOsVersion;
 
-  /// Posture client version label.
+  /// No description provided for @postureClientVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Client version'**
   String get postureClientVersion;
 
-  /// Posture disk encrypted label.
+  /// No description provided for @postureDiskEncrypted.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk encrypted'**
   String get postureDiskEncrypted;
 
-  /// Posture screen lock label.
+  /// No description provided for @postureScreenLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen lock'**
   String get postureScreenLock;
 
-  /// Posture firewall label.
+  /// No description provided for @postureFirewall.
+  ///
+  /// In en, this message translates to:
+  /// **'Firewall'**
   String get postureFirewall;
 
-  /// Posture managed label.
+  /// No description provided for @postureManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed'**
   String get postureManaged;
 
-  /// Posture boot time label.
+  /// No description provided for @postureBootTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Boot time'**
   String get postureBootTime;
 
-  /// Posture collected at label.
+  /// No description provided for @postureCollectedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Collected at'**
   String get postureCollectedAt;
 
-  /// Posture reported at label.
+  /// No description provided for @postureReportedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Reported at'**
   String get postureReportedAt;
 
-  /// Posture failing checks header.
+  /// No description provided for @postureFailingChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'Failing checks'**
   String get postureFailingChecks;
 
-  /// Posture none label.
+  /// No description provided for @postureNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
   String get postureNone;
 
-  /// Posture unknown label.
+  /// No description provided for @postureUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
   String get postureUnknown;
 
-  /// Policy section title: Device posture.
+  /// No description provided for @policyPosture.
+  ///
+  /// In en, this message translates to:
+  /// **'Device posture'**
   String get policyPosture;
 
-  /// Policy section help: Device posture.
+  /// No description provided for @policyPostureHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Enforce minimum OS and client versions, required checks, and remediation access.'**
   String get policyPostureHelp;
 
-  /// Posture policy: Minimum OS versions.
+  /// No description provided for @postureMinOsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum OS versions'**
   String get postureMinOsVersion;
 
-  /// Posture policy: Minimum client version.
+  /// No description provided for @postureMinClientVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimum client version'**
   String get postureMinClientVersion;
 
-  /// Posture policy: Required checks.
+  /// No description provided for @postureRequire.
+  ///
+  /// In en, this message translates to:
+  /// **'Required checks'**
   String get postureRequire;
 
-  /// Posture policy: Restrict non-compliant devices.
+  /// No description provided for @postureRestrict.
+  ///
+  /// In en, this message translates to:
+  /// **'Restrict non-compliant devices'**
   String get postureRestrict;
 
-  /// Posture policy: Restrict help.
+  /// No description provided for @postureRestrictHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices failing posture receive a restricted snapshot allowing only remediation domains.'**
   String get postureRestrictHelp;
 
-  /// Posture policy: Remediation domains.
+  /// No description provided for @postureRemediationDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'Remediation domains'**
   String get postureRemediationDomains;
 
-  /// Posture policy: Remediation domains help.
+  /// No description provided for @postureRemediationDomainsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains reachable from restricted devices (e.g. update servers or help pages).'**
   String get postureRemediationDomainsHelp;
 
-  /// Posture policy: Add domain button.
+  /// No description provided for @postureAddDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'Add domain'**
   String get postureAddDomain;
 
-  /// Posture check name: Disk encryption.
+  /// No description provided for @postureCheckDiskEncryption.
+  ///
+  /// In en, this message translates to:
+  /// **'Disk encryption'**
   String get postureCheckDiskEncryption;
 
-  /// Posture check name: Screen lock.
+  /// No description provided for @postureCheckScreenLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Screen lock'**
   String get postureCheckScreenLock;
 
-  /// Posture check name: Firewall.
+  /// No description provided for @postureCheckFirewall.
+  ///
+  /// In en, this message translates to:
+  /// **'Firewall (Windows)'**
   String get postureCheckFirewall;
 
-  /// Posture check name: Managed.
+  /// No description provided for @postureCheckManaged.
+  ///
+  /// In en, this message translates to:
+  /// **'Managed profile or MDM'**
   String get postureCheckManaged;
 
-  /// Posture condition dropdown: Any.
+  /// No description provided for @postureConditionAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any posture'**
   String get postureConditionAny;
 
-  /// Posture condition dropdown: Compliant only.
+  /// No description provided for @postureConditionCompliant.
+  ///
+  /// In en, this message translates to:
+  /// **'Compliant only'**
   String get postureConditionCompliant;
 
-  /// Posture condition dropdown: Non-compliant only.
+  /// No description provided for @postureConditionNoncompliant.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-compliant only'**
   String get postureConditionNoncompliant;
+
+  /// No description provided for @usersExportData.
+  ///
+  /// In en, this message translates to:
+  /// **'Export data'**
+  String get usersExportData;
+
+  /// No description provided for @usersExportSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Exported user data to {file}'**
+  String usersExportSuccess(String file);
+
+  /// No description provided for @usersEraseData.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete user and data'**
+  String get usersEraseData;
+
+  /// No description provided for @usersEraseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {user} and all data?'**
+  String usersEraseTitle(String user);
+
+  /// No description provided for @usersEraseBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently deletes the user, all of their devices (which will disconnect immediately), flow records, experience samples and personal rules. This cannot be undone.'**
+  String get usersEraseBody;
+
+  /// No description provided for @usersEraseAuditNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin audit entries are kept for accountability and removed only by audit retention.'**
+  String get usersEraseAuditNote;
+
+  /// No description provided for @usersEraseIdpNote.
+  ///
+  /// In en, this message translates to:
+  /// **'If SSO or SCIM is used, remove the user in the identity provider first, otherwise they can enrol again.'**
+  String get usersEraseIdpNote;
+
+  /// No description provided for @usersEraseConfirmLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Type {email} to confirm'**
+  String usersEraseConfirmLabel(String email);
+
+  /// No description provided for @usersEraseSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'User {user} deleted: {devices} devices, {flows} flow records, {experience} experience samples'**
+  String usersEraseSuccess(String user, int devices, int flows, int experience);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

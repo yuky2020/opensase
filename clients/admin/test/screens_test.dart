@@ -72,6 +72,37 @@ void main() {
     expect(req.body, contains('"userId":"u1"'));
   });
 
+  testWidgets('erase user needs the typed email, then deletes and reports counts', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/users', [
+        {'id': 'u1', 'email': 'alice@acme.test', 'name': 'Alice'},
+      ])
+      ..json('POST /v1/admin/tenants/acme/users/u1/export', {'user': {'id': 'u1'}})
+      ..json('DELETE /v1/admin/tenants/acme/users/u1', {
+        'devices': ['d1', 'd2'],
+        'flows': 7,
+        'experience': 3,
+      });
+    await _pump(t, cp, const UsersScreen());
+    await t.tap(find.byKey(const Key('export_u1')));
+    await t.pumpAndSettle();
+    expect(cp.requests.where((r) => r.method == 'POST'), hasLength(1));
+
+    await t.tap(find.byKey(const Key('erase_u1')));
+    await t.pumpAndSettle();
+    FilledButton confirm() => t.widget<FilledButton>(find.byKey(const Key('confirm_erase_user')));
+    expect(confirm().onPressed, isNull);
+    await t.enterText(find.byKey(const Key('erase_confirm_email')), 'alice@acme');
+    await t.pump();
+    expect(confirm().onPressed, isNull);
+    await t.enterText(find.byKey(const Key('erase_confirm_email')), 'alice@acme.test');
+    await t.pump();
+    expect(cp.requests.where((r) => r.method == 'DELETE'), isEmpty);
+    await t.tap(find.byKey(const Key('confirm_erase_user')));
+    await t.pumpAndSettle();
+    expect(cp.requests.where((r) => r.method == 'DELETE'), hasLength(1));
+  });
+
   testWidgets('connectors: online badge and revoke with confirmation', (t) async {
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/tenants/acme/connectors', [

@@ -39,6 +39,23 @@ class AdminUser {
   }
 }
 
+/// api.UserErased: reply to deleting a user (ADR-0036).
+class UserErased {
+  UserErased({List<String>? devices, this.flows = 0, this.experience = 0}) : devices = devices ?? [];
+
+  List<String> devices;
+  int flows;
+  int experience;
+
+  factory UserErased.fromJson(Json j) => UserErased(
+    devices: strList(j, 'devices'),
+    flows: integer(j, 'flows'),
+    experience: integer(j, 'experience'),
+  );
+
+  Json toJson() => {'devices': devices, 'flows': flows, 'experience': experience};
+}
+
 class ProvisioningKeyRequest {
   ProvisioningKeyRequest({required this.userId, this.maxUses = 1, this.validFor = 86400});
 

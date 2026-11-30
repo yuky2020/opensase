@@ -271,6 +271,8 @@ func (s *Server) Handler() http.Handler {
 			r.Use(requireTenantScope, requireTenantRole)
 			r.Get("/users", s.handleListUsers)
 			r.Post("/users", s.handleCreateUser)
+			r.Post("/users/{u}/export", s.handleExportUser) // admin role only (roleAllows); audited
+			r.Delete("/users/{u}", s.handleEraseUser)
 			r.Post("/connectors", s.handleCreateConnector)
 			r.Get("/connectors", s.handleListConnectors)
 			r.Post("/scim-token", s.handleCreateSCIMToken) // admin role only (roleAllows)

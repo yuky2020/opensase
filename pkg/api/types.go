@@ -81,6 +81,8 @@
 //	GET  /v1/admin/blocklists                 -> []BuiltinBlocklist (built-in lists for builtinLists, issue #63)
 //	Super-admin only (403 for a tenant admin): POST /v1/admin/tenants, /v1/admin/edges* and /v1/admin/audit.
 //	GET  /v1/admin/tenants/{t}/users      -> []AdminUser
+//	POST /v1/admin/tenants/{t}/users/{u}/export -> UserExport (admin role; audited; ADR-0036)
+//	DELETE /v1/admin/tenants/{t}/users/{u}      -> UserErased | 404 (admin role; ADR-0036)
 //	PUT  /v1/admin/tenants/{t}/dlp-datasets/{name}  DLPDatasetRequest -> DLPDataset (ADR-0029; only hashes are kept)
 //	GET  /v1/admin/tenants/{t}/dlp-datasets         -> []DLPDataset
 //	DELETE /v1/admin/tenants/{t}/dlp-datasets/{name} -> 204 | 404
@@ -437,6 +439,43 @@ type AdminUser struct {
 	ID    string `json:"id,omitempty"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+}
+
+// UserExport is everything the Control Plane stores about one user, for a data subject
+// access request (ADR-0036). Admin audit entries are not included: they record admin actions.
+type UserExport struct {
+	ExportedAt time.Time            `json:"exportedAt"`
+	User       AdminUser            `json:"user"`
+	Groups     []string             `json:"groups"`
+	Devices    []ExportedDevice     `json:"devices"`
+	Rules      *UserRules           `json:"rules,omitempty"` // personal rule layer, if ever set
+	Flows      []FlowRecord         `json:"flows"`           // flow records of the user's devices, oldest first
+	Experience []ExportedExperience `json:"experience"`      // experience samples of the user's devices
+}
+
+// ExportedDevice is a device of a UserExport, with its latest posture report if any.
+type ExportedDevice struct {
+	ID         string         `json:"id"`
+	Name       string         `json:"name"`
+	Platform   string         `json:"platform"`
+	CertSerial string         `json:"certSerial"`
+	Revoked    bool           `json:"revoked"`
+	CreatedAt  time.Time      `json:"createdAt"`
+	Posture    *DevicePosture `json:"posture,omitempty"`
+}
+
+// ExportedExperience is an experience sample of a UserExport with its device.
+type ExportedExperience struct {
+	DeviceID string `json:"deviceId"`
+	ExperienceSample
+}
+
+// UserErased is the reply to deleting a user (ADR-0036): the deleted devices, whose
+// certificates no longer authenticate anywhere, and how many records went with them.
+type UserErased struct {
+	Devices    []string `json:"devices"`
+	Flows      int64    `json:"flows"`
+	Experience int64    `json:"experience"`
 }
 
 // ProvisioningKeyRequest asks for a device provisioning key for a user.

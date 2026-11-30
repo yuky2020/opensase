@@ -157,6 +157,7 @@ nav:
       - "0033 PostgreSQL and replicas": adr/0033-postgresql-and-replicas.md
       - "0034 Device mesh": adr/0034-device-mesh.md
       - "0035 Device posture": adr/0035-device-posture.md
+      - "0036 User data export and erasure": adr/0036-user-data-export-and-erasure.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

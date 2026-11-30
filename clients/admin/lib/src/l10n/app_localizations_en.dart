@@ -1245,10 +1245,14 @@ class AppLocalizationsEn extends AppLocalizations {
       'Welcome to the OpenSASE admin portal. Complete the steps below to configure your organization.';
 
   @override
-  String onboardingEdgesReporting(int reporting, int total) => 'Edges reporting: $reporting of $total';
+  String onboardingEdgesReporting(int reporting, int total) {
+    return 'Edges reporting: $reporting of $total';
+  }
 
   @override
-  String onboardingCertWarning(String name, int days) => 'Warning: Certificate \'$name\' expires in $days days';
+  String onboardingCertWarning(String name, int days) {
+    return 'Warning: Certificate \'$name\' expires in $days days';
+  }
 
   @override
   String get onboardingCertsHealthy => 'All certificates are healthy';
@@ -1263,7 +1267,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingOrgHelp => 'Configure the tenant display name.';
 
   @override
-  String onboardingOrgCurrent(String name, String id) => 'Current organisation: $name ($id)';
+  String onboardingOrgCurrent(String name, String id) {
+    return 'Current organisation: $name ($id)';
+  }
 
   @override
   String get onboardingOrgCreate => 'Create organisation';
@@ -1630,4 +1636,42 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get postureConditionNoncompliant => 'Non-compliant only';
+
+  @override
+  String get usersExportData => 'Export data';
+
+  @override
+  String usersExportSuccess(String file) {
+    return 'Exported user data to $file';
+  }
+
+  @override
+  String get usersEraseData => 'Delete user and data';
+
+  @override
+  String usersEraseTitle(String user) {
+    return 'Delete $user and all data?';
+  }
+
+  @override
+  String get usersEraseBody =>
+      'This permanently deletes the user, all of their devices (which will disconnect immediately), flow records, experience samples and personal rules. This cannot be undone.';
+
+  @override
+  String get usersEraseAuditNote =>
+      'Admin audit entries are kept for accountability and removed only by audit retention.';
+
+  @override
+  String get usersEraseIdpNote =>
+      'If SSO or SCIM is used, remove the user in the identity provider first, otherwise they can enrol again.';
+
+  @override
+  String usersEraseConfirmLabel(String email) {
+    return 'Type $email to confirm';
+  }
+
+  @override
+  String usersEraseSuccess(String user, int devices, int flows, int experience) {
+    return 'User $user deleted: $devices devices, $flows flow records, $experience experience samples';
+  }
 }

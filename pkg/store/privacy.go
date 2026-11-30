@@ -1,0 +1,168 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/yuky2020/opensase/pkg/api"
+)
+
+// UserData is everything the Control Plane stores about one user (ADR-0036): the user row,
+// groups, devices with their posture, the personal rule layer, and the flow records and
+// experience samples of the user's devices. Admin audit entries are not part of it: they
+// record what admins did, and the hash chain cannot drop entries.
+type UserData struct {
+	User       User
+	Groups     []string
+	Devices    []Device
+	Posture    map[string]api.DevicePosture // by device ID; devices without a report are absent
+	Rules      *api.UserRules               // nil if the user never set personal rules
+	Flows      []api.FlowRecord             // oldest first
+	Experience []ExperienceRow              // oldest first
+}
+
+// userDevices selects the IDs of a user's devices, revoked ones included.
+const userDevices = `SELECT id FROM devices WHERE tenant_id = ? AND user_id = ?`
+
+// ExportUser returns all stored data of a user. ErrNotFound if the user does not exist.
+func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserData, error) {
+	var d UserData
+	var err error
+	if d.User, err = s.GetUser(ctx, tenantID, userID); err != nil {
+		return d, err
+	}
+	if d.Groups, err = s.UserGroups(ctx, userID); err != nil {
+		return d, err
+	}
+	if d.Devices, err = s.ListDevices(ctx, DeviceFilter{TenantID: tenantID, UserID: userID, IncludeRevoked: true}); err != nil {
+		return d, err
+	}
+	d.Posture = map[string]api.DevicePosture{}
+	for _, dev := range d.Devices {
+		p, err := s.DevicePosture(ctx, dev.ID)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return d, err
+		}
+		d.Posture[dev.ID] = p
+	}
+	switch r, err := s.GetUserRules(ctx, tenantID, userID); {
+	case err == nil:
+		d.Rules = &r
+	case !errors.Is(err, ErrNotFound):
+		return d, err
+	}
+	if d.Flows, err = s.userFlows(ctx, tenantID, userID); err != nil {
+		return d, err
+	}
+	d.Experience, err = s.userExperience(ctx, tenantID, userID)
+	return d, err
+}
+
+func (s *Store) userFlows(ctx context.Context, tenantID, userID string) ([]api.FlowRecord, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT record FROM flows WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY id`,
+		tenantID, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []api.FlowRecord{}
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		var f api.FlowRecord
+		if err := json.Unmarshal([]byte(raw), &f); err != nil {
+			return nil, fmt.Errorf("store: decode flow record: %w", err)
+		}
+		out = append(out, f)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) userExperience(ctx context.Context, tenantID, userID string) ([]ExperienceRow, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT device_id, edge_id, at, rtt_ms, loss_pct, dns_ms, network FROM experience_samples
+		WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY at, id`, tenantID, tenantID, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	out := []ExperienceRow{}
+	for rows.Next() {
+		var r ExperienceRow
+		var at int64
+		if err := rows.Scan(&r.DeviceID, &r.EdgeID, &at, &r.RTTms, &r.LossPct, &r.DNSms, &r.Network); err != nil {
+			return nil, err
+		}
+		r.At = time.Unix(at, 0).UTC()
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// Erased counts what EraseUser deleted.
+type Erased struct {
+	Devices    []string // IDs of the deleted devices; their certificates no longer authenticate
+	Flows      int64
+	Experience int64
+}
+
+// EraseUser deletes a user and everything stored about them in one transaction: flow records
+// and experience samples of their devices (which have no foreign key and would otherwise
+// stay until retention removes them), then the user row, which cascades to devices, posture,
+// routes, mesh candidates, provisioning keys, groups and personal rules. ErrNotFound if the
+// user does not exist; nothing is deleted then.
+func (s *Store) EraseUser(ctx context.Context, tenantID, userID string) (Erased, error) {
+	var e Erased
+	err := s.tx(ctx, func(tx *txh) error {
+		var one int
+		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID).Scan(&one); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, userDevices+` ORDER BY created_at, id`, tenantID, userID)
+		if err != nil {
+			return err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				_ = rows.Close()
+				return err
+			}
+			e.Devices = append(e.Devices, id)
+		}
+		if err := rows.Close(); err != nil {
+			return err
+		}
+		if e.Flows, err = execCount(ctx, tx, `DELETE FROM flows WHERE tenant_id = ? AND device_id IN (`+userDevices+`)`, tenantID, tenantID, userID); err != nil {
+			return err
+		}
+		if e.Experience, err = execCount(ctx, tx, `DELETE FROM experience_samples WHERE tenant_id = ? AND device_id IN (`+userDevices+`)`, tenantID, tenantID, userID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `DELETE FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID)
+		return err
+	})
+	if err != nil {
+		return Erased{}, mapErr(err)
+	}
+	return e, nil
+}
+
+func execCount(ctx context.Context, tx *txh, q string, args ...any) (int64, error) {
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

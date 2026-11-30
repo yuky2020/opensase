@@ -510,5 +510,14 @@
   "postureCheckManaged": "Profilo di lavoro o MDM",
   "postureConditionAny": "Qualsiasi posture",
   "postureConditionCompliant": "Solo conformi",
-  "postureConditionNoncompliant": "Solo non conformi"
+  "postureConditionNoncompliant": "Solo non conformi",
+  "usersExportData": "Esporta dati",
+  "usersExportSuccess": "Dati utente esportati in {file}",
+  "usersEraseData": "Elimina utente e dati",
+  "usersEraseTitle": "Eliminare {user} e tutti i dati?",
+  "usersEraseBody": "Questa operazione elimina definitivamente l'utente, tutti i suoi dispositivi (che verranno disconnessi subito), i record di flusso, i campioni di esperienza e le regole personali. L'operazione non può essere annullata.",
+  "usersEraseAuditNote": "Le voci del registro di audit admin vengono conservate per tracciabilità e rimosse solo dalla scadenza della conservazione dell'audit.",
+  "usersEraseIdpNote": "Se usi SSO o SCIM, rimuovi prima l'utente nel provider di identità, altrimenti potrà registrarsi di nuovo.",
+  "usersEraseConfirmLabel": "Digita {email} per confermare",
+  "usersEraseSuccess": "Utente {user} eliminato: {devices} dispositivi, {flows} record di flusso, {experience} campioni di esperienza"
 }

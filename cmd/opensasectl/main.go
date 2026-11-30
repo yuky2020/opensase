@@ -12,6 +12,8 @@
 //	flows            list recent flow records of a tenant
 //	devices          list devices of a tenant
 //	revoke           revoke a device
+//	user export      export all data stored for a user as JSON (ADR-0036)
+//	user erase       permanently delete a user and all their data (ADR-0036)
 //	device-routes get print authorized CIDRs for a device
 //	device-routes set authorize CIDRs for a device (empty set clears)
 //	edge add         register a Edge ID (its certificate is refused until then)
@@ -129,6 +131,8 @@ commands:
   flows -tenant ID [-limit N] [-json]
   devices -tenant ID
   revoke -tenant ID -device ID
+  user export -tenant ID -user ID [-out FILE]
+  user erase -tenant ID -user ID -yes
   device-routes get -tenant ID -device ID
   device-routes set -tenant ID -device ID [-cidr C ...]   (empty set clears)
   edge add -id ID [-tenant T] | edge list | edge revoke -id ID
@@ -165,7 +169,7 @@ global flags:
 
 func dispatch(ctx context.Context, g *globals, args []string) error {
 	cmd, rest := args[0], args[1:]
-	if (cmd == "pki" || cmd == "policy" || cmd == "edge" || cmd == "connector" || cmd == "app" || cmd == "admin-token" || cmd == "device-routes" || cmd == "store") && len(rest) > 0 {
+	if (cmd == "pki" || cmd == "policy" || cmd == "edge" || cmd == "connector" || cmd == "app" || cmd == "admin-token" || cmd == "device-routes" || cmd == "store" || cmd == "user") && len(rest) > 0 {
 		cmd, rest = cmd+" "+rest[0], rest[1:]
 	}
 	switch cmd {
@@ -185,6 +189,10 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return devices(ctx, g, rest)
 	case "revoke":
 		return revoke(ctx, g, rest)
+	case "user export":
+		return userExport(ctx, g, rest)
+	case "user erase":
+		return userErase(ctx, g, rest)
 	case "device-routes get":
 		return deviceRoutesGet(ctx, g, rest)
 	case "device-routes set":
@@ -581,6 +589,55 @@ func revoke(ctx context.Context, g *globals, args []string) error {
 		return errors.New("-device is required")
 	}
 	return g.do(ctx, http.MethodPost, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/devices/"+url.PathEscape(*dev)+"/revoke", nil, nil)
+}
+
+func userExport(ctx context.Context, g *globals, args []string) error {
+	fs := flag.NewFlagSet("user export", flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	user := fs.String("user", "", "user ID")
+	out := fs.String("out", "", "write JSON to this file (mode 0600) instead of stdout")
+	_ = fs.Parse(args)
+	if *user == "" {
+		return errors.New("-user is required")
+	}
+	var exp api.UserExport
+	if err := g.do(ctx, http.MethodPost, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/users/"+url.PathEscape(*user)+"/export", nil, &exp); err != nil {
+		return err
+	}
+	b, err := json.MarshalIndent(exp, "", "  ")
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	if *out != "" {
+		if err := os.WriteFile(*out, b, 0o600); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "exported user %s to %s\n", *user, *out)
+		return nil
+	}
+	_, err = os.Stdout.Write(b)
+	return err
+}
+
+func userErase(ctx context.Context, g *globals, args []string) error {
+	fs := flag.NewFlagSet("user erase", flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	user := fs.String("user", "", "user ID")
+	yes := fs.Bool("yes", false, "confirm permanent erasure of the user and all their data")
+	_ = fs.Parse(args)
+	if *user == "" {
+		return errors.New("-user is required")
+	}
+	if !*yes {
+		return errors.New("erasure cannot be undone; pass -yes")
+	}
+	var res api.UserErased
+	if err := g.do(ctx, http.MethodDelete, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/users/"+url.PathEscape(*user), nil, &res); err != nil {
+		return err
+	}
+	fmt.Printf("user %s erased: %d devices, %d flow records, %d experience samples\n", *user, len(res.Devices), res.Flows, res.Experience)
+	return nil
 }
 
 type cidrList []string

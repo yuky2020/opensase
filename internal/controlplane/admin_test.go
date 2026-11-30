@@ -270,6 +270,8 @@ func TestTenantRoles(t *testing.T) {
 		{"POST", "/v1/admin/tenants/acme/users", api.AdminUser{ID: "u9", Email: "u9@acme"}, 403, 403, 201},
 		{"POST", "/v1/admin/tenants/acme/provisioning-keys", api.ProvisioningKeyRequest{UserID: "u1", MaxUses: 1}, 403, 403, 201},
 		{"POST", "/v1/admin/tenants/acme/admin-tokens", api.AdminTokenRequest{Name: "esc", Role: "admin"}, 403, 403, 201},
+		{"POST", "/v1/admin/tenants/acme/users/u1/export", nil, 403, 403, 200},
+		{"DELETE", "/v1/admin/tenants/acme/users/nobody", nil, 403, 403, 404},
 		{"GET", "/v1/admin/tenants/beta/policy", nil, 404, 404, 404},
 	} {
 		for who, tok := range map[string]string{"viewer": viewer, "editor": editor, "admin": admin} {

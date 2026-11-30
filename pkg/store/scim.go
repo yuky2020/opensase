@@ -124,12 +124,6 @@ func (s *Store) RevokeUserDevices(ctx context.Context, tenantID, userID string) 
 	return ids, err
 }
 
-// DeleteUser deletes a user, their devices and group memberships.
-func (s *Store) DeleteUser(ctx context.Context, tenantID, userID string) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID)
-	return affected(res, err)
-}
-
 func (s *Store) groupMembers(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }, tenantID, name string) ([]string, error) {

@@ -448,3 +448,77 @@ func portalHandler(dir string) http.Handler {
 		http.ServeFileFS(w, r, fsys, name) //nolint:gosec // G703: name is cleaned with path.Clean("/"+...), os.DirFS rejects non-ValidPath names; dir is an operator flag
 	})
 }
+
+// --- data protection (ADR-0036) ---
+
+// handleExportUser returns everything stored about one user. It is a POST so that the
+// admin audit records who exported whose data, and only the admin role may call it.
+func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.tenantParam(w, r)
+	if !ok {
+		return
+	}
+	d, err := s.cfg.Store.ExportUser(r.Context(), t, chi.URLParam(r, "u"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown user")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, "export user", err)
+		return
+	}
+	out := api.UserExport{
+		ExportedAt: s.now().UTC(),
+		User:       api.AdminUser{ID: d.User.ID, Email: d.User.Email, Name: d.User.Name},
+		Groups:     append([]string{}, d.Groups...),
+		Devices:    make([]api.ExportedDevice, 0, len(d.Devices)),
+		Rules:      d.Rules,
+		Flows:      d.Flows,
+		Experience: make([]api.ExportedExperience, 0, len(d.Experience)),
+	}
+	for _, dev := range d.Devices {
+		e := api.ExportedDevice{ID: dev.ID, Name: dev.Name, Platform: dev.Platform, CertSerial: dev.CertSerial, Revoked: dev.Revoked, CreatedAt: dev.CreatedAt.UTC()}
+		if p, ok := d.Posture[dev.ID]; ok {
+			e.Posture = &p
+		}
+		out.Devices = append(out.Devices, e)
+	}
+	for _, x := range d.Experience {
+		out.Experience = append(out.Experience, api.ExportedExperience{DeviceID: x.DeviceID, ExperienceSample: x.ExperienceSample})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, out)
+}
+
+// handleEraseUser deletes a user with their devices, flow records, experience samples and
+// personal rules. Edges drop the devices at the next peer sync; wake pushes it now.
+func (s *Server) handleEraseUser(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.tenantParam(w, r)
+	if !ok {
+		return
+	}
+	u := chi.URLParam(r, "u")
+	e, err := s.eraseUser(r.Context(), t, u)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown user")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, "erase user", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.UserErased{Devices: append([]string{}, e.Devices...), Flows: e.Flows, Experience: e.Experience})
+}
+
+// eraseUser is shared by the admin API and SCIM deprovisioning.
+func (s *Server) eraseUser(ctx context.Context, tenantID, userID string) (store.Erased, error) {
+	e, err := s.cfg.Store.EraseUser(ctx, tenantID, userID)
+	if err != nil {
+		return e, err
+	}
+	for _, id := range e.Devices {
+		s.wake(ctx, id)
+	}
+	s.log.InfoContext(ctx, "user erased", "tenant", tenantID, "user", userID, "devices", len(e.Devices), "flows", e.Flows, "experience", e.Experience)
+	return e, nil
+}

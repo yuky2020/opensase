@@ -122,6 +122,17 @@ class AdminApi {
   Future<AdminUser> createUser(String tenant, AdminUser u) async =>
       AdminUser.fromJson(obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/users', body: u.toJson()), 'user'));
 
+  /// Exports everything the Control Plane stores about [user] as formatted JSON (ADR-0036).
+  Future<String> exportUser(String tenant, String user) async {
+    final v = await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/users/${_seg(user)}/export');
+    return const JsonEncoder.withIndent('  ').convert(v);
+  }
+
+  /// Erases [user], their devices, flow records, experience samples and personal rules (ADR-0036).
+  Future<UserErased> eraseUser(String tenant, String user) async => UserErased.fromJson(
+    obj(await _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/users/${_seg(user)}'), 'userErased'),
+  );
+
   Future<ProvisioningKey> createProvisioningKey(String tenant, ProvisioningKeyRequest r) async =>
       ProvisioningKey.fromJson(
         obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/provisioning-keys', body: r.toJson()), 'key'),

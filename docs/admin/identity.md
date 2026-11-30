@@ -20,6 +20,44 @@ entitlements and mesh rules refer to.
 Revoking a device, or deactivating the user through SCIM, ends its access at once: the device's
 certificate is no longer accepted and its sessions are dropped.
 
+## Export or delete a user's data
+
+Tenant administrators with the `admin` role (or a super-admin) can export everything the Control
+Plane stores about a user or erase the user and all of their data
+([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). Other roles (`policy-editor`, `viewer`)
+receive HTTP 403.
+
+On the **Users** screen, each user row has two actions:
+
+- **Export data** downloads a JSON file (`opensase-user-<id>-<yyyymmdd>.json`) containing the
+  user record, group memberships, devices with their latest posture report, personal rule layer
+  (if set), and the flow records and digital experience samples of the user's devices. Exports
+  are recorded in the [audit log](activity.md#audit).
+- **Delete user and data** opens a confirmation dialog that requires typing the user's email
+  address verbatim. Confirmed erasure runs in one transaction and deletes the flow records and
+  experience samples of the user's devices, then the user record, cascading to devices (which
+  disconnect at once because their certificates are no longer accepted and Edges drop their
+  sessions), posture reports, device routes, mesh candidates, provisioning keys, group
+  memberships and personal rules. Erasure cannot be undone.
+
+The same operations from the command line:
+
+```bash
+# Export to a mode-0600 file (omit -out to write JSON to stdout)
+opensasectl user export -tenant <tenant> -user <id> -out user-export.json
+
+# Permanently erase the user and all their data (-yes is required)
+opensasectl user erase -tenant <tenant> -user <id> -yes
+```
+
+- **Identity providers (SSO / SCIM):** If SSO or SCIM is used, remove the user in the identity
+  provider first; otherwise the user can enrol again on their next sign-in. SCIM `DELETE
+  /Users/{id}` runs the same full erasure.
+- **Audit entries are kept:** Admin audit entries record what administrators did (method, path,
+  actor), are needed for accountability, and belong to the tamper-evident hash chain, so they
+  are neither included in a user export nor removed on erasure. They are pruned only by audit
+  retention (365 days).
+
 ## Single sign-on for administrators
 
 **Sign-in (SSO)** connects the portal to the tenant's OpenID Connect identity provider, so

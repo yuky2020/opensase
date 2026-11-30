@@ -29,6 +29,9 @@ A full backup of OpenSASE requires two components:
     without the corresponding `ca-kek.key`, the Control Plane cannot decrypt tenant CAs and
     will fail to start or issue certificates (`wrong key encryption key or tampered row`).
 
+User data erased through the admin API or SCIM ([ADR-0036](../adr/0036-user-data-export-and-erasure.md))
+still exists in older backups until those backups expire.
+
 ---
 
 ## Scheduled backups (Control Plane flags)

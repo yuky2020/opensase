@@ -360,11 +360,8 @@ func (s *Server) scimPatchUser(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) scimDeleteUser(w http.ResponseWriter, r *http.Request) {
 	t, id := scimTenant(r), chi.URLParam(r, "id")
-	if err := s.revokeUser(r.Context(), t, id); err != nil {
-		s.internalErr(w, r, "revoke devices", err)
-		return
-	}
-	err := s.cfg.Store.DeleteUser(r.Context(), t, id)
+	// Deleting a user in the directory erases them like the admin API does (ADR-0036).
+	_, err := s.eraseUser(r.Context(), t, id)
 	if errors.Is(err, store.ErrNotFound) {
 		scimErr(w, http.StatusNotFound, "no such user")
 		return

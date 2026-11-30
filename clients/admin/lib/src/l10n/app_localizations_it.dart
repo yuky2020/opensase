@@ -1251,10 +1251,14 @@ class AppLocalizationsIt extends AppLocalizations {
       'Benvenuto nel portale di amministrazione di OpenSASE. Completa i passaggi seguenti per configurare la tua organizzazione.';
 
   @override
-  String onboardingEdgesReporting(int reporting, int total) => 'Edge attivi: $reporting su $total';
+  String onboardingEdgesReporting(int reporting, int total) {
+    return 'Edge attivi: $reporting su $total';
+  }
 
   @override
-  String onboardingCertWarning(String name, int days) => 'Attenzione: Il certificato \'$name\' scade tra $days giorni';
+  String onboardingCertWarning(String name, int days) {
+    return 'Attenzione: Il certificato \'$name\' scade tra $days giorni';
+  }
 
   @override
   String get onboardingCertsHealthy => 'Tutti i certificati sono validi';
@@ -1269,7 +1273,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get onboardingOrgHelp => 'Configura il nome visualizzato del tenant.';
 
   @override
-  String onboardingOrgCurrent(String name, String id) => 'Organizzazione attuale: $name ($id)';
+  String onboardingOrgCurrent(String name, String id) {
+    return 'Organizzazione attuale: $name ($id)';
+  }
 
   @override
   String get onboardingOrgCreate => 'Crea organizzazione';
@@ -1641,4 +1647,42 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get postureConditionNoncompliant => 'Solo non conformi';
+
+  @override
+  String get usersExportData => 'Esporta dati';
+
+  @override
+  String usersExportSuccess(String file) {
+    return 'Dati utente esportati in $file';
+  }
+
+  @override
+  String get usersEraseData => 'Elimina utente e dati';
+
+  @override
+  String usersEraseTitle(String user) {
+    return 'Eliminare $user e tutti i dati?';
+  }
+
+  @override
+  String get usersEraseBody =>
+      'Questa operazione elimina definitivamente l\'utente, tutti i suoi dispositivi (che verranno disconnessi subito), i record di flusso, i campioni di esperienza e le regole personali. L\'operazione non può essere annullata.';
+
+  @override
+  String get usersEraseAuditNote =>
+      'Le voci del registro di audit admin vengono conservate per tracciabilità e rimosse solo dalla scadenza della conservazione dell\'audit.';
+
+  @override
+  String get usersEraseIdpNote =>
+      'Se usi SSO o SCIM, rimuovi prima l\'utente nel provider di identità, altrimenti potrà registrarsi di nuovo.';
+
+  @override
+  String usersEraseConfirmLabel(String email) {
+    return 'Digita $email per confermare';
+  }
+
+  @override
+  String usersEraseSuccess(String user, int devices, int flows, int experience) {
+    return 'Utente $user eliminato: $devices dispositivi, $flows record di flusso, $experience campioni di esperienza';
+  }
 }

@@ -372,6 +372,11 @@ jobs:
           wix extension add --global WixToolset.Util.wixext/5.0.2
           go build -trimpath -ldflags "-s -w" -o dist/daemon/opensased.exe ./cmd/opensased
           go build -trimpath -ldflags "-s -w" -o dist/daemon/opensase-cli.exe ./cmd/opensase
+          # The Flutter app needs the Visual C++ runtime, which a clean Windows does not have
+          # ("VCRUNTIME140.dll was not found"): ship it app-local, next to opensase.exe.
+          for f in vcruntime140.dll vcruntime140_1.dll msvcp140.dll; do
+            cp "/c/Windows/System32/$f" clients/mobile/build/windows/x64/runner/Release/
+          done
           ROOT=$(cygpath -w "$PWD")
           wix build deploy/desktop/windows/opensase.wxs -wx -ext WixToolset.Util.wixext -arch x64 -d Version=$VERSION -d DaemonDir="$ROOT\dist\daemon" -d WintunDir="$ROOT\wintun\bin\amd64" -d AppDir="$ROOT\clients\mobile\build\windows\x64\runner\Release" -o dist/opensase-$VERSION-x64.msi
 

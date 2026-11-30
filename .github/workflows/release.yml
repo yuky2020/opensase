@@ -617,7 +617,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PRERELEASE_FLAG=""
-          if [[ "${VERSION}" =~ ^0\. ]]; then
+          # 0.x and versions with a suffix (1.0.0-rc.1) are pre-releases.
+          if [[ "${VERSION}" =~ ^0\. || "${VERSION}" == *-* ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
 

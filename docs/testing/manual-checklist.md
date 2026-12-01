@@ -582,6 +582,11 @@ Copy and fill this template for each release candidate:
 
 | Platform | Package Version | Result (Pass / Fail) | Tested By | Date (YYYY-MM-DD) | Notes |
 |---|---|---|---|---|---|
+| Debian VM (`.deb`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Debian 13; X25519MLKEM768, policy blocks and flows, kill switch held with the Edge paused, purge verified |
+| Fedora VM (`.rpm`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Fedora 45; same checks as Debian, remove verified |
+| Windows VM (`.msi`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Binaries reported `+dirty` (release build fix after rc.3) |
+| Android emulator (`.apk`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | AVD opensase (API 35); deep-link enrolment, policy blocks in Activity, no leak with the Edge paused, uninstall verified |
+| Arch Linux native (`.pkg.tar.zst`) | `1.0.0-rc.3` | Pending | | | Needs sudo on the maintainer host |
 | Debian VM (`.deb`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | Clean install, X25519MLKEM768 verified, purge verified |
 | Fedora VM (`.rpm`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | Clean install, X25519MLKEM768 verified, remove verified |
 | Arch Linux native (`.pkg.tar.zst`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | Native install, X25519MLKEM768 verified, pacman -R verified |

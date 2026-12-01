@@ -301,6 +301,7 @@ jobs:
 
           # linux/amd64
           mkdir -p dist/stage/linux-amd64
+          git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
           CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/stage/linux-amd64/ ./cmd/controlplane ./cmd/edge ./cmd/connector ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
           cp LICENSE README.md dist/stage/linux-amd64/
           (cd dist/stage/linux-amd64 && tar -czf "../../opensase-${VERSION}-linux-amd64.tar.gz" *)
@@ -370,6 +371,7 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.Util.wixext/5.0.2
+          git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
           go build -trimpath -ldflags "-s -w" -o dist/daemon/opensased.exe ./cmd/opensased
           go build -trimpath -ldflags "-s -w" -o dist/daemon/opensase-cli.exe ./cmd/opensase
           # The Flutter app needs the Visual C++ runtime, which a clean Windows does not have
@@ -424,6 +426,7 @@ jobs:
 
       - name: Build .deb
         run: |
+          git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
           go build -trimpath -ldflags "-s -w" -o dist/opensased ./cmd/opensased
           go build -trimpath -ldflags "-s -w" -o dist/opensase-cli ./cmd/opensase
           sh scripts/package-deb.sh "$VERSION" dist/opensased clients/mobile/build/linux/x64/release/bundle dist dist/opensase-cli
@@ -606,7 +609,11 @@ jobs:
       - name: Source SBOM, checksums and their signature
         run: |
           syft dir:. --exclude ./dist -o spdx-json="dist/opensase-${VERSION}-source.spdx.json"
-          cd dist && sha256sum * > SHA256SUMS
+          cd dist
+          # GitHub replaces "~" in asset names with "."; rename first so SHA256SUMS
+          # lists the names users download (the rpm is opensase-1.0.0~rc.N-1...).
+          for f in *~*; do [ -e "$f" ] && mv "$f" "${f//\~/.}"; done
+          sha256sum * > SHA256SUMS
           cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
 
       - name: Attest build provenance of the release files

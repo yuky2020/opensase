@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Release binaries no longer report a `+dirty` version: build output and downloads in the release workflow are ignored by Git, and the workflow fails if the tree is modified before building.
+- `SHA256SUMS` lists the Fedora `.rpm` under the file name GitHub serves (`~` in the version becomes `.`), so `sha256sum -c` finds it.
+
 ## [1.0.0-rc.3] - 2026-12-01
 
 ### Added

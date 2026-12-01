@@ -43,3 +43,9 @@ local.properties
 /opensase-client
 /opensasectl
 /opensased
+
+# Release workflow output and downloads. They must stay ignored: Go stamps "+dirty" into the
+# version of binaries built while the tree has untracked files.
+/dist/
+/wintun/
+/wintun.zip

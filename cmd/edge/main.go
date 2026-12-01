@@ -114,7 +114,7 @@ func upstreamRoots(file string) (*x509.CertPool, error) {
 	if file == "" {
 		return nil, nil
 	}
-	pemData, err := os.ReadFile(file)
+	pemData, err := os.ReadFile(file) //nolint:gosec // G304: operator-supplied CA file path
 	if err != nil {
 		return nil, fmt.Errorf("-inspect-upstream-ca: %w", err)
 	}

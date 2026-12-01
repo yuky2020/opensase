@@ -9,6 +9,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -59,7 +60,9 @@ func run(args []string) error {
 		if _, err := os.Stat(filepath.Join(*dir, caFile)); err != nil {
 			return err
 		}
-		c, err := net.DialTimeout("tcp", "127.0.0.1"+*listen, 2*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		c, err := (&net.Dialer{}).DialContext(ctx, "tcp", "127.0.0.1"+*listen)
 		if err != nil {
 			return err
 		}
@@ -87,7 +90,8 @@ func run(args []string) error {
 func handle(w http.ResponseWriter, r *http.Request) {
 	n, _ := io.Copy(io.Discard, io.LimitReader(r.Body, maxBody))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "e2e origin: %s %s %s (%d bytes)\n", r.Proto, r.Method, r.Host, n)
+	// Plain text, never rendered as HTML: echoing the request line is safe here.
+	fmt.Fprintf(w, "e2e origin: %s %s %s (%d bytes)\n", r.Proto, r.Method, r.Host, n) //nolint:gosec // G705: text/plain test response
 }
 
 // ensureCerts creates the CA and the server certificate in dir unless they exist.
@@ -97,7 +101,7 @@ func ensureCerts(dir string, names []string, now time.Time) error {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return err
 	}
 	caPriv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

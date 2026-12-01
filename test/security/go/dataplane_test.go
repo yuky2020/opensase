@@ -3,7 +3,6 @@ package securitytest
 import (
 	"errors"
 	"fmt"
-	"github.com/yuky2020/opensase/pkg/policy"
 	"net/netip"
 	"os/exec"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/miekg/dns"
 
 	"github.com/yuky2020/opensase/pkg/packet"
+	"github.com/yuky2020/opensase/pkg/policy"
 )
 
 var (

@@ -1,0 +1,105 @@
+# Changelog
+
+All notable changes to OpenSASE are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and OpenSASE adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) starting at `1.0.0`.
+
+## [Unreleased]
+
+### Added
+
+- Optional Edge flag `-inspect-upstream-ca` (environment variable `OPENSASE_INSPECT_UPSTREAM_CA`) to supply extra PEM CA certificates trusted alongside system roots when verifying upstream servers on inspected HTTPS traffic.
+
+### Changed
+
+- Edge container entrypoint now detects the WAN interface from the default IPv4 route automatically unless `EDGE_WAN` is set (falling back to `eth0` if no default route is present).
+
+### Upgrade notes
+
+- `-inspect-upstream-ca` / `OPENSASE_INSPECT_UPSTREAM_CA` is optional; leave it unset to verify upstream servers with system roots only.
+- On multi-homed Edge containers where a specific egress interface is required instead of the default-route interface, set `EDGE_WAN` explicitly.
+
+## [1.0.0-rc.2] - 2026-11-30
+
+### Added
+
+- User data export (`POST /v1/admin/tenants/{t}/users/{u}/export`) and permanent user erasure (`DELETE /v1/admin/tenants/{t}/users/{u}` and SCIM `DELETE /Users/{id}`) covering user records, devices, posture, routes, personal rules, flows, and experience samples (ADR-0036).
+- Private application (ZTNA) access over IPv6 through the Edge broker.
+- Desktop system tray icon showing connection state with quick actions, hide-to-tray on window close, and OpenSASE application icons on Windows, Linux, and the admin portal.
+
+### Fixed
+
+- Shipped the Visual C++ runtime DLLs with the Windows desktop app installer so it runs on clean Windows installations without a separate redistributable.
+- Desktop app now surfaces daemon errors accurately instead of reporting the service as down.
+- Release packaging fixes for pre-release tags: numeric MSI version formatting, GitHub pre-release marking for suffixed versions, strict Android release APK signature verification, and Helm OCI push error reporting.
+
+## [1.0.0-rc.1] - 2026-11-30
+
+Tag only: its release build failed and nothing was published.
+
+## [0.9.0] - 2026-11-29
+
+### Added
+
+- Multi-replica Control Plane support with a PostgreSQL backend (`-db postgres://...` / `OPENSASE_DB`), leader election, replica-safe policy writes, OIDC sign-in state, audit appends, and database-stored sealed tenant and inspection CA keys (`-ca-kek-file`, default `<pki>/ca-kek.key`) (ADR-0033).
+- Scheduled SQLite database and PKI backups (`-backup-dir`, `-backup-every`, `-backup-keep`) with verified restore.
+- High-availability Edges: stable per-device tunnel addresses across Edges, session liveness probing (`GET /v1/session/{sessionId}`), dynamic priority-ordered Edge lists (`GET /v1/edges`), and automatic client failover within 30 seconds with fail-back.
+- Signed OCI Helm charts for `opensase-controlplane` and `opensase-edge`.
+- Plain-HTTP ops listener (`-ops-listen`) exposing `/metrics`, `/healthz`, and `/readyz`, together with the super-admin deployment status endpoint (`GET /v1/admin/status`) and portal Status page.
+- Identity provider integration: OIDC single sign-on device enrollment (desktop and Android), SCIM 2.0 user and group provisioning (`/scim/v2/{tenant}`), and group-scoped policy rules.
+- Device mesh (ADR-0034): device-to-device traffic relayed through the Edge and optional direct peer-to-peer links with post-quantum mutual TLS PSK derivation, mesh discovery APIs (`/v1/mesh/candidates`, `/v1/mesh/peers`), and on-device mesh firewall enforcement (Windows uses LAN candidates only).
+- Device posture (ADR-0035): posture collection on Linux, Windows, and Android (`POST /v1/posture`), Control Plane posture checks and restricted-snapshot enforcement, and portal posture status.
+- Digital experience monitoring: client RTT, packet loss, and tunnel DNS latency probes summarized per device and Edge (`GET /v1/admin/tenants/{t}/experience`) and displayed on the portal Experience page.
+- Policy simulator (`POST /v1/admin/tenants/{t}/policy-test` and portal Policy Test page) and multi-field `records` datasets for exact data match DLP.
+- Internal DNS zone with device names, custom records, and conditional forwarding; forced tunnel DNS (`dns.redirectQueries`) on IPv4 and IPv6; URL-based custom blocklists and a built-in malware blocklist (`GET /v1/admin/blocklists`); and portal DNS and first-run onboarding pages.
+- Desktop kill switches: dynamic WFP filters on Windows and nftables with systemd-resolved tunnel DNS on Linux.
+- End-to-end IPv6 support: Edge IPv6 egress with NAT66 and forwarding rules, routed IPv6 subnets behind Workload Gateways, and opt-in IPv6 TLS inspection (`-inspect-ipv6` / `EDGE_INSPECT_IPV6=1`).
+- Fedora `.rpm` and Arch Linux desktop packages, release-signed Android APKs with versioned build numbers, and keyless cosign signatures, SPDX SBOMs, and SLSA build provenance for container images, Helm charts, and `SHA256SUMS`.
+
+### Changed
+
+- Edge now refuses to start when IPv4 forwarding (`net.ipv4.ip_forward`) is disabled in its network namespace.
+- Windows `opensased` configures its unrestricted service SID from the service itself rather than through the MSI installer.
+
+### Fixed
+
+- Prevented IPv6 leaks around the tunnel on Linux, Windows, and Android, and fixed IPv6 handling across Edge filtering, DNS resolution, ICMPv6 error inspection, mesh grants, and cloud decisions.
+- Edge TLS inspection now covers routed Workload Gateway subnets and fails closed per source.
+- Fixed an Edge mesh `FORWARD` firewall rule that had duplicate destination matches.
+- Linux `.rpm` packaging now enables and starts `opensased` on install and removes state on erase.
+- Fixed Windows CLI admin commands and automatic client reconnection after a daemon crash.
+- Marked the Linux mesh WireGuard socket so direct-link traffic bypasses tunnel capture.
+
+### Security
+
+- Applied mitigations from the mesh direct-link security review, including rate-limiting denied direct-link flows and tenant-scoped mesh peer queries.
+- Added rate limiting on device posture reports (`POST /v1/posture`).
+- Published the public threat model and added continuous fuzzing targets in CI.
+
+### Upgrade notes
+
+- **Baseline for 1.0 upgrades:** `0.9.0` is the feature-freeze baseline for in-place upgrades to `1.0.0`. Earlier `0.1.0` and `0.2.0` pre-releases do not carry an in-place upgrade guarantee.
+- **Android APK signing key:** Starting in `0.9.0`, the Android APK is signed with the project release key (`opensase-<version>-android.apk`). Android cannot upgrade a debug-signed build in place; uninstall any `0.2.0` debug APK first and re-enrol the device.
+- **CA key encryption key (`-ca-kek-file`):** Tenant and inspection CA keys are now stored sealed in the database using a 32-byte key file (default `<pki>/ca-kek.key`, created automatically if missing). For multi-replica PostgreSQL deployments, create and share the same key file across all Control Plane replicas before starting them.
+- **Edge IPv4 forwarding:** Ensure IPv4 forwarding (`net.ipv4.ip_forward=1`) is enabled in the Edge network namespace or container, as the Edge now refuses to start without it.
+- **IPv6 TLS inspection:** Opt-in via `-inspect-ipv6` (or `EDGE_INSPECT_IPV6=1` in the container); enable only on Edges with working IPv6 Internet egress.
+
+## [0.2.0] - 2026-11-24
+
+### Added
+
+- All-in-one `opensase-quickstart` trial container image combining the Control Plane (with admin portal) and an Edge.
+- `opensase` desktop CLI alongside the `opensased` daemon, Windows MSI, Linux `.deb`, debug-signed Android APK, and standalone Linux/Windows binary archives.
+
+## [0.1.0] - 2026-11-24
+
+### Added
+
+- Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
+
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.2...HEAD
+[1.0.0-rc.2]: https://github.com/yuky2020/opensase/compare/v0.9.0...v1.0.0-rc.2
+[1.0.0-rc.1]: https://github.com/yuky2020/opensase/releases/tag/v1.0.0-rc.1
+[0.9.0]: https://github.com/yuky2020/opensase/compare/v0.2.0...v0.9.0
+[0.2.0]: https://github.com/yuky2020/opensase/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/yuky2020/opensase/releases/tag/v0.1.0

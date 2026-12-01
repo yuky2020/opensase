@@ -110,6 +110,10 @@ if [ -z "$prev_policy_hash" ]; then
 fi
 log "recorded policy hash: $prev_policy_hash"
 
+# Record the Connector and private app IDs (tenant data besides policy and devices).
+prev_connectors="$(ctl connector list -tenant "$TENANT" 2>/dev/null | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | sort -u | tr '\n' ' ')"
+log "recorded connectors: ${prev_connectors:-none}"
+
 # Record root CA fingerprint
 if [ -f pki/root.crt ]; then
   prev_root_ca="$(openssl x509 -in pki/root.crt -outform DER | sha256sum | awk '{print $1}')"
@@ -162,6 +166,15 @@ else
   ko "device id $prev_dev_id not listed in ctl devices"
 fi
 
+# 2b. The same Connectors are still enrolled. Every ctl call above also proves the upgraded
+# Control Plane serves a chain under the same root: ctl pins the root hash in its URL.
+new_connectors="$(ctl connector list -tenant "$TENANT" 2>/dev/null | grep -oE '[0-9a-f]{8}-[0-9a-f-]{27}' | sort -u | tr '\n' ' ')"
+if [ -n "$prev_connectors" ] && [ "$new_connectors" = "$prev_connectors" ]; then
+  ok "connectors unchanged ($new_connectors)"
+else
+  ko "connectors changed after upgrade (was '$prev_connectors', now '$new_connectors')"
+fi
+
 # 3. ctl policy get unchanged
 new_policy_hash="$(ctl policy get -tenant "$TENANT" | sha256sum | awk '{print $1}')"
 if [ "$new_policy_hash" = "$prev_policy_hash" ]; then
@@ -179,8 +192,9 @@ current_dev_id=""
 for i in $(seq 1 90); do
   latest_status="$(docker compose --profile e2e logs --since "$upgraded_at" client 2>/dev/null | grep '"state":"connected"' | tail -1 || true)"
   current_dev_id="$(printf '%s' "$latest_status" | grep -o '"deviceId":"[^"]*"' | head -1 | cut -d'"' -f4 || true)"
+  # The Edge answers a blocklisted name itself (policy "ads" list): no upstream DNS needed.
   if [ "$current_dev_id" = "$prev_dev_id" ] &&
-    cexec dig +time=2 +tries=1 @100.64.0.1 example.com 2>/dev/null | grep -q 'status: NOERROR'; then
+    cexec dig +time=2 +tries=1 @100.64.0.1 ads.doubleclick.net 2>/dev/null | grep -q 'status: NXDOMAIN'; then
     reconnected=true
     break
   fi
@@ -188,7 +202,21 @@ for i in $(seq 1 90); do
 done
 if [ "$reconnected" = true ]; then
   ok "client works again after about $((i * 2))s, same device id, no re-enrolment ($current_dev_id)"
-  ok "DNS query through the tunnel resolves after the upgrade"
+  ok "the Edge resolver enforces the policy after the upgrade (blocklisted name NXDOMAIN)"
+  # Web traffic through the upgraded Edge to the local e2e origin (no public site).
+  code="$(cexec curl -sk -m 10 -o /dev/null -w '%{http_code}' --connect-to example.com:443:198.51.100.10:443 https://example.com/ 2>/dev/null || true)"
+  if [ "$code" = 200 ]; then ok "HTTPS through the upgraded Edge (local origin, HTTP 200)"; else ko "HTTPS through the upgraded Edge: HTTP $code"; fi
+  # ZTNA through the Connector enrolled before the upgrade.
+  body=""
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    body="$(cexec wget -qO- -T 5 http://intranet.acme.internal/ 2>/dev/null || true)"
+    case "$body" in *"hello from intranet"*) break ;; esac
+    sleep 3
+  done
+  case "$body" in
+    *"hello from intranet"*) ok "private app through the Connector after the upgrade (ZTNA)" ;;
+    *) ko "private app unreachable after the upgrade" ;;
+  esac
 else
   ko "client did not work through the upgraded Edge within 180s (last device id: '$current_dev_id')"
   docker compose --profile e2e logs --tail 40 client edge >&2 || true

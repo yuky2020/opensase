@@ -18,6 +18,11 @@ OpenSASE commits to semantic versioning starting at v1.0 ([Release quality bar](
     Always back up the database and the PKI directory before upgrading (see
     [Backup and restore](backup.md)).
 
+## Release notes and changelog
+
+Before upgrading, review [CHANGELOG.md](https://github.com/yuky2020/opensase/blob/main/CHANGELOG.md)
+on GitHub. Every release lists its changes and upgrade notes there.
+
 ---
 
 ## Upgrading Docker Compose

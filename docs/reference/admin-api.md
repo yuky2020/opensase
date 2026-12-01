@@ -1,7 +1,8 @@
 # Admin and device API reference
 
-This page documents the HTTP API endpoints exposed by the OpenSASE Control Plane and Edge services,
-derived directly from `pkg/api/types.go`.
+This page documents every HTTP API endpoint exposed by the OpenSASE Control Plane and Edge services,
+derived from `internal/controlplane/server.go`, `internal/controlplane/scim.go`, and `pkg/api/types.go`.
+Wire type names refer to the Go types in `pkg/api/types.go` unless noted otherwise.
 
 ## Authentication and transport
 
@@ -26,45 +27,48 @@ Administrative tokens operate under two distinct scopes:
 
 1. **Super-admin:**
    - Configured via the `OPENSASE_ADMIN_TOKEN` environment variable on the Control Plane.
-   - Grants global administrative access across all tenants, Edge registration, tenant provisioning, and global audit verification.
+   - Grants global administrative access across all tenants, tenant provisioning, Edge registration, deployment status, and global audit verification.
 2. **Tenant admin tokens:**
    - Created per tenant with the `osa_` prefix ([ADR-0016](../adr/0016-tenant-admin-tokens.md), [ADR-0027](../adr/0027-tenant-roles.md)).
    - Strictly scoped to a single tenant; attempts to access other tenants return `404 Not Found`.
    - Access to super-admin routes returns `403 Forbidden`.
-   - Operates under three permission roles:
+   - Enforced per `roleAllows` in `internal/controlplane/admin.go` under three permission roles:
      - `admin`: Full administrative control over all tenant-level resources.
-     - `policy-editor`: Read access to tenant resources, plus permission to update the tenant policy (`PUT /v1/admin/tenants/{t}/policy`).
-     - `viewer`: Read-only (`GET` and `HEAD`) access to tenant resources.
+     - `policy-editor`: Read access to tenant resources (including `POST /v1/admin/tenants/{t}/policy-test`), plus permission to update the tenant policy (`PUT /v1/admin/tenants/{t}/policy`).
+     - `viewer`: Read-only (`GET` and `HEAD`) access to tenant resources, plus `POST /v1/admin/tenants/{t}/policy-test`.
 
-### Client and device authentication
+**Admin audit logging:** Every request under `/v1/admin/` whose HTTP method is not `GET` or `HEAD` (`POST`, `PUT`, `DELETE`) is recorded in the hash-chained admin audit log (`auditAdmin` in `internal/controlplane/admin.go`) with its actor, tenant, method, path, and HTTP status, regardless of outcome ([ADR-0028](../adr/0028-audit-hash-chain.md)).
 
-Device, Edge, and Connector endpoints use mutual TLS (mTLS) with certificates issued by the tenant CA:
+### Client, Edge, Connector, and SCIM authentication
 
-- **Device certificates:** Issued during enrollment (`POST /v1/enroll`), valid for 24 hours, and renewed at 50% of their lifetime.
-- **Edge certificates:** Issued during PKI setup (`spiffe://opensase/edge/<id>`), validated against the Control Plane Edge registry.
-- **Connector certificates:** Issued during connector enrollment (`spiffe://opensase/tenant/<t>/connector/<id>`), valid for 24 hours.
+- **Device certificates (mTLS):** Issued during enrollment (`POST /v1/enroll`), valid for 24 hours, and renewed at 50% of their lifetime.
+- **Edge certificates (mTLS):** Issued during PKI setup (`spiffe://opensase/edge/<id>`), validated against the Control Plane Edge registry.
+- **Connector certificates (mTLS):** Issued during connector enrollment (`spiffe://opensase/tenant/<t>/connector/<id>`), valid for 24 hours.
+- **SCIM bearer tokens:** Issued per tenant with the `osscim_` prefix via `POST /v1/admin/tenants/{t}/scim-token` and sent as `Authorization: Bearer <scim-token>` to `/scim/v2/{tenant}/...`.
 
 ---
 
 ## Device and client endpoints
 
-These endpoints handle device enrollment, policy snapshot distribution, and client flow logging.
+These endpoints handle device enrollment, OIDC sign-in, policy snapshot distribution, posture reporting, mesh discovery, cloud decisions, and flow logging.
 
-| Method | Path | Role | Description |
-|---|---|---|---|
-| `POST` | `/v1/enroll` | Public | Enrolls a device using a provisioning key and CSR; returns device certificates and trust bundle. |
-| `GET` | `/v1/enroll/oidc/{tenant}/start` | Public | Initiates OIDC sign-in with the tenant identity provider; redirects with a single-use provisioning key. |
-| `GET` | `/v1/auth/oidc/{tenant}/login` | Public | Redirects browser to the tenant identity provider authorization URL for portal sign-in. |
-| `GET` | `/v1/auth/oidc/callback` | Public | Receives the identity provider OAuth authorization code and redirects to the portal with an admin session. |
-| `GET` | `/v1/snapshot` | Device | Fetches the compiled and signed policy snapshot envelope; supports `ETag` and `If-None-Match`. |
-| `GET` | `/v1/snapshot?wait=30` | Device | Long-polls for snapshot updates; returns immediately on new versions or `304 Not Modified` after timeout. |
-| `POST` | `/v1/renew` | Device / Renewal | Renews the 24-hour device certificate using a fresh key and CSR; accepts just-superseded certificate on retry. |
-| `GET` | `/v1/self/rules` | Device | Retrieves user-defined firewall rules and per-app policies stored on the Control Plane. |
-| `PUT` | `/v1/self/rules` | Device | Updates user-defined firewall rules and triggers a snapshot recompile; returns `403` if disabled by tenant. |
-| `POST` | `/v1/decide` | Device / Edge | Requests a cloud policy decision for deferred ("ask") flows; supports Edge proxying with `?device=<id>`. |
-| `POST` | `/v1/flows` | Device / Edge | Submits a batch of logged flow records with policy decisions and byte counters. |
-| `GET` | `/v1/edges` | Device | Retrieves the list of available Edges ordered by priority for tunnel selection. |
-| `GET` | `/v1/pki/ca` | Public | Exports the public PEM certificate bundle of tenant CAs and snapshot signing public keys. |
+| Method | Path | Caller | Request -> Response | Purpose |
+|---|---|---|---|---|
+| `POST` | `/v1/enroll` | Public | `EnrollRequest` -> `EnrollResponse` | Enrolls a device with a provisioning key and CSR, returning its certificate chain, trust bundle, Edges, and snapshot signing keys. |
+| `GET` | `/v1/pki/ca` | Public | None -> `PKIBundle` | Exports the public PEM certificate bundle of tenant CAs and snapshot signing public keys. |
+| `GET` | `/v1/enroll/oidc/{tenant}/start?return_to=&state=` | Public | Query `return_to`, `state` -> `302 Found` | Starts OIDC sign-in for device enrollment with a loopback or `opensase://enroll` return URL and redirects to the tenant identity provider. |
+| `GET` | `/v1/auth/oidc/{tenant}/login` | Public | None -> `302 Found` | Redirects the browser to the tenant identity provider authorization URL for admin portal sign-in ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
+| `GET` | `/v1/auth/oidc/callback?state=&code=` | Public | Query `state`, `code` -> `303 See Other` | Exchanges the OIDC authorization code and redirects either to the portal with a 1-hour tenant admin token or to the device enrollment `return_to` URL with a 5-minute single-use provisioning key. |
+| `GET` | `/v1/snapshot` | Device certificate | None (`If-None-Match`, optional `?wait=`) -> `policy.Envelope` or `304` | Fetches or long-polls (up to 60 s) for the device's compiled and signed policy snapshot with `ETag` caching. |
+| `POST` | `/v1/renew` | Device certificate (incl. superseded cert on retry) | `RenewRequest` -> `RenewResponse` | Renews the 24-hour device certificate using a CSR for a newly generated ECDSA P-256 key. |
+| `GET` | `/v1/self/rules` | Device certificate | None -> `UserRules` | Retrieves the unmerged user-defined firewall rules and per-app policies stored on the Control Plane. |
+| `PUT` | `/v1/self/rules` | Device certificate | `UserRules` -> `policy.Envelope` | Replaces the user's personal rule layer and recompiles snapshots for all of that user's devices; returns `403` if disabled by tenant policy. |
+| `GET` | `/v1/edges` | Device certificate | None -> `DeviceEdges` | Retrieves the list of Edges the device may use, ordered by priority. |
+| `POST` | `/v1/mesh/candidates` | Device certificate | `MeshCandidatesRequest` -> `204 No Content` | Reports the device's mesh WireGuard public key, mesh UDP listening port, and private LAN endpoint candidates for direct-link discovery ([ADR-0034](../adr/0034-device-mesh.md)). |
+| `GET` | `/v1/mesh/peers` | Device certificate | None -> `MeshPeersResponse` | Lists same-tenant devices the caller may establish direct mesh links with, including their authenticated certificate serials and candidates; empty when `mesh.directLinks` is disabled ([ADR-0034](../adr/0034-device-mesh.md)). |
+| `POST` | `/v1/posture` | Device certificate | `Posture` -> `204 No Content` | Reports advisory device posture and recompiles the device snapshot when compliance status changes ([ADR-0035](../adr/0035-device-posture.md)). |
+| `POST` | `/v1/decide` | Device certificate, or Edge certificate with `?device=<id>` | `DecideRequest` -> `DecideResponse` | Evaluates a flow against the device snapshot and resolves `"ask"` verdicts using the tenant's cloud-only decision lists. |
+| `POST` | `/v1/flows` | Device certificate or Edge certificate | `FlowBatch` -> `202 Accepted` | Submits a batch of logged flow records (and, from devices, digital experience probes) for tenant activity logs and experience summaries. |
 
 ---
 
@@ -72,90 +76,126 @@ These endpoints handle device enrollment, policy snapshot distribution, and clie
 
 These endpoints run on the Edge session-setup listener (`:8443`) and manage WireGuard tunnel establishment ([ADR-0002](../adr/0002-client-tunnel-wireguard-pq-psk.md)).
 
-| Method | Path | Role | Description |
-|---|---|---|---|
-| `POST` | `/v1/session` | Device | Establishes a WireGuard session, allocates tunnel IP addresses, and derives the post-quantum PSK. |
-| `GET` | `/v1/session/{sessionId}` | Device | Verifies whether the specified session identifier is actively live on this Edge (returns `204` or `404`). |
+| Method | Path | Caller | Request -> Response | Purpose |
+|---|---|---|---|---|
+| `POST` | `/v1/session` | Device certificate | `SessionRequest` -> `SessionResponse` | Establishes or rotates a WireGuard session, allocates tunnel IP addresses, and derives the post-quantum PSK. |
+| `GET` | `/v1/session/{sessionId}` | Device certificate | None -> `204 No Content` or `404 Not Found` | Verifies whether the specified session identifier is actively live on this Edge. |
 
 ---
 
 ## Edge coordination endpoints
 
-These endpoints run on the Control Plane and are called by Edges using mTLS edge certificates.
+These endpoints run on the Control Plane and are called by registered, non-revoked Edges using mTLS Edge certificates.
 
-| Method | Path | Role | Description |
-|---|---|---|---|
-| `GET` | `/v1/edge/peers` | Edge | Synchronizes accepted device snapshots and active connectors; Private Edges receive only their tenant. |
-| `POST` | `/v1/edge/sessions` | Edge | Reports active device and connector sessions live on the Edge; transmitted every 10 seconds. |
-| `GET` | `/v1/edge/categories` | Edge | Downloads compiled binary web category data matching the requested category names; supports `ETag`. |
-| `POST` | `/v1/edge/inspection-ca` | Edge | Retrieves the tenant web inspection CA certificate and private key for TLS decryption ([ADR-0018](../adr/0018-tls-inspection.md)). |
-| `GET` | `/v1/edge/dlp-datasets` | Edge | Downloads keyed hashes for tenant exact data match DLP inspection datasets ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
+| Method | Path | Caller | Request -> Response | Purpose |
+|---|---|---|---|---|
+| `GET` | `/v1/edge/peers` | Edge certificate | None -> `EdgePeers` | Synchronizes active device snapshots, routes, tunnel offsets, DNS names, and enrolled Connectors; Private Edges receive only their own tenant. |
+| `POST` | `/v1/edge/sessions` | Edge certificate | `EdgeSessions` -> `204 No Content` | Reports live device sessions, live Connector broker connections, and Edge-observed device outer UDP endpoints every 10 seconds. |
+| `POST` | `/v1/edge/inspection-ca` | Edge certificate | `InspectionCARequest` -> `InspectionCAResponse` | Signs a 7-day TLS inspection intermediate CA from the Edge's CSR for a tenant it serves that has `web.inspect` enabled ([ADR-0018](../adr/0018-tls-inspection.md)). |
+| `GET` | `/v1/edge/categories?names=a,b` | Edge certificate | Query `names` (`If-None-Match`) -> binary (`application/octet-stream`) or `304` | Downloads compiled binary web category and blocklist data (`pkg/categories` wire format) for 1 to 256 requested category names ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
+| `GET` | `/v1/edge/dlp-datasets?tenant=T&names=a,b` | Edge certificate | Query `tenant`, `names` -> `EdgeDatasets` | Downloads the HMAC keys and sorted 64-bit keyed hashes for 1 to 64 tenant exact data match DLP datasets ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
 
 ---
 
 ## Connector endpoints
 
-These endpoints manage private application Connectors and the ZTNA broker channel ([ADR-0013](../adr/0013-ztna-connector.md)).
+These endpoints manage private application Connectors on the Control Plane and the reverse HTTP/2 broker channel on the Edge ([ADR-0013](../adr/0013-ztna-connector.md)).
 
-| Method | Path | Role | Description |
-|---|---|---|---|
-| `POST` | `/v1/connector/enroll` | Public | Enrolls a Connector using a one-time provisioning key and CSR; returns connector identity certificate. |
-| `GET` | `/v1/connector/config` | Connector | Long-polls for assigned private applications and routing configuration; supports `ETag`. |
-| `POST` | `/v1/connector/renew` | Connector / Renewal | Renews the 24-hour Connector certificate using a fresh key and CSR. |
-| `POST` | `/v1/dial` | Broker (Edge) | Sent by Edge to Connector over the reverse HTTP/2 broker channel to proxy TCP streams to private apps. |
+| Method | Path | Caller | Request -> Response | Purpose |
+|---|---|---|---|---|
+| `POST` | `/v1/connector/enroll` | Public | `ConnectorEnrollRequest` -> `ConnectorEnrollResponse` | Enrolls a Connector using a one-time `osc_` provisioning key and CSR, returning its identity certificate and trust bundle. |
+| `GET` | `/v1/connector/config` | Connector certificate | None (`If-None-Match`, optional `?wait=`) -> `ConnectorConfig` or `304` | Fetches or long-polls (up to 60 s) for assigned Edges and private application routing configuration. |
+| `POST` | `/v1/connector/renew` | Connector certificate (incl. superseded cert on retry) | `RenewRequest` -> `RenewResponse` | Renews the 24-hour Connector certificate using a CSR for a newly generated ECDSA P-256 key. |
+| `POST` | `/v1/dial` | Edge (over reverse HTTP/2 broker channel) | Headers `X-Opensase-Target`, `X-Opensase-App`, `X-Opensase-Device` + TCP stream -> `200 OK` + TCP stream | Proxies a brokered TCP connection from an Edge through a Connector to an authorized private application. |
+
+---
+
+## SCIM 2.0 provisioning endpoints
+
+These endpoints implement SCIM 2.0 (RFC 7643 and RFC 7644) under `/scim/v2/{tenant}` for identity provider user and group synchronization. All requests and responses use `application/scim+json` with RFC 7643/7644 SCIM JSON payloads (defined internally in `internal/controlplane/scim.go`, not in `pkg/api/types.go`).
+
+| Method | Path | Caller | Request -> Response | Purpose |
+|---|---|---|---|---|
+| `GET` | `/scim/v2/{tenant}/Users` | SCIM token | Query `filter` (`userName eq` or `externalId eq`), `startIndex`, `count` -> SCIM `ListResponse` of `User` | Lists or filters tenant users with 1-based pagination. |
+| `POST` | `/scim/v2/{tenant}/Users` | SCIM token | SCIM `User` -> `201 Created`, SCIM `User` | Creates a new tenant user provisioned by the identity provider. |
+| `GET` | `/scim/v2/{tenant}/Users/{id}` | SCIM token | None -> SCIM `User` | Retrieves a single tenant user by ID. |
+| `PUT` | `/scim/v2/{tenant}/Users/{id}` | SCIM token | SCIM `User` -> SCIM `User` | Replaces a user's attributes and immediately revokes all their devices if `active` is `false`. |
+| `PATCH` | `/scim/v2/{tenant}/Users/{id}` | SCIM token | SCIM `PatchOp` -> SCIM `User` | Partially updates a user (`active`, `userName`, `displayName`, `externalId`) and revokes all their devices if deactivated. |
+| `DELETE` | `/scim/v2/{tenant}/Users/{id}` | SCIM token | None -> `204 No Content` | Permanently erases the user and all associated devices, flows, experience samples, and personal rules ([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). |
+| `GET` | `/scim/v2/{tenant}/Groups` | SCIM token | Query `filter` (`displayName eq`), `startIndex`, `count` -> SCIM `ListResponse` of `Group` | Lists or filters tenant groups with 1-based pagination. |
+| `POST` | `/scim/v2/{tenant}/Groups` | SCIM token | SCIM `Group` -> `201 Created`, SCIM `Group` | Creates a tenant group and recompiles policy snapshots for its members. |
+| `GET` | `/scim/v2/{tenant}/Groups/{id}` | SCIM token | None -> SCIM `Group` | Retrieves a single tenant group and its member IDs. |
+| `PUT` | `/scim/v2/{tenant}/Groups/{id}` | SCIM token | SCIM `Group` -> SCIM `Group` | Replaces a group's display name and membership, recompiling policy snapshots for affected members. |
+| `PATCH` | `/scim/v2/{tenant}/Groups/{id}` | SCIM token | SCIM `PatchOp` -> SCIM `Group` | Updates a group's display name or membership (`add`, `remove`, `replace`) and recompiles policy snapshots for affected members. |
+| `DELETE` | `/scim/v2/{tenant}/Groups/{id}` | SCIM token | None -> `204 No Content` | Deletes a tenant group and recompiles policy snapshots for its former members. |
 
 ---
 
 ## Admin endpoints: global and infrastructure
 
-These endpoints require Bearer authentication with the super-admin token (`OPENSASE_ADMIN_TOKEN`), except where noted.
+These endpoints require Bearer authentication under `/v1/admin/`. Routes marked **Any admin** accept both the super-admin token and any tenant admin role (`admin`, `policy-editor`, `viewer`).
 
-| Method | Path | Role | Description |
-|---|---|---|---|
-| `GET` | `/v1/admin/whoami` | Any Admin | Returns the authenticated identity, tenant scope, token ID, and role. |
-| `GET` | `/v1/admin/info` | Any Admin | Returns the pinned Control Plane URL (with root SHA-256 fingerprint), server version, and feature list. |
-| `GET` | `/v1/admin/saas/catalog` | Any Admin | Lists built-in SaaS applications and domain definitions ([ADR-0017](../adr/0017-web-saas-control-sni.md)). |
-| `GET` | `/v1/admin/categories` | Any Admin | Lists loaded web categories, licence metadata, and domain counts from the UT1 catalog ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
-| `GET` | `/v1/admin/blocklists` | Any Admin | Lists available built-in threat intelligence blocklists. |
-| `GET` | `/v1/admin/status` | Super-admin | Reports deployment health, reporting Edges, live sessions, connectors, and certificate expirations. |
-| `GET` | `/v1/admin/tenants` | Any Admin | Lists tenants; super-admins see all tenants, tenant admins see only their own. |
-| `POST` | `/v1/admin/tenants` | Super-admin | Creates a new tenant and initializes its dedicated certificate authority. |
-| `GET` | `/v1/admin/edges` | Super-admin | Lists all registered public and private Edges. |
-| `POST` | `/v1/admin/edges` | Super-admin | Registers an Edge identifier; setting `tenantId` binds it as a Private Edge ([ADR-0014](../adr/0014-private-edge.md)). |
-| `POST` | `/v1/admin/edges/{e}/revoke` | Super-admin | Revokes an Edge registration and invalidates its certificate acceptance. |
-| `GET` | `/v1/admin/audit` | Super-admin | Queries administrative audit log entries across all tenants. |
-| `GET` | `/v1/admin/audit/verify` | Super-admin | Verifies cryptographic integrity of the admin audit hash chain ([ADR-0028](../adr/0028-audit-hash-chain.md)). |
+| Method | Path | Caller | Request -> Response | Audited | Purpose |
+|---|---|---|---|---|---|
+| `GET` | `/v1/admin/whoami` | Any admin | None -> `AdminIdentity` | No | Returns the authenticated caller's scope (`super` or `tenant`), tenant ID, token ID, and tenant role. |
+| `GET` | `/v1/admin/info` | Any admin | None -> `AdminInfo` | No | Returns the pinned Control Plane URL (with `#sha256=` root fingerprint), root SHA-256, build version, and feature list. |
+| `GET` | `/v1/admin/saas/catalog` | Any admin | None -> `[]SaaSApp` | No | Lists built-in SaaS applications and domain definitions ([ADR-0017](../adr/0017-web-saas-control-sni.md)). |
+| `GET` | `/v1/admin/categories` | Any admin | None -> `CategoryCatalog` | No | Lists loaded web categories, licence metadata, and domain/URL counts from the UT1 catalog ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
+| `GET` | `/v1/admin/blocklists` | Any admin | None -> `[]BuiltinBlocklist` | No | Lists available built-in threat intelligence blocklists that tenant policies can enable by ID. |
+| `GET` | `/v1/admin/tenants` | Any admin | None -> `[]AdminTenant` | No | Lists tenants; super-admins see all tenants and tenant admins see only their own. |
+| `POST` | `/v1/admin/tenants` | Super-admin | `AdminTenant` -> `201 Created`, `AdminTenant` | Yes | Creates a new tenant and initializes its dedicated certificate authority. |
+| `GET` | `/v1/admin/edges` | Super-admin | None -> `[]AdminEdge` | No | Lists all registered public and private Edges. |
+| `POST` | `/v1/admin/edges` | Super-admin | `AdminEdge` -> `201 Created`, `AdminEdge` | Yes | Registers an Edge identifier; setting `tenantId` binds it as a Private Edge ([ADR-0014](../adr/0014-private-edge.md)). |
+| `POST` | `/v1/admin/edges/{e}/revoke` | Super-admin | None -> `204 No Content` | Yes | Revokes an Edge registration so its certificate is rejected on all Control Plane routes. |
+| `GET` | `/v1/admin/audit` | Super-admin | Query `?limit=&tenant=` -> `[]AuditEntry` | No | Queries administrative audit log entries across all tenants (or filtered to one tenant), newest first. |
+| `GET` | `/v1/admin/audit/verify` | Super-admin | Query optional `?id=&hash=` -> `AuditVerification` | No | Recomputes and verifies cryptographic integrity of the admin audit hash chain, optionally checking a pinned entry hash ([ADR-0028](../adr/0028-audit-hash-chain.md)). |
+| `GET` | `/v1/admin/status` | Super-admin | None -> `AdminStatus` | No | Reports deployment health, reporting Edges, enrolled/online devices and Connectors, certificate expirations, audit chain status, and leadership. |
 
 ---
 
 ## Admin endpoints: tenant management
 
 These endpoints administer resources within a specific tenant (`/v1/admin/tenants/{t}/...`).
-They are accessible to the super-admin and to tenant admin tokens matching `{t}`.
+They are accessible to the super-admin and to tenant admin tokens matching `{t}`, subject to the minimum role enforced by `roleAllows` in `internal/controlplane/admin.go`.
 
-| Method | Path | Minimum role | Description |
-|---|---|---|---|
-| `GET` | `/v1/admin/tenants/{t}/users` | `viewer` | Lists users registered in the tenant directory. |
-| `POST` | `/v1/admin/tenants/{t}/users` | `admin` | Adds a new user to the tenant directory. |
-| `POST` | `/v1/admin/tenants/{t}/provisioning-keys` | `admin` | Generates a single- or multi-use device provisioning key for a user. |
-| `GET` | `/v1/admin/tenants/{t}/policy` | `viewer` | Retrieves the active tenant security policy JSON; sets `ETag`. |
-| `PUT` | `/v1/admin/tenants/{t}/policy` | `policy-editor` | Replaces the tenant policy and recompiles device snapshots; verifies `If-Match`. |
-| `GET` | `/v1/admin/tenants/{t}/devices` | `viewer` | Lists all enrolled client devices belonging to the tenant. |
-| `POST` | `/v1/admin/tenants/{t}/devices/{d}/revoke` | `admin` | Revokes a device certificate and drops active tunnel sessions. |
-| `GET` | `/v1/admin/tenants/{t}/devices/{d}/routes` | `admin` | Retrieves authorized routed CIDRs for a Workload Gateway device. |
-| `PUT` | `/v1/admin/tenants/{t}/devices/{d}/routes` | `admin` | Sets authorized routed CIDRs for a Workload Gateway device. |
-| `GET` | `/v1/admin/tenants/{t}/flows` | `viewer` | Queries recent flow records and policy decisions for the tenant. |
-| `GET` | `/v1/admin/tenants/{t}/connectors` | `viewer` | Lists all ZTNA Connectors configured for the tenant. |
-| `POST` | `/v1/admin/tenants/{t}/connectors` | `admin` | Creates a new Connector and returns a single-use provisioning key. |
-| `POST` | `/v1/admin/tenants/{t}/connectors/{c}/revoke` | `admin` | Revokes a Connector registration. |
-| `GET` | `/v1/admin/tenants/{t}/admin-tokens` | `viewer` | Lists scoped admin tokens created for the tenant. |
-| `POST` | `/v1/admin/tenants/{t}/admin-tokens` | `admin` | Creates a new scoped tenant admin token with role `admin`, `policy-editor`, or `viewer`. |
-| `POST` | `/v1/admin/tenants/{t}/admin-tokens/{id}/revoke` | `admin` | Revokes a tenant admin token. |
-| `GET` | `/v1/admin/tenants/{t}/audit` | `viewer` | Retrieves the immutable audit log of administrative actions for the tenant. |
-| `GET` | `/v1/admin/tenants/{t}/inspection-ca` | `viewer` | Downloads the tenant TLS inspection root CA certificate in PEM format ([ADR-0018](../adr/0018-tls-inspection.md)). |
-| `GET` | `/v1/admin/tenants/{t}/dlp-datasets` | `viewer` | Lists exact data match DLP datasets configured for the tenant ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
-| `PUT` | `/v1/admin/tenants/{t}/dlp-datasets/{name}` | `admin` | Uploads values or documents for exact data match DLP inspection; stores keyed hashes only. |
-| `DELETE` | `/v1/admin/tenants/{t}/dlp-datasets/{name}` | `admin` | Deletes a DLP exact data match dataset. |
-| `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | Retrieves the tenant OIDC identity provider configuration and role mappings ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
-| `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | Configures or updates the tenant OIDC identity provider and group role mappings. |
-| `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | Deletes the tenant OIDC identity provider configuration. |
+| Method | Path | Minimum role | Request -> Response | Audited | Purpose |
+|---|---|---|---|---|---|
+| `GET` | `/v1/admin/tenants/{t}/users` | `viewer` | None -> `[]AdminUser` | No | Lists users registered in the tenant directory. |
+| `POST` | `/v1/admin/tenants/{t}/users` | `admin` | `AdminUser` -> `201 Created`, `AdminUser` | Yes | Adds a new user to the tenant directory. |
+| `POST` | `/v1/admin/tenants/{t}/users/{u}/export` | `admin` | None -> `UserExport` | Yes | Exports all data the Control Plane stores about one user for a data subject access request ([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). |
+| `DELETE` | `/v1/admin/tenants/{t}/users/{u}` | `admin` | None -> `UserErased` | Yes | Permanently erases a user along with their devices, flows, experience samples, posture, routes, provisioning keys, and personal rules ([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). |
+| `POST` | `/v1/admin/tenants/{t}/provisioning-keys` | `admin` | `ProvisioningKeyRequest` -> `201 Created`, `ProvisioningKey` | Yes | Generates a single- or multi-use device provisioning key (`osk_`) for a user. |
+| `POST` | `/v1/admin/tenants/{t}/scim-token` | `admin` | None -> `201 Created`, `{"token", "baseUrl"}` | Yes | Creates or replaces the tenant's SCIM 2.0 bearer token (`osscim_`), shown once alongside the tenant SCIM base URL. |
+| `GET` | `/v1/admin/tenants/{t}/policy` | `viewer` | None -> `TenantPolicy` | No | Retrieves the active tenant security policy JSON and sets an `ETag` validator. |
+| `PUT` | `/v1/admin/tenants/{t}/policy` | `policy-editor` | `TenantPolicy` (optional `If-Match`) -> `204 No Content` | Yes | Replaces the tenant policy (returning `412` on a stale `If-Match`) and recompiles snapshots for all tenant devices. |
+| `POST` | `/v1/admin/tenants/{t}/policy-test` | `viewer` | `PolicyTestRequest` -> `PolicyTestResult` | Yes | Evaluates a sample flow against a device's current signed snapshot (in device or Edge mode) and resolves `"ask"` via the cloud layer without storing a flow record. |
+| `GET` | `/v1/admin/tenants/{t}/devices` | `viewer` | None -> `[]AdminDevice` (`internal/controlplane`) | No | Lists all enrolled client devices belonging to the tenant, including revoked devices. |
+| `GET` | `/v1/admin/tenants/{t}/devices/{d}/posture` | `viewer` | None -> `DevicePosture` | No | Returns the latest self-reported posture and failing compliance checks for a device, or `404` if none has been reported ([ADR-0035](../adr/0035-device-posture.md)). |
+| `POST` | `/v1/admin/tenants/{t}/devices/{d}/revoke` | `admin` | None -> `204 No Content` | Yes | Revokes a device certificate so the Control Plane and Edges reject it and drop active tunnel sessions. |
+| `GET` | `/v1/admin/tenants/{t}/devices/{d}/routes` | `viewer` | None -> `DeviceRoutes` | No | Retrieves authorized routed CIDRs for a Workload Gateway device ([ADR-0015](../adr/0015-workload-gateway-mvp.md)). |
+| `PUT` | `/v1/admin/tenants/{t}/devices/{d}/routes` | `admin` | `DeviceRoutes` -> `DeviceRoutes` | Yes | Sets authorized routed CIDRs for a Workload Gateway device ([ADR-0015](../adr/0015-workload-gateway-mvp.md)). |
+| `GET` | `/v1/admin/tenants/{t}/flows` | `viewer` | Query `?limit=` -> `FlowBatch` | No | Queries recent flow records and policy decisions for the tenant. |
+| `GET` | `/v1/admin/tenants/{t}/experience` | `viewer` | Query `?since=&device=` -> `[]ExperienceSummary` | No | Returns aggregated digital experience metrics (RTT p50/p95, packet loss, DNS p50) per device and Edge since the given Unix timestamp (default 24 hours ago, clamped to 30 days). |
+| `GET` | `/v1/admin/tenants/{t}/connectors` | `viewer` | None -> `[]AdminConnector` | No | Lists all ZTNA Connectors configured for the tenant, including revoked ones. |
+| `POST` | `/v1/admin/tenants/{t}/connectors` | `admin` | `AdminConnectorRequest` -> `201 Created`, `AdminConnectorCreated` | Yes | Creates a new Connector and returns a single-use `osc_` provisioning key valid for 24 hours. |
+| `POST` | `/v1/admin/tenants/{t}/connectors/{c}/revoke` | `admin` | None -> `204 No Content` | Yes | Revokes a Connector registration so its certificate is rejected and Edges drop its broker channel. |
+| `GET` | `/v1/admin/tenants/{t}/admin-tokens` | `viewer` | None -> `[]AdminToken` | No | Lists scoped admin tokens created for the tenant without their secrets. |
+| `POST` | `/v1/admin/tenants/{t}/admin-tokens` | `admin` | `AdminTokenRequest` -> `201 Created`, `AdminTokenCreated` | Yes | Creates a new scoped tenant admin token (`osa_`) with role `admin`, `policy-editor`, or `viewer` (secret shown once). |
+| `POST` | `/v1/admin/tenants/{t}/admin-tokens/{id}/revoke` | `admin` | None -> `204 No Content` | Yes | Revokes a tenant admin token so it can no longer authenticate. |
+| `GET` | `/v1/admin/tenants/{t}/audit` | `viewer` | Query `?limit=` -> `[]AuditEntry` | No | Retrieves administrative audit log entries for the tenant, newest first. |
+| `GET` | `/v1/admin/tenants/{t}/inspection-ca` | `viewer` | None -> PEM (`application/x-pem-file`) | No | Downloads the tenant TLS inspection root CA certificate in PEM format for installation on devices ([ADR-0018](../adr/0018-tls-inspection.md)). |
+| `GET` | `/v1/admin/tenants/{t}/dlp-datasets` | `viewer` | None -> `[]DLPDataset` | No | Lists exact data match DLP datasets configured for the tenant ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
+| `PUT` | `/v1/admin/tenants/{t}/dlp-datasets/{name}` | `admin` | `DLPDatasetRequest` -> `DLPDataset` | Yes | Uploads values, records, or documents for exact data match DLP inspection, keeping only keyed hashes ([ADR-0029](../adr/0029-dlp-exact-data-match.md)). |
+| `DELETE` | `/v1/admin/tenants/{t}/dlp-datasets/{name}` | `admin` | None -> `204 No Content` | Yes | Deletes a DLP exact data match dataset. |
+| `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | None -> `TenantOIDC` | No | Retrieves the tenant OIDC identity provider configuration and group-to-role mappings, omitting `clientSecret` ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
+| `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | `TenantOIDC` -> `TenantOIDC` | Yes | Configures or updates the tenant OIDC identity provider and group-to-role mappings. |
+| `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant OIDC identity provider configuration. |
+
+---
+
+## Admin portal
+
+When the Control Plane is started with `-portal-dir` (or `OPENSASE_PORTAL_DIR`), it serves the static Flutter web admin portal on the same HTTPS listener:
+
+- `GET /admin`: Public; redirects (`301 Moved Permanently`) to `/admin/`.
+- `GET /admin/*` (and `HEAD`): Public; serves the static admin portal assets, which authenticate API requests to `/v1/admin/` using Bearer tokens.

@@ -3,6 +3,7 @@ package securitytest
 import (
 	"errors"
 	"fmt"
+	"github.com/yuky2020/opensase/pkg/policy"
 	"net/netip"
 	"os/exec"
 	"strings"
@@ -14,7 +15,10 @@ import (
 	"github.com/yuky2020/opensase/pkg/packet"
 )
 
-var syntheticPrefix = netip.MustParsePrefix("100.96.0.0/12")
+var (
+	syntheticPrefix  = netip.MustParsePrefix("100.96.0.0/12")
+	syntheticPrefix6 = netip.MustParsePrefix(policy.SyntheticPrefix6)
+)
 
 // containerAddrs returns the IPv4 addresses and gateways of a docker container.
 func containerAddrs(name string) []netip.Addr {
@@ -256,6 +260,37 @@ func TestDataPlane(t *testing.T) {
 		a1.send(udpDgram(sp, netip.AddrPortFrom(mine[0], 80), []byte("x")))
 		if p := a1.wait(2*time.Second, func(p *packet.Packet) bool { return p.Protocol == packet.ProtoUDP && p.DstPort == sp.Port() }); p != nil {
 			errs = append(errs, errors.New("UDP to a synthetic address got a UDP answer"))
+		}
+		return errors.Join(errs...)
+	})
+
+	// ZTNA over IPv6 (issue #92): the same isolation on the synthetic IPv6 prefix, which
+	// embeds the synthetic IPv4 address in its last 32 bits.
+	check(t, "SEC-DP-010", "ZTNA over IPv6: unmapped synthetic address and other tenant's app refused", "", func(t *testing.T) error {
+		if !a1.ip6.IsValid() {
+			return skipf("no tunnel IPv6 address")
+		}
+		mine := a1.resolve6(f.appA)
+		if len(mine) == 0 || !syntheticPrefix6.Contains(mine[0]) {
+			return skipf("control: own private app %s AAAA -> %s (want synthetic IPv6)", f.appA, addrsString(mine))
+		}
+		b1, err := f.openTunnel(f.devB1)
+		if err != nil {
+			return skipf("tenant B tunnel: %v", err)
+		}
+		defer b1.close()
+		var errs []error
+		if got := b1.resolve6(f.appA); len(got) > 0 && syntheticPrefix6.Contains(got[0]) {
+			errs = append(errs, fmt.Errorf("tenant B device got a synthetic IPv6 address for tenant A's app: %s", addrsString(got)))
+		}
+		if b1.ip6.IsValid() {
+			if err := refusedByEdge(b1.probe(netip.AddrPortFrom(mine[0], 80), netip.Addr{}, nil, 3*time.Second), "tenant B to tenant A's synthetic "+mine[0].String()); err != nil {
+				errs = append(errs, err)
+			}
+		}
+		unmapped := netip.MustParseAddr("fd7a:5a5e:5::646f:fafa") // 100.111.250.250
+		if err := refusedByEdge(a1.probe(netip.AddrPortFrom(unmapped, 80), netip.Addr{}, nil, 3*time.Second), "unmapped synthetic IPv6"); err != nil {
+			errs = append(errs, err)
 		}
 		return errors.Join(errs...)
 	})

@@ -674,6 +674,8 @@ jobs:
           - The Windows MSI installer is not code-signed.
           ${APK_NOTE}
           - Container images are available for linux/amd64 only.
+
+          See [CHANGELOG.md](https://github.com/yuky2020/opensase/blob/v${VERSION}/CHANGELOG.md) for changes and upgrade notes.
           EOF
 
           gh release create "v$VERSION" dist/* --title "OpenSASE v$VERSION" --notes-file release-notes.md --verify-tag ${PRERELEASE_FLAG} --generate-notes

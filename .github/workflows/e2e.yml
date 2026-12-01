@@ -96,8 +96,14 @@ jobs:
           if-no-files-found: warn
 
   upgrade:
-    name: Upgrade from previous release
+    # 0.9.0 is the upgrade baseline promised for 1.0 (issue #37); "latest" is the newest
+    # published release, which moves to each release candidate.
+    name: Upgrade from ${{ matrix.from }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        from: ["0.9.0", "latest"]
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -128,9 +134,13 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          # Pre-releases are not "latest": take the newest published release of any kind.
-          TAG="$(gh release list --limit 1 --exclude-drafts --json tagName -q '.[0].tagName')"
-          export OPENSASE_PREV_VERSION="${TAG#v}"
+          if [ "${{ matrix.from }}" = latest ]; then
+            # Pre-releases are not "latest": take the newest published release of any kind.
+            TAG="$(gh release list --limit 1 --exclude-drafts --json tagName -q '.[0].tagName')"
+            export OPENSASE_PREV_VERSION="${TAG#v}"
+          else
+            export OPENSASE_PREV_VERSION="${{ matrix.from }}"
+          fi
           chmod +x deploy/dev/upgrade-test.sh
           cd deploy/dev && ./upgrade-test.sh
 

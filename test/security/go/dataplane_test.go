@@ -316,7 +316,16 @@ func TestDataPlane(t *testing.T) {
 		}
 		// Resolve example.com AAAA via the Edge IPv6 resolver and check tenant policy
 		// (block tcp/25) plus global IPv6 HTTPS egress.
-		ips := a1.resolve6("example.com")
+		var ips []netip.Addr
+		for i := 0; i < 3; i++ {
+			ips = a1.resolve6("example.com")
+			if len(ips) > 0 {
+				break
+			}
+			if i < 2 {
+				time.Sleep(2 * time.Second)
+			}
+		}
 		smtpDst := netip.MustParseAddrPort("[2001:db8::1]:25")
 		if len(ips) > 0 {
 			smtpDst = netip.AddrPortFrom(ips[0], 25)

@@ -1,0 +1,17 @@
+# Local HTTPS origin for the end-to-end tests (test/tools/e2e-origin). Builds with the
+# classic builder too (no BuildKit-only syntax).
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -ldflags="-s -w" -o /out/e2e-origin ./test/tools/e2e-origin && \
+    mkdir -p /out/state
+
+# Non-root (uid 65532). Port 443 is allowed by the container's ip_unprivileged_port_start.
+FROM gcr.io/distroless/static-debian12:nonroot
+COPY --from=build /out/e2e-origin /e2e-origin
+COPY --from=build --chown=65532:65532 /out/state /state
+USER 65532:65532
+ENTRYPOINT ["/e2e-origin"]

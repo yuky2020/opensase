@@ -632,6 +632,10 @@ jobs:
             APK_NOTE="- The Android APK is a debug-signed build."
           fi
 
+          DEB_FILE="$(basename "$(ls dist/*.deb | head -1)")"
+          RPM_FILE="$(basename "$(ls dist/*.rpm | head -1)")"
+          ARCH_FILE="$(basename "$(ls dist/*.pkg.tar.zst | head -1)")"
+
           cat << EOF > release-notes.md
           ### Container Images
 
@@ -648,9 +652,9 @@ jobs:
           | Package | Platform / Architecture | Description |
           |---|---|---|
           | \`opensase-${VERSION}-x64.msi\` | Windows (x64) | Windows installer (service and desktop app) |
-          | \`opensase_${VERSION}_amd64.deb\` | Linux (amd64) | Debian package (systemd service and desktop app) |
-          | \`opensase-${VERSION}-1.x86_64.rpm\` | Fedora (x86_64) | Fedora .rpm package (systemd service and desktop app) |
-          | \`opensase-${VERSION}-1-x86_64.pkg.tar.zst\` | Arch Linux (x86_64) | Arch Linux package (systemd service and desktop app) |
+          | \`${DEB_FILE}\` | Linux (amd64) | Debian package (systemd service and desktop app) |
+          | \`${RPM_FILE}\` | Fedora (x86_64) | Fedora .rpm package (systemd service and desktop app) |
+          | \`${ARCH_FILE}\` | Arch Linux (x86_64) | Arch Linux package (systemd service and desktop app) |
           ${APK_ROW}
           | \`opensase-${VERSION}-<os>-<arch>.*\` | Linux (amd64, arm64), Windows (amd64) | Standalone command-line binaries and tools |
 

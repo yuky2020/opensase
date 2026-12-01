@@ -41,10 +41,16 @@ cd "$(dirname "$0")"
 [ -f .env ] || { echo "e2e: run ./bootstrap.sh first" >&2; exit 1; }
 TENANT="${TENANT:-acme}"
 TUN="${CLIENT_TUN:-osase0}"
+ORIGIN=198.51.100.10
 
 log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 ctl() { docker compose run --rm --no-deps -T ctl "$@"; }
 cexec() { docker compose --profile e2e exec -T client "$@"; }
+has() {
+  grep -q -- "$2" <<EOF
+$1
+EOF
+}
 
 PASS=0
 FAIL=0
@@ -98,7 +104,13 @@ if out="$(cexec nslookup ads.doubleclick.net 2>&1)"; then
 else
   ok "system resolver: ads.doubleclick.net fails"
 fi
-if [ -n "$(cexec dig +short +time=5 +tries=1 @100.64.0.1 example.com A 2>/dev/null)" ]; then
+ex4=""
+for _ in 1 2 3; do
+  ex4="$(cexec dig +short +time=5 +tries=1 @100.64.0.1 example.com A 2>/dev/null || true)"
+  [ -n "$ex4" ] && break
+  sleep 2
+done
+if [ -n "$ex4" ]; then
   ok "Edge resolver: example.com resolves"
 else
   ko "Edge resolver failed for example.com"
@@ -111,7 +123,15 @@ else
   ok "TCP 25 blocked ($out)"
 fi
 # Control: another port to the same host works, so the failure above is policy.
-if cexec nc -z -w 5 smtp.gmail.com 587 >/dev/null 2>&1; then ok "control: TCP 587 to smtp.gmail.com connects"; else ko "control: TCP 587 to smtp.gmail.com failed"; fi
+smtp587=no
+for _ in 1 2 3; do
+  if cexec nc -z -w 5 smtp.gmail.com 587 >/dev/null 2>&1; then
+    smtp587=yes
+    break
+  fi
+  sleep 2
+done
+if [ "$smtp587" = yes ]; then ok "control: TCP 587 to smtp.gmail.com connects"; else ko "control: TCP 587 to smtp.gmail.com failed"; fi
 
 # 5. Built-in Edge rules (before any policy; the client firewall may block some first).
 if out="$(cexec curl -sS -m 5 -o /dev/null http://169.254.169.254/latest/meta-data/ 2>&1)"; then
@@ -156,7 +176,12 @@ if cexec sh -c 'ping -6 -c 1 -W 3 fd7a:5a5e::1 >/dev/null 2>&1 || ping6 -c 1 -W 
 else
   ko "IPv6 ping to Edge fd7a:5a5e::1 failed"
 fi
-ex6="$(cexec dig +short +time=5 +tries=1 @fd7a:5a5e::1 example.com AAAA 2>/dev/null | grep -E '^[0-9a-fA-F:]+$' | head -1 || true)"
+ex6=""
+for _ in 1 2 3; do
+  ex6="$(cexec dig +short +time=5 +tries=1 @fd7a:5a5e::1 example.com AAAA 2>/dev/null | grep -E '^[0-9a-fA-F:]+$' | head -1 || true)"
+  [ -n "$ex6" ] && break
+  sleep 2
+done
 if [ -n "$ex6" ]; then
   ok "Edge IPv6 resolver: example.com AAAA -> $ex6"
 else
@@ -239,12 +264,12 @@ esac
 if wexec dig +short +time=3 +tries=1 ads.doubleclick.net | grep -q .; then ko "workload: blocklisted name resolved"; else ok "workload: ads.doubleclick.net blocked (DNS diverted to the Edge)"; fi
 if wexec nc -z -w 5 smtp.gmail.com 25 >/dev/null 2>&1; then ko "workload: TCP 25 connected"; else ok "workload: TCP 25 blocked"; fi
 i=0
-until body="$(wexec wget -qO- -T 5 http://intranet.acme.internal/ 2>/dev/null)" && echo "$body" | grep -q 'hello from intranet'; do
+until body="$(wexec wget -qO- -T 5 http://intranet.acme.internal/ 2>/dev/null)" && has "$body" 'hello from intranet'; do
   i=$((i + 1))
   [ "$i" -ge 10 ] && break
   sleep 2
 done
-if echo "${body:-}" | grep -q 'hello from intranet'; then ok "workload: private app via gateway + connector (ZTNA)"; else ko "workload: private app unreachable"; fi
+if has "${body:-}" 'hello from intranet'; then ok "workload: private app via gateway + connector (ZTNA)"; else ko "workload: private app unreachable"; fi
 # Fail closed: the Control Plane is reachable from the gateway outside the tunnel (bypass
 # route), but forwarded workload traffic may only leave through the tunnel.
 cpip="$(docker compose --profile e2e exec -T gateway getent hosts controlplane | awk '{print $1; exit}')"
@@ -428,12 +453,12 @@ fi
 i=0
 while :; do
   flows="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
-  echo "$flows" | grep -q '"ruleId": "ztna:intranet"' && break
+  has "$flows" '"ruleId": "ztna:intranet"' && break
   i=$((i + 1))
   [ "$i" -ge 10 ] && break
   sleep 3
 done
-if echo "$flows" | grep -q '"ruleId": "ztna:intranet"'; then ok "ztna flow recorded (layer ztna, rule ztna:intranet)"; else ko "no ztna:intranet flow record"; fi
+if has "$flows" '"ruleId": "ztna:intranet"'; then ok "ztna flow recorded (layer ztna, rule ztna:intranet)"; else ko "no ztna:intranet flow record"; fi
 
 CID="$(sed -n 's/.*"connectorId": *"\([^"]*\)".*/\1/p' connector-state/connector.json 2>/dev/null)"
 if [ -z "$CID" ]; then
@@ -479,22 +504,50 @@ for src in $(docker inspect --format '{{range .Mounts}}{{.Source}} {{end}}' "$(d
 done
 if [ -z "$bad" ]; then ok "control plane does not mount edge keys (pki/edge)"; else ko "control plane mounts edge material:$bad"; fi
 
+# Copy the local origin test CA into the client (not trusted by default; used by bypass and restore checks).
+docker compose cp origin:/state/ca.pem .e2e-origin-ca.pem
+cexec sh -c 'cat >/tmp/origin-ca.pem' <.e2e-origin-ca.pem
+
 # 11. Web and SaaS control (ADR-0017). pastebin is blocked by the example policy's SaaS section.
 if out="$(cexec nslookup pastebin.com 2>&1)"; then
   ko "blocked SaaS app pastebin.com resolved: $out"
 else
   ok "SaaS block: pastebin.com fails DNS"
 fi
-# Bypass DNS: connect to example.com's address but name pastebin.com in the SNI. -k so that a
-# certificate mismatch is not mistaken for the block: only an Edge reset gives HTTP 000.
-sni_code() { cexec curl -sk -m 15 -o /dev/null -w '%{http_code}' --connect-to "$1:443:example.com:443" "https://$1/" 2>/dev/null || true; }
-code="$(sni_code pastebin.com)"
-if [ "$code" = 000 ]; then ok "SaaS block by SNI: TLS to pastebin.com over example.com's address reset"; else ko "SNI pastebin.com not blocked: HTTP $code"; fi
-code="$(sni_code example.com)"
-case "$code" in
-  000) ko "control: the same request shape with SNI example.com failed" ;;
-  *) ok "control: same request shape with SNI example.com completes (HTTP $code)" ;;
-esac
+# Bypass DNS: connect to the local origin but name the target host in the SNI. -k so that a
+# certificate mismatch is not mistaken for the block: only an immediate Edge reset gives
+# HTTP 000 in under 5s (a timeout is a failure).
+sni_code() { cexec curl -sk -m 10 -o /dev/null -w '%{http_code} %{time_total}' --connect-to "$1:443:$ORIGIN:443" "https://$1/" 2>/dev/null || true; }
+check_sni_block() {
+  res="$(sni_code "$1")"
+  code="${res%% *}"
+  dur="${res#* }"
+  if [ "$dur" = "$res" ]; then dur=""; fi
+  secs="${dur%%.*}"
+  secs="${secs%%,*}"
+  case "$secs" in
+    ""|*[!0-9]*) secs=999 ;;
+  esac
+  if [ "$code" = 000 ] && [ "$secs" -lt 5 ]; then
+    ok "$2 (${dur}s)"
+  elif [ "$code" = 000 ]; then
+    ko "$3: timed out or slow (${dur:-?}s, expected immediate Edge reset)"
+  else
+    ko "$3: HTTP ${code:-?} (${dur:-?}s)"
+  fi
+}
+check_sni_block pastebin.com \
+  "SaaS block by SNI: TLS to pastebin.com over origin reset" \
+  "SNI pastebin.com not blocked"
+res="$(sni_code example.com)"
+code="${res%% *}"
+dur="${res#* }"
+if [ "$dur" = "$res" ]; then dur=""; fi
+if [ "$code" = 200 ]; then
+  ok "control: same request shape with SNI example.com completes (HTTP $code, ${dur}s)"
+else
+  ko "control: same request shape with SNI example.com failed (HTTP ${code:-?}, ${dur:-?}s)"
+fi
 
 # 12. TLS inspection (ADR-0018): turn it on for the tenant, with one URL rule and one bypass.
 log "inspection: enabling web.inspect for $TENANT"
@@ -506,7 +559,7 @@ ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-web.json
 issuer=""
 i=0
 while :; do
-  issuer="$(cexec curl -sv -m 15 --cacert /tmp/inspect.crt -o /dev/null https://example.com/ 2>&1 | sed -n 's/.*issuer: *//p' | head -1)"
+  issuer="$(cexec curl -sv -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null https://example.com/ 2>&1 | sed -n 's/.*issuer: *//p' | head -1)"
   case "$issuer" in *"web inspection $TENANT"*) break ;; esac
   i=$((i + 1))
   [ "$i" -ge 15 ] && break
@@ -523,36 +576,41 @@ case "$issuer" in
   *"web inspection $TENANT"*) ok "inspected: example.com served by the Edge with the tenant inspection root ($issuer)" ;;
   *) ko "example.com not inspected (issuer '$issuer')" ;;
 esac
-code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_code}' https://example.com/ 2>/dev/null || true)"
-case "$code" in 2??|3??|404) ok "inspected request proxied to the real server (HTTP $code)" ;; *) ko "inspected request: HTTP $code" ;; esac
+resp="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -w '\n%{http_code}' https://example.com/ 2>/dev/null || true)"
+code="$(printf '%s\n' "$resp" | tail -1)"
+case "$code:$resp" in
+  200:*"e2e origin"*) ok "inspected request proxied to the origin (HTTP $code)" ;;
+  *) ko "inspected request: HTTP ${code:-?} (expected HTTP 200 with 'e2e origin' body)" ;;
+esac
 # HTTP/2 on the inspected path (ADR-0023): negotiated with the device, rules still apply.
-v="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_version} %{http_code}' https://example.com/ 2>/dev/null || true)"
+v="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_version} %{http_code}' https://example.com/ 2>/dev/null || true)"
 case "$v" in "2 "2??|"2 "3??) ok "inspected HTTP/2: $v" ;; *) ko "inspected HTTP/2 not negotiated: '$v'" ;; esac
-v="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_version} %{http_code}' https://example.com/blocked 2>/dev/null || true)"
+v="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_version} %{http_code}' https://example.com/blocked 2>/dev/null || true)"
 if [ "$v" = "2 403" ]; then ok "URL rule over HTTP/2: 403"; else ko "URL rule over HTTP/2: '$v'"; fi
-code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_code}' https://example.com/x/../Blocked/page 2>/dev/null || true)"
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' https://example.com/x/../Blocked/page 2>/dev/null || true)"
 if [ "$code" = 403 ]; then ok "URL rule: /blocked (normalized, any case) refused with 403"; else ko "URL rule not applied: HTTP $code"; fi
-if cexec curl -s -m 15 -o /dev/null https://example.com/ 2>/dev/null; then
+if cexec curl -s -m 15 --connect-to "example.com:443:$ORIGIN:443" -o /dev/null https://example.com/ 2>/dev/null; then
   ko "interception certificate accepted without the inspection root"
 else
   ok "without the inspection root the device refuses the interception certificate"
 fi
-issuer="$(cexec curl -sv -m 15 -o /dev/null https://example.org/ 2>&1 | sed -n 's/.*issuer: *//p' | head -1)"
+issuer="$(cexec curl -sv -m 15 --cacert /tmp/origin-ca.pem --connect-to "example.org:443:$ORIGIN:443" -o /dev/null https://example.org/ 2>&1 | sed -n 's/.*issuer: *//p' | head -1)"
 case "$issuer" in
   "") ko "bypassed example.org failed" ;;
   *"web inspection"*) ko "bypassed example.org was intercepted" ;;
-  *) ok "bypass: example.org keeps its own certificate ($issuer)" ;;
+  *"OpenSASE e2e origin test CA"*) ok "bypass: example.org keeps its own certificate ($issuer)" ;;
+  *) ko "bypassed example.org unexpected issuer ($issuer)" ;;
 esac
 # DLP (ADR-0019): an upload with a card number is refused, a clean one reaches the server.
-code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_code}' --data 'note=pay with 4111 1111 1111 1111' https://example.com/ 2>/dev/null || true)"
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' --data 'note=pay with 4111 1111 1111 1111' https://example.com/ 2>/dev/null || true)"
 if [ "$code" = 403 ]; then ok "DLP: upload with a card number refused with 403"; else ko "DLP card upload: HTTP $code"; fi
-code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_code}' --data 'note=hello' https://example.com/ 2>/dev/null || true)"
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' --data 'note=hello' https://example.com/ 2>/dev/null || true)"
 case "$code" in 000 | 403) ko "DLP: clean upload refused or failed (HTTP $code)" ;; *) ok "DLP: clean upload reaches the server (HTTP $code)" ;; esac
 # DLP on images and legacy Office (ADR-0024): the card number drawn in a PNG (read by the OCR
 # service) and stored in a legacy .doc.
 for f in card.png card.doc card-cid.pdf card-scan.pdf; do
   docker compose --profile e2e cp "../../test/security/fixtures/$f" "client:/tmp/$f" >/dev/null 2>&1
-  out="$(cexec curl -s -m 60 --cacert /tmp/inspect.crt -F "file=@/tmp/$f" https://example.com/ 2>/dev/null || true)"
+  out="$(cexec curl -s -m 60 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -F "file=@/tmp/$f" https://example.com/ 2>/dev/null || true)"
   case "$out" in *"rule dlp:e2e-pci)"*) ok "DLP: $f with a card number refused (text read, not unscanned)" ;; *) ko "DLP: $f not refused by dlp:e2e-pci" ;; esac
 done
 # Malware (ADR-0020): the EICAR test file, assembled here, is refused as an upload.
@@ -566,13 +624,13 @@ if [ "$i" -ge 60 ]; then
   ko "malware: clamav not healthy within 5 minutes"
 else
   eicar='X5O!P%@AP[4\PZX54(P^)7CC)7}$'"EICAR-STANDARD-ANTIVIRUS-TEST-FILE!\$H+H*"
-  code="$(cexec curl -s -m 30 --cacert /tmp/inspect.crt -o /dev/null -w '%{http_code}' --data-binary "$eicar" https://example.com/ 2>/dev/null || true)"
+  code="$(cexec curl -s -m 30 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' --data-binary "$eicar" https://example.com/ 2>/dev/null || true)"
   if [ "$code" = 403 ]; then ok "malware: EICAR upload refused by the ClamAV scan"; else ko "malware: EICAR upload: HTTP $code"; fi
 fi
 i=0
 while :; do
   f="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
-  echo "$f" | grep -q '"ruleId": "url:e2e-no-blocked"' && echo "$f" | grep -q '"ruleId": "dlp:e2e-pci"' && break
+  has "$f" '"ruleId": "url:e2e-no-blocked"' && has "$f" '"ruleId": "dlp:e2e-pci"' && break
   i=$((i + 1))
   [ "$i" -ge 10 ] && break
   sleep 3
@@ -581,9 +639,9 @@ if [ "$i" -lt 10 ]; then ok "URL and DLP blocks recorded (rules url:e2e-no-block
 ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 rm -f .e2e-policy-web.json .e2e-inspect.crt
 # Wait until the Edge enforces the restored policy (and caches it, for the offline section):
-# example.com verifies again with the system roots.
+# example.com verifies again with the origin CA (not the inspection CA).
 i=0
-until cexec curl -s -m 10 -o /dev/null https://example.com/ 2>/dev/null; do
+until cexec curl -s -m 10 --cacert /tmp/origin-ca.pem --connect-to "example.com:443:$ORIGIN:443" -o /dev/null https://example.com/ 2>/dev/null; do
   i=$((i + 1))
   [ "$i" -ge 20 ] && break
   sleep 2
@@ -620,9 +678,18 @@ else
     sleep 2
   done
   if [ "$i" -lt 30 ]; then ok "categories: www.0-casino.info (UT1 gambling) -> NXDOMAIN at the Edge resolver"; else ko "categories: gambling name not blocked by DNS"; fi
-  code="$(sni_code 0-casino.info)"
-  if [ "$code" = 000 ]; then ok "categories: TLS to 0-casino.info over example.com's address reset (SNI)"; else ko "categories: SNI not blocked: HTTP $code"; fi
-  if cexec dig +time=3 +tries=1 @100.64.0.1 example.com A 2>/dev/null | grep -q 'status: NOERROR'; then ok "categories: control example.com resolves"; else ko "categories: control example.com does not resolve"; fi
+  check_sni_block 0-casino.info \
+    "categories: TLS to 0-casino.info over origin reset (SNI)" \
+    "categories: SNI 0-casino.info not blocked"
+  cat_ctrl=no
+  for _ in 1 2 3; do
+    if cexec dig +time=3 +tries=1 @100.64.0.1 example.com A 2>/dev/null | grep -q 'status: NOERROR'; then
+      cat_ctrl=yes
+      break
+    fi
+    sleep 2
+  done
+  if [ "$cat_ctrl" = yes ]; then ok "categories: control example.com resolves"; else ko "categories: control example.com does not resolve"; fi
   # Up to 2 min: after the offline test restarts the Control Plane, the Edge flow upload backs off.
   i=0
   until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | grep -q '"ruleId": "cat:gambling"'; do
@@ -643,10 +710,16 @@ else
   # SafeSearch (ADR-0025): Google resolves to its safe hostname, works there, and cannot be
   # reached over another address.
   if cexec dig +time=3 +tries=1 @100.64.0.1 www.google.com A 2>/dev/null | grep -qi 'CNAME.*forcesafesearch.google.com'; then ok "safesearch: www.google.com -> forcesafesearch.google.com"; else ko "safesearch: no CNAME for www.google.com"; fi
-  code="$(cexec curl -s -m 15 -o /dev/null -w '%{http_code}' https://www.google.com/ 2>/dev/null || true)"
+  code=""
+  for _ in 1 2 3; do
+    code="$(cexec curl -s -m 15 -o /dev/null -w '%{http_code}' https://www.google.com/ 2>/dev/null || true)"
+    case "$code" in 2??|3??) break ;; esac
+    sleep 2
+  done
   case "$code" in 2??|3??) ok "safesearch: www.google.com works on the safe address (HTTP $code)" ;; *) ko "safesearch: www.google.com on the safe address: HTTP $code" ;; esac
-  code="$(cexec curl -s -m 15 -o /dev/null -w '%{http_code}' --connect-to www.google.com:443:example.com:443 https://www.google.com/ 2>/dev/null || true)"
-  if [ "$code" = 000 ]; then ok "safesearch: www.google.com over another address reset (safesearch:bypass)"; else ko "safesearch: bypass not blocked: HTTP $code"; fi
+  check_sni_block www.google.com \
+    "safesearch: www.google.com over another address reset (safesearch:bypass)" \
+    "safesearch: bypass not blocked"
   ctl policy set -tenant "$TENANT" -f /work/policy.example.json
   rm -f .e2e-policy-cat.json
 fi
@@ -658,11 +731,11 @@ i=0
 while :; do
   flows="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
   has_edge=no; has_dev=no; has_smtp=no; has_builtin=no; has_saas=no
-  echo "$flows" | grep -q '"ruleId": "saas:pastebin"' && has_saas=yes
-  echo "$flows" | grep -q '"ruleId": "builtin-' && has_builtin=yes
-  echo "$flows" | grep -q '"where": "edge"' && has_edge=yes
-  echo "$flows" | grep -q '"where": "device"' && has_dev=yes
-  echo "$flows" | grep -q '"ruleId": "block-smtp"' && has_smtp=yes
+  has "$flows" '"ruleId": "saas:pastebin"' && has_saas=yes
+  has "$flows" '"ruleId": "builtin-' && has_builtin=yes
+  has "$flows" '"where": "edge"' && has_edge=yes
+  has "$flows" '"where": "device"' && has_dev=yes
+  has "$flows" '"ruleId": "block-smtp"' && has_smtp=yes
   [ "$has_edge$has_dev$has_smtp$has_saas" = yesyesyesyes ] && break
   i=$((i + 1))
   [ "$i" -ge 20 ] && break
@@ -739,6 +812,8 @@ until cexec curl -s -m 8 -o /dev/null https://example.com/ 2>/dev/null; do
   sleep 3
 done
 [ "$i" -lt 30 ] && ok "client tunnel carries traffic after the Control Plane is back"
+
+rm -f .e2e-origin-ca.pem
 
 echo
 if [ "$FAIL" -eq 0 ]; then

@@ -35,6 +35,15 @@ entry). The workflow `.github/workflows/e2e.yml` does this, builds every image, 
 `e2e.sh` and `make sectest` on each push to main, nightly and on demand, and uploads the
 results and the compose logs as the artefact `e2e-sectest-results`.
 
+The stack also runs a local HTTPS `origin` service (`test/tools/e2e-origin`) at
+`198.51.100.10:443` on the internal `testnet` network so the SNI, TLS inspection, URL rule,
+DLP and malware tests do not depend on public sites. Only the Edge is attached to `testnet`
+and can reach `origin` directly; test clients reach it through the tunnel with
+`curl --connect-to`. On first start `origin` generates a test CA and server certificate (for
+`example.com` and `example.org`); the Edge trusts that CA only for inspected upstream
+connections (`OPENSASE_INSPECT_UPSTREAM_CA` / `-inspect-upstream-ca`), while client devices
+do not trust it unless given the CA file explicitly.
+
 ## Files
 
 | File / Directory | Description |

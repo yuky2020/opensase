@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -15,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"log/slog"
 	"math/big"
 	"net"
 	"net/http"
@@ -830,7 +832,18 @@ func ecdhX25519(priv []byte) ([]byte, error) {
 func TestEdgeFailover(t *testing.T) {
 	fc := newFakeCloud(t)
 	e, _ := newTestEngine(t, fc)
-	e.probeInterval, e.probeIdle, e.probeTimeout = 50*time.Millisecond, 50*time.Millisecond, 500*time.Millisecond
+	// Engine logs at debug level, printed only if the test fails (it failed once in CI
+	// without any trace of why).
+	logs := &lockedBuffer{}
+	e.log = slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("engine log:\n%s", logs.String())
+		}
+	})
+	// probeTimeout leaves room for a post-quantum handshake under the race detector on a
+	// loaded runner; a down Edge answers 503 at once, so failover is not slowed.
+	e.probeInterval, e.probeIdle, e.probeTimeout = 50*time.Millisecond, 50*time.Millisecond, 3*time.Second
 	e.livenessInterval, e.failbackAfter = 50*time.Millisecond, 700*time.Millisecond
 	if err := e.Enroll(fc.cp.URL, "pk-good", "pixel"); err != nil {
 		t.Fatal(err)
@@ -1042,4 +1055,22 @@ func TestInstallLogsTunnelAddressChange(t *testing.T) {
 			}
 		})
 	}
+}
+
+// lockedBuffer is a bytes.Buffer safe for concurrent log writes.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }

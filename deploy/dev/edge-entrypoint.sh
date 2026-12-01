@@ -9,7 +9,11 @@
 set -eu
 
 TUN="${EDGE_TUN:-wg0}"
-WAN="${EDGE_WAN:-eth0}"
+# The WAN is the interface of the default route unless EDGE_WAN says otherwise: with more
+# than one network attached (the dev stack's test network), interface names follow no fixed
+# order.
+WAN="${EDGE_WAN:-$(ip -o -4 route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}')}"
+WAN="${WAN:-eth0}"
 POOL="100.64.0.0/10"
 POOL6="fd7a:5a5e::/64"
 EDGE_IP="100.64.0.1"
@@ -22,6 +26,7 @@ ICAP="${EDGE_ICAP:-}"                  # ICAP malware service icap://host/servic
 CLAMD="${EDGE_CLAMD:-}"                # malware scanner host:port (ADR-0020); adds -clamd
 INSPECT_PORT="${EDGE_INSPECT_PORT:-}"  # TLS inspection (ADR-0018); empty = off; adds -inspect-listen
 ALLOW_PRIVATE="${EDGE_ALLOW_PRIVATE:-0}"
+TESTNET="${EDGE_TESTNET:-}"            # dev only: IPv4 CIDR of a second public-like network (the e2e origin)
 EDGE_UID="${EDGE_UID:-1000}"
 EDGE_GID="${EDGE_GID:-1000}"
 
@@ -47,6 +52,19 @@ hook() { ipt="$1"; shift; "$ipt" -C "$@" 2>/dev/null || "$ipt" -A "$@"; }
 # --- IPv4 ---
 iptables -t nat -C POSTROUTING -s "$POOL" -o "$WAN" -j MASQUERADE 2>/dev/null ||
   iptables -t nat -A POSTROUTING -s "$POOL" -o "$WAN" -j MASQUERADE
+# Dev stack: the e2e origin sits on its own network, reached through a second interface that
+# is treated like the WAN for tunnel traffic. Unset in every real deployment.
+TESTNET_IF=""
+if [ -n "$TESTNET" ]; then
+  TESTNET_IF="$(ip -o -4 route show "$TESTNET" | awk '{for (i = 1; i < NF; i++) if ($i == "dev") print $(i + 1)}' | head -1)"
+  if [ -n "$TESTNET_IF" ]; then
+    iptables -t nat -C POSTROUTING -s "$POOL" -o "$TESTNET_IF" -j MASQUERADE 2>/dev/null ||
+      iptables -t nat -A POSTROUTING -s "$POOL" -o "$TESTNET_IF" -j MASQUERADE
+    log "test network $TESTNET on $TESTNET_IF"
+  else
+    log "EDGE_TESTNET $TESTNET: no interface on it; ignored"
+  fi
+fi
 # Routed Workload Gateway subnets (issue #21, slice B) are private IPv4 ranges only (the
 # Control Plane refuses others); their traffic leaves masqueraded like the tunnel pool.
 # WireGuard accepts from each peer only the sources in its allowed IPs, so a peer cannot use
@@ -80,6 +98,9 @@ iptables -P FORWARD DROP
 chain iptables OSASE_FWD
 hook iptables FORWARD -j OSASE_FWD
 iptables -A OSASE_FWD -i "$WAN" -o "$TUN" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+if [ -n "$TESTNET_IF" ]; then
+  iptables -A OSASE_FWD -i "$TESTNET_IF" -o "$TUN" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+fi
 for net in 169.254.0.0/16 127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
   iptables -A OSASE_FWD -i "$TUN" -d "$net" -j DROP
 done
@@ -97,6 +118,9 @@ for p in udp tcp; do
   iptables -A OSASE_FWD -i "$TUN" -p "$p" --dport 853 -j DROP
 done
 iptables -A OSASE_FWD -i "$TUN" -o "$WAN" -s "$POOL" -j ACCEPT
+if [ -n "$TESTNET_IF" ]; then
+  iptables -A OSASE_FWD -i "$TUN" -o "$TESTNET_IF" -s "$POOL" -j ACCEPT
+fi
 for net in $ROUTED; do
   iptables -A OSASE_FWD -i "$TUN" -o "$WAN" -s "$net" -j ACCEPT
 done

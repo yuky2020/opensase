@@ -1367,3 +1367,34 @@ class ExperienceSummary {
     'last': goTime(last),
   };
 }
+
+/// api.TenantRetention: per-tenant data retention settings (ADR-0039).
+class TenantRetention {
+  TenantRetention({
+    this.flowDays = 0,
+    this.experienceDays = 0,
+    this.defaultFlowDays = 0,
+    this.auditDays = 0,
+  });
+
+  /// 0 means the Control Plane default ([defaultFlowDays]).
+  int flowDays;
+
+  /// 0 means the Control Plane default ([defaultFlowDays]).
+  int experienceDays;
+
+  /// Control Plane default retention in days (read-only).
+  int defaultFlowDays;
+
+  /// Global admin audit retention in days (read-only).
+  int auditDays;
+
+  factory TenantRetention.fromJson(Json j) => TenantRetention(
+    flowDays: integer(j, 'flowDays'),
+    experienceDays: integer(j, 'experienceDays'),
+    defaultFlowDays: integer(j, 'defaultFlowDays'),
+    auditDays: integer(j, 'auditDays'),
+  );
+
+  Json toJson() => {'flowDays': flowDays, 'experienceDays': experienceDays};
+}

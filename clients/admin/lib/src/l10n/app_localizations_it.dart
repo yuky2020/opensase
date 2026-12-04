@@ -1685,4 +1685,36 @@ class AppLocalizationsIt extends AppLocalizations {
   String usersEraseSuccess(String user, int devices, int flows, int experience) {
     return 'Utente $user eliminato: $devices dispositivi, $flows record di flusso, $experience campioni di esperienza';
   }
+
+  @override
+  String get retentionTitle => 'Conservazione dati';
+
+  @override
+  String get retentionHelp =>
+      'Le modifiche si applicano entro circa 10 minuti; ridurre la conservazione elimina definitivamente i record più vecchi.';
+
+  @override
+  String get retentionFlowDays => 'Record di flusso (giorni)';
+
+  @override
+  String get retentionExperienceDays => 'Campioni di esperienza (giorni)';
+
+  @override
+  String retentionDefaultHelper(int days) {
+    return '0 = predefinito del Control Plane ($days giorni)';
+  }
+
+  @override
+  String get retentionDaysRangeError => 'Inserisci un numero intero da 0 a 365';
+
+  @override
+  String retentionAuditInfo(int days) {
+    return 'Audit admin: $days giorni (impostato dall\'operatore del Control Plane)';
+  }
+
+  @override
+  String get retentionAdminOnly => 'Solo gli amministratori del tenant possono modificare la conservazione dei dati.';
+
+  @override
+  String get retentionSaved => 'Conservazione dati salvata';
 }

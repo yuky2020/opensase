@@ -29,6 +29,9 @@ for model in $models; do
   # Quota check from agy's /usage for the model's group (AGY_MIN_PCT, default 10 %).
   if ! "$root/.agy/check.sh" "$model" >&2; then continue; fi
   agy -p "$(cat "$prompt_file")" --model "$model" "${effort[@]}" --mode accept-edits --sandbox --settings .agy/settings.json >"$log" 2>&1
+  if grep -qiE "authentication failed|authentication timed out|Waiting for authentication" "$log"; then
+    echo "agy: not authenticated, run 'agy' interactively to log in (log: $log)" >&2; exit 3
+  fi
   if grep -qiE "code 503|code 429|No capacity available|quota exceeded|RESOURCE_EXHAUSTED|unknown model|model not found" "$log"; then
     echo "agy: $model unavailable, trying next" >&2; sleep 20; continue
   fi

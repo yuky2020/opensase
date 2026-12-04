@@ -29,6 +29,8 @@
 //	oidc get         print tenant OIDC configuration
 //	oidc set         configure OIDC sign-in for a tenant
 //	oidc delete      remove tenant OIDC configuration
+//	retention get    print tenant data retention settings
+//	retention set    configure tenant data retention (0 = Control Plane default)
 //	pq-check         TLS handshake check: prints the negotiated key exchange
 //
 // Global flags default to $OPENSASE_URL, $OPENSASE_CA and $OPENSASE_ADMIN_TOKEN. Secrets
@@ -153,6 +155,8 @@ commands:
   oidc get -tenant ID [-json]
   oidc set -tenant ID -issuer URL -client-id ID [-client-secret-file FILE] -group G=ROLE...
   oidc delete -tenant ID
+  retention get -tenant ID [-json]
+  retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
   categories [-json]                      (web category list loaded by the Control Plane, ADR-0022)
   inspection-ca -tenant ID [-o FILE]      (web inspection root to install on devices, ADR-0018)
   pq-check [-edge-id ID]
@@ -232,6 +236,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return dlpDataset(ctx, g, rest)
 	case "oidc":
 		return oidcCmd(ctx, g, rest)
+	case "retention":
+		return retentionCmd(ctx, g, rest)
 	case "info":
 		var info api.AdminInfo
 		if err := g.do(ctx, http.MethodGet, "/v1/admin/info", nil, &info); err != nil {
@@ -1316,6 +1322,93 @@ func parseGroupRoles(groups []string) (map[string]string, error) {
 		groupRoles[item[:idx]] = role
 	}
 	return groupRoles, nil
+}
+
+// retentionCmd manages per-tenant data retention (ADR-0039).
+func retentionCmd(ctx context.Context, g *globals, args []string) error {
+	if len(args) == 0 {
+		return errors.New("retention get|set")
+	}
+	sub, args := args[0], args[1:]
+	fs := flag.NewFlagSet("retention "+sub, flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	switch sub {
+	case "get":
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/retention"
+		var r api.TenantRetention
+		if err := g.do(ctx, http.MethodGet, path, nil, &r); err != nil {
+			return err
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(r)
+		}
+		printRetention(r)
+		return nil
+
+	case "set":
+		flows := fs.Int("flows", 0, "flow record retention in days (0 = Control Plane default, 1-365)")
+		experience := fs.Int("experience", 0, "experience sample retention in days (0 = Control Plane default, 1-365)")
+		_ = fs.Parse(args)
+
+		var setFlows, setExperience bool
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "flows":
+				setFlows = true
+			case "experience":
+				setExperience = true
+			}
+		})
+		if !setFlows && !setExperience {
+			return errors.New("at least one of -flows or -experience is required")
+		}
+		if setFlows && (*flows < 0 || *flows > api.MaxRetentionDays) {
+			return fmt.Errorf("-flows must be between 0 and %d", api.MaxRetentionDays)
+		}
+		if setExperience && (*experience < 0 || *experience > api.MaxRetentionDays) {
+			return fmt.Errorf("-experience must be between 0 and %d", api.MaxRetentionDays)
+		}
+
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/retention"
+		var cur api.TenantRetention
+		if err := g.do(ctx, http.MethodGet, path, nil, &cur); err != nil {
+			return err
+		}
+		req := api.TenantRetention{
+			FlowDays:       cur.FlowDays,
+			ExperienceDays: cur.ExperienceDays,
+		}
+		if setFlows {
+			req.FlowDays = *flows
+		}
+		if setExperience {
+			req.ExperienceDays = *experience
+		}
+		var out api.TenantRetention
+		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
+			return err
+		}
+		printRetention(out)
+		return nil
+	}
+	return fmt.Errorf("unknown retention command %q", sub)
+}
+
+func formatRetentionDays(days, def int) string {
+	if days == 0 {
+		return fmt.Sprintf("0 days (default: %d days)", def)
+	}
+	return fmt.Sprintf("%d days", days)
+}
+
+func printRetention(r api.TenantRetention) {
+	fmt.Printf("Flow records: %s\n", formatRetentionDays(r.FlowDays, r.DefaultFlowDays))
+	fmt.Printf("Experience samples: %s\n", formatRetentionDays(r.ExperienceDays, r.DefaultFlowDays))
+	fmt.Printf("Admin audit: %d days (global)\n", r.AuditDays)
 }
 
 // storeMigrate copies a SQLite Control Plane database into an empty PostgreSQL database

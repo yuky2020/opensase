@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Per-tenant retention of flow records and experience samples (`GET`/`PUT /v1/admin/tenants/{t}/retention`, portal Settings, `opensasectl retention`) (ADR-0039).
+
 ## [1.0.0-rc.4] - 2026-12-04
 
 ### Fixed

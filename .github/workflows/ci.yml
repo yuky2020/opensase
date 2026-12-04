@@ -43,6 +43,44 @@ jobs:
       - name: Run govulncheck
         uses: golang/govulncheck-action@v1
 
+  bench:
+    name: Benchmark gate
+    # ADR-0037: a pull request fails when a hot-path benchmark is more than 20 % slower than on
+    # the base branch. Base and head run on the same runner, one after the other.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Run benchmarks on base and head
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PKGS: ./pkg/policy/ ./pkg/packet/ ./pkg/firewall/ ./pkg/dnsfilter/
+        run: |
+          git worktree add "$RUNNER_TEMP/base" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/base" && go test -run '^$' -bench . -benchtime 500ms -count 6 $PKGS) > "$RUNNER_TEMP/base.txt"
+          go test -run '^$' -bench . -benchtime 500ms -count 6 $PKGS > "$RUNNER_TEMP/head.txt"
+
+      - name: Compare
+        run: scripts/bench-gate.sh "$RUNNER_TEMP/base.txt" "$RUNNER_TEMP/head.txt" 20
+
+      - name: Upload benchmark results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: bench-results
+          path: |
+            ${{ runner.temp }}/base.txt
+            ${{ runner.temp }}/head.txt
+
   fuzz:
     name: Fuzz
     runs-on: ubuntu-latest

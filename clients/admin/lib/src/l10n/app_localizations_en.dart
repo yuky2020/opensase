@@ -1674,4 +1674,36 @@ class AppLocalizationsEn extends AppLocalizations {
   String usersEraseSuccess(String user, int devices, int flows, int experience) {
     return 'User $user deleted: $devices devices, $flows flow records, $experience experience samples';
   }
+
+  @override
+  String get retentionTitle => 'Data retention';
+
+  @override
+  String get retentionHelp =>
+      'Changes apply within about 10 minutes; shortening retention permanently deletes older records.';
+
+  @override
+  String get retentionFlowDays => 'Flow records (days)';
+
+  @override
+  String get retentionExperienceDays => 'Experience samples (days)';
+
+  @override
+  String retentionDefaultHelper(int days) {
+    return '0 = Control Plane default ($days days)';
+  }
+
+  @override
+  String get retentionDaysRangeError => 'Enter a whole number from 0 to 365';
+
+  @override
+  String retentionAuditInfo(int days) {
+    return 'Admin audit: $days days (set by the Control Plane operator)';
+  }
+
+  @override
+  String get retentionAdminOnly => 'Only tenant admins can change data retention.';
+
+  @override
+  String get retentionSaved => 'Data retention saved';
 }

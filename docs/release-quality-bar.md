@@ -46,6 +46,7 @@ Every release must satisfy both automated continuous integration and a manual pl
 - End-to-end (`e2e`) tests and the security test suite running on the Compose stack.
 - A Helm install test against a local cluster.
 - Builds of the Android, Windows, and Linux client applications.
+- Microbenchmark regression gate on `pkg/policy`, `pkg/dnsfilter`, `pkg/firewall`, and `pkg/packet` (ADR-0037).
 
 ### Manual checklist
 
@@ -63,6 +64,7 @@ A manual checklist executed by the maintainer on one machine prior to release:
     3. **Tunnel up**: Bring the tunnel up and verify traffic flow.
     4. **Kill switch**: Trigger the kill switch and verify that non-tunnel traffic is blocked.
     5. **Uninstall**: Uninstall the package cleanly.
+- **Pre-release load test**: Run `test/tools/loadgen` against the dev stack and record the measured numbers in `docs/testing/manual-checklist.md` against the 1.0 Edge targets (ADR-0037).
 
 ## Known limits to resolve before 1.0
 
@@ -104,6 +106,7 @@ Every release must adhere to the following release rules:
 - **No open vulnerabilities**: No open High or Critical security issue.
 - **No disabled tests**: No disabled e2e or security test.
 - **Transparent limitations**: Every remaining known limit must be listed in the release notes.
+- **Support policy**: Only the latest release is supported; fixes go into a new release with no backports (ADR-0038).
 
 ## Release gate
 

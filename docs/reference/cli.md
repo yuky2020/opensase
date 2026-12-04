@@ -430,6 +430,33 @@ opensasectl oidc delete [-tenant ID]
 |---|---|---|
 | `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
 
+#### `retention get`
+
+Prints the data retention settings for a tenant: flow records, digital experience samples, and the global admin audit retention ([ADR-0039](../adr/0039-per-tenant-retention.md)).
+
+```bash
+opensasectl retention get [-tenant ID] [-json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-json` | `false` | Output raw JSON. |
+
+#### `retention set`
+
+Updates per-tenant data retention for flow records and/or digital experience samples ([ADR-0039](../adr/0039-per-tenant-retention.md)). Reads the current settings and updates only the flags provided; at least one of `-flows` or `-experience` is required. Setting `0` restores the Control Plane default (`-flow-retention`).
+
+```bash
+opensasectl retention set [-tenant ID] [-flows N] [-experience N]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-flows N` | | Flow record retention in days (`0` for Control Plane default, or `1` to `365`). |
+| `-experience N` | | Digital experience sample retention in days (`0` for Control Plane default, or `1` to `365`). |
+
 #### `categories`
 
 Lists the web categories loaded into the Control Plane from the public UT1 archive ([ADR-0022](../adr/0022-web-categories-ut1.md)).

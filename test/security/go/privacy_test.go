@@ -10,9 +10,10 @@ import (
 	"github.com/yuky2020/opensase/pkg/api"
 )
 
-// TestUserDataProtection covers user data export and erasure (ADR-0036): only a tenant admin
-// may export or erase, never across tenants; an export holds only that user's data; an
-// erased user's device is refused by the Control Plane and the Edge at once.
+// TestUserDataProtection covers user data export and erasure (ADR-0036) and per-tenant data
+// retention (ADR-0039): only a tenant admin may export, erase or change retention, never
+// across tenants; an export holds only that user's data; an erased user's device is refused
+// by the Control Plane and the Edge at once.
 func TestUserDataProtection(t *testing.T) {
 	f := stack(t)
 	userPath := func(tenant, user string) string { return "/tenants/" + tenant + "/users/" + user }
@@ -162,6 +163,66 @@ func TestUserDataProtection(t *testing.T) {
 		}
 		if r := f.admin("POST", userPath(f.tA, u)+"/export", nil); r.code != http.StatusNotFound {
 			errs = append(errs, fmt.Errorf("export after erasure: %s, want 404", r))
+		}
+		return errors.Join(errs...)
+	})
+
+	check(t, "SEC-PRIV-004", "only a tenant admin may change data retention, within 0..365 days, never across tenants", "", func(t *testing.T) error {
+		retPath := "/tenants/" + f.tA + "/retention"
+		orig, err := decode[api.TenantRetention](f.admin("GET", retPath, nil))
+		if err != nil {
+			return fmt.Errorf("read current retention: %w", err)
+		}
+		defer f.admin("PUT", retPath, api.TenantRetention{FlowDays: orig.FlowDays, ExperienceDays: orig.ExperienceDays})
+		var toks []api.AdminTokenCreated
+		defer func() {
+			for _, c := range toks {
+				f.admin("POST", "/tenants/"+c.TenantID+"/admin-tokens/"+c.ID+"/revoke", nil)
+			}
+		}()
+		putAs := func(tok string, body api.TenantRetention) resp {
+			return do(f.anon(), "PUT", f.cpURL+"/v1/admin"+retPath, body, map[string]string{"Authorization": "Bearer " + tok})
+		}
+		var errs []error
+		for _, x := range []struct {
+			tenant, role     string
+			wantGet, wantPut int
+		}{
+			{f.tA, api.TenantRoleViewer, http.StatusOK, http.StatusForbidden},
+			{f.tA, api.TenantRolePolicyEditor, http.StatusOK, http.StatusForbidden},
+			{f.tB, api.TenantRoleAdmin, http.StatusNotFound, http.StatusNotFound}, // another tenant: not even existence
+		} {
+			c, err := token(x.tenant, x.role)
+			if err != nil {
+				return fmt.Errorf("token %s/%s: %w", x.tenant, x.role, err)
+			}
+			toks = append(toks, c)
+			if r := as(c.Token, "GET", retPath); r.code != x.wantGet {
+				errs = append(errs, fmt.Errorf("%s token of %s: GET %s: %s, want %d", x.role, x.tenant, retPath, r, x.wantGet))
+			}
+			if r := putAs(c.Token, api.TenantRetention{FlowDays: 30, ExperienceDays: 30}); r.code != x.wantPut {
+				errs = append(errs, fmt.Errorf("%s token of %s: PUT %s: %s, want %d", x.role, x.tenant, retPath, r, x.wantPut))
+			}
+		}
+		adminA, err := token(f.tA, api.TenantRoleAdmin)
+		if err != nil {
+			return fmt.Errorf("token %s/%s: %w", f.tA, api.TenantRoleAdmin, err)
+		}
+		toks = append(toks, adminA)
+		for _, bad := range []api.TenantRetention{
+			{FlowDays: -1, ExperienceDays: 10},
+			{FlowDays: 10, ExperienceDays: api.MaxRetentionDays + 1},
+		} {
+			if r := putAs(adminA.Token, bad); r.code != http.StatusBadRequest {
+				errs = append(errs, fmt.Errorf("tenant admin PUT %+v: %s, want 400", bad, r))
+			}
+		}
+		if r := putAs(adminA.Token, api.TenantRetention{FlowDays: 30, ExperienceDays: 60}); r.code != http.StatusOK {
+			errs = append(errs, fmt.Errorf("tenant admin PUT {30, 60}: %s, want 200", r))
+		} else if got, err := decode[api.TenantRetention](as(adminA.Token, "GET", retPath)); err != nil {
+			errs = append(errs, fmt.Errorf("GET retention after PUT: %w", err))
+		} else if got.FlowDays != 30 || got.ExperienceDays != 60 {
+			errs = append(errs, fmt.Errorf("GET retention after PUT: flowDays=%d experienceDays=%d, want 30 and 60", got.FlowDays, got.ExperienceDays))
 		}
 		return errors.Join(errs...)
 	})

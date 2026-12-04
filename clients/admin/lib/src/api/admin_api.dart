@@ -307,4 +307,20 @@ class AdminApi {
   }
 
   Future<void> deleteTenantOidc(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/oidc');
+
+  // --- Retention (ADR-0039) ---
+
+  Future<TenantRetention> getTenantRetention(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/retention');
+    return TenantRetention.fromJson(obj(v, 'retention'));
+  }
+
+  Future<TenantRetention> putTenantRetention(String tenant, int flowDays, int experienceDays) async {
+    final v = await _send(
+      'PUT',
+      '/v1/admin/tenants/${_seg(tenant)}/retention',
+      body: TenantRetention(flowDays: flowDays, experienceDays: experienceDays).toJson(),
+    );
+    return TenantRetention.fromJson(obj(v, 'retention'));
+  }
 }

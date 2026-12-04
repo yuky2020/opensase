@@ -94,6 +94,8 @@
 //	DELETE /v1/admin/tenants/{t}/oidc     -> 204 | 404 (admin role only)
 //	GET  /v1/auth/oidc/{tenant}/login     -> 302 to IdP authorize URL (no auth)
 //	GET  /v1/auth/oidc/callback?state=&code= -> 303 to /admin/#/oidc-signin?token=... (no auth)
+//	GET  /v1/admin/tenants/{t}/retention  -> TenantRetention (every tenant role; ADR-0039)
+//	PUT  /v1/admin/tenants/{t}/retention  TenantRetention -> TenantRetention (tenant admin role; audited; ADR-0039)
 //
 // Admin portal: the Control Plane serves the static Flutter web build at /admin/ (flag -portal-dir).
 //
@@ -379,6 +381,19 @@ type AdminTenant struct {
 	ID   string `json:"id,omitempty"`
 	Name string `json:"name"`
 }
+
+// TenantRetention is the body of GET and PUT /v1/admin/tenants/{t}/retention (ADR-0039).
+// FlowDays and ExperienceDays are 0 (use the Control Plane default) or 1..MaxRetentionDays.
+// DefaultFlowDays and AuditDays are filled in by GET and ignored by PUT.
+type TenantRetention struct {
+	FlowDays        int `json:"flowDays"`
+	ExperienceDays  int `json:"experienceDays"`
+	DefaultFlowDays int `json:"defaultFlowDays,omitempty"`
+	AuditDays       int `json:"auditDays,omitempty"`
+}
+
+// MaxRetentionDays is the longest per-tenant retention (ADR-0039).
+const MaxRetentionDays = 365
 
 // AdminIdentity is the reply to GET /v1/admin/whoami.
 type AdminIdentity struct {

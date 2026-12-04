@@ -3211,6 +3211,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'User {user} deleted: {devices} devices, {flows} flow records, {experience} experience samples'**
   String usersEraseSuccess(String user, int devices, int flows, int experience);
+
+  /// No description provided for @retentionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Data retention'**
+  String get retentionTitle;
+
+  /// No description provided for @retentionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes apply within about 10 minutes; shortening retention permanently deletes older records.'**
+  String get retentionHelp;
+
+  /// No description provided for @retentionFlowDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Flow records (days)'**
+  String get retentionFlowDays;
+
+  /// No description provided for @retentionExperienceDays.
+  ///
+  /// In en, this message translates to:
+  /// **'Experience samples (days)'**
+  String get retentionExperienceDays;
+
+  /// No description provided for @retentionDefaultHelper.
+  ///
+  /// In en, this message translates to:
+  /// **'0 = Control Plane default ({days} days)'**
+  String retentionDefaultHelper(int days);
+
+  /// No description provided for @retentionDaysRangeError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number from 0 to 365'**
+  String get retentionDaysRangeError;
+
+  /// No description provided for @retentionAuditInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin audit: {days} days (set by the Control Plane operator)'**
+  String retentionAuditInfo(int days);
+
+  /// No description provided for @retentionAdminOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only tenant admins can change data retention.'**
+  String get retentionAdminOnly;
+
+  /// No description provided for @retentionSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Data retention saved'**
+  String get retentionSaved;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

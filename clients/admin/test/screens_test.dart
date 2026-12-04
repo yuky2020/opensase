@@ -13,6 +13,7 @@ import 'package:opensase_admin/src/ui/infra_screens.dart';
 import 'package:opensase_admin/src/ui/categories_screen.dart';
 import 'package:opensase_admin/src/ui/saas_screen.dart';
 import 'package:opensase_admin/src/ui/security_events_screen.dart';
+import 'package:opensase_admin/src/ui/settings_screen.dart';
 import 'package:opensase_admin/src/ui/web_screen.dart';
 import 'package:opensase_admin/src/ui/tenants_screen.dart';
 import 'package:opensase_admin/src/ui/users_screen.dart';
@@ -454,5 +455,67 @@ void main() {
     await t.pumpAndSettle();
 
     expect(cp.requests.any((r) => r.method == 'DELETE' && r.url.path == '/v1/admin/tenants/acme/oidc'), isTrue);
+  });
+
+  testWidgets('Data retention loads values, validates range, and saves for tenant admin', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})
+      ..json('GET /v1/admin/tenants/acme/retention', {
+        'flowDays': 14,
+        'experienceDays': 0,
+        'defaultFlowDays': 7,
+        'auditDays': 365,
+      })
+      ..json('PUT /v1/admin/tenants/acme/retention', {
+        'flowDays': 30,
+        'experienceDays': 7,
+        'defaultFlowDays': 7,
+        'auditDays': 365,
+      });
+
+    await _pump(t, cp, const SettingsScreen());
+
+    expect(t.widget<TextField>(find.byKey(const Key('retention_flow_days'))).controller?.text, '14');
+    expect(t.widget<TextField>(find.byKey(const Key('retention_experience_days'))).controller?.text, '0');
+    expect(find.text('0 = Control Plane default (7 days)'), findsNWidgets(2));
+    expect(find.text('Admin audit: 365 days (set by the Control Plane operator)'), findsOneWidget);
+
+    FilledButton save() => t.widget<FilledButton>(find.byKey(const Key('retention_save')));
+    expect(save().onPressed, isNotNull);
+
+    await t.enterText(find.byKey(const Key('retention_flow_days')), '366');
+    await t.pump();
+    expect(save().onPressed, isNull);
+
+    await t.enterText(find.byKey(const Key('retention_flow_days')), '30');
+    await t.enterText(find.byKey(const Key('retention_experience_days')), '7');
+    await t.pump();
+    expect(save().onPressed, isNotNull);
+
+    await t.ensureVisible(find.byKey(const Key('retention_save')));
+    await t.tap(find.byKey(const Key('retention_save')));
+    await t.pumpAndSettle();
+
+    final put = cp.requests.singleWhere((r) => r.method == 'PUT' && r.url.path == '/v1/admin/tenants/acme/retention');
+    expect(jsonDecode(put.body), {'flowDays': 30, 'experienceDays': 7});
+    expect(find.text('Data retention saved'), findsOneWidget);
+  });
+
+  testWidgets('Data retention is read-only for non-admin roles', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't2', 'tenantRole': 'viewer'})
+      ..json('GET /v1/admin/tenants/acme/retention', {
+        'flowDays': 14,
+        'experienceDays': 0,
+        'defaultFlowDays': 7,
+        'auditDays': 365,
+      });
+
+    await _pump(t, cp, const SettingsScreen());
+
+    expect(t.widget<TextField>(find.byKey(const Key('retention_flow_days'))).enabled, isFalse);
+    expect(t.widget<TextField>(find.byKey(const Key('retention_experience_days'))).enabled, isFalse);
+    expect(t.widget<FilledButton>(find.byKey(const Key('retention_save'))).onPressed, isNull);
+    expect(find.text('Only tenant admins can change data retention.'), findsOneWidget);
   });
 }

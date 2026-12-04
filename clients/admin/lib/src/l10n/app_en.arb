@@ -757,5 +757,28 @@
         "type": "int"
       }
     }
-  }
+  },
+  "retentionTitle": "Data retention",
+  "retentionHelp": "Changes apply within about 10 minutes; shortening retention permanently deletes older records.",
+  "retentionFlowDays": "Flow records (days)",
+  "retentionExperienceDays": "Experience samples (days)",
+  "retentionDefaultHelper": "0 = Control Plane default ({days} days)",
+  "@retentionDefaultHelper": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "retentionDaysRangeError": "Enter a whole number from 0 to 365",
+  "retentionAuditInfo": "Admin audit: {days} days (set by the Control Plane operator)",
+  "@retentionAuditInfo": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "retentionAdminOnly": "Only tenant admins can change data retention.",
+  "retentionSaved": "Data retention saved"
 }

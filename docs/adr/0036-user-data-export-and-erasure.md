@@ -42,4 +42,4 @@ specified. Retention already exists: flow records and experience samples are del
 - A user deleted in the portal but still present in the identity provider can enrol again
   through sign-in; deprovision in the identity provider first.
 - Flow retention stays a Control Plane flag (`-flow-retention`) and audit retention stays
-  365 days; per-tenant retention is a 1.x item.
+  365 days; per-tenant retention is a 1.x item. (Superseded by ADR-0039: per-tenant retention is part of 1.0.)

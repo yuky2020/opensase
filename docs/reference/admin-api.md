@@ -190,6 +190,14 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | None -> `TenantOIDC` | No | Retrieves the tenant OIDC identity provider configuration and group-to-role mappings, omitting `clientSecret` ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | `TenantOIDC` -> `TenantOIDC` | Yes | Configures or updates the tenant OIDC identity provider and group-to-role mappings. |
 | `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant OIDC identity provider configuration. |
+| `GET` | `/v1/admin/tenants/{t}/retention` | `viewer` | None -> `TenantRetention` | No | Retrieves the tenant's data retention settings (`flowDays`, `experienceDays`, where `0` uses the Control Plane default) along with read-only `defaultFlowDays` and global `auditDays` ([ADR-0039](../adr/0039-per-tenant-retention.md)). |
+| `PUT` | `/v1/admin/tenants/{t}/retention` | `admin` | `TenantRetention` -> `TenantRetention` | Yes | Updates per-tenant `flowDays` and `experienceDays` (`0` for the Control Plane default, or `1` to `365`; ignores `defaultFlowDays` and `auditDays`) and returns the updated `TenantRetention`. |
+
+**Per-tenant data retention notes ([ADR-0039](../adr/0039-per-tenant-retention.md)):**
+- **Roles:** Every tenant role (`viewer`, `policy-editor`, `admin`) and the super-admin may `GET`; only the tenant `admin` role and the super-admin may `PUT` (`403 Forbidden` for `viewer` and `policy-editor`).
+- **Body and validation:** `flowDays` and `experienceDays` must be between `0` (Control Plane `-flow-retention` default, 7 days) and `365`. Out-of-range values return `400 Bad Request` without modifying stored settings. Read-only `defaultFlowDays` and `auditDays` are always populated in responses and ignored in `PUT` request bodies. Unknown or out-of-scope tenants return `404 Not Found`.
+- **Enforcement:** The Control Plane maintenance loop runs every 10 minutes and permanently deletes expired flow records and experience samples using each tenant's effective retention; shortening retention deletes older records on the next run.
+- **Admin audit retention:** Audit retention (`auditDays`, default 365 days) remains global because the hash-chained audit log spans all tenants and cannot be pruned per tenant.
 
 ---
 

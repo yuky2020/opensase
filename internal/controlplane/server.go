@@ -299,6 +299,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/oidc", s.handleGetTenantOIDC)
 			r.Put("/oidc", s.handlePutTenantOIDC)
 			r.Delete("/oidc", s.handleDeleteTenantOIDC)
+			r.Get("/retention", s.handleGetTenantRetention)
+			r.Put("/retention", s.handlePutTenantRetention)
 		})
 	})
 	if s.cfg.PortalDir != "" {
@@ -421,12 +423,12 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	if err := s.cfg.Store.PruneSnapshots(ctx, 5); err != nil && ctx.Err() == nil {
 		s.log.Warn("snapshot prune failed", "err", err)
 	}
-	if n, err := s.cfg.Store.DeleteFlowsBefore(ctx, s.now().Add(-s.cfg.FlowRetention)); err != nil && ctx.Err() == nil {
+	if n, err := s.cfg.Store.DeleteExpiredFlows(ctx, s.now(), s.cfg.FlowRetention); err != nil && ctx.Err() == nil {
 		s.log.Warn("flow retention failed", "err", err)
 	} else if n > 0 {
 		s.log.Info("old flow records deleted", "count", n, "retention", s.cfg.FlowRetention)
 	}
-	if n, err := s.cfg.Store.DeleteExperienceBefore(ctx, s.now().Add(-s.cfg.FlowRetention)); err != nil && ctx.Err() == nil {
+	if n, err := s.cfg.Store.DeleteExpiredExperience(ctx, s.now(), s.cfg.FlowRetention); err != nil && ctx.Err() == nil {
 		s.log.Warn("experience retention failed", "err", err)
 	} else if n > 0 {
 		s.log.Info("old experience samples deleted", "count", n, "retention", s.cfg.FlowRetention)

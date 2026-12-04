@@ -529,7 +529,7 @@ adb install -r opensase-<version>.apk
 #### Step 3: Enrol
 1. Launch the OpenSASE Android app:
    ```bash
-   adb shell monkey -p eu.opensase.opensase -c android.intent.category.LAUNCHER 1
+   adb shell monkey -p eu.opensase.android -c android.intent.category.LAUNCHER 1
    ```
 2. In the app onboarding screen, paste the `ENROLL_URI` (`opensase://enroll?...`) or configure:
    - Control URL: `https://10.0.2.2:9443#sha256=<ca-hash>`
@@ -563,7 +563,7 @@ In the app UI, toggle the connect switch to **Disconnected**. Verify status show
 #### Step 8: Uninstall
 Uninstall the application:
 ```bash
-adb uninstall eu.opensase.opensase
+adb uninstall eu.opensase.android
 ```
 
 #### Step 9: Verify Service and Files are Removed
@@ -582,6 +582,11 @@ Copy and fill this template for each release candidate:
 
 | Platform | Package Version | Result (Pass / Fail) | Tested By | Date (YYYY-MM-DD) | Notes |
 |---|---|---|---|---|---|
+| Debian VM (`.deb`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Debian 13; X25519MLKEM768, policy blocks and flows, kill switch held with the Edge paused, recovery in 5 s, purge verified |
+| Fedora VM (`.rpm`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Fedora 45; same checks as Debian, remove verified |
+| Windows VM (`.msi`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Windows 11 container VM; version `v1.0.0-rc.5`, same checks, 10/10 connections timed out with the Edge paused, uninstall leaves no service, files or WFP filters |
+| Android emulator (`.apk`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | AVD opensase (API 35); release-signed APK, deep-link enrolment, X25519MLKEM768, DNS and port 25 blocks in the counters, no leak with the Edge paused, uninstall verified |
+| Arch Linux native (`.pkg.tar.zst`) | `1.0.0-rc.5` | Pending | | | Needs sudo on the maintainer host |
 | Debian VM (`.deb`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Debian 13; X25519MLKEM768, policy blocks and flows, kill switch held with the Edge paused, purge verified |
 | Fedora VM (`.rpm`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Fedora 45; same checks as Debian, remove verified |
 | Windows VM (`.msi`) | `1.0.0-rc.3` | Pass | Maintainer | 2026-12-01 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Binaries reported `+dirty` (release build fix after rc.3) |
@@ -626,7 +631,17 @@ On one Edge with 2 vCPU and 4 GB RAM:
 
 | Release | Edge host | Devices | Mode | Throughput | p95 latency | Notes |
 |---|---|---|---|---|---|---|
-| | | | | | | |
+| 1.0.0-rc.5 | dev stack Edge container limited to 2 vCPU, 4 GB | 250 | latency | 20 Mbit/s | 6.67 ms | 250/250 connected, 3.25M requests, 0 failed |
+| 1.0.0-rc.5 | same | 125 | latency | 23 Mbit/s | 3.20 ms | half load, 0 failed |
+| 1.0.0-rc.5 | same | 20 | download | 4874 Mbit/s | 107 ms per 1 MiB | 0 failed |
+| 1.0.0-rc.5 | same | 20 | upload | 2308 Mbit/s | 372 ms per 1 MiB | 0 failed |
+| 1.0.0-rc.5 | same, TLS inspection on | 250 | latency | 8 Mbit/s | 20.2 ms | 250/250 connected, 1.24M requests, 0 failed |
+| 1.0.0-rc.5 | same, TLS inspection on | 125 | latency | 10 Mbit/s | 8.92 ms | about 26,000 requests/s with no think time |
+| 1.0.0-rc.5 | same, TLS inspection on | 25 | latency | | 1.31 ms | about 30,000 requests/s |
+| 1.0.0-rc.5 | same, TLS inspection on | 20 | download | 4222 Mbit/s | 134 ms per 1 MiB | 0 failed |
+| 1.0.0-rc.5 | same, TLS inspection on | 20 | upload | 2389 Mbit/s | 256 ms per 1 MiB | 0 failed |
+
+Latency is end to end (loadgen user-space stack, tunnel, Edge, origin), so it is an upper bound for the latency the Edge adds. Each latency device sends its next request as soon as the previous one ends, so these runs load the Edge far more than normal browsing. loadgen and the origin ran on the same 24-core host as the Edge.
 
 ---
 

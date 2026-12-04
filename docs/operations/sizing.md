@@ -17,7 +17,12 @@ These are release targets, not guarantees on every host. They are checked before
 
 | Release | Edge host | Devices | Mode | Throughput | p95 latency | Notes |
 |---|---|---|---|---|---|---|
-| 1.0.0 | pending | | | | | measured with `test/tools/loadgen` before the release |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 250 | latency | 20 Mbit/s | 6.67 ms | all connected, 0 failed requests |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 20 | download | 4874 Mbit/s | | without TLS inspection |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 20 | download | 4222 Mbit/s | | with TLS inspection |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 125 | latency | 10 Mbit/s | 8.92 ms | with TLS inspection, about 26,000 requests/s |
+
+Full results and method: [manual checklist, load test](../testing/manual-checklist.md#load-test-adr-0037). Latency is measured end to end on one host; the origin is on the local network, so real deployments add Internet latency.
 
 ## What uses resources
 

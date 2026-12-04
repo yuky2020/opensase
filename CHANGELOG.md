@@ -6,9 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0-rc.5] - 2026-12-04
+
 ### Added
 
 - Per-tenant retention of flow records and experience samples (`GET`/`PUT /v1/admin/tenants/{t}/retention`, portal Settings, `opensasectl retention`) (ADR-0039).
+- Performance targets and a CI benchmark gate: pull requests fail when a policy, packet, firewall or DNS filter benchmark is more than 20% slower than the base branch (ADR-0037).
+- `test/tools/loadgen`, a load generator that enrols simulated devices and measures latency and throughput through the Edge, and a [sizing](docs/operations/sizing.md) page.
+- Release and support policy: only the latest release is supported (ADR-0038, `SECURITY.md`).
+
+### Changed
+
+- New project page: README and documentation home with banner, screenshots and a quick start; the Download page lists every package of the current release.
+
+### Upgrade notes
+
+- Migration `0022` adds two retention columns to `tenants`; existing tenants keep the global `-flow-retention` default (value `0`).
 
 ## [1.0.0-rc.4] - 2026-12-04
 
@@ -110,7 +123,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...HEAD
+[1.0.0-rc.5]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/yuky2020/opensase/compare/v0.9.0...v1.0.0-rc.2

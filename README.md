@@ -97,7 +97,7 @@ docker run -d --name opensase --restart unless-stopped \
   -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
   -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
   -v opensase-data:/data \
-  ghcr.io/yuky2020/opensase-quickstart:1.0.0-rc.4
+  ghcr.io/yuky2020/opensase-quickstart:1.0.0-rc.5
 ```
 
 Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
@@ -201,7 +201,7 @@ flowchart LR
 | **CLI** | Admin and diagnostics (`opensasectl`, including `pq-check`) | `cmd/opensasectl` |
 
 > [!NOTE]
-> **Release candidate (`1.0.0-rc.4`, 2026-12-04).** OpenSASE is in release candidate for 1.0.
+> **Release candidate (`1.0.0-rc.5`, 2026-12-04).** OpenSASE is in release candidate for 1.0.
 > Every release is tested against CI and the [manual release checklist](docs/testing/manual-checklist.md).
 > Only the latest release is supported with fixes and security updates ([ADR-0038](docs/adr/0038-release-and-support-policy.md), [`SECURITY.md`](SECURITY.md)).
 

@@ -351,6 +351,14 @@ jobs:
         with:
           go-version-file: go.mod
 
+      # Before the Flutter build: on Windows it rewrites the generated plugin files, which
+      # would make Go stamp a +dirty version.
+      - name: Build daemon and CLI
+        run: |
+          git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
+          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensased.exe ./cmd/opensased
+          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensase-cli.exe ./cmd/opensase
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -371,9 +379,6 @@ jobs:
         run: |
           dotnet tool install --global wix --version 5.0.2
           wix extension add --global WixToolset.Util.wixext/5.0.2
-          git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
-          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensased.exe ./cmd/opensased
-          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensase-cli.exe ./cmd/opensase
           # The Flutter app needs the Visual C++ runtime, which a clean Windows does not have
           # ("VCRUNTIME140.dll was not found"): ship it app-local, next to opensase.exe.
           for f in vcruntime140.dll vcruntime140_1.dll msvcp140.dll; do

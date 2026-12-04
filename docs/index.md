@@ -1,15 +1,22 @@
 ---
 hide:
   - navigation
+  - toc
 ---
 
-# OpenSASE
-
-<div class="grid" markdown>
+<div class="os-hero" markdown>
 
 <div markdown>
 
-**Open-source, post-quantum SASE platform: zero-trust access, secure egress and policy in one stack.**
+# OpenSASE
+
+<p class="os-tagline">Post-quantum SASE. Open source. Yours to run.</p>
+
+<div class="os-pills">
+  <span>1.0.0-rc.4</span>
+  <span>X25519MLKEM768</span>
+  <span>Apache-2.0</span>
+</div>
 
 OpenSASE connects users, sites and workloads to the internet and to private apps through Edges
 that enforce one policy per tenant. Every tunnel and every API uses post-quantum hybrid key
@@ -17,22 +24,182 @@ exchange. There is no classic fallback.
 
 [Get started](getting-started.md){ .md-button .md-button--primary }
 [Download](download.md){ .md-button }
-[FAQ](faq.md){ .md-button }
-[Architecture](architecture.md){ .md-button }
 [GitHub](https://github.com/yuky2020/opensase){ .md-button }
 
 </div>
 
+<div class="os-shot" markdown>
+
 <figure markdown="span">
-  ![OpenSASE Android client home screen](assets/screenshots/android/home.png){ width="240" loading=lazy }
-  <figcaption>OpenSASE client connected with post-quantum WireGuard</figcaption>
+  ![OpenSASE Android client home screen](assets/screenshots/android/home.png){ width="260" }
+  <figcaption>OpenSASE Android client connected over post-quantum WireGuard</figcaption>
 </figure>
 
 </div>
 
-!!! warning "Pre-alpha"
-    The full path works end to end in the dev stack, and APIs and on-disk formats can still
-    change. Do not run it in production yet.
+</div>
+
+!!! note "Release candidate"
+    Current release: **1.0.0-rc.4** (2026-12-04). This 1.0 release candidate is tested with the
+    [manual checklist](testing/manual-checklist.md). Only the latest release is supported: see the
+    [release and support policy](adr/0038-release-and-support-policy.md) and the
+    [security policy](security-policy.md).
+
+## Why OpenSASE
+
+<div class="grid cards" markdown>
+
+-   :material-shield-key-outline:{ .lg .middle } __Post-quantum everywhere__
+
+    ---
+
+    TLS 1.3 with `X25519MLKEM768` on every listener and hybrid post-quantum pre-shared keys on
+    every WireGuard tunnel. No classic downgrade.
+
+    [:octicons-arrow-right-24: Architecture](architecture.md)
+
+-   :material-door-closed-lock:{ .lg .middle } __Zero trust, no inbound ports__
+
+    ---
+
+    Private apps sit behind an outbound-only Connector and are published by domain name and port.
+    Edges check user entitlement on every flow.
+
+    [:octicons-arrow-right-24: Private apps](admin/private-apps.md)
+
+-   :material-server-security:{ .lg .middle } __Yours to run__
+
+    ---
+
+    Self-hosted on Linux and Docker under the Apache-2.0 licence. Start with one container for
+    trials, or split Control Plane and Edges in production.
+
+    [:octicons-arrow-right-24: Getting started](getting-started.md)
+
+</div>
+
+## Try it
+
+=== "Quick start container"
+
+    Run Control Plane and Edge in one container for trials and demos. Replace `<host-or-ip>` with
+    the address clients use to reach this host.
+
+    ```bash
+    docker run -d --name opensase --restart unless-stopped \
+      --cap-add NET_ADMIN --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID \
+      --device /dev/net/tun \
+      --sysctl net.ipv4.ip_forward=1 \
+      -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
+      -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
+      -v opensase-data:/data \
+      ghcr.io/yuky2020/opensase-quickstart:1.0.0-rc.4
+    ```
+
+    See [Run the container images](containers.md) for secrets, admin portal access, enrolment and
+    production component images.
+
+=== "Dev stack"
+
+    Run the local Docker Compose stack and the end-to-end checks from a checkout of the repository.
+
+    ```bash
+    # 1. PKI, admin token, Control Plane, Edge, a tenant, a user, a policy, a Connector
+    deploy/dev/bootstrap.sh
+
+    # 2. End-to-end checks: tunnel, DNS, policy, ZTNA, Workload Gateway, offline Edge, revocation
+    make e2e
+
+    # 3. Look around
+    docker compose -f deploy/dev/docker-compose.yml run --rm ctl flows -tenant acme
+    ```
+
+    See [Getting started](getting-started.md) for prerequisites, emulator builds and the security
+    test suite.
+
+=== "Clients"
+
+    | Platform | Package | Links |
+    |---|---|---|
+    | **Android** | APK | [Download](download.md) · [Android guide](user/android.md) |
+    | **Windows** | MSI installer | [Download](download.md) · [Windows guide](user/windows.md) |
+    | **Linux** | `.deb`, `.rpm`, Arch | [Download](download.md) · [Linux guide](user/linux.md) |
+    | **Workload Gateway** | Headless Linux client | [Download](download.md) · [Workload Gateway](components/workload-gateway.md) |
+    | **iOS** | Planned | — |
+
+## See it
+
+=== "Admin portal"
+
+    <div class="os-gallery" markdown>
+
+    <figure markdown="span">
+      ![Overview: devices, Connectors and verdicts by layer](assets/screenshots/admin/overview.png){ loading=lazy }
+      <figcaption>Overview: devices, Connectors and verdicts by layer</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Policy page: default action, tenant rules and DNS](assets/screenshots/admin/policy.png){ loading=lazy }
+      <figcaption>Policy: default action, tenant rules and DNS</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Private apps published through a Connector group](assets/screenshots/admin/private_apps.png){ loading=lazy }
+      <figcaption>Private apps published through a Connector group</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Web inspection: TLS inspection, URL rules, DLP and request headers](assets/screenshots/admin/web_inspection.png){ loading=lazy }
+      <figcaption>Web inspection: TLS inspection, URL rules and DLP</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![SaaS apps by category](assets/screenshots/admin/saas.png){ loading=lazy }
+      <figcaption>SaaS apps by category</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Activity: recent flows with verdict, layer and rule](assets/screenshots/admin/activity.png){ loading=lazy }
+      <figcaption>Activity: recent flows with verdict, layer and rule</figcaption>
+    </figure>
+
+    </div>
+
+=== "Android client"
+
+    <div class="os-gallery" markdown>
+
+    <figure markdown="span">
+      ![Home screen connected](assets/screenshots/android/home.png){ loading=lazy }
+      <figcaption>Home screen connected</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Firewall rules list](assets/screenshots/android/rules.png){ loading=lazy }
+      <figcaption>Firewall rules list</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Per-app policy list](assets/screenshots/android/apps.png){ loading=lazy }
+      <figcaption>Per-app policy list</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Activity tab](assets/screenshots/android/activity.png){ loading=lazy }
+      <figcaption>Activity log</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![DNS tab](assets/screenshots/android/dns.png){ loading=lazy }
+      <figcaption>DNS tab</figcaption>
+    </figure>
+
+    <figure markdown="span">
+      ![Statistics tab](assets/screenshots/android/stats.png){ loading=lazy }
+      <figcaption>Statistics tab</figcaption>
+    </figure>
+
+    </div>
 
 ## Documentation
 

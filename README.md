@@ -1,18 +1,10 @@
 <div align="center">
 
-# OpenSASE
+<img src="docs/assets/banner.svg" alt="OpenSASE: post-quantum SASE, open source" width="100%">
 
-**Open-source, post-quantum SASE platform: zero-trust access, secure egress and policy in one stack.**
+[![Release](https://img.shields.io/github/v/release/yuky2020/opensase?include_prereleases&label=release)](https://github.com/yuky2020/opensase/releases) [![CI](https://github.com/yuky2020/opensase/actions/workflows/ci.yml/badge.svg)](https://github.com/yuky2020/opensase/actions/workflows/ci.yml) [![Docs](https://github.com/yuky2020/opensase/actions/workflows/docs.yml/badge.svg)](https://yuky2020.github.io/opensase/) [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE) ![PQ](https://img.shields.io/badge/TLS%201.3-X25519MLKEM768%20only-6f42c1.svg)
 
-[![CI](https://github.com/yuky2020/opensase/actions/workflows/ci.yml/badge.svg)](https://github.com/yuky2020/opensase/actions/workflows/ci.yml)
-[![Docs](https://github.com/yuky2020/opensase/actions/workflows/docs.yml/badge.svg)](https://yuky2020.github.io/opensase/)
-[![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE)
-![Status: pre-alpha](https://img.shields.io/badge/status-pre--alpha-orange.svg)
-![Go](https://img.shields.io/badge/Go-control%20plane%20%7C%20edge%20%7C%20connector-00ADD8?logo=go&logoColor=white)
-![Flutter](https://img.shields.io/badge/Flutter-Android%20%7C%20admin%20web-02569B?logo=flutter&logoColor=white)
-![PQ](https://img.shields.io/badge/TLS%201.3-X25519MLKEM768%20only-6f42c1.svg)
-
-**📖 Documentation: [yuky2020.github.io/opensase](https://yuky2020.github.io/opensase/)**
+**[Documentation](https://yuky2020.github.io/opensase/) · [Download](https://yuky2020.github.io/opensase/download/) · [Quick start](#try-it-in-two-minutes) · [Architecture](#architecture) · [Changelog](CHANGELOG.md)**
 
 </div>
 
@@ -20,57 +12,148 @@
 
 OpenSASE connects users, sites and workloads to the internet and to private apps through Edges
 that enforce one policy per tenant. Every tunnel and every API uses post-quantum hybrid key
-exchange. There is no classic fallback.
+exchange, with no classic fallback.
 
-> [!WARNING]
-> **Pre-alpha.** The full path works end to end in the dev stack, and APIs and on-disk formats
-> can still change. Do not run it in production yet.
+## Why OpenSASE
 
-## Highlights
+<table>
+<tr>
+<td width="33%" valign="top">
 
-- 🔐 **Post-quantum by default.** TLS 1.3 with `X25519MLKEM768` only, on every listener. WireGuard
-  tunnels get a hybrid PQ pre-shared key derived from a TLS exporter ([ADR-0002](docs/adr/0002-client-tunnel-wireguard-pq-psk.md)).
-- 🧭 **Zero-trust private access (ZTNA).** Private apps resolve to synthetic addresses and are
-  reached through an Edge broker and an outbound-only Connector. Nothing is exposed inbound
-  ([ADR-0013](docs/adr/0013-ztna-connector.md)).
-- 📱 **Android client.** Flutter UI on a Go core with an on-device firewall. All traffic is
-  captured, signed policy snapshots are enforced on the device, and the Edge decides the rest
-  ([ADR-0012](docs/adr/0012-android-client-first.md)).
-- 🏢 **Private Edge.** The same Edge binary on customer premises, bound to one tenant. It starts
-  offline from a signed state cache and keeps a local flow log ([ADR-0014](docs/adr/0014-private-edge.md)).
-- 🖥️ **Workload Gateway.** A headless Linux client in gateway mode puts whole subnets (VPCs, server
-  LANs) behind the PQ tunnel, with DNS diverted to the Edge and a fail-closed kill switch
-  ([ADR-0015](docs/adr/0015-workload-gateway-mvp.md)).
-- 🌐 **Web and SaaS control.** The Edge reads the TLS SNI or HTTP Host of every flow, without
-  decrypting it, and enforces DNS, SaaS and domain policy on it. Apps cannot be reached by
-  address either. A SaaS catalog gives one-click blocking of apps and categories, and shadow-IT
-  discovery ([ADR-0017](docs/adr/0017-web-saas-control-sni.md)).
-- 🔍 **Opt-in TLS inspection.** A tenant can have the Edge decrypt its HTTPS with a per-tenant
-  inspection root, to block URL paths and methods and to set request headers (for example to
-  limit a SaaS login to the company's account). Bypass lists, fail-closed behaviour and
-  7-day per-Edge intermediates ([ADR-0018](docs/adr/0018-tls-inspection.md)).
-- 🛡️ **DLP on uploads.** On the inspected path, request bodies are scanned for card numbers,
-  IBANs and Italian tax codes (all checksum-validated), private keys, bulk e-mail and custom
-  patterns. The text inside Office documents (old and new), PDF and RTF files, (nested) ZIP
-  archives and images (OCR, in an isolated Tesseract service) is read too,
-  and rules can cover file downloads. Transfers are blocked or recorded, without ever storing
-  the data ([ADR-0019](docs/adr/0019-dlp-request-bodies.md),
-  [ADR-0021](docs/adr/0021-dlp-documents-downloads.md)).
-- 🗂️ **Web categories.** Block whole categories (adult, gambling, malware, phishing…) from
-  the UT1 list of Université Toulouse Capitole, the open list used by most web filters. The
-  Control Plane keeps it fresh; Edges enforce it on DNS and on every connection's server name
-  ([ADR-0022](docs/adr/0022-web-categories-ut1.md)). SafeSearch can be forced for Google,
-  YouTube, Bing and DuckDuckGo ([ADR-0025](docs/adr/0025-safesearch.md)).
-- 🦠 **Malware scanning.** Uploads and file downloads on the inspected path are scanned by a
-  ClamAV daemon (or any ICAP engine) next to the Edge, with fail-open or fail-closed behaviour chosen per tenant
-  ([ADR-0020](docs/adr/0020-malware-scanning.md)).
-- 🏷️ **Multi-tenant Control Plane.**
-  - a per-tenant intermediate CA, and 24h certificates with SPIFFE IDs;
-  - signed policy snapshots and flow logs;
-  - a super-admin plus tenant-scoped admin tokens ([ADR-0016](docs/adr/0016-tenant-admin-tokens.md));
-  - an admin portal (Flutter web, served at `/admin/`).
-- 🛡️ **Repeatable security suite.** A dedicated security-tester agent attacks the stack. Every
-  attack is saved as a test that runs with `make sectest`.
+**🔐 Post-quantum everywhere**
+
+Every TLS 1.3 listener requires `X25519MLKEM768`, and every WireGuard tunnel derives a hybrid post-quantum pre-shared key.
+
+There is no classic fallback.
+
+</td>
+<td width="33%" valign="top">
+
+**🧭 Zero trust, no inbound ports**
+
+An outbound-only Connector exposes private apps without opening inbound ports on your network.
+
+Signed per-tenant policy is enforced on the device and at the Edge.
+
+</td>
+<td width="33%" valign="top">
+
+**🛠️ Yours to run**
+
+Apache-2.0 licensed, self-hosted and multi-tenant from day one.
+
+Run the Control Plane on SQLite for a single node or PostgreSQL for multiple replicas.
+
+</td>
+</tr>
+</table>
+
+## Screenshots
+
+<table>
+<tr>
+<td align="center" valign="bottom">
+
+<img src="docs/assets/screenshots/admin/overview.png" alt="Admin portal overview" width="540">
+
+*Admin portal overview*
+
+</td>
+<td align="center" valign="bottom">
+
+<img src="docs/assets/screenshots/android/home.png" alt="Android client connected over post-quantum WireGuard" width="200">
+
+*Android client connected over PQ WireGuard*
+
+</td>
+</tr>
+<tr>
+<td align="center" valign="bottom">
+
+<img src="docs/assets/screenshots/admin/web_inspection.png" alt="Admin portal web inspection, DLP and malware controls" width="540">
+
+*Web inspection, DLP and malware controls*
+
+</td>
+<td align="center" valign="bottom">
+
+<img src="docs/assets/screenshots/android/stats.png" alt="Android client tunnel statistics" width="200">
+
+*Android client tunnel statistics*
+
+</td>
+</tr>
+</table>
+
+## Try it in two minutes
+
+> **Trials and demos only:** `opensase-quickstart` runs both the Control Plane and an Edge inside one container with all keys in `/data`; use the separate component images in [docs/containers.md](docs/containers.md) for production deployments.
+
+```bash
+docker run -d --name opensase --restart unless-stopped \
+  --cap-add NET_ADMIN --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID \
+  --device /dev/net/tun \
+  --sysctl net.ipv4.ip_forward=1 \
+  -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
+  -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
+  -v opensase-data:/data \
+  ghcr.io/yuky2020/opensase-quickstart:1.0.0-rc.4
+```
+
+Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
+
+**Connect a device:** get the client from the [download page](docs/download.md) (or [GitHub Releases](https://github.com/yuky2020/opensase/releases)) and follow the setup guide for [Android](docs/user/android.md), [Windows](docs/user/windows.md) or [Linux](docs/user/linux.md).
+
+## Features
+
+<table>
+<tr>
+<th width="33%" align="left">Connect</th>
+<th width="33%" align="left">Protect</th>
+<th width="34%" align="left">Operate</th>
+</tr>
+<tr>
+<td valign="top">
+
+- **Clients (Android, Windows, Linux)** — PQ WireGuard tunnels, on-device firewall and kill switch ([ADR-0002](docs/adr/0002-client-tunnel-wireguard-pq-psk.md), [ADR-0012](docs/adr/0012-android-client-first.md), [ADR-0032](docs/adr/0032-windows-client.md))
+- **ZTNA private apps** — outbound-only Connector and Edge broker with synthetic DNS ([ADR-0013](docs/adr/0013-ztna-connector.md))
+- **Private Edge** — single-tenant Edge on premises with signed offline cache and local flow log ([ADR-0014](docs/adr/0014-private-edge.md))
+- **Workload Gateway** — headless Linux gateway routing IPv4 and IPv6 subnets through the PQ tunnel ([ADR-0015](docs/adr/0015-workload-gateway-mvp.md))
+- **Device mesh** — device-to-device traffic via Edge relay or direct PQ WireGuard links ([ADR-0034](docs/adr/0034-device-mesh.md))
+
+</td>
+<td valign="top">
+
+- **DNS filtering and web categories** — forced tunnel DNS, UT1 categories and SafeSearch ([ADR-0022](docs/adr/0022-web-categories-ut1.md), [ADR-0025](docs/adr/0025-safesearch.md))
+- **SaaS control** — SNI and Host policy without decryption, SaaS catalog and shadow-IT discovery ([ADR-0017](docs/adr/0017-web-saas-control-sni.md), [ADR-0030](docs/adr/0030-ech-and-http3.md))
+- **Opt-in TLS inspection** — per-tenant CA, URL path and method rules, header injection and HTTP/2 ([ADR-0018](docs/adr/0018-tls-inspection.md), [ADR-0023](docs/adr/0023-http2-inspected-path.md))
+- **DLP** — uploads and downloads, Office/PDF/ZIP/OCR, exact data match and fingerprints ([ADR-0019](docs/adr/0019-dlp-request-bodies.md), [ADR-0021](docs/adr/0021-dlp-documents-downloads.md), [ADR-0024](docs/adr/0024-dlp-legacy-office-ocr.md), [ADR-0026](docs/adr/0026-pdf-structure-cid-images.md), [ADR-0029](docs/adr/0029-dlp-exact-data-match.md))
+- **Malware scanning** — ClamAV or ICAP on inspected uploads and file downloads ([ADR-0020](docs/adr/0020-malware-scanning.md))
+- **Device posture** — OS, disk encryption, screen lock and firewall checks ([ADR-0035](docs/adr/0035-device-posture.md))
+
+</td>
+<td valign="top">
+
+- **Multi-tenant Control Plane** — per-tenant CA, tenant roles, SQLite or multi-replica PostgreSQL ([ADR-0016](docs/adr/0016-tenant-admin-tokens.md), [ADR-0027](docs/adr/0027-tenant-roles.md), [ADR-0033](docs/adr/0033-postgresql-and-replicas.md))
+- **Admin portal** — Flutter web UI bundled at `/admin/`
+- **OIDC sign-in and SCIM** — SSO for the portal and device enrollment, SCIM 2.0 users and groups ([ADR-0031](docs/adr/0031-portal-oidc-sign-in.md))
+- **Audit log** — hash-chained, verifiable record of every admin write ([ADR-0028](docs/adr/0028-audit-hash-chain.md))
+- **Per-tenant data retention** — configurable flow and experience TTLs, user export and erasure ([ADR-0036](docs/adr/0036-user-data-export-and-erasure.md), [ADR-0039](docs/adr/0039-per-tenant-retention.md))
+- **Digital experience monitoring** — client RTT, packet loss and tunnel DNS latency probes
+- **Prometheus metrics** — `/metrics`, `/healthz` and `/readyz` on the ops listener
+
+</td>
+</tr>
+</table>
+
+## Platforms
+
+| Platform | Package | Status |
+|---|---|---|
+| **Android** | Release-signed APK (Flutter app + Go core) | Available ([guide](docs/user/android.md)) |
+| **Windows** | MSI installer (desktop app + `OpenSASE` service) | Available ([guide](docs/user/windows.md)) |
+| **Linux** | `.deb`, `.rpm`, Arch `.pkg.tar.zst` (desktop app + `opensased` service) and headless Workload Gateway | Available ([guide](docs/user/linux.md)) |
+| **iOS** | — | Planned ([#30](https://github.com/yuky2020/opensase/issues/30)) |
 
 ## Architecture
 
@@ -117,35 +200,14 @@ flowchart LR
 | **Admin portal** | Flutter web, served by the Control Plane at `/admin/` | `clients/admin` |
 | **CLI** | Admin and diagnostics (`opensasectl`, including `pq-check`) | `cmd/opensasectl` |
 
-## What works today
+> [!NOTE]
+> **Release candidate (`1.0.0-rc.4`, 2026-12-04).** OpenSASE is in release candidate for 1.0.
+> Every release is tested against CI and the [manual release checklist](docs/testing/manual-checklist.md).
+> Only the latest release is supported with fixes and security updates ([ADR-0038](docs/adr/0038-release-and-support-policy.md), [`SECURITY.md`](SECURITY.md)).
 
-| Area | State |
-|---|---|
-| PQ tunnel (WireGuard + hybrid PSK) | ✅ |
-| Enrollment, 24h certificate renewal, revocation, certificate serial pinning | ✅ |
-| Signed policy snapshots, on-device firewall, Edge decisions (`allow` / `deny` / `ask`) | ✅ |
-| DNS policy (third-party DNS, DoT and DoH bypass blocked), IPv6 leak protection | ✅ |
-| ZTNA through the Connector | ✅ |
-| Private Edge: tenant binding, signed offline cache, local flow log | ✅ |
-| Workload Gateway (routed subnet, NAT, DNS divert, MSS clamp, kill switch) | ✅ |
-| Admin portal (tenants, users, policy, private apps, SaaS apps, web categories, web inspection, infrastructure, admin tokens, audit, activity, security events) | ✅ |
-| Tenant-scoped admin tokens: super-admin plus per-tenant admins ([ADR-0016](docs/adr/0016-tenant-admin-tokens.md)) | ✅ |
-| Admin audit log: every admin write, with its actor and result, hash-chained and verifiable ([ADR-0028](docs/adr/0028-audit-hash-chain.md)) | ✅ |
-| Pinned control URL for enrollment QR codes (`GET /v1/admin/info`), policy ETags against lost updates | ✅ |
-| Web and SaaS control without decryption: TLS SNI / HTTP Host enforcement, SaaS catalog, app discovery ([ADR-0017](docs/adr/0017-web-saas-control-sni.md)) | ✅ |
-| Opt-in TLS inspection: URL rules (path, method), request header injection, bypass list, HTTP/2 ([ADR-0018](docs/adr/0018-tls-inspection.md), [ADR-0023](docs/adr/0023-http2-inspected-path.md)) | ✅ |
-| DLP on uploads: card numbers, IBANs, tax codes, private keys, custom patterns ([ADR-0019](docs/adr/0019-dlp-request-bodies.md)) | ✅ |
-| Malware scanning of uploads and file downloads with ClamAV ([ADR-0020](docs/adr/0020-malware-scanning.md)) | ✅ |
-| DLP inside Office, PDF and ZIP files, and on file downloads ([ADR-0021](docs/adr/0021-dlp-documents-downloads.md)) | ✅ |
-| Web categories from the public UT1 list, enforced on DNS and SNI ([ADR-0022](docs/adr/0022-web-categories-ut1.md)) | ✅ |
-| DLP on legacy Office (.doc/.xls/.ppt), RTF and images with OCR ([ADR-0024](docs/adr/0024-dlp-legacy-office-ocr.md)) | ✅ |
-| SafeSearch for Google, YouTube, Bing and DuckDuckGo, with bypass protection ([ADR-0025](docs/adr/0025-safesearch.md)) | ✅ |
-| DLP on scanned PDFs (OCR) and PDFs with CID fonts ([ADR-0026](docs/adr/0026-pdf-structure-cid-images.md)); brotli and zstd bodies | ✅ |
-| Roles inside a tenant: admin, policy-editor, viewer ([ADR-0027](docs/adr/0027-tenant-roles.md)) | ✅ |
-| DLP exact data match and document fingerprints ([ADR-0029](docs/adr/0029-dlp-exact-data-match.md)) | ✅ |
-| OIDC for the portal, cloud GENEVE ingress for the gateway | 🗺️ planned |
+## For developers
 
-## Quick start (dev stack)
+### Quick start (dev stack)
 
 To run pre-built container images, see [deploy/release/README.md](deploy/release/README.md).
 
@@ -218,7 +280,7 @@ The dev stack runs both: the `edge` service keeps its state in `deploy/dev/edge-
 `gateway` and `workload` services form the `vpc` network (`10.30.0.0/24`).
 </details>
 
-## Testing
+### Testing
 
 | Command | What it runs |
 |---|---|
@@ -232,7 +294,7 @@ The dev stack runs both: the `edge` service keeps its state in `deploy/dev/edge-
 CI runs `go vet`, `go test -race`, `govulncheck`, `golangci-lint`, and the Flutter tests plus an
 APK build on every push.
 
-### Security suite
+#### Security suite
 
 The [security-tester agent](.claude/agents/security-tester.md) attacks the stack the way a hostile
 client, a compromised tenant, a stolen device or a network attacker would. Each attack is saved in
@@ -260,22 +322,24 @@ Latest run ([report](docs/security/sectest-2026-11-20.md)): **106 pass · 0 fail
 failures**. The run found 10 issues, ST-01 to ST-10, and all of them are fixed. The earlier review
 is in [`docs/security/review-2026-11-19.md`](docs/security/review-2026-11-19.md).
 
-## Repository layout
+<details>
+<summary><b>Repository layout</b></summary>
 
 ```
-cmd/            entrypoints: controlplane, edge, connector, opensase-client, opensasectl, ocrd
+cmd/            entrypoints: controlplane, edge, connector, opensase-client, opensased, opensase, opensasectl, ocrd
 internal/       private logic: controlplane, edge, connector
-pkg/            shared libraries: api, policy, pki, store, firewall, dnsfilter, packet, pqsession, peek, saas, dlp, categories
+pkg/            shared libraries: api, policy, pki, store, firewall, dnsfilter, packet, pqsession, peek, saas, dlp, categories, oidc, metrics, geneve, safesearch, tunneladdr
 mobile/         gomobile bridge for the Android client
-clients/mobile  Flutter Android app (VpnService + Go core .aar)
+clients/mobile  Flutter client app (Android, Windows and Linux)
 clients/admin   Flutter web admin portal
-deploy/dev      Docker Compose dev stack, bootstrap.sh, e2e.sh
+deploy/         dev stack, release container configs, Helm charts, desktop packaging, observability
 test/security   repeatable security suite (shell + Go)
 docs/           architecture, component specs, ADRs, security reports (the docs site)
 mkdocs.yml      docs site config (GitHub Pages)
 ```
+</details>
 
-## Documentation
+### Documentation
 
 Everything below is also published as a searchable site at
 **[yuky2020.github.io/opensase](https://yuky2020.github.io/opensase/)** (built from `docs/` by
@@ -284,19 +348,18 @@ Everything below is also published as a searchable site at
 - [`CONTEXT.md`](CONTEXT.md): domain glossary. Use these terms in code and docs.
 - [`docs/architecture.md`](docs/architecture.md): goals, principles, traffic flows and the technology baseline.
 - [`docs/components/`](docs/components): one spec per component (Edge, Control Plane, Connector, Workload Gateway, SWG, CASB, DLP, …).
-- [`docs/adr/`](docs/adr/README.md): architecture decisions. Accepted so far: 0002, 0010, 0012, 0013, 0014, 0015, 0016, 0017, 0018, 0019, 0020, 0021, 0022, 0023, 0024, 0025, 0026, 0027, 0028 and 0029.
+- [`docs/adr/`](docs/adr/README.md): architecture decisions. Accepted so far: 0002, 0005, 0010 and 0012–0039.
 - [`docs/security/`](docs/security): security review and security test reports.
 - [`docs/effort-estimate.md`](docs/effort-estimate.md): sizing and phases.
 
 ## Roadmap
 
-Planned work and known limitations are tracked as [GitHub issues](https://github.com/yuky2020/opensase/issues). The main lines:
+Planned work and known issues are tracked as [GitHub issues](https://github.com/yuky2020/opensase/issues),
+with [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36) as the living plan.
+Open items:
 
-1. **Web:** HTTP/3 and Encrypted Client Hello ([#24](https://github.com/yuky2020/opensase/issues/24)).
-2. OIDC sign-in for the portal ([#17](https://github.com/yuky2020/opensase/issues/17)).
-3. Policy language decision ([#20](https://github.com/yuky2020/opensase/issues/20), ADR-0005 proposed).
-4. Workload Gateway for the cloud: GENEVE ingress, per-workload identity ([#21](https://github.com/yuky2020/opensase/issues/21)).
-5. CI for the container images, the e2e and the security suite ([#28](https://github.com/yuky2020/opensase/issues/28)).
+- iOS client ([#30](https://github.com/yuky2020/opensase/issues/30)).
+- Desktop HiDPI scaling on Wayland ([#32](https://github.com/yuky2020/opensase/issues/32)).
 
 ## Contributing and security
 

@@ -1,0 +1,132 @@
+/* Home page styles (scoped to .os-* classes so other pages are untouched) */
+
+.os-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.75fr);
+  gap: 2rem;
+  align-items: center;
+  padding: 2.25rem 2.5rem;
+  margin-bottom: 1.5rem;
+  border-radius: 1rem;
+  background: linear-gradient(
+    135deg,
+    rgba(94, 53, 177, 0.09) 0%,
+    rgba(0, 137, 123, 0.07) 100%
+  );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--md-primary-fg-color) 11%, transparent) 0%,
+    color-mix(in srgb, var(--md-accent-fg-color) 9%, transparent) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--md-primary-fg-color) 18%, transparent);
+}
+
+[data-md-color-scheme="slate"] .os-hero {
+  background: linear-gradient(
+    135deg,
+    rgba(94, 53, 177, 0.22) 0%,
+    rgba(0, 137, 123, 0.16) 100%
+  );
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--md-primary-fg-color) 22%, transparent) 0%,
+    color-mix(in srgb, var(--md-accent-fg-color) 16%, transparent) 100%
+  );
+  border-color: color-mix(in srgb, var(--md-primary-fg-color) 32%, transparent);
+}
+
+.os-hero h1 {
+  font-size: 2.4rem;
+  font-weight: 700;
+  line-height: 1.15;
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+  color: var(--md-default-fg-color);
+}
+
+.os-hero .md-button {
+  margin: 0.25rem 0.4rem 0.25rem 0;
+}
+
+.os-tagline {
+  font-size: 1.15rem;
+  line-height: 1.45;
+  color: var(--md-default-fg-color--light);
+  margin: 0 0 1rem;
+}
+
+.os-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin: 0 0 1rem;
+}
+
+.os-pills span {
+  display: inline-block;
+  padding: 0.18rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 999px;
+  color: var(--md-primary-fg-color);
+  background: rgba(94, 53, 177, 0.12);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-primary-fg-color) 24%, transparent);
+}
+
+[data-md-color-scheme="slate"] .os-pills span {
+  color: var(--md-default-fg-color);
+  background: color-mix(in srgb, var(--md-primary-fg-color) 28%, transparent);
+  border-color: color-mix(in srgb, var(--md-primary-fg-color) 45%, transparent);
+}
+
+.os-shot {
+  text-align: center;
+}
+
+.os-shot figure,
+.os-gallery figure {
+  margin: 0;
+  text-align: center;
+}
+
+.os-shot figcaption,
+.os-gallery figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.os-shot img,
+.os-gallery img {
+  border-radius: 0.65rem;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  border: 1px solid var(--md-default-fg-color--lightest);
+  max-width: 100%;
+  height: auto;
+}
+
+[data-md-color-scheme="slate"] .os-shot img,
+[data-md-color-scheme="slate"] .os-gallery img {
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.os-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 1.1rem;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .os-hero {
+    grid-template-columns: 1fr;
+    padding: 1.5rem;
+    gap: 1.5rem;
+  }
+
+  .os-hero h1 {
+    font-size: 2rem;
+  }
+}

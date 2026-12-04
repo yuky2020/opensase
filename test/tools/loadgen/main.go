@@ -495,7 +495,8 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 	if err := os.MkdirAll(cfg.stateDir, 0o700); err != nil {
 		return fmt.Errorf("create state dir: %w", err)
 	}
-	if err := os.Chmod(cfg.stateDir, 0o700); err != nil {
+	if err := os.Chmod(cfg.stateDir, 0o700); err != nil { //nolint:gosec // G302: a directory needs the x bit; 0700 is owner-only
+
 		return fmt.Errorf("chmod state dir: %w", err)
 	}
 

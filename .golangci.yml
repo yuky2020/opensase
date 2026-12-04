@@ -78,6 +78,16 @@ linters:
           - gosec
           - noctx
           - bodyclose
+      # loadgen drives mobile.Engine, whose gomobile contract (mobile/api.go) has no
+      # context parameters; cancellation is checked between calls and Stop ends a device.
+      # Its request URL comes from the operator's -target flag, so G704 does not apply.
+      - path: '^test/tools/loadgen/'
+        linters:
+          - contextcheck
+      - path: '^test/tools/loadgen/'
+        linters:
+          - gosec
+        text: "G704"
       # Tests often implement interfaces/handlers and ignore some parameters.
       - path: '(.+)_test\.go'
         linters:

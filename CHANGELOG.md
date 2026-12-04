@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0-rc.4] - 2026-12-04
+
 ### Fixed
 
 - Release binaries no longer report a `+dirty` version: build output and downloads in the release workflow are ignored by Git, and the workflow fails if the tree is modified before building.
@@ -104,7 +106,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.3...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...HEAD
+[1.0.0-rc.4]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.2...v1.0.0-rc.3
 [1.0.0-rc.2]: https://github.com/yuky2020/opensase/compare/v0.9.0...v1.0.0-rc.2
 [1.0.0-rc.1]: https://github.com/yuky2020/opensase/releases/tag/v1.0.0-rc.1

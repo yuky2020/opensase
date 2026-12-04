@@ -6,6 +6,8 @@
 // On first start it creates a test CA and a server certificate for -names in -dir. The Edge
 // trusts the CA only for inspected upstream connections (-inspect-upstream-ca); devices get
 // it from the test script when a test needs it.
+//
+// Requests to /bytes?n=N return N zero bytes (1..64 MiB) for throughput load tests.
 package main
 
 import (
@@ -28,6 +30,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -85,9 +88,30 @@ func run(args []string) error {
 	return srv.ListenAndServeTLS("", "")
 }
 
+var zeroChunk [32 << 10]byte
+
 // handle answers every method and path with 200, after reading the request body, so uploads
-// that the Edge lets through complete.
+// that the Edge lets through complete. For /bytes?n=N it replies with N zero bytes without
+// reading the request body.
 func handle(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/bytes" {
+		n, err := strconv.Atoi(r.URL.Query().Get("n"))
+		if err != nil || n < 1 || n > maxBody {
+			http.Error(w, "invalid n", http.StatusBadRequest)
+			return
+		}
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Length", strconv.Itoa(n))
+		w.WriteHeader(http.StatusOK)
+		for rem := n; rem > 0; {
+			chunk := min(rem, len(zeroChunk))
+			if _, err := w.Write(zeroChunk[:chunk]); err != nil {
+				return
+			}
+			rem -= chunk
+		}
+		return
+	}
 	n, _ := io.Copy(io.Discard, io.LimitReader(r.Body, maxBody))
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	// Plain text, never rendered as HTML: echoing the request line is safe here.

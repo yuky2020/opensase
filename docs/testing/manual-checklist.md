@@ -595,6 +595,41 @@ Copy and fill this template for each release candidate:
 
 ---
 
+## Load test (ADR-0037)
+
+Run the load test before each release against the dev stack using `test/tools/loadgen` ([ADR-0037](../adr/0037-performance-targets.md)). See [`test/tools/loadgen/README.md`](https://github.com/yuky2020/opensase/blob/main/test/tools/loadgen/README.md) for setup and flags.
+
+### Steps
+
+1. Start the dev stack and note the Edge host CPU and memory (1.0 target: 2 vCPU and 4 GB RAM).
+2. Run `loadgen` in **latency** mode with 250 devices:
+   - Without TLS inspection.
+   - With TLS inspection enabled.
+3. Run `loadgen` in **download** mode with 20 devices:
+   - Without TLS inspection.
+   - With TLS inspection enabled.
+4. Run `loadgen` in **upload** mode with 20 devices:
+   - Without TLS inspection.
+   - With TLS inspection enabled.
+5. Record the results in the table below and copy them to [Sizing](../operations/sizing.md#measured-results).
+
+### Pass criteria (ADR-0037)
+
+On one Edge with 2 vCPU and 4 GB RAM:
+
+- 250 connected devices stay connected with no dropped sessions.
+- Aggregate throughput is at least 1 Gbit/s without TLS inspection.
+- Aggregate throughput is at least 300 Mbit/s with TLS inspection enabled.
+- Added latency at the Edge is under 5 ms at p95 at half of those loads.
+
+### Load Test Results
+
+| Release | Edge host | Devices | Mode | Throughput | p95 latency | Notes |
+|---|---|---|---|---|---|---|
+| | | | | | | |
+
+---
+
 ## Gate Checklist Summary
 
 Before tagging the final release commit:
@@ -604,4 +639,5 @@ Before tagging the final release commit:
 - [ ] Arch Linux native test passed.
 - [ ] Windows VM test passed.
 - [ ] Android emulator test passed.
+- [ ] Load test passed and recorded (ADR-0037).
 - [ ] Results table recorded in release tracking issue.

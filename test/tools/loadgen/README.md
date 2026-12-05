@@ -126,6 +126,37 @@ loadgen \
   -devices 20 -ramp 10s -duration 60s -concurrency 2 -mode download -size 1048576
 ```
 
+## Fixed-rate runs (ADR-0037 latency)
+
+- **`-rate`** (default `0`): target requests per second per worker (per device and per concurrent request slot). `0` runs closed-loop. When `> 0`, each worker starts requests on a fixed open-loop schedule with a random initial offset. Late requests start the next request immediately and skip missed slots without catching up; missed slots are reported as `skipped_slots`.
+- **`-first`** (default `1`): index of the first simulated device (`dev-0001`, `dev-0002`, ...). Use different `-first` values so two `loadgen` processes can share one `-state` directory with disjoint devices.
+
+ADR-0037 measures added Edge latency at half load (125 devices and half of the throughput target). Run two processes against the same `-state` directory:
+
+1. **Latency probes** (125 devices at a modest fixed `-rate`):
+
+   ```sh
+   loadgen \
+     -control "$OPENSASE_CONTROL_URL" \
+     -key-file /tmp/loadgen.key \
+     -ca-file /tmp/origin-ca.pem \
+     -first 1 -devices 125 -ramp 15s -duration 60s -concurrency 1 -mode latency -rate 2
+   ```
+
+2. **Background download load** using disjoint devices (`-first 201`) where `-rate` × `-size` × `-devices` × 8 equals the half-load throughput:
+   - **500 Mbit/s without TLS inspection**: `-devices 10 -size 1000000 -rate 6.25`
+   - **150 Mbit/s with TLS inspection**: `-devices 10 -size 1000000 -rate 1.875` (pass `-ca-file /tmp/inspect-ca.pem` to both processes)
+
+   ```sh
+   loadgen \
+     -control "$OPENSASE_CONTROL_URL" \
+     -key-file /tmp/loadgen.key \
+     -ca-file /tmp/origin-ca.pem \
+     -first 201 -devices 10 -ramp 5s -duration 75s -concurrency 1 -mode download -size 1000000 -rate 6.25
+   ```
+
+**Added latency** is the loaded p95 from the 125-device latency run minus the p95 of a single idle device (`-first 1 -devices 1 -ramp 0s -duration 30s -mode latency -rate 2`). Check that `skipped slots` is `0` in both reports; a non-zero count means workers fell behind `-rate`.
+
 ## Reading the report
 
 Every 10 seconds during the run, `loadgen` prints a progress line to stderr showing connected devices, requests completed so far, failed requests, and current interval throughput in Mbit/s:
@@ -146,6 +177,7 @@ OpenSASE loadgen report
   request latency: p50=2.80ms p95=4.60ms p99=7.90ms
   throughput:      12.34 Mbit/s (92550000 bytes)
   engine errors:   0
+  skipped slots:   0
 ```
 
 - **`devices`**: `requested` is `-devices`; `enrolled` counts devices that have an identity (reused or newly enrolled); `connected` counts devices where `TunnelConfig` and `StartDevice` succeeded; `failed` counts devices that errored during setup.
@@ -154,6 +186,7 @@ OpenSASE loadgen report
 - **`request latency`**: `p50`, `p95`, and `p99` latency of successful requests.
 - **`throughput`**: aggregate Mbit/s moved during the measurement window (`bytes * 8 / duration / 1e6`).
 - **`engine errors`**: count of `"error"` events emitted by `mobile.Engine` across all simulated devices (non-zero indicates background session, snapshot, renewal, or tunnel errors).
+- **`skipped slots`**: open-loop pacing slots skipped when workers fell behind `-rate` (JSON field `skipped_slots`).
 
 ## Release checklist
 

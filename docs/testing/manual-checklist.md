@@ -616,7 +616,11 @@ Run the load test before each release against the dev stack using `test/tools/lo
 4. Run `loadgen` in **upload** mode with 20 devices:
    - Without TLS inspection.
    - With TLS inspection enabled.
-5. Record the results in the table below and copy them to [Sizing](../operations/sizing.md#measured-results).
+5. Measure the added latency at half load with fixed-rate runs (see "Fixed-rate runs" in the loadgen README):
+   - Idle baseline: 1 latency device, `-rate 10`.
+   - Half load: 125 latency devices at `-rate 10`, while a second loadgen process (`-first` set to unused devices) downloads at 500 Mbit/s without TLS inspection or 150 Mbit/s with it.
+   - Added latency is the loaded p95 minus the idle p95.
+6. Record the results in the table below and copy them to [Sizing](../operations/sizing.md#measured-results).
 
 ### Pass criteria (ADR-0037)
 
@@ -640,8 +644,12 @@ On one Edge with 2 vCPU and 4 GB RAM:
 | 1.0.0-rc.5 | same, TLS inspection on | 25 | latency | | 1.31 ms | about 30,000 requests/s |
 | 1.0.0-rc.5 | same, TLS inspection on | 20 | download | 4222 Mbit/s | 134 ms per 1 MiB | 0 failed |
 | 1.0.0-rc.5 | same, TLS inspection on | 20 | upload | 2389 Mbit/s | 256 ms per 1 MiB | 0 failed |
+| 1.0.0-rc.5 | same | 1 | latency, 10 req/s | | 0.93 ms | idle baseline |
+| 1.0.0-rc.5 | same | 125 + 10 | latency 10 req/s + download | 503 Mbit/s | 0.86 ms | half load; added latency under 0.1 ms, pass |
+| 1.0.0-rc.5 | same, TLS inspection on | 1 | latency, 10 req/s | | 0.85 ms | idle baseline |
+| 1.0.0-rc.5 | same, TLS inspection on | 125 + 10 | latency 10 req/s + download | 151 Mbit/s | 0.49 ms | half load; no measurable added latency, pass |
 
-Latency is end to end (loadgen user-space stack, tunnel, Edge, origin), so it is an upper bound for the latency the Edge adds. Each latency device sends its next request as soon as the previous one ends, so these runs load the Edge far more than normal browsing. loadgen and the origin ran on the same 24-core host as the Edge.
+Latency is end to end (loadgen user-space stack, tunnel, Edge, origin), so it is an upper bound for the latency the Edge adds. Each latency device sends its next request as soon as the previous one ends, so these runs load the Edge far more than normal browsing. The fixed-rate half-load rows are the ones that check the ADR-0037 latency target; requests reuse kept-alive connections, as browsers do. loadgen and the origin ran on the same 24-core host as the Edge.
 
 ---
 

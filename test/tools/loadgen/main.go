@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
+	"math/rand/v2"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -61,9 +63,11 @@ type config struct {
 	keyFile     string
 	stateDir    string
 	devices     int
+	first       int
 	ramp        time.Duration
 	duration    time.Duration
 	concurrency int
+	rate        float64
 	target      string
 	targetURL   *url.URL
 	hostHeader  string
@@ -158,9 +162,11 @@ func parseFlags(args []string, getenv func(string) string) (config, error) {
 	fs.StringVar(&cfg.keyFile, "key-file", "", "file containing the provisioning key (required; read once, never logged)")
 	fs.StringVar(&cfg.stateDir, "state", defaultStateDir(getenv), "directory for simulated device state (mode 0700)")
 	fs.IntVar(&cfg.devices, "devices", 50, "number of simulated devices")
+	fs.IntVar(&cfg.first, "first", 1, "index of the first simulated device")
 	fs.DurationVar(&cfg.ramp, "ramp", 30*time.Second, "duration over which device starts are spread evenly")
 	fs.DurationVar(&cfg.duration, "duration", 60*time.Second, "measurement duration after the ramp")
 	fs.IntVar(&cfg.concurrency, "concurrency", 1, "concurrent requests per device")
+	fs.Float64Var(&cfg.rate, "rate", 0, "requests per second per worker (0 = closed-loop)")
 	fs.StringVar(&cfg.target, "target", defaultTarget, "target URL to request through the tunnel")
 	fs.StringVar(&cfg.hostHeader, "host", "", "TLS SNI and HTTP Host header override (defaults to example.com when targeting 198.51.100.10)")
 	fs.Var(&cfg.caFiles, "ca-file", "extra PEM CA bundle trusted for the target (repeatable)")
@@ -186,6 +192,9 @@ func parseFlags(args []string, getenv func(string) string) (config, error) {
 	if cfg.devices < 1 {
 		return config{}, errors.New("-devices must be >= 1")
 	}
+	if cfg.first < 1 {
+		return config{}, errors.New("-first must be >= 1")
+	}
 	if cfg.ramp < 0 {
 		return config{}, errors.New("-ramp must be >= 0")
 	}
@@ -194,6 +203,9 @@ func parseFlags(args []string, getenv func(string) string) (config, error) {
 	}
 	if cfg.concurrency < 1 {
 		return config{}, errors.New("-concurrency must be >= 1")
+	}
+	if cfg.rate < 0 || math.IsNaN(cfg.rate) || math.IsInf(cfg.rate, 0) {
+		return config{}, errors.New("-rate must be >= 0")
 	}
 	switch cfg.mode {
 	case modeLatency, modeDownload, modeUpload:
@@ -309,11 +321,85 @@ func buildRequestURL(base *url.URL, mode string, size int64) string {
 	return u.String()
 }
 
-func startDevice(ctx context.Context, idx int, cfg config, key string, tlsCfg *tls.Config, col *collector) (*simDevice, error) {
+type runCollector struct {
+	*collector
+	skippedSlots atomic.Int64
+}
+
+func newRunCollector(requested int) *runCollector {
+	return &runCollector{
+		collector: newCollector(requested),
+	}
+}
+
+func (c *runCollector) recordSkippedSlots(n int64) {
+	if n > 0 {
+		c.skippedSlots.Add(n)
+	}
+}
+
+type runReport struct {
+	Report
+	SkippedSlots int64 `json:"skipped_slots"`
+}
+
+func (c *runCollector) runReport(mode, target string, concurrency int, dur time.Duration) runReport {
+	return runReport{
+		Report:       c.report(mode, target, concurrency, dur),
+		SkippedSlots: c.skippedSlots.Load(),
+	}
+}
+
+func formatRunReportText(r runReport) string {
+	return FormatReportText(r.Report) + fmt.Sprintf("  skipped slots:   %d\n", r.SkippedSlots)
+}
+
+func formatRunReportJSON(r runReport) ([]byte, error) {
+	b, err := json.MarshalIndent(r, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+func deviceName(num int) string {
+	return fmt.Sprintf("dev-%04d", num)
+}
+
+func slotTime(t0 time.Time, rate float64, slot int64) time.Time {
+	return t0.Add(time.Duration(float64(slot) * float64(time.Second) / rate))
+}
+
+// nextPacedSlot computes when the next request should start on a fixed open-loop
+// schedule (t0 + slot/rate), the next slot index to use after it, and how many
+// missed slots were skipped because now is already past the scheduled start.
+// When rate <= 0, no waiting is performed and zero slots are skipped.
+func nextPacedSlot(t0, now time.Time, rate float64, slot int64) (startAt time.Time, nextSlot, skipped int64) {
+	if rate <= 0 || float64(time.Second)/rate < 1 {
+		return now, slot + 1, 0
+	}
+	scheduled := slotTime(t0, rate, slot)
+	if !now.After(scheduled) {
+		return scheduled, slot + 1, 0
+	}
+	m := int64(now.Sub(t0).Seconds() * rate)
+	if m < slot {
+		m = slot
+	}
+	for !slotTime(t0, rate, m+1).After(now) {
+		m++
+	}
+	for m > slot && slotTime(t0, rate, m).After(now) {
+		m--
+	}
+	return now, m + 1, m - slot
+}
+
+func startDevice(ctx context.Context, devNum int, cfg config, key string, tlsCfg *tls.Config, col *collector) (*simDevice, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	devName := fmt.Sprintf("dev-%04d", idx+1)
+	devName := deviceName(devNum)
 	devDir := filepath.Join(cfg.stateDir, devName)
 	plat := noopPlatform{errors: &col.engineErrors}
 
@@ -373,13 +459,40 @@ func startDevice(ctx context.Context, idx int, cfg config, key string, tlsCfg *t
 	}, nil
 }
 
-func runWorker(ctx context.Context, dev *simDevice, reqURL, hostHeader, mode string, size int64, col *collector, log *slog.Logger) {
+func runWorker(ctx context.Context, dev *simDevice, reqURL, hostHeader, mode string, size int64, rate float64, col *runCollector, log *slog.Logger) {
 	var latencies []time.Duration
 	defer func() {
 		col.addLatencies(latencies)
 	}()
 
+	var (
+		t0   time.Time
+		slot int64
+	)
+	if rate > 0 {
+		interval := float64(time.Second) / rate
+		jitter := time.Duration(rand.Float64() * interval) //nolint:gosec // G404: non-cryptographic jitter for request pacing
+		t0 = time.Now().Add(jitter)
+	}
+
 	for ctx.Err() == nil {
+		if rate > 0 {
+			now := time.Now()
+			var (
+				startAt time.Time
+				skipped int64
+			)
+			startAt, slot, skipped = nextPacedSlot(t0, now, rate, slot)
+			if skipped > 0 {
+				col.recordSkippedSlots(skipped)
+			}
+			if wait := startAt.Sub(now); wait > 0 {
+				if !waitContext(ctx, wait) {
+					return
+				}
+			}
+		}
+
 		reqCtx, cancel := context.WithTimeout(ctx, requestTimeout)
 		var (
 			req *http.Request
@@ -453,13 +566,22 @@ func runWorker(ctx context.Context, dev *simDevice, reqURL, hostHeader, mode str
 	}
 }
 
-func backoff(ctx context.Context, d time.Duration) {
+func waitContext(ctx context.Context, d time.Duration) bool {
+	if d <= 0 {
+		return ctx.Err() == nil
+	}
 	t := time.NewTimer(d)
 	defer t.Stop()
 	select {
 	case <-ctx.Done():
+		return false
 	case <-t.C:
+		return ctx.Err() == nil
 	}
+}
+
+func backoff(ctx context.Context, d time.Duration) {
+	waitContext(ctx, d)
 }
 
 func runProgress(ctx context.Context, col *collector, w io.Writer) {
@@ -501,14 +623,14 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 	}
 
 	reqURL := buildRequestURL(cfg.targetURL, cfg.mode, cfg.size)
-	col := newCollector(cfg.devices)
+	col := newRunCollector(cfg.devices)
 
 	progressCtx, progressCancel := context.WithCancel(context.Background())
 	var progressWG sync.WaitGroup
 	progressWG.Add(1)
 	go func() {
 		defer progressWG.Done()
-		runProgress(progressCtx, col, stderr)
+		runProgress(progressCtx, col.collector, stderr)
 	}()
 
 	var (
@@ -535,13 +657,13 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 			break
 		}
 		connectWG.Add(1)
-		go func(idx int) {
+		go func(devNum int) {
 			defer connectWG.Done()
-			dev, err := startDevice(ctx, idx, cfg, key, tlsCfg, col)
+			dev, err := startDevice(ctx, devNum, cfg, key, tlsCfg, col.collector)
 			if err != nil {
 				if ctx.Err() == nil || !errors.Is(err, ctx.Err()) {
 					col.recordDeviceFailed()
-					log.Error("device start failed", "device", fmt.Sprintf("dev-%04d", idx+1), "err", err)
+					log.Error("device start failed", "device", deviceName(devNum), "err", err)
 				}
 				return
 			}
@@ -553,7 +675,7 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 			}
 			devices = append(devices, dev)
 			devMu.Unlock()
-		}(i)
+		}(cfg.first + i)
 	}
 
 	connectDone := make(chan struct{})
@@ -581,7 +703,7 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 					workWG.Add(1)
 					go func(d *simDevice) {
 						defer workWG.Done()
-						runWorker(measureCtx, d, reqURL, cfg.hostHeader, cfg.mode, cfg.size, col, log)
+						runWorker(measureCtx, d, reqURL, cfg.hostHeader, cfg.mode, cfg.size, cfg.rate, col, log)
 					}(dev)
 				}
 			}
@@ -612,15 +734,15 @@ func run(ctx context.Context, stopSignals context.CancelFunc, cfg config, log *s
 	}
 	stopWG.Wait()
 
-	rep := col.report(cfg.mode, reqURL, cfg.concurrency, measureDur)
+	rep := col.runReport(cfg.mode, reqURL, cfg.concurrency, measureDur)
 	if cfg.jsonOut {
-		b, err := FormatReportJSON(rep)
+		b, err := formatRunReportJSON(rep)
 		if err != nil {
 			return fmt.Errorf("encode JSON report: %w", err)
 		}
 		_, err = stdout.Write(b)
 		return err
 	}
-	_, err = io.WriteString(stdout, FormatReportText(rep))
+	_, err = io.WriteString(stdout, formatRunReportText(rep))
 	return err
 }

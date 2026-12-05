@@ -21,6 +21,8 @@ These are release targets, not guarantees on every host. They are checked before
 | 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 20 | download | 4874 Mbit/s | | without TLS inspection |
 | 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 20 | download | 4222 Mbit/s | | with TLS inspection |
 | 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 125 | latency | 10 Mbit/s | 8.92 ms | with TLS inspection, about 26,000 requests/s |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 125 + 10 | half load, fixed rate | 503 Mbit/s | 0.86 ms | without TLS inspection; idle p95 0.93 ms |
+| 1.0.0-rc.5 | 2 vCPU, 4 GB (container limit) | 125 + 10 | half load, fixed rate | 151 Mbit/s | 0.49 ms | with TLS inspection; idle p95 0.85 ms |
 
 Full results and method: [manual checklist, load test](../testing/manual-checklist.md#load-test-adr-0037). Latency is measured end to end on one host; the origin is on the local network, so real deployments add Internet latency.
 

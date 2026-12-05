@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-06
+
+First stable release. It ships the `1.0.0-rc.5` code, which passed the manual checklist on
+Debian, Fedora, Arch, Windows and Android and met the ADR-0037 performance targets.
+
+### Added
+
+- `loadgen -rate` (fixed request rate per device, skipped slots reported) and `-first` (device
+  index offset), used to measure the ADR-0037 latency target at half load.
+
+### Upgrade notes
+
+- Windows: the MSI of a `1.0.0-rc.N` build has the same Windows Installer version (`1.0.0`).
+  Uninstall the release candidate before you install `1.0.0`.
+
 ## [1.0.0-rc.5] - 2026-12-04
 
 ### Added
@@ -123,7 +138,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...v1.0.0
 [1.0.0-rc.5]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.3...v1.0.0-rc.4
 [1.0.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.2...v1.0.0-rc.3

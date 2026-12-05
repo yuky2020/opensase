@@ -144,6 +144,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
+          flutter-version: 3.50.0
           cache: true
 
       - name: Build Windows desktop app
@@ -208,6 +210,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
+          flutter-version: 3.50.0
           cache: true
 
       - name: Test and build Linux desktop app
@@ -319,6 +323,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
+          flutter-version: 3.50.0
           cache: true
 
       - name: Flutter analyze and test
@@ -346,6 +352,8 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
+          flutter-version: 3.50.0
           cache: true
 
       - name: Analyze, test and build

@@ -97,7 +97,7 @@ docker run -d --name opensase --restart unless-stopped \
   -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
   -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
   -v opensase-data:/data \
-  ghcr.io/yuky2020/opensase-quickstart:1.0.2
+  ghcr.io/yuky2020/opensase-quickstart:1.0.3
 ```
 
 Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
@@ -201,7 +201,7 @@ flowchart LR
 | **CLI** | Admin and diagnostics (`opensasectl`, including `pq-check`) | `cmd/opensasectl` |
 
 > [!NOTE]
-> **Stable release (`1.0.2`, 2026-12-06).**
+> **Stable release (`1.0.3`, 2026-12-06).**
 > Every release is tested against CI and the [manual release checklist](docs/testing/manual-checklist.md).
 > Only the latest release is supported with fixes and security updates ([ADR-0038](docs/adr/0038-release-and-support-policy.md), [`SECURITY.md`](SECURITY.md)).
 
@@ -354,7 +354,7 @@ Everything below is also published as a searchable site at
 
 ## Roadmap
 
-Version 1.0.2 is released. The v1.0 plan is closed: see [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36)
+Version 1.0.3 is released. The v1.0 plan is closed: see [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36)
 for the decisions behind it. Planned work and known issues are tracked as
 [GitHub issues](https://github.com/yuky2020/opensase/issues). Open items:
 

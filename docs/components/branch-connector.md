@@ -9,7 +9,7 @@ It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) (
 ## Two ways to run it
 
 !!! note
-    The `opensase-branch` image is published from the first release after 1.0.2. Until then, run the binary or build the image yourself: `docker build -t opensase-branch -f deploy/release/Dockerfile.branch .`
+    The `opensase-branch` image is published from release 1.0.3 (`linux/amd64` and `linux/arm64`). To build it yourself: `docker build -t opensase-branch -f deploy/release/Dockerfile.branch .`
 
 Both methods run the same `opensase-client` binary and flags underneath and are equally supported:
 

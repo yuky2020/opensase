@@ -14,20 +14,20 @@ signed: see [Verify a download](verify.md).
     A `1.0.0-rc.N` MSI has the same Windows Installer version as `1.0.0`. Uninstall the
     release candidate before you install `1.0.0` or later.
 
-## Latest: v1.0.2
+## Latest: v1.0.3
 
-[Release notes and files](https://github.com/yuky2020/opensase/releases/tag/v1.0.2){ .md-button .md-button--primary }
+[Release notes and files](https://github.com/yuky2020/opensase/releases/tag/v1.0.3){ .md-button .md-button--primary }
 [All releases](https://github.com/yuky2020/opensase/releases){ .md-button }
 
 ### Clients
 
 | Platform | File | Notes |
 |---|---|---|
-| Windows (x64) | [`opensase-1.0.2-x64.msi`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-x64.msi) | Installs the `OpenSASE` service, Wintun, the desktop app and `opensase-cli.exe`. Not code-signed yet: SmartScreen warns. |
-| Debian, Ubuntu (amd64) | [`opensase_1.0.2_amd64.deb`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase_1.0.2_amd64.deb) | Installs the `opensased` service, the `opensase` group, the `opensase` CLI and the desktop app (`opensase-app`). `sudo apt install ./opensase_1.0.2_amd64.deb` |
-| Fedora (x86_64) | [`opensase-1.0.2-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.2-1.x86_64.rpm` |
-| Arch Linux (x86_64) | [`opensase-1.0.2-1-x86_64.pkg.tar.zst`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-1-x86_64.pkg.tar.zst) | Same contents as the `.deb`. `sudo pacman -U ./opensase-1.0.2-1-x86_64.pkg.tar.zst` |
-| Android | [`opensase-1.0.2-android.apk`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-android.apk) | Signed with the project's release key. |
+| Windows (x64) | [`opensase-1.0.3-x64.msi`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-x64.msi) | Installs the `OpenSASE` service, Wintun, the desktop app and `opensase-cli.exe`. Not code-signed yet: SmartScreen warns. |
+| Debian, Ubuntu (amd64) | [`opensase_1.0.3_amd64.deb`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase_1.0.3_amd64.deb) | Installs the `opensased` service, the `opensase` group, the `opensase` CLI and the desktop app (`opensase-app`). `sudo apt install ./opensase_1.0.3_amd64.deb` |
+| Fedora (x86_64) | [`opensase-1.0.3-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.3-1.x86_64.rpm` |
+| Arch Linux (x86_64) | [`opensase-1.0.3-1-x86_64.pkg.tar.zst`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-1-x86_64.pkg.tar.zst) | Same contents as the `.deb`. `sudo pacman -U ./opensase-1.0.3-1-x86_64.pkg.tar.zst` |
+| Android | [`opensase-1.0.3-android.apk`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-android.apk) | Signed with the project's release key. |
 
 Android cannot update an older debug-signed build with a release-signed
 one: uninstall the debug build first (this removes its enrolment; enrol again afterwards).
@@ -36,14 +36,15 @@ See [Client](components/client.md) for enrolment and how the desktop daemon work
 
 ### Server components (container images)
 
-Images for `linux/amd64`, tagged with the version and `latest`:
+Images for `linux/amd64` (the Branch Connector also for `linux/arm64`), tagged with the version and `latest`:
 
 ```bash
-docker pull ghcr.io/yuky2020/opensase-quickstart:1.0.2     # all in one: Control Plane + Edge, trials only
-docker pull ghcr.io/yuky2020/opensase-controlplane:1.0.2   # Control Plane + admin portal
-docker pull ghcr.io/yuky2020/opensase-edge:1.0.2           # Edge
-docker pull ghcr.io/yuky2020/opensase-connector:1.0.2      # Connector (ZTNA)
-docker pull ghcr.io/yuky2020/opensase-ocr:1.0.2            # optional OCR service for DLP
+docker pull ghcr.io/yuky2020/opensase-quickstart:1.0.3     # all in one: Control Plane + Edge, trials only
+docker pull ghcr.io/yuky2020/opensase-controlplane:1.0.3   # Control Plane + admin portal
+docker pull ghcr.io/yuky2020/opensase-edge:1.0.3           # Edge
+docker pull ghcr.io/yuky2020/opensase-connector:1.0.3      # Connector (ZTNA)
+docker pull ghcr.io/yuky2020/opensase-branch:1.0.3         # Branch Connector (branch office gateway)
+docker pull ghcr.io/yuky2020/opensase-ocr:1.0.3            # optional OCR service for DLP
 ```
 
 See [Quick start (all in one)](containers.md#quick-start-all-in-one) to run the Control Plane and Edge in a single container for trials. [Run the container images](containers.md) explains the first setup (PKI and first tenant) and a
@@ -53,14 +54,14 @@ See [Quick start (all in one)](containers.md#quick-start-all-in-one) to run the 
 
 | Platform | File | Contents |
 |---|---|---|
-| Linux amd64 | [`opensase-1.0.2-linux-amd64.tar.gz`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-linux-amd64.tar.gz) | controlplane, edge, connector, opensasectl, opensase-client, opensased, opensase (CLI) |
-| Linux arm64 | [`opensase-1.0.2-linux-arm64.tar.gz`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-linux-arm64.tar.gz) | the same for arm64 |
-| Windows amd64 | [`opensase-1.0.2-windows-amd64.zip`](https://github.com/yuky2020/opensase/releases/download/v1.0.2/opensase-1.0.2-windows-amd64.zip) | opensasectl, opensase-client, opensased, opensase (CLI) |
+| Linux amd64 | [`opensase-1.0.3-linux-amd64.tar.gz`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-linux-amd64.tar.gz) | controlplane, edge, connector, opensasectl, opensase-client, opensased, opensase (CLI) |
+| Linux arm64 | [`opensase-1.0.3-linux-arm64.tar.gz`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-linux-arm64.tar.gz) | the same for arm64 |
+| Windows amd64 | [`opensase-1.0.3-windows-amd64.zip`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-windows-amd64.zip) | opensasectl, opensase-client, opensased, opensase (CLI) |
 
 ## Verify a download
 
 ```bash
-curl -LO https://github.com/yuky2020/opensase/releases/download/v1.0.2/SHA256SUMS
+curl -LO https://github.com/yuky2020/opensase/releases/download/v1.0.3/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
 ```
 

@@ -6,12 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-06
+
 ### Added
 
-- Branch Connector: container image `opensase-branch` that runs the Linux client's gateway mode
-  for branch office subnets, configured with `OPENSASE_*` environment variables (ADR-0040). The
-  `opensase-client -gateway` binary stays a supported way to run it. Guide:
-  `docs/components/branch-connector.md`, example in `deploy/branch/`.
+- Branch Connector: container image `opensase-branch` (amd64 and arm64) that runs the Linux
+  client's gateway mode for branch office subnets, configured with `OPENSASE_*` environment
+  variables (ADR-0040). The `opensase-client -gateway` binary stays a supported way to run it.
+  Guide: `docs/components/branch-connector.md`, example in `deploy/branch/`.
+- Desktop app: layout for wide windows, with side navigation from 840 px and a readable content
+  width, plus keyboard shortcuts (Ctrl+1..N for the sections, Ctrl+, for Settings).
+- Desktop app: "Start at login" in Settings starts the app hidden in the system tray (Linux XDG
+  autostart, Windows per-user Run key).
+
+### Fixed
+
+- Desktop app: "Sign in with your organisation (SSO)" enrolment did nothing. It now opens the
+  browser and receives the key on a loopback address, like `opensase enroll -sso`.
+- Desktop app: the "Today" counters no longer drop to zero between statistics updates.
+- Desktop and Android app: About shows the release version instead of 0.1.0.
 
 ## [1.0.2] - 2026-12-06
 

@@ -140,7 +140,7 @@ Gateway mode installs dedicated firewall rules so forwarded traffic from `OPENSA
 
 ## Limits today
 
-The following items are tracked for 1.x:
+The following items are tracked for 1.x ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md), proposed):
 
 - One connector per site (no active/passive HA pair yet).
 - All LAN traffic carries the connector's device identity.

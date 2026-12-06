@@ -166,6 +166,7 @@ nav:
       - "0038 Release and support policy": adr/0038-release-and-support-policy.md
       - "0039 Per-tenant data retention": adr/0039-per-tenant-retention.md
       - "0040 Branch Connector packaging": adr/0040-branch-connector-packaging.md
+      - "0041 Branch sites and HA (proposed)": adr/0041-branch-sites-ha-per-host-policy.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

@@ -354,12 +354,12 @@ Everything below is also published as a searchable site at
 
 ## Roadmap
 
-Planned work and known issues are tracked as [GitHub issues](https://github.com/yuky2020/opensase/issues),
-with [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36) as the living plan.
-Open items:
+Version 1.0.0 is released. The v1.0 plan is closed: see [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36)
+for the decisions behind it. Planned work and known issues are tracked as
+[GitHub issues](https://github.com/yuky2020/opensase/issues). Open items:
 
 - iOS client ([#30](https://github.com/yuky2020/opensase/issues/30)).
-- Desktop HiDPI scaling on Wayland ([#32](https://github.com/yuky2020/opensase/issues/32)).
+- Linux desktop app on the NVIDIA EGL driver: the launcher uses Mesa EGL as a workaround; upstream report pending ([#32](https://github.com/yuky2020/opensase/issues/32)).
 
 ## Contributing and security
 

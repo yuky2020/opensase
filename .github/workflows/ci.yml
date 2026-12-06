@@ -221,6 +221,7 @@ jobs:
         # The release refuses a dirty tree; catch regenerated files (l10n) here first.
         run: |
           if git status --porcelain --untracked-files=all | grep .; then
+            git diff
             echo "::error::flutter build changed tracked files; commit the regenerated files"
             exit 1
           fi

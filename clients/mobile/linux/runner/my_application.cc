@@ -80,6 +80,8 @@ static void my_application_activate(GApplication* application) {
                    self);
   g_signal_connect(window, "destroy", G_CALLBACK(window_destroy_cb), self);
   gtk_window_set_default_size(window, 1280, 720);
+  // Smallest size the layout supports.
+  gtk_widget_set_size_request(GTK_WIDGET(window), 420, 560);
 
   // If you want to use a header bar, uncomment the following lines.
   // Header bars are commonly used in GNOME based desktop environments and

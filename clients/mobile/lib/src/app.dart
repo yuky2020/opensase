@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -141,59 +142,97 @@ class OpenSaseApp extends ConsumerWidget {
   }
 }
 
-/// Bottom navigation shell for the five main sections; Stats and Settings in the app bar.
+typedef _NavDestination = ({IconData icon, IconData selectedIcon, String label});
+
+List<_NavDestination> _navDestinations(AppLocalizations l) => [
+  (icon: Icons.home_outlined, selectedIcon: Icons.home, label: l.navHome),
+  if (!isDesktop) (icon: Icons.apps_outlined, selectedIcon: Icons.apps, label: l.navApps),
+  (icon: Icons.rule_outlined, selectedIcon: Icons.rule, label: l.navRules),
+  (icon: Icons.dns_outlined, selectedIcon: Icons.dns, label: l.navDns),
+  (icon: Icons.list_alt_outlined, selectedIcon: Icons.list_alt, label: l.navActivity),
+];
+
+/// Adaptive navigation shell (rail on wide windows, bottom bar on narrow); Stats and Settings in the app bar.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
+
+  static const _digitKeys = [
+    LogicalKeyboardKey.digit1,
+    LogicalKeyboardKey.digit2,
+    LogicalKeyboardKey.digit3,
+    LogicalKeyboardKey.digit4,
+    LogicalKeyboardKey.digit5,
+  ];
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final titles = ['OpenSASE', if (!isDesktop) l.navApps, l.navRules, l.navDns, l.navActivity];
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(titles[shell.currentIndex]),
-        actions: [
-          IconButton(icon: const Icon(Icons.insights), tooltip: l.navStats, onPressed: () => context.push('/stats')),
-          IconButton(
-            icon: const Icon(Icons.settings),
-            tooltip: l.navSettings,
-            onPressed: () => context.push('/settings'),
+    final destinations = _navDestinations(l);
+    final width = MediaQuery.sizeOf(context).width;
+    final wide = width >= 840;
+    final extended = width >= 1200;
+    void onSelect(int i) => shell.goBranch(i, initialLocation: i == shell.currentIndex);
+    final content = ContentWidth(child: shell);
+
+    return CallbackShortcuts(
+      bindings: {
+        for (var i = 0; i < destinations.length && i < _digitKeys.length; i++)
+          SingleActivator(_digitKeys[i], control: true): () => shell.goBranch(i),
+        const SingleActivator(LogicalKeyboardKey.comma, control: true): () => context.push('/settings'),
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(titles[shell.currentIndex]),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.insights),
+                tooltip: l.navStats,
+                onPressed: () => context.push('/stats'),
+              ),
+              IconButton(
+                icon: const Icon(Icons.settings),
+                tooltip: l.navSettings,
+                onPressed: () => context.push('/settings'),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
-        destinations: [
-          NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home),
-            label: l.navHome,
-          ),
-          if (!isDesktop)
-            NavigationDestination(
-              icon: const Icon(Icons.apps_outlined),
-              selectedIcon: const Icon(Icons.apps),
-              label: l.navApps,
-            ),
-          NavigationDestination(
-            icon: const Icon(Icons.rule_outlined),
-            selectedIcon: const Icon(Icons.rule),
-            label: l.navRules,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.dns_outlined),
-            selectedIcon: const Icon(Icons.dns),
-            label: l.navDns,
-          ),
-          NavigationDestination(
-            icon: const Icon(Icons.list_alt_outlined),
-            selectedIcon: const Icon(Icons.list_alt),
-            label: l.navActivity,
-          ),
-        ],
+          body: wide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      extended: extended,
+                      labelType: extended ? NavigationRailLabelType.none : NavigationRailLabelType.all,
+                      selectedIndex: shell.currentIndex,
+                      onDestinationSelected: onSelect,
+                      destinations: [
+                        for (final d in destinations)
+                          NavigationRailDestination(
+                            icon: Icon(d.icon),
+                            selectedIcon: Icon(d.selectedIcon),
+                            label: Text(d.label),
+                          ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(child: content),
+                  ],
+                )
+              : content,
+          bottomNavigationBar: wide
+              ? null
+              : NavigationBar(
+                  selectedIndex: shell.currentIndex,
+                  onDestinationSelected: onSelect,
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon), label: d.label),
+                  ],
+                ),
+        ),
       ),
     );
   }
@@ -207,6 +246,6 @@ class _Page extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(title)),
-    body: child,
+    body: ContentWidth(child: child),
   );
 }

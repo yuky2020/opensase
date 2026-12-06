@@ -283,6 +283,23 @@ class Fmt {
   static String endpoint(String ip, int port) => ip.contains(':') ? '[$ip]:$port' : '$ip:$port';
 }
 
+/// Keeps cards and lists readable on wide desktop windows.
+class ContentWidth extends StatelessWidget {
+  const ContentWidth({super.key, required this.child, this.maxWidth = 960});
+
+  final Widget child;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: child,
+    ),
+  );
+}
+
 /// Friendly banner displayed on desktop platforms when the daemon is unreachable.
 class DaemonUnreachableBanner extends StatelessWidget {
   const DaemonUnreachableBanner({super.key});

@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-06
+
+### Fixed
+
+- Linux desktop app: on GPU drivers without `glBlitFramebuffer` (the NVIDIA proprietary driver
+  among them) only the bottom-left quarter of the window was drawn (#32). The app is now built
+  with Flutter 3.50.2, which fixes the upstream defect (flutter/flutter#195885). The `opensase-app`
+  launcher still prefers Mesa EGL; set `OPENSASE_GL=native` to use the default driver.
+
 ## [1.0.1] - 2026-12-06
 
 ### Fixed
@@ -148,7 +157,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/yuky2020/opensase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/yuky2020/opensase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...v1.0.0
 [1.0.0-rc.5]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...v1.0.0-rc.5

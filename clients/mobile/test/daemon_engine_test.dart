@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opensase/src/engine/daemon_engine.dart';
@@ -208,5 +209,31 @@ void main() {
       // Verifies resume
       expect(receivedEvents.any((e) => e.kind == 'state' && e.payload == '{"state":"reconnected"}'), isTrue);
     });
+
+    test('openBrowser invokes xdg-open on Linux and throws on non-zero exit code', () async {
+      final transport = FakeTransport();
+      final launched = <({String executable, List<String> args})>[];
+      var exitCode = 0;
+
+      final engine = DaemonEngine(
+        transport,
+        runProcess: (executable, args) async {
+          launched.add((executable: executable, args: args));
+          return ProcessResult(0, exitCode, '', '');
+        },
+      );
+
+      const url = 'https://cp.example.com/v1/enroll/oidc/acme/start';
+      await engine.openBrowser(url);
+      expect(launched, hasLength(1));
+      expect(launched.single.executable, 'xdg-open');
+      expect(launched.single.args, [url]);
+
+      exitCode = 1;
+      await expectLater(
+        () => engine.openBrowser(url),
+        throwsA(isA<EngineException>().having((e) => e.message, 'message', 'Could not open the browser')),
+      );
+    }, skip: !Platform.isLinux);
   });
 }

@@ -1355,6 +1355,12 @@ abstract class AppLocalizations {
   /// **'Single sign-on failed: session expired or invalid state'**
   String get onboardingSsoError;
 
+  /// Status message shown while waiting for the user to finish SSO sign-in in the desktop browser
+  ///
+  /// In en, this message translates to:
+  /// **'Finish signing in in your browser…'**
+  String get onboardingSsoWaiting;
+
   /// No description provided for @onboardingOrKey.
   ///
   /// In en, this message translates to:

@@ -14,11 +14,13 @@ class DaemonEngine implements Engine {
     this.transport, {
     this.initialBackoff = const Duration(seconds: 1),
     this.maxBackoff = const Duration(seconds: 30),
-  });
+    Future<ProcessResult> Function(String executable, List<String> args)? runProcess,
+  }) : _runProcess = runProcess ?? Process.run;
 
   final DaemonTransport transport;
   final Duration initialBackoff;
   final Duration maxBackoff;
+  final Future<ProcessResult> Function(String executable, List<String> args) _runProcess;
 
   StreamController<EngineEvent>? _eventController;
   StreamSubscription<String>? _sseSub;
@@ -165,8 +167,18 @@ class DaemonEngine implements Engine {
   Future<void> openVpnSettings() async {}
 
   @override
-  Future<void> openBrowser(String url) {
-    throw UnsupportedError('desktop uses opensase enroll -sso');
+  Future<void> openBrowser(String url) async {
+    final ProcessResult result;
+    if (Platform.isLinux) {
+      result = await _runProcess('xdg-open', [url]);
+    } else if (Platform.isWindows) {
+      result = await _runProcess('rundll32', ['url.dll,FileProtocolHandler', url]);
+    } else {
+      throw const EngineException('Opening a browser is not supported on this platform');
+    }
+    if (result.exitCode != 0) {
+      throw const EngineException('Could not open the browser');
+    }
   }
 
   @override

@@ -681,6 +681,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get onboardingSsoError => 'Single sign-on failed: session expired or invalid state';
 
   @override
+  String get onboardingSsoWaiting => 'Finish signing in in your browser…';
+
+  @override
   String get onboardingOrKey => 'or enter a provisioning key';
 
   @override

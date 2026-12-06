@@ -211,6 +211,7 @@
   "onboardingSsoTenantInvalid": "Sono consentiti solo lettere minuscole, numeri e trattini",
   "onboardingSsoButton": "Accedi",
   "onboardingSsoError": "Accesso Single Sign-On non riuscito: sessione scaduta o stato non valido",
+  "onboardingSsoWaiting": "Completa l'accesso nel browser…",
   "onboardingOrKey": "oppure inserisci una chiave di provisioning",
   "postureAttention": "Il dispositivo richiede attenzione",
   "postureHintOsVersion": "Aggiorna Android",

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/core_state.dart';
+import '../data/desktop_sso.dart';
 import '../data/enrollment_code.dart';
 import '../data/sso_pending.dart';
 import '../engine/engine.dart';
@@ -28,6 +29,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _ssoUrl = TextEditingController(text: defaultControlUrl);
   final _ssoTenant = TextEditingController();
   bool _busy = false;
+  bool _ssoWaiting = false;
   bool _codeInvalid = false;
   bool _codeApplied = false;
   bool _urlInvalid = false;
@@ -138,6 +140,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final tenantPattern = RegExp(r'^[a-z0-9-]+$');
     if (!tenantPattern.hasMatch(tenant)) {
       setState(() => _ssoTenantInvalid = true);
+      return;
+    }
+
+    if (isDesktop) {
+      setState(() {
+        _busy = true;
+        _error = null;
+        _ssoWaiting = true;
+      });
+      try {
+        final key = await desktopSsoKey(controlUrl: url, tenant: tenant, openUrl: ref.read(engineProvider).openBrowser);
+        if (!mounted) return;
+        final deviceName = _name.text.trim().isNotEmpty ? _name.text.trim() : defaultDeviceName;
+        await ref.read(coreProvider.notifier).enroll(url, key, deviceName);
+        if (mounted) {
+          _key.clear();
+          _code.clear();
+        }
+      } on EngineException catch (e) {
+        if (mounted) setState(() => _error = e.message);
+      } finally {
+        if (mounted) {
+          setState(() {
+            _busy = false;
+            _ssoWaiting = false;
+          });
+        }
+      }
       return;
     }
 
@@ -270,6 +300,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     label: Text(l.onboardingSsoButton),
                   ),
                 ),
+                if (_ssoWaiting) ...[
+                  const SizedBox(height: 12),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(l.onboardingSsoWaiting)),
+                    ],
+                  ),
+                ],
               ],
             ),
             Padding(

@@ -4,14 +4,14 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Builds the SSO start URL opened in the system browser.
-String buildSsoStartUrl(String controlUrl, String tenant, String state) {
+String buildSsoStartUrl(String controlUrl, String tenant, String state, {String returnTo = 'opensase://enroll'}) {
   final uri = Uri.parse(controlUrl).removeFragment();
   final basePath = uri.path.endsWith('/') ? uri.path.substring(0, uri.path.length - 1) : uri.path;
   final encodedTenant = Uri.encodeComponent(tenant);
   final startPath = '$basePath/v1/enroll/oidc/$encodedTenant/start';
 
   final qp = Map<String, String>.of(uri.queryParameters);
-  qp['return_to'] = 'opensase://enroll';
+  qp['return_to'] = returnTo;
   qp['state'] = state;
 
   return uri.replace(path: startPath, queryParameters: qp).toString();

@@ -683,6 +683,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get onboardingSsoError => 'Accesso Single Sign-On non riuscito: sessione scaduta o stato non valido';
 
   @override
+  String get onboardingSsoWaiting => 'Completa l\'accesso nel browser…';
+
+  @override
   String get onboardingOrKey => 'oppure inserisci una chiave di provisioning';
 
   @override

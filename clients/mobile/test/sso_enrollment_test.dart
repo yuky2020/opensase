@@ -6,6 +6,7 @@ import 'package:opensase/src/data/sso_pending.dart';
 import 'package:opensase/src/data/user_layer_store.dart';
 import 'package:opensase/src/engine/fake_engine.dart';
 import 'package:opensase/src/l10n/app_localizations.dart';
+import 'package:opensase/src/platform_info.dart';
 import 'package:opensase/src/ui/common.dart';
 import 'package:opensase/src/ui/onboarding_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -127,6 +128,11 @@ void main() {
   });
 
   group('SSO onboarding form and link handling', () {
+    // These tests cover the deep-link flow of the phone app; desktop uses a loopback
+    // redirect instead (test/desktop_sso_test.dart).
+    setUp(() => isDesktopOverride = false);
+    tearDown(() => isDesktopOverride = null);
+
     testWidgets('SSO form builds the right start URL and calls openBrowser', (t) async {
       final e = FakeEngine(liveTraffic: false);
       await t.pumpWidget(host(e));

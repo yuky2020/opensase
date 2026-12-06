@@ -107,7 +107,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Build admin portal
@@ -366,7 +366,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Build Windows desktop app
@@ -429,7 +429,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Build Linux desktop app
@@ -527,7 +527,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       # Release signing (issue #82). The keystore exists only in RUNNER_TEMP for this job and

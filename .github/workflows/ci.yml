@@ -145,7 +145,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Build Windows desktop app
@@ -211,11 +211,15 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Test and build Linux desktop app
         run: cd clients/mobile && flutter test && flutter build linux --release
+
+      - name: Check generated files are committed
+        # The release refuses a dirty tree; catch regenerated files (l10n) here first.
+        run: git status --porcelain --untracked-files=all -- . ':!clients/mobile/build' | (! grep .) || { git status --porcelain; echo "::error::flutter build changed tracked files: commit the regenerated files"; exit 1; }
 
       - name: Upload Linux desktop app
         uses: actions/upload-artifact@v7
@@ -324,7 +328,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Flutter analyze and test
@@ -353,7 +357,7 @@ jobs:
         with:
           channel: stable
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
-          flutter-version: 3.50.0
+          flutter-version: 3.50.2
           cache: true
 
       - name: Analyze, test and build

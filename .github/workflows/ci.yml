@@ -219,7 +219,11 @@ jobs:
 
       - name: Check generated files are committed
         # The release refuses a dirty tree; catch regenerated files (l10n) here first.
-        run: git status --porcelain --untracked-files=all -- . ':!clients/mobile/build' | (! grep .) || { git status --porcelain; echo "::error::flutter build changed tracked files: commit the regenerated files"; exit 1; }
+        run: |
+          if git status --porcelain --untracked-files=all | grep .; then
+            echo "::error::flutter build changed tracked files; commit the regenerated files"
+            exit 1
+          fi
 
       - name: Upload Linux desktop app
         uses: actions/upload-artifact@v7

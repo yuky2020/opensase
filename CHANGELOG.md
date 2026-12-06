@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Branch Connector: container image `opensase-branch` that runs the Linux client's gateway mode
+  for branch office subnets, configured with `OPENSASE_*` environment variables (ADR-0040). The
+  `opensase-client -gateway` binary stays a supported way to run it. Guide:
+  `docs/components/branch-connector.md`, example in `deploy/branch/`.
+
 ## [1.0.2] - 2026-12-06
 
 ### Fixed

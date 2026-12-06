@@ -12,6 +12,8 @@ that the workloads use as their default route:
 opensase-client -gateway 10.30.0.0/24 -enroll -control https://cp:9443 -key-file /run/secrets/pk -state /var/lib/opensase-gw
 ```
 
+For branch offices, see [Branch Connector](branch-connector.md) (packaged image).
+
 - The gateway enrolls as a device of a service user. The workloads get that user's policy, enforced
   on the gateway and at the Edge.
 - Subnet traffic is NATed into the PQ WireGuard tunnel, with TCP MSS clamped.

@@ -125,6 +125,7 @@ nav:
       - Client: components/client.md
       - Connector: components/connector.md
       - Workload Gateway: components/workload-gateway.md
+      - Branch Connector: components/branch-connector.md
       - Admin portal: components/admin-portal.md
       - Policy engine: components/policy-engine.md
       - SWG: components/swg.md
@@ -164,6 +165,7 @@ nav:
       - "0037 Performance targets": adr/0037-performance-targets.md
       - "0038 Release and support policy": adr/0038-release-and-support-policy.md
       - "0039 Per-tenant data retention": adr/0039-per-tenant-retention.md
+      - "0040 Branch Connector packaging": adr/0040-branch-connector-packaging.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

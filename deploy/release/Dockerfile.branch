@@ -1,0 +1,25 @@
+ARG VERSION=dev
+
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -ldflags="-s -w" -o /out/opensase-client ./cmd/opensase-client
+
+FROM alpine:3.22
+ARG VERSION
+LABEL org.opencontainers.image.source="https://github.com/yuky2020/opensase" \
+      org.opencontainers.image.version="${VERSION}" \
+      org.opencontainers.image.licenses="Apache-2.0" \
+      org.opencontainers.image.title="OpenSASE Branch Connector" \
+      org.opencontainers.image.description="OpenSASE Branch Connector: routes branch office subnets into the post-quantum tunnel to an Edge"
+RUN apk add --no-cache iptables ip6tables iproute2 nftables ca-certificates
+COPY --from=build /out/opensase-client /usr/local/bin/opensase-client
+COPY deploy/release/branch/entrypoint.sh /usr/local/bin/branch-entrypoint.sh
+RUN chmod 0755 /usr/local/bin/branch-entrypoint.sh && \
+    mkdir -p /var/lib/opensase-branch
+VOLUME /var/lib/opensase-branch
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s CMD wget -q -O /dev/null http://127.0.0.1:8080/healthz || exit 1
+ENTRYPOINT ["/usr/local/bin/branch-entrypoint.sh"]

@@ -384,6 +384,12 @@ jobs:
           OPENSASE_ADMIN_TOKEN: build-only
         run: docker compose --profile e2e --profile av build
 
+      - name: Build the Branch Connector image
+        run: |
+          docker build -q -t opensase-branch:ci -f deploy/release/Dockerfile.branch .
+          docker run --rm --entrypoint /bin/sh opensase-branch:ci -c 'opensase-client -h >/dev/null 2>&1; test -x /usr/local/bin/branch-entrypoint.sh'
+          ! docker run --rm opensase-branch:ci
+
   helm:
     name: Helm charts (kind)
     runs-on: ubuntu-latest

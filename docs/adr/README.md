@@ -39,3 +39,4 @@ Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-
 | 0037 | Performance targets | **Accepted** (2026-12-04) | 1.0 Edge targets (2 vCPU, 4 GB RAM: 250 devices, 1 Gbit/s plain / 300 Mbit/s inspected, <5 ms p95); CI benchmark gate (median, >20% fails); pre-release loadgen test |
 | 0038 | Release and support policy | **Accepted** (2026-12-04) | SemVer from 1.0.0, release when ready, latest release only (no backports), GitHub Security Advisories, release gate and manual checklist |
 | 0039 | Per-tenant data retention | **Accepted** (2026-12-04) | Per-tenant flow and experience retention (0 for default or 1-365 days) via API, portal and opensasectl; audit stays global (365 days) |
+| 0040 | Branch Connector packaging | **Accepted** (2026-12-06) | Dedicated release image `opensase-branch` built from `cmd/opensase-client` with an env-driven entrypoint; plain binary and packages remain supported; no new Go component |

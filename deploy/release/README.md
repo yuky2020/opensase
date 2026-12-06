@@ -10,6 +10,7 @@ Container images are published under `ghcr.io/yuky2020/opensase-<component>:<ver
 - `ghcr.io/yuky2020/opensase-controlplane:<version>`: Multi-tenant Control Plane, PKI management, policy snapshots, and admin portal.
 - `ghcr.io/yuky2020/opensase-edge:<version>`: Edge gateway terminating WireGuard tunnels, enforcing policy, DNS filtering, and brokering ZTNA.
 - `ghcr.io/yuky2020/opensase-connector:<version>`: Outbound-only connector dialing private applications.
+- `ghcr.io/yuky2020/opensase-branch:<version>`: Branch Connector routing branch office subnets into the post-quantum tunnel to an Edge.
 - `ghcr.io/yuky2020/opensase-ocr:<version>`: Optional OCR service for DLP on images.
 
 ---
@@ -256,6 +257,34 @@ docker run -d \
   ghcr.io/yuky2020/opensase-connector:<version> \
   -control https://<control-host>:9443#sha256=<root-sha256> \
   -state /var/lib/opensase-connector
+```
+
+---
+
+## Branch Connector
+
+The Branch Connector packages `opensase-client` in gateway mode to route branch office LAN subnets into the post-quantum tunnel to an Edge. See `deploy/branch/compose.yaml` and `docs/components/branch-connector.md` for the full configuration reference.
+
+### Requirements
+- Host networking (`--network host`) on the Linux host acting as the LAN gateway, capability `NET_ADMIN`, and `/dev/net/tun`.
+- Kernel IP forwarding enabled on the host (`net.ipv4.ip_forward=1`, plus `net.ipv6.conf.all.forwarding=1` for IPv6 subnets).
+- Persistent state volume (`/var/lib/opensase-branch`) and a mounted provisioning key (`/run/secrets/provisioning_key`) for first enrollment.
+- Required environment variables: `OPENSASE_CONTROL_URL` and `OPENSASE_SUBNETS`.
+
+### Docker Run Example
+
+```bash
+docker run -d \
+  --name branch \
+  --restart unless-stopped \
+  --network host \
+  --cap-add NET_ADMIN \
+  --device /dev/net/tun:/dev/net/tun \
+  -e OPENSASE_CONTROL_URL="https://<control-host>:9443#sha256=<root-sha256>" \
+  -e OPENSASE_SUBNETS="192.168.10.0/24" \
+  -v /path/to/provisioning.key:/run/secrets/provisioning_key:ro \
+  -v opensase-branch-state:/var/lib/opensase-branch \
+  ghcr.io/yuky2020/opensase-branch:<version>
 ```
 
 ---

@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [edge, connector, controlplane, ocr]
+        name: [edge, connector, branch, controlplane, ocr]
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -664,6 +664,7 @@ jobs:
           docker pull ${IMAGE_PREFIX}/opensase-controlplane:${VERSION}
           docker pull ${IMAGE_PREFIX}/opensase-edge:${VERSION}
           docker pull ${IMAGE_PREFIX}/opensase-connector:${VERSION}
+          docker pull ${IMAGE_PREFIX}/opensase-branch:${VERSION}
           docker pull ${IMAGE_PREFIX}/opensase-ocr:${VERSION}
           \`\`\`
 

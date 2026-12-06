@@ -375,7 +375,7 @@ jobs:
           cache: true
 
       - name: Build Windows desktop app
-        run: cd clients/mobile && flutter build windows --release
+        run: cd clients/mobile && flutter build windows --release --dart-define=OPENSASE_VERSION="$VERSION"
 
       - name: Fetch Wintun
         run: |
@@ -438,7 +438,7 @@ jobs:
           cache: true
 
       - name: Build Linux desktop app
-        run: cd clients/mobile && flutter build linux --release
+        run: cd clients/mobile && flutter build linux --release --dart-define=OPENSASE_VERSION="$VERSION"
 
       - name: Build .deb
         run: |

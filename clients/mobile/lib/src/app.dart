@@ -18,7 +18,8 @@ import 'ui/stats_screen.dart';
 import 'ui/theme.dart';
 import 'ui/tray.dart';
 
-const appVersion = '0.1.0';
+/// Release version, set by the release build (`--dart-define=OPENSASE_VERSION=...`).
+const appVersion = String.fromEnvironment('OPENSASE_VERSION', defaultValue: 'dev');
 
 /// Bridges Riverpod's enrolled flag to go_router's refreshListenable.
 class _EnrolledListenable extends ChangeNotifier {

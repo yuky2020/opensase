@@ -147,6 +147,23 @@ void main() {
       expect(() => engine.setUserRules('{}'), throwsA(isA<EngineException>()));
     });
 
+    test('appStats returns the latest stats event, not an empty list', () async {
+      final transport = FakeTransport();
+      final engine = DaemonEngine(transport);
+      final sub = engine.events.listen((_) {});
+      addTearDown(() async {
+        await sub.cancel();
+        await engine.dispose();
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      const payload = '[{"app":"","allowed":31,"blocked":1,"dnsBlocked":4}]';
+      transport.emitSse('stats', payload);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      expect(await engine.appStats(), payload);
+    });
+
     test('events reconnect emits "daemon" disconnected event then resumes', () async {
       final transport = FakeTransport();
       final engine = DaemonEngine(

@@ -26,6 +26,10 @@ class DaemonEngine implements Engine {
   bool _disposed = false;
   late Duration _currentBackoff = initialBackoff;
 
+  /// Latest `stats` event payload. The daemon only pushes stats as events, so polling
+  /// returns this instead of an empty list that would reset the counters.
+  String _lastStats = '[]';
+
   @override
   String get name => 'daemon';
 
@@ -150,7 +154,7 @@ class DaemonEngine implements Engine {
   Future<List<InstalledApp>> installedApps() async => const [];
 
   @override
-  Future<String> appStats() async => '[]';
+  Future<String> appStats() async => _lastStats;
 
   @override
   Future<void> setAppPolicy(String pkg, String wifi, String cellular, String roaming) {
@@ -231,6 +235,7 @@ class DaemonEngine implements Engine {
             _emitDaemon(connected: true);
           }
           final ev = parseSseEvent(data);
+          if (ev.event == EngineEvent.stats) _lastStats = ev.data;
           if (ev.event.isNotEmpty) {
             _eventController?.add(EngineEvent(ev.event, ev.data));
           }

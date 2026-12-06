@@ -13,7 +13,7 @@ It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) (
 
 Both methods run the same `opensase-client` binary and flags underneath and are equally supported:
 
-1. **Container image (`ghcr.io/yuky2020/opensase-branch`)**: recommended for a dedicated Linux box or VM. Environment variables configure the gateway and the entrypoint validates forwarding before starting.
+1. **Container image (`ghcr.io/yuky2020/opensase-branch`, amd64 and arm64)**: recommended for a dedicated Linux box or VM. Environment variables configure the gateway and the entrypoint validates forwarding before starting.
 2. **Direct binary (`opensase-client -gateway ...`)**: from the Linux packages or standalone binaries ([Download](../download.md)). Use this when you prefer systemd or have no container runtime.
 
 Container example:
@@ -145,7 +145,6 @@ The following items are tracked for 1.x:
 - One connector per site (no active/passive HA pair yet).
 - All LAN traffic carries the connector's device identity.
 - No site object or per-site view in the admin portal yet.
-- Container image is published for Linux `amd64` only (use the standalone `linux/arm64` binary if you run on ARM64 hardware).
 
 ## Troubleshooting
 

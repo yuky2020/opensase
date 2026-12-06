@@ -14,7 +14,8 @@
 class FlutterWindow : public Win32Window {
  public:
   // Creates a new FlutterWindow hosting a Flutter view running |project|.
-  explicit FlutterWindow(const flutter::DartProject& project);
+  explicit FlutterWindow(const flutter::DartProject& project,
+                         bool start_hidden = false);
   virtual ~FlutterWindow();
 
  protected:
@@ -37,6 +38,9 @@ class FlutterWindow : public Win32Window {
 
   // Set when Dart requests an explicit Quit from the tray menu.
   bool quitting_ = false;
+
+  // When true, do not show the window on initial launch (--hidden).
+  bool start_hidden_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

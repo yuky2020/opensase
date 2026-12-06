@@ -1450,6 +1450,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Not enrolled'**
   String get trayNotEnrolled;
+
+  /// Settings toggle label to launch the OpenSASE desktop tray app when the user logs in
+  ///
+  /// In en, this message translates to:
+  /// **'Start at login'**
+  String get settingsStartAtLogin;
+
+  /// Settings toggle subtitle explaining that starting at login only controls the desktop tray app
+  ///
+  /// In en, this message translates to:
+  /// **'Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.'**
+  String get settingsStartAtLoginDesc;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

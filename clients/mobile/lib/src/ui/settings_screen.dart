@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/autostart.dart';
 import '../data/core_state.dart';
+import '../engine/engine.dart';
 import '../platform_info.dart';
 import 'common.dart';
 
@@ -15,6 +17,33 @@ class SettingsScreen extends ConsumerStatefulWidget {
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _connectOnBoot = true;
+  bool _startAtLogin = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (isDesktop) {
+      _loadAutostart();
+    }
+  }
+
+  Future<void> _loadAutostart() async {
+    try {
+      final enabled = await ref.read(autostartProvider).isEnabled();
+      if (mounted) setState(() => _startAtLogin = enabled);
+    } on EngineException catch (e) {
+      if (mounted) _snack(e.message);
+    }
+  }
+
+  Future<void> _setStartAtLogin(bool value) async {
+    try {
+      await ref.read(autostartProvider).setEnabled(value);
+      if (mounted) setState(() => _startAtLogin = value);
+    } on EngineException catch (e) {
+      if (mounted) _snack(e.message);
+    }
+  }
 
   void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
@@ -63,6 +92,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        if (isDesktop)
+          SwitchListTile(
+            title: Text(l.settingsStartAtLogin),
+            subtitle: Text(l.settingsStartAtLoginDesc),
+            value: _startAtLogin,
+            onChanged: _setStartAtLogin,
+          ),
         if (!isDesktop) ...[
           SectionHeader(l.settingsAlwaysOn),
           Padding(

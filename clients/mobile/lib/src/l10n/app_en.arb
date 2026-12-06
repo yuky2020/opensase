@@ -373,5 +373,13 @@
   "trayDisconnect": "Disconnect",
   "trayQuit": "Quit",
   "trayServiceUnavailable": "Service not running",
-  "trayNotEnrolled": "Not enrolled"
+  "trayNotEnrolled": "Not enrolled",
+  "settingsStartAtLogin": "Start at login",
+  "@settingsStartAtLogin": {
+    "description": "Settings toggle label to launch the OpenSASE desktop tray app when the user logs in"
+  },
+  "settingsStartAtLoginDesc": "Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.",
+  "@settingsStartAtLoginDesc": {
+    "description": "Settings toggle subtitle explaining that starting at login only controls the desktop tray app"
+  }
 }

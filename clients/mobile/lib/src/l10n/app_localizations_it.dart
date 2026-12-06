@@ -731,4 +731,11 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get trayNotEnrolled => 'Non registrato';
+
+  @override
+  String get settingsStartAtLogin => 'Avvia all\'accesso';
+
+  @override
+  String get settingsStartAtLoginDesc =>
+      'Mostra l\'icona di OpenSASE nell\'area di notifica quando accedi. La protezione resta attiva in background in ogni caso.';
 }

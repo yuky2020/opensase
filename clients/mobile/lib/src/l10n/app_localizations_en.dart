@@ -729,4 +729,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get trayNotEnrolled => 'Not enrolled';
+
+  @override
+  String get settingsStartAtLogin => 'Start at login';
+
+  @override
+  String get settingsStartAtLoginDesc =>
+      'Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.';
 }

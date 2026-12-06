@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-06
+
+### Fixed
+
+- Linux: the desktop app and the `opensase` CLI now work for members of the `opensase` group. The
+  `opensased` unit dropped `CAP_CHOWN`, so the API socket stayed `root:root` and only root could
+  use it. The daemon now logs a warning when it cannot hand the socket to the group.
+- Linux: the "service not running" banner also explains how to join the `opensase` group.
+- Desktop: the default device name at enrolment is the host name instead of "Android".
+
 ## [1.0.0] - 2026-12-06
 
 First stable release. It ships the `1.0.0-rc.5` code, which passed the manual checklist on
@@ -138,7 +148,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/yuky2020/opensase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...v1.0.0
 [1.0.0-rc.5]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.4...v1.0.0-rc.5
 [1.0.0-rc.4]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.3...v1.0.0-rc.4

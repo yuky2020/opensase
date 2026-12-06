@@ -92,8 +92,12 @@ func main() {
 		log.Warn("chmod socket failed", "path", socketPath, "mode", sockMode, "err", err)
 	}
 	if gid >= 0 {
-		_ = os.Chown(socketPath, -1, gid)
-		_ = os.Chown(sockDir, -1, gid)
+		if err := os.Chown(socketPath, -1, gid); err != nil {
+			log.Warn("chown socket to group failed: only root can use the API", "path", socketPath, "group", group, "err", err)
+		}
+		if err := os.Chown(sockDir, -1, gid); err != nil {
+			log.Warn("chown socket directory failed", "path", sockDir, "err", err)
+		}
 	}
 
 	d, err := desktop.NewDaemon(desktop.Config{

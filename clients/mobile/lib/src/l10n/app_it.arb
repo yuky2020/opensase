@@ -202,7 +202,7 @@
   "settingsCertificateExpires": "Scade il {date}",
   "onboardingCodeApplied": "Codice applicato: controlla i dati qui sotto e tocca Registra",
   "daemonNotRunning": "Il servizio OpenSASE non è in esecuzione",
-  "daemonHintLinux": "sudo systemctl start opensased",
+  "daemonHintLinux": "Avvialo con: sudo systemctl start opensased\nSe è già attivo, aggiungi il tuo utente al gruppo opensase: sudo usermod -aG opensase $USER, poi accedi di nuovo",
   "daemonHintWindows": "avvia il servizio OpenSASE",
   "onboardingOrSso": "Accedi con la tua organizzazione",
   "onboardingSsoTitle": "Accedi con la tua organizzazione",

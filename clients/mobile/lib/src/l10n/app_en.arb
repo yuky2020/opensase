@@ -339,7 +339,7 @@
   },
   "onboardingCodeApplied": "Code applied: check the details below and tap Enroll",
   "daemonNotRunning": "The OpenSASE service is not running",
-  "daemonHintLinux": "sudo systemctl start opensased",
+  "daemonHintLinux": "Start it with: sudo systemctl start opensased\nIf it is running, add your user to the opensase group: sudo usermod -aG opensase $USER, then log in again",
   "daemonHintWindows": "start the OpenSASE service",
   "onboardingOrSso": "Sign in with your organization",
   "onboardingSsoTitle": "Sign in with your organization",

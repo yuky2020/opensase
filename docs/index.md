@@ -13,7 +13,7 @@ hide:
 <p class="os-tagline">Post-quantum SASE. Open source. Yours to run.</p>
 
 <div class="os-pills">
-  <span>1.0.0</span>
+  <span>1.0.1</span>
   <span>X25519MLKEM768</span>
   <span>Apache-2.0</span>
 </div>
@@ -40,7 +40,7 @@ exchange. There is no classic fallback.
 </div>
 
 !!! note "Stable release"
-    Current release: **1.0.0** (2026-12-06). Every release is tested with the
+    Current release: **1.0.1** (2026-12-06). Every release is tested with the
     [manual checklist](testing/manual-checklist.md). Only the latest release is supported: see the
     [release and support policy](adr/0038-release-and-support-policy.md) and the
     [security policy](security-policy.md).
@@ -93,7 +93,7 @@ exchange. There is no classic fallback.
       -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
       -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
       -v opensase-data:/data \
-      ghcr.io/yuky2020/opensase-quickstart:1.0.0
+      ghcr.io/yuky2020/opensase-quickstart:1.0.1
     ```
 
     See [Run the container images](containers.md) for secrets, admin portal access, enrolment and

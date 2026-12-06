@@ -11,7 +11,8 @@ Restart=on-failure
 RuntimeDirectory=opensase
 StateDirectory=opensase
 AmbientCapabilities=CAP_NET_ADMIN
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW
+# CAP_CHOWN: hand the API socket to the opensase group so its members can use the app and CLI.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_CHOWN
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

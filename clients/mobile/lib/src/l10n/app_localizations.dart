@@ -1307,7 +1307,7 @@ abstract class AppLocalizations {
   /// No description provided for @daemonHintLinux.
   ///
   /// In en, this message translates to:
-  /// **'sudo systemctl start opensased'**
+  /// **'Start it with: sudo systemctl start opensased\nIf it is running, add your user to the opensase group: sudo usermod -aG opensase \$USER, then log in again'**
   String get daemonHintLinux;
 
   /// No description provided for @daemonHintWindows.

@@ -24,7 +24,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _code = TextEditingController();
   final _url = TextEditingController(text: defaultControlUrl);
   final _key = TextEditingController();
-  final _name = TextEditingController(text: 'Android');
+  final _name = TextEditingController(text: defaultDeviceName);
   final _ssoUrl = TextEditingController(text: defaultControlUrl);
   final _ssoTenant = TextEditingController();
   bool _busy = false;
@@ -78,7 +78,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     });
 
     try {
-      final deviceName = _name.text.trim().isNotEmpty ? _name.text.trim() : 'Android';
+      final deviceName = _name.text.trim().isNotEmpty ? _name.text.trim() : defaultDeviceName;
       await ref.read(coreProvider.notifier).enroll(pending.controlUrl, sso.code, deviceName);
       await SsoPending.clear();
       _key.clear();
@@ -171,7 +171,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _error = null;
     });
     try {
-      final deviceName = _name.text.trim().isNotEmpty ? _name.text.trim() : 'Android';
+      final deviceName = _name.text.trim().isNotEmpty ? _name.text.trim() : defaultDeviceName;
       await ref.read(coreProvider.notifier).enroll(url, _key.text, deviceName);
       // The key is single-use and sensitive: do not keep it around.
       _key.clear();
@@ -322,7 +322,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               decoration: InputDecoration(
                 labelText: l.onboardingDeviceName,
                 border: const OutlineInputBorder(),
-                prefixIcon: const Icon(Icons.smartphone),
+                prefixIcon: Icon(isDesktop ? Icons.computer : Icons.smartphone),
               ),
             ),
             if (_error != null) ...[const SizedBox(height: 16), InfoBanner(l.onboardingFailed(_error!), warning: true)],

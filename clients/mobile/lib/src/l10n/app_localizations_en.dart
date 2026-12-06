@@ -653,7 +653,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get daemonNotRunning => 'The OpenSASE service is not running';
 
   @override
-  String get daemonHintLinux => 'sudo systemctl start opensased';
+  String get daemonHintLinux =>
+      'Start it with: sudo systemctl start opensased\nIf it is running, add your user to the opensase group: sudo usermod -aG opensase \$USER, then log in again';
 
   @override
   String get daemonHintWindows => 'start the OpenSASE service';

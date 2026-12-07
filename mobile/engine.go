@@ -140,6 +140,7 @@ type identity struct {
 	tr         *swapTransport
 	keys       atomic.Pointer[map[string]ed25519.PublicKey] // snapshot keys; refreshed from /v1/pki/ca
 	edges      atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
+	update     atomic.Pointer[api.ClientUpdate]             // recommended client release from /v1/edges (ADR-0043)
 	meshBypass *atomic.Pointer[meshBypassFunc]              // points to Engine.meshBypass
 	localAddrs *atomic.Pointer[[]netip.Addr]                // points to Engine.localAddrs
 	socketMark *atomic.Uint32                               // points to Engine.socketMark
@@ -945,23 +946,24 @@ func (e *Engine) AppStats() string {
 
 // statusJSON is the Status result.
 type statusJSON struct {
-	State           string   `json:"state"`
-	Error           string   `json:"error,omitempty"`
-	Enrolled        bool     `json:"enrolled"`
-	DeviceID        string   `json:"deviceId,omitempty"`
-	Edge            string   `json:"edge,omitempty"`
-	Network         string   `json:"network"`
-	SnapshotVersion uint64   `json:"snapshotVersion"`
-	Stale           bool     `json:"stale"`
-	PostureFailing  []string `json:"postureFailing,omitempty"`
-	PQ              bool     `json:"pq"`
-	Kex             string   `json:"kex,omitempty"`
-	Epoch           uint64   `json:"epoch"`
-	LastHandshake   int64    `json:"lastHandshake,omitempty"` // unix seconds
-	CertExpiresAt   string   `json:"certExpiresAt,omitempty"` // device certificate NotAfter, RFC 3339 UTC
-	TxBytes         uint64   `json:"txBytes"`
-	RxBytes         uint64   `json:"rxBytes"`
-	MeshDirectPeers int      `json:"meshDirectPeers,omitempty"`
+	State           string            `json:"state"`
+	Error           string            `json:"error,omitempty"`
+	Enrolled        bool              `json:"enrolled"`
+	DeviceID        string            `json:"deviceId,omitempty"`
+	Edge            string            `json:"edge,omitempty"`
+	Network         string            `json:"network"`
+	SnapshotVersion uint64            `json:"snapshotVersion"`
+	Stale           bool              `json:"stale"`
+	PostureFailing  []string          `json:"postureFailing,omitempty"`
+	PQ              bool              `json:"pq"`
+	Kex             string            `json:"kex,omitempty"`
+	Epoch           uint64            `json:"epoch"`
+	LastHandshake   int64             `json:"lastHandshake,omitempty"` // unix seconds
+	CertExpiresAt   string            `json:"certExpiresAt,omitempty"` // device certificate NotAfter, RFC 3339 UTC
+	TxBytes         uint64            `json:"txBytes"`
+	RxBytes         uint64            `json:"rxBytes"`
+	MeshDirectPeers int               `json:"meshDirectPeers,omitempty"`
+	Update          *api.ClientUpdate `json:"update,omitempty"`
 }
 
 // Status returns the engine status JSON. "pq" is true and "kex" is set only when the live
@@ -975,6 +977,7 @@ func (e *Engine) Status() string {
 	if id := e.en.Load(); id != nil {
 		st.Enrolled, st.DeviceID = true, id.resp.DeviceID
 		st.CertExpiresAt = id.leaf().NotAfter.UTC().Format(time.RFC3339)
+		st.Update = id.update.Load()
 		if checkCertValid(id.enrollment, now) != nil {
 			st.State, st.Error = StateError, errCertExpired.Error()
 		}

@@ -31,6 +31,8 @@
 //	oidc delete      remove tenant OIDC configuration
 //	retention get    print tenant data retention settings
 //	retention set    configure tenant data retention (0 = Control Plane default)
+//	client-updates get  print tenant client update settings (ADR-0043)
+//	client-updates set  configure tenant recommended client version and auto-update window
 //	export list      list log export destinations of a tenant (ADR-0042)
 //	export add       add a log export destination (syslog or webhook)
 //	export rm        remove a log export destination
@@ -161,6 +163,8 @@ commands:
   oidc delete -tenant ID
   retention get -tenant ID [-json]
   retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
+  client-updates get -tenant ID [-json]
+  client-updates set -tenant ID [-version V] [-auto-update off|HH:MM-HH:MM]   ("" = Control Plane version; ADR-0043)
   export list -tenant ID [-json]
   export add -tenant ID -name N -kind syslog|webhook -streams flows,audit [-address host:port] [-ca-file PEM] [-url URL] [-authorization-file F] [-signing-secret-file F] [-disabled]
   export rm -tenant ID -id ID
@@ -246,6 +250,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return oidcCmd(ctx, g, rest)
 	case "retention":
 		return retentionCmd(ctx, g, rest)
+	case "client-updates":
+		return clientUpdatesCmd(ctx, g, rest)
 	case "export":
 		return exportCmd(ctx, g, rest)
 	case "info":
@@ -1419,6 +1425,97 @@ func printRetention(r api.TenantRetention) {
 	fmt.Printf("Flow records: %s\n", formatRetentionDays(r.FlowDays, r.DefaultFlowDays))
 	fmt.Printf("Experience samples: %s\n", formatRetentionDays(r.ExperienceDays, r.DefaultFlowDays))
 	fmt.Printf("Admin audit: %d days (global)\n", r.AuditDays)
+}
+
+// clientUpdatesCmd manages per-tenant client update settings (ADR-0043).
+func clientUpdatesCmd(ctx context.Context, g *globals, args []string) error {
+	if len(args) == 0 {
+		return errors.New("client-updates get|set")
+	}
+	sub, args := args[0], args[1:]
+	fs := flag.NewFlagSet("client-updates "+sub, flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	switch sub {
+	case "get":
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/client-updates"
+		var u api.TenantClientUpdates
+		if err := g.do(ctx, http.MethodGet, path, nil, &u); err != nil {
+			return err
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(u)
+		}
+		printClientUpdates(u)
+		return nil
+
+	case "set":
+		ver := fs.String("version", "", `recommended client version (semver, or "" for the Control Plane version)`)
+		autoUpdate := fs.String("auto-update", "", "Windows auto-update window: off or HH:MM-HH:MM (device local time)")
+		_ = fs.Parse(args)
+
+		var setVersion, setAutoUpdate bool
+		fs.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "version":
+				setVersion = true
+			case "auto-update":
+				setAutoUpdate = true
+			}
+		})
+		if !setVersion && !setAutoUpdate {
+			return errors.New("at least one of -version or -auto-update is required")
+		}
+
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/client-updates"
+		var cur api.TenantClientUpdates
+		if err := g.do(ctx, http.MethodGet, path, nil, &cur); err != nil {
+			return err
+		}
+		req := api.TenantClientUpdates{
+			RecommendedVersion: cur.RecommendedVersion,
+			AutoUpdate:         cur.AutoUpdate,
+		}
+		if setVersion {
+			req.RecommendedVersion = *ver
+		}
+		if setAutoUpdate {
+			req.AutoUpdate = *autoUpdate
+		}
+		var out api.TenantClientUpdates
+		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
+			return err
+		}
+		printClientUpdates(out)
+		return nil
+	}
+	return fmt.Errorf("unknown client-updates command %q", sub)
+}
+
+func printClientUpdates(u api.TenantClientUpdates) {
+	rec := u.RecommendedVersion
+	if rec == "" {
+		if u.EffectiveVersion != "" {
+			rec = fmt.Sprintf("(default: %s)", u.EffectiveVersion)
+		} else {
+			rec = "(default: none)"
+		}
+	}
+	eff := u.EffectiveVersion
+	if eff == "" {
+		eff = "(none)"
+	}
+	releaseURL := u.ReleaseURL
+	if releaseURL == "" {
+		releaseURL = "(none)"
+	}
+	fmt.Printf("Recommended version: %s\n", rec)
+	fmt.Printf("Effective version:   %s\n", eff)
+	fmt.Printf("Release URL:         %s\n", releaseURL)
+	fmt.Printf("Auto-update:         %s\n", u.AutoUpdate)
 }
 
 // exportCmd manages per-tenant log export destinations (ADR-0042).

@@ -381,5 +381,22 @@
   "settingsStartAtLoginDesc": "Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.",
   "@settingsStartAtLoginDesc": {
     "description": "Settings toggle subtitle explaining that starting at login only controls the desktop tray app"
+  },
+  "updateAvailable": "OpenSASE {version} is available",
+  "@updateAvailable": {
+    "description": "Notice shown on the home screen when a newer OpenSASE client release is available",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateDownload": "Download",
+  "@updateDownload": {
+    "description": "Action button on the update notice that opens the release download page"
+  },
+  "updateDismiss": "Dismiss",
+  "@updateDismiss": {
+    "description": "Action button on the update notice that hides the notice for this version"
   }
 }

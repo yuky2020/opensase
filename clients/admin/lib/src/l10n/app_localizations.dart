@@ -3577,6 +3577,114 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Signing secret must be 16 to 256 characters'**
   String get logExportErrorSigningSecret;
+
+  /// Title of the client updates settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Client updates'**
+  String get clientUpdatesTitle;
+
+  /// Subtitle explaining the client updates settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.'**
+  String get clientUpdatesHelp;
+
+  /// Status line showing the effective client version advertised to devices
+  ///
+  /// In en, this message translates to:
+  /// **'Devices are told to run OpenSASE {version}'**
+  String clientUpdatesEffective(String version);
+
+  /// Status line shown when no effective client version is configured or available
+  ///
+  /// In en, this message translates to:
+  /// **'Devices are not currently told to update (development build).'**
+  String get clientUpdatesEffectiveNone;
+
+  /// Field label for the recommended client version
+  ///
+  /// In en, this message translates to:
+  /// **'Recommended version'**
+  String get clientUpdatesRecommendedVersion;
+
+  /// Hint text for the recommended client version field
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. 1.2.0'**
+  String get clientUpdatesRecommendedVersionHint;
+
+  /// Helper text explaining that an empty recommended version defaults to the Control Plane version
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use this Control Plane\'s version.'**
+  String get clientUpdatesRecommendedVersionHelp;
+
+  /// Section label for the Windows automatic update schedule
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic updates (Windows)'**
+  String get clientUpdatesAutoUpdate;
+
+  /// Choice label disabling automatic Windows updates
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get clientUpdatesAutoOff;
+
+  /// Choice label enabling automatic Windows updates during a local-time window
+  ///
+  /// In en, this message translates to:
+  /// **'Maintenance window'**
+  String get clientUpdatesAutoWindow;
+
+  /// Field label for the maintenance window start time in device local time
+  ///
+  /// In en, this message translates to:
+  /// **'Start (HH:MM)'**
+  String get clientUpdatesWindowStart;
+
+  /// Field label for the maintenance window end time in device local time
+  ///
+  /// In en, this message translates to:
+  /// **'End (HH:MM)'**
+  String get clientUpdatesWindowEnd;
+
+  /// Helper text explaining the Windows automatic update maintenance window
+  ///
+  /// In en, this message translates to:
+  /// **'Device local time (24-hour clock). Windows devices install updates automatically within this window.'**
+  String get clientUpdatesWindowHelp;
+
+  /// Validation error when the recommended version is not a valid semver
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid version (e.g. 1.2.0) or leave empty'**
+  String get clientUpdatesErrorVersion;
+
+  /// Validation error when a maintenance window time is not valid HH:MM
+  ///
+  /// In en, this message translates to:
+  /// **'Use 24-hour HH:MM format (00:00–23:59)'**
+  String get clientUpdatesErrorTime;
+
+  /// Validation error when the maintenance window start and end times are identical
+  ///
+  /// In en, this message translates to:
+  /// **'Start and end time must differ'**
+  String get clientUpdatesErrorWindowSame;
+
+  /// Note shown to non-admin roles explaining why client update fields are read-only
+  ///
+  /// In en, this message translates to:
+  /// **'Only tenant admins can change client update settings.'**
+  String get clientUpdatesAdminOnly;
+
+  /// Snackbar message shown after saving client update settings
+  ///
+  /// In en, this message translates to:
+  /// **'Client update settings saved'**
+  String get clientUpdatesSaved;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -1028,5 +1028,82 @@
   "logExportErrorSigningSecret": "Signing secret must be 16 to 256 characters",
   "@logExportErrorSigningSecret": {
     "description": "Validation error when signing secret length is outside 16..256 bytes"
+  },
+  "clientUpdatesTitle": "Client updates",
+  "@clientUpdatesTitle": {
+    "description": "Title of the client updates settings card"
+  },
+  "clientUpdatesHelp": "Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.",
+  "@clientUpdatesHelp": {
+    "description": "Subtitle explaining the client updates settings card"
+  },
+  "clientUpdatesEffective": "Devices are told to run OpenSASE {version}",
+  "@clientUpdatesEffective": {
+    "description": "Status line showing the effective client version advertised to devices",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "clientUpdatesEffectiveNone": "Devices are not currently told to update (development build).",
+  "@clientUpdatesEffectiveNone": {
+    "description": "Status line shown when no effective client version is configured or available"
+  },
+  "clientUpdatesRecommendedVersion": "Recommended version",
+  "@clientUpdatesRecommendedVersion": {
+    "description": "Field label for the recommended client version"
+  },
+  "clientUpdatesRecommendedVersionHint": "e.g. 1.2.0",
+  "@clientUpdatesRecommendedVersionHint": {
+    "description": "Hint text for the recommended client version field"
+  },
+  "clientUpdatesRecommendedVersionHelp": "Leave empty to use this Control Plane's version.",
+  "@clientUpdatesRecommendedVersionHelp": {
+    "description": "Helper text explaining that an empty recommended version defaults to the Control Plane version"
+  },
+  "clientUpdatesAutoUpdate": "Automatic updates (Windows)",
+  "@clientUpdatesAutoUpdate": {
+    "description": "Section label for the Windows automatic update schedule"
+  },
+  "clientUpdatesAutoOff": "Off",
+  "@clientUpdatesAutoOff": {
+    "description": "Choice label disabling automatic Windows updates"
+  },
+  "clientUpdatesAutoWindow": "Maintenance window",
+  "@clientUpdatesAutoWindow": {
+    "description": "Choice label enabling automatic Windows updates during a local-time window"
+  },
+  "clientUpdatesWindowStart": "Start (HH:MM)",
+  "@clientUpdatesWindowStart": {
+    "description": "Field label for the maintenance window start time in device local time"
+  },
+  "clientUpdatesWindowEnd": "End (HH:MM)",
+  "@clientUpdatesWindowEnd": {
+    "description": "Field label for the maintenance window end time in device local time"
+  },
+  "clientUpdatesWindowHelp": "Device local time (24-hour clock). Windows devices install updates automatically within this window.",
+  "@clientUpdatesWindowHelp": {
+    "description": "Helper text explaining the Windows automatic update maintenance window"
+  },
+  "clientUpdatesErrorVersion": "Enter a valid version (e.g. 1.2.0) or leave empty",
+  "@clientUpdatesErrorVersion": {
+    "description": "Validation error when the recommended version is not a valid semver"
+  },
+  "clientUpdatesErrorTime": "Use 24-hour HH:MM format (00:00–23:59)",
+  "@clientUpdatesErrorTime": {
+    "description": "Validation error when a maintenance window time is not valid HH:MM"
+  },
+  "clientUpdatesErrorWindowSame": "Start and end time must differ",
+  "@clientUpdatesErrorWindowSame": {
+    "description": "Validation error when the maintenance window start and end times are identical"
+  },
+  "clientUpdatesAdminOnly": "Only tenant admins can change client update settings.",
+  "@clientUpdatesAdminOnly": {
+    "description": "Note shown to non-admin roles explaining why client update fields are read-only"
+  },
+  "clientUpdatesSaved": "Client update settings saved",
+  "@clientUpdatesSaved": {
+    "description": "Snackbar message shown after saving client update settings"
   }
 }

@@ -1462,6 +1462,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.'**
   String get settingsStartAtLoginDesc;
+
+  /// Notice shown on the home screen when a newer OpenSASE client release is available
+  ///
+  /// In en, this message translates to:
+  /// **'OpenSASE {version} is available'**
+  String updateAvailable(String version);
+
+  /// Action button on the update notice that opens the release download page
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get updateDownload;
+
+  /// Action button on the update notice that hides the notice for this version
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get updateDismiss;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

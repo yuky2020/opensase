@@ -736,4 +736,15 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsStartAtLoginDesc =>
       'Show the OpenSASE icon in the system tray when you log in. Protection runs in the background either way.';
+
+  @override
+  String updateAvailable(String version) {
+    return 'OpenSASE $version is available';
+  }
+
+  @override
+  String get updateDownload => 'Download';
+
+  @override
+  String get updateDismiss => 'Dismiss';
 }

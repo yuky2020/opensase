@@ -38,6 +38,13 @@ The Client is an endpoint daemon paired with a lightweight per-OS user interface
 - **Policy evaluation mechanism**: Proposed: Local in-process evaluation of compiled routing and bypass tables directly derived from the signed Policy Snapshot. Alternative: Dynamic cloud lookup querying the nearest Edge on every newly initiated endpoint flow.
 - **Fail-safe network posture**: Proposed: Configurable kernel packet filtering rules applied at driver initialization, maintaining deterministic fail-open or fail-closed states independent of userspace crashes. Alternative: Runtime userspace firewall scripting executed reactively upon detected disconnection events.
 
+## Update notice
+Clients learn about newer releases from the Control Plane via `GET /v1/edges` (`DeviceEdges.Update`, ADR-0043). When a release version is available, the Control Plane includes the recommended version, the release download base URL, and the tenant's `autoUpdate` window (`off` or `HH:MM-HH:MM` in device local time). The Client core persists this notice with `edges.json` and exposes it in `Status()` under `"update"` for the apps to compare against their own version.
+
+Each tenant's recommended version is configured via `/v1/admin/tenants/{t}/client-updates` or `opensasectl client-updates set`. When left empty, it defaults to the Control Plane's own release version (stamped at build time); development builds without a release version omit the update notice unless a tenant explicitly sets one. Operators in restricted networks can override the default GitHub Releases base URL with the Control Plane `-client-release-url` flag (where `{version}` is replaced by the effective version) to point devices at an internal mirror.
+
+Linux clients update through their system package manager (`.deb`, `.rpm`, or Arch package) and Android clients update via the APK link shown in the notice. Automated Windows self-update in `opensased` is planned as a follow-up task.
+
 ## Security considerations
 - The background daemon runs with elevated system privileges; local IPC endpoints must authenticate client process identity (UID/SID verification) to avoid local privilege escalation.
 - Policy Snapshots and auto-update binaries must be signed with ed25519 signing keys rooted in the tenant PKI to prevent unauthorized tampering or poisoned updates.

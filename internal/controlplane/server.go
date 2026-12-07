@@ -46,6 +46,10 @@ const (
 	DefaultEnrollRate     = 30   // enrollment attempts per source IP per minute (ST-05)
 	maxLongPollsPerDev    = 2
 
+	// DefaultClientReleaseURL is the release download base URL template sent to clients
+	// (ADR-0043). "{version}" is replaced by the effective release version.
+	DefaultClientReleaseURL = "https://github.com/yuky2020/opensase/releases/download/v{version}/"
+
 	// Per-route deadlines (security review #8). The snapshot long-poll gets wait+10s.
 	routeTimeout      = 30 * time.Second
 	shortRouteTimeout = 15 * time.Second // enroll, renew, admin
@@ -89,6 +93,8 @@ type Config struct {
 	OIDCClient         *http.Client     // optional; default timeout 10s (issue #17)
 	ListClient         *http.Client     // downloads blocklists (issue #63); default: public addresses only
 	ExportAllowPrivate bool             // allow log export to private/CGNAT addresses (ADR-0042)
+	ClientReleaseURL   string           // base URL template for client release downloads, "{version}" replaced (ADR-0043)
+	Version            string           // Control Plane release version override (tests); default version.Release()
 	Logger             *slog.Logger     // default slog.Default()
 	Now                func() time.Time // default time.Now
 }
@@ -156,6 +162,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	if cfg.FlowRate <= 0 {
 		cfg.FlowRate = DefaultFlowRate
+	}
+	if cfg.ClientReleaseURL == "" {
+		cfg.ClientReleaseURL = DefaultClientReleaseURL
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
@@ -308,6 +317,8 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/oidc", s.handleDeleteTenantOIDC)
 			r.Get("/retention", s.handleGetTenantRetention)
 			r.Put("/retention", s.handlePutTenantRetention)
+			r.Get("/client-updates", s.handleGetTenantClientUpdates)
+			r.Put("/client-updates", s.handlePutTenantClientUpdates)
 			r.Get("/exports", s.handleListExports)
 			r.Post("/exports", s.handleCreateExport)
 			r.Get("/exports/{id}", s.handleGetExport)

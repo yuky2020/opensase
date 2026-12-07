@@ -7,6 +7,7 @@ import '../data/enroll_link.dart';
 import '../data/providers.dart';
 import '../data/session.dart';
 import '../l10n/app_localizations.dart';
+import 'client_updates_section.dart';
 import 'common.dart';
 import 'log_export_section.dart';
 
@@ -91,6 +92,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             _RetentionSection(key: ValueKey('retention-$tenant'), tenant: tenant),
             const SizedBox(height: 16),
             LogExportSection(key: ValueKey('log-export-$tenant'), tenant: tenant),
+            const SizedBox(height: 16),
+            ClientUpdatesSection(key: ValueKey('client-updates-$tenant'), tenant: tenant),
           ],
           const SizedBox(height: 16),
         ],

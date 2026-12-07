@@ -6,7 +6,8 @@ ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -ldflags="-s -w" -o /out/opensase-client ./cmd/opensase-client
+ARG VERSION
+RUN go build -ldflags="-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o /out/opensase-client ./cmd/opensase-client
 
 FROM alpine:3.22
 ARG VERSION

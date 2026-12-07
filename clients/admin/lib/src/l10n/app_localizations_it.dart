@@ -1897,4 +1897,64 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get logExportErrorSigningSecret => 'Il segreto di firma deve avere da 16 a 256 caratteri';
+
+  @override
+  String get clientUpdatesTitle => 'Aggiornamenti client';
+
+  @override
+  String get clientUpdatesHelp =>
+      'Scegli la versione del client OpenSASE consigliata ai dispositivi e la fascia di aggiornamento automatico per Windows.';
+
+  @override
+  String clientUpdatesEffective(String version) {
+    return 'Ai dispositivi viene indicato di eseguire OpenSASE $version';
+  }
+
+  @override
+  String get clientUpdatesEffectiveNone =>
+      'Attualmente ai dispositivi non viene indicato alcun aggiornamento (build di sviluppo).';
+
+  @override
+  String get clientUpdatesRecommendedVersion => 'Versione consigliata';
+
+  @override
+  String get clientUpdatesRecommendedVersionHint => 'es. 1.2.0';
+
+  @override
+  String get clientUpdatesRecommendedVersionHelp => 'Lascia vuoto per usare la versione di questo Control Plane.';
+
+  @override
+  String get clientUpdatesAutoUpdate => 'Aggiornamenti automatici (Windows)';
+
+  @override
+  String get clientUpdatesAutoOff => 'Disattivati';
+
+  @override
+  String get clientUpdatesAutoWindow => 'Fascia di manutenzione';
+
+  @override
+  String get clientUpdatesWindowStart => 'Inizio (HH:MM)';
+
+  @override
+  String get clientUpdatesWindowEnd => 'Fine (HH:MM)';
+
+  @override
+  String get clientUpdatesWindowHelp =>
+      'Ora locale del dispositivo (formato 24 ore). I dispositivi Windows installano gli aggiornamenti automaticamente in questa fascia.';
+
+  @override
+  String get clientUpdatesErrorVersion => 'Inserisci una versione valida (es. 1.2.0) oppure lascia vuoto';
+
+  @override
+  String get clientUpdatesErrorTime => 'Usa il formato 24 ore HH:MM (00:00–23:59)';
+
+  @override
+  String get clientUpdatesErrorWindowSame => 'L\'ora di inizio e quella di fine devono essere diverse';
+
+  @override
+  String get clientUpdatesAdminOnly =>
+      'Solo gli amministratori del tenant possono modificare le impostazioni degli aggiornamenti client.';
+
+  @override
+  String get clientUpdatesSaved => 'Impostazioni degli aggiornamenti client salvate';
 }

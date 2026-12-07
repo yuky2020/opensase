@@ -48,6 +48,7 @@ func run() error {
 	backupEvery := flag.Duration("backup-every", 24*time.Hour, "interval between scheduled backups")
 	backupKeep := flag.Int("backup-keep", 7, "scheduled backups to keep")
 	exportAllowPrivate := flag.Bool("export-allow-private", false, "allow log export destinations on private networks (RFC 1918, RFC 4193, CGNAT) for self-hosted SIEMs (ADR-0042)")
+	clientReleaseURL := flag.String("client-release-url", controlplane.DefaultClientReleaseURL, "base URL template for client release downloads, {version} is replaced with the version (ADR-0043)")
 	opsListen := flag.String("ops-listen", "", "serve /metrics, /healthz and /readyz on this plain-HTTP address (issue #73), e.g. 127.0.0.1:9090; keep it reachable only by monitoring")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
@@ -134,6 +135,7 @@ func run() error {
 		MaxConns: *maxConns, FlowRetention: *retention, FlowRate: *flowRate, PortalDir: *portalDir, CategoriesFile: *catFile, CategoriesURL: *catURL,
 		BackupDir: *backupDir, BackupEvery: *backupEvery, BackupKeep: *backupKeep, PKIDir: *pkiDir,
 		ServerCertNotAfter: certNotAfter(cert), ExportAllowPrivate: *exportAllowPrivate,
+		ClientReleaseURL: *clientReleaseURL,
 	})
 	if err != nil {
 		return err

@@ -6,8 +6,9 @@ ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -ldflags="-s -w" -o /out/controlplane ./cmd/controlplane && \
-    go build -ldflags="-s -w" -o /out/opensasectl ./cmd/opensasectl
+ARG VERSION
+RUN go build -ldflags="-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o /out/controlplane ./cmd/controlplane && \
+    go build -ldflags="-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o /out/opensasectl ./cmd/opensasectl
 
 FROM gcr.io/distroless/static-debian12:nonroot
 ARG VERSION

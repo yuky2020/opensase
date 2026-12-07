@@ -738,4 +738,15 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get settingsStartAtLoginDesc =>
       'Mostra l\'icona di OpenSASE nell\'area di notifica quando accedi. La protezione resta attiva in background in ogni caso.';
+
+  @override
+  String updateAvailable(String version) {
+    return 'OpenSASE $version è disponibile';
+  }
+
+  @override
+  String get updateDownload => 'Scarica';
+
+  @override
+  String get updateDismiss => 'Ignora';
 }

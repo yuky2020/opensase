@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Log export to external SIEMs and webhooks: up to 4 per-tenant destinations (`syslog` over TLS with RFC 5424 / RFC 5425 octet-counting framing, or signed NDJSON `webhook` over HTTPS) streaming flow records and admin audit entries from the leader replica, with `/v1/admin/tenants/{t}/exports` endpoints, `opensasectl export list|add|rm|test`, `-export-allow-private`, and Prometheus metrics `opensase_cp_export_events_total` and `opensase_cp_export_lag` (ADR-0042).
+- Client update notice: build-time release version stamping (`pkg/version`), per-tenant `/v1/admin/tenants/{t}/client-updates` settings (migration `0024`), `opensasectl client-updates get|set`, Control Plane `-client-release-url` mirror flag, `DeviceEdges.Update` delivery on `GET /v1/edges`, and persistence/exposure under `"update"` in the Client core `Status()` JSON (ADR-0043).
 
 ## [1.0.3] - 2026-12-06
 

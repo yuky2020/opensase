@@ -35,20 +35,23 @@ func (id *identity) edgeList() []api.EdgeInfo {
 	return id.resp.Edges
 }
 
-// loadEdges restores the last refreshed Edge list, if any.
+// loadEdges restores the last refreshed Edge list and client update notice, if any.
 func (e *Engine) loadEdges(id *identity) {
 	js, err := readStateFile(e.stateDir, fileEdges)
 	if err != nil {
 		return
 	}
 	var de api.DeviceEdges
-	if json.Unmarshal(js, &de) == nil && len(de.Edges) > 0 {
-		id.edges.Store(&de.Edges)
+	if json.Unmarshal(js, &de) == nil {
+		if len(de.Edges) > 0 {
+			id.edges.Store(&de.Edges)
+		}
+		id.update.Store(de.Update)
 	}
 }
 
-// refreshEdges fetches the Edge list, orders it by priority and latency, stores it for the
-// next sessions and persists it.
+// refreshEdges fetches the Edge list and client update notice, orders the Edges by
+// priority and latency, stores them for the next sessions and persists them.
 func (e *Engine) refreshEdges(ctx context.Context, id *identity) error {
 	var de api.DeviceEdges
 	if _, err := doJSON(ctx, id.cp, http.MethodGet, joinURL(id.resp.ControlURL, "/v1/edges"), nil, nil, &de); err != nil {
@@ -59,7 +62,8 @@ func (e *Engine) refreshEdges(ctx context.Context, id *identity) error {
 	}
 	ordered := e.orderEdges(ctx, de.Edges)
 	id.edges.Store(&ordered)
-	js, err := json.Marshal(api.DeviceEdges{Edges: ordered})
+	id.update.Store(de.Update)
+	js, err := json.Marshal(api.DeviceEdges{Edges: ordered, Update: de.Update})
 	if err != nil {
 		return err
 	}

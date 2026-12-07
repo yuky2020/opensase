@@ -309,19 +309,19 @@ jobs:
           # linux/amd64
           mkdir -p dist/stage/linux-amd64
           git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
-          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/stage/linux-amd64/ ./cmd/controlplane ./cmd/edge ./cmd/connector ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/stage/linux-amd64/ ./cmd/controlplane ./cmd/edge ./cmd/connector ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
           cp LICENSE README.md dist/stage/linux-amd64/
           (cd dist/stage/linux-amd64 && tar -czf "../../opensase-${VERSION}-linux-amd64.tar.gz" *)
 
           # linux/arm64
           mkdir -p dist/stage/linux-arm64
-          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w" -o dist/stage/linux-arm64/ ./cmd/controlplane ./cmd/edge ./cmd/connector ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
+          CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/stage/linux-arm64/ ./cmd/controlplane ./cmd/edge ./cmd/connector ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
           cp LICENSE README.md dist/stage/linux-arm64/
           (cd dist/stage/linux-arm64 && tar -czf "../../opensase-${VERSION}-linux-arm64.tar.gz" *)
 
           # windows/amd64
           mkdir -p dist/stage/windows-amd64
-          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w" -o dist/stage/windows-amd64/ ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
+          CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/stage/windows-amd64/ ./cmd/opensasectl ./cmd/opensase-client ./cmd/opensased ./cmd/opensase
           cp LICENSE README.md dist/stage/windows-amd64/
           (cd dist/stage/windows-amd64 && zip -q -r "../../opensase-${VERSION}-windows-amd64.zip" *)
 
@@ -363,8 +363,8 @@ jobs:
       - name: Build daemon and CLI
         run: |
           git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
-          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensased.exe ./cmd/opensased
-          go build -trimpath -ldflags "-s -w" -o dist/daemon/opensase-cli.exe ./cmd/opensase
+          go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/daemon/opensased.exe ./cmd/opensased
+          go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/daemon/opensase-cli.exe ./cmd/opensase
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -443,8 +443,8 @@ jobs:
       - name: Build .deb
         run: |
           git status --porcelain --untracked-files=all | (! grep .) || { echo "::error::working tree modified before go build: binaries would report a +dirty version"; exit 1; }
-          go build -trimpath -ldflags "-s -w" -o dist/opensased ./cmd/opensased
-          go build -trimpath -ldflags "-s -w" -o dist/opensase-cli ./cmd/opensase
+          go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/opensased ./cmd/opensased
+          go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/opensase-cli ./cmd/opensase
           sh scripts/package-deb.sh "$VERSION" dist/opensased clients/mobile/build/linux/x64/release/bundle dist dist/opensase-cli
           dpkg-deb --info dist/*.deb
           dpkg-deb --contents dist/*.deb

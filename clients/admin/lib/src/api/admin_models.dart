@@ -1550,3 +1550,42 @@ class ExportTestResult {
     return j;
   }
 }
+
+/// api.TenantClientUpdates: per-tenant client update settings (ADR-0043).
+class TenantClientUpdates {
+  TenantClientUpdates({
+    this.recommendedVersion = '',
+    this.autoUpdate = autoUpdateOff,
+    this.effectiveVersion = '',
+    this.releaseUrl = '',
+  });
+
+  /// Value of [autoUpdate] when automatic Windows self-updates are turned off.
+  static const autoUpdateOff = 'off';
+
+  /// Recommended semver without leading `"v"`; empty means the Control Plane's own version.
+  String recommendedVersion;
+
+  /// Windows automatic update schedule: `"off"` or `"HH:MM-HH:MM"` (device local time).
+  String autoUpdate;
+
+  /// Effective client version currently advertised to devices (read-only).
+  String effectiveVersion;
+
+  /// Base URL of the client release files (read-only).
+  String releaseUrl;
+
+  /// Parses [TenantClientUpdates] from a JSON map.
+  factory TenantClientUpdates.fromJson(Json j) {
+    final auto = str(j, 'autoUpdate');
+    return TenantClientUpdates(
+      recommendedVersion: str(j, 'recommendedVersion'),
+      autoUpdate: auto.isEmpty ? autoUpdateOff : auto,
+      effectiveVersion: str(j, 'effectiveVersion'),
+      releaseUrl: str(j, 'releaseUrl'),
+    );
+  }
+
+  /// Serializes the writable fields (`recommendedVersion`, `autoUpdate`) for PUT requests.
+  Json toJson() => {'recommendedVersion': recommendedVersion, 'autoUpdate': autoUpdate};
+}

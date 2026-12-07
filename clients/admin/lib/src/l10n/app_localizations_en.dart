@@ -1883,4 +1883,62 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get logExportErrorSigningSecret => 'Signing secret must be 16 to 256 characters';
+
+  @override
+  String get clientUpdatesTitle => 'Client updates';
+
+  @override
+  String get clientUpdatesHelp =>
+      'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.';
+
+  @override
+  String clientUpdatesEffective(String version) {
+    return 'Devices are told to run OpenSASE $version';
+  }
+
+  @override
+  String get clientUpdatesEffectiveNone => 'Devices are not currently told to update (development build).';
+
+  @override
+  String get clientUpdatesRecommendedVersion => 'Recommended version';
+
+  @override
+  String get clientUpdatesRecommendedVersionHint => 'e.g. 1.2.0';
+
+  @override
+  String get clientUpdatesRecommendedVersionHelp => 'Leave empty to use this Control Plane\'s version.';
+
+  @override
+  String get clientUpdatesAutoUpdate => 'Automatic updates (Windows)';
+
+  @override
+  String get clientUpdatesAutoOff => 'Off';
+
+  @override
+  String get clientUpdatesAutoWindow => 'Maintenance window';
+
+  @override
+  String get clientUpdatesWindowStart => 'Start (HH:MM)';
+
+  @override
+  String get clientUpdatesWindowEnd => 'End (HH:MM)';
+
+  @override
+  String get clientUpdatesWindowHelp =>
+      'Device local time (24-hour clock). Windows devices install updates automatically within this window.';
+
+  @override
+  String get clientUpdatesErrorVersion => 'Enter a valid version (e.g. 1.2.0) or leave empty';
+
+  @override
+  String get clientUpdatesErrorTime => 'Use 24-hour HH:MM format (00:00–23:59)';
+
+  @override
+  String get clientUpdatesErrorWindowSame => 'Start and end time must differ';
+
+  @override
+  String get clientUpdatesAdminOnly => 'Only tenant admins can change client update settings.';
+
+  @override
+  String get clientUpdatesSaved => 'Client update settings saved';
 }

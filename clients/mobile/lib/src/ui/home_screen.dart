@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../contracts/engine_types.dart';
 import '../data/core_state.dart';
+import '../data/update_notice.dart';
 import '../engine/engine.dart';
 import '../platform_info.dart';
 import 'common.dart';
@@ -15,6 +16,8 @@ class HomeScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(coreProvider);
+    final currentVersion = ref.watch(appVersionProvider);
+    final update = s.vpn.update;
     final l = context.l10n;
     final topBlocked = ([
       ...s.stats.where((a) => a.blocked > 0),
@@ -24,6 +27,7 @@ class HomeScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (update != null && updateAvailable(currentVersion, update.version)) _UpdateNoticeCard(update: update),
           _ConnectToggle(state: s),
           const SizedBox(height: 16),
           _StatusCard(state: s),
@@ -277,6 +281,79 @@ class _PostureAttentionCard extends StatelessWidget {
                 ),
               ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _UpdateNoticeCard extends ConsumerWidget {
+  const _UpdateNoticeCard({required this.update});
+  final ClientUpdate update;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final dismissed = ref.watch(dismissedUpdateVersionProvider);
+    if (!dismissed.hasValue || dismissed.value == update.version) {
+      return const SizedBox.shrink();
+    }
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final downloadUrl = updateDownloadUrl(update);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        key: const ValueKey('update_notice_card'),
+        color: scheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.system_update, color: scheme.onSecondaryContainer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l.updateAvailable(update.version),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onSecondaryContainer),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    key: const Key('update_dismiss'),
+                    onPressed: () => ref.read(dismissedUpdateVersionProvider.notifier).dismiss(update.version),
+                    child: Text(l.updateDismiss),
+                  ),
+                  FilledButton(
+                    key: const Key('update_download'),
+                    onPressed: downloadUrl.isEmpty
+                        ? null
+                        : () async {
+                            try {
+                              await ref.read(engineProvider).openBrowser(downloadUrl);
+                            } on Object catch (e) {
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context)
+                                  ..hideCurrentSnackBar()
+                                  ..showSnackBar(SnackBar(content: Text(l.msgError('$e'))));
+                              }
+                            }
+                          },
+                    child: Text(l.updateDownload),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
     );

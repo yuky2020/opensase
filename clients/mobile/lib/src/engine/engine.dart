@@ -102,8 +102,53 @@ class UserRulesForbiddenException extends EngineException {
 
 enum VpnPhase { idle, connecting, running, failed }
 
+/// Client release recommended by the Control Plane (ADR-0043).
+class ClientUpdate {
+  const ClientUpdate({required this.version, this.releaseUrl = '', this.autoUpdate = ''});
+
+  /// Recommended semantic version without a leading `"v"`, e.g. `"1.1.0"`.
+  final String version;
+
+  /// Base URL of the release files.
+  final String releaseUrl;
+
+  /// Automatic update schedule (`""`, `"off"`, or `"HH:MM-HH:MM"`).
+  final String autoUpdate;
+
+  /// Parses a [ClientUpdate] from a JSON map.
+  factory ClientUpdate.fromJson(Map<String, dynamic> j) => ClientUpdate(
+    version: (j['version'] as String?) ?? '',
+    releaseUrl: (j['releaseUrl'] as String?) ?? '',
+    autoUpdate: (j['autoUpdate'] as String?) ?? '',
+  );
+
+  /// Serializes this [ClientUpdate] to a JSON map.
+  Map<String, dynamic> toJson() => {
+    'version': version,
+    'releaseUrl': releaseUrl,
+    if (autoUpdate.isNotEmpty) 'autoUpdate': autoUpdate,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClientUpdate &&
+          version == other.version &&
+          releaseUrl == other.releaseUrl &&
+          autoUpdate == other.autoUpdate;
+
+  @override
+  int get hashCode => Object.hash(version, releaseUrl, autoUpdate);
+}
+
 class VpnStatus {
-  const VpnStatus({this.phase = VpnPhase.idle, this.message = '', this.alwaysOn = false, this.lockdown = false});
+  const VpnStatus({
+    this.phase = VpnPhase.idle,
+    this.message = '',
+    this.alwaysOn = false,
+    this.lockdown = false,
+    this.update,
+  });
 
   final VpnPhase phase;
   final String message;
@@ -112,20 +157,31 @@ class VpnStatus {
   final bool alwaysOn;
   final bool lockdown;
 
+  /// Client release recommended by the Control Plane, or null when none (ADR-0043).
+  final ClientUpdate? update;
+
   bool get isOn => phase == VpnPhase.connecting || phase == VpnPhase.running;
 
-  factory VpnStatus.fromJson(Map<String, dynamic> j) => VpnStatus(
-    phase: VpnPhase.values.firstWhere((p) => p.name == j['phase'], orElse: () => VpnPhase.idle),
-    message: (j['message'] as String?) ?? '',
-    alwaysOn: (j['alwaysOn'] as bool?) ?? false,
-    lockdown: (j['lockdown'] as bool?) ?? false,
-  );
+  factory VpnStatus.fromJson(Map<String, dynamic> j) {
+    final rawUpdate = j['update'];
+    final update = rawUpdate is Map<String, dynamic>
+        ? ClientUpdate.fromJson(rawUpdate)
+        : (rawUpdate is Map ? ClientUpdate.fromJson(rawUpdate.cast<String, dynamic>()) : null);
+    return VpnStatus(
+      phase: VpnPhase.values.firstWhere((p) => p.name == j['phase'], orElse: () => VpnPhase.idle),
+      message: (j['message'] as String?) ?? '',
+      alwaysOn: (j['alwaysOn'] as bool?) ?? false,
+      lockdown: (j['lockdown'] as bool?) ?? false,
+      update: update,
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     'phase': phase.name,
     'message': message,
     'alwaysOn': alwaysOn,
     'lockdown': lockdown,
+    if (update != null) 'update': update!.toJson(),
   };
 }
 

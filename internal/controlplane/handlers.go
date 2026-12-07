@@ -21,6 +21,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/store"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 // Provisioning key format: "osk_" + base64url(32 random bytes).
@@ -511,7 +512,8 @@ func (s *Server) handleEdgePeers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
-// handleDeviceEdges returns the Edges the calling device may use (issue #71).
+// handleDeviceEdges returns the Edges the calling device may use (issue #71) and any
+// recommended client update (ADR-0043).
 func (s *Server) handleDeviceEdges(w http.ResponseWriter, r *http.Request) {
 	p, _ := peerFrom(r.Context())
 	edges, err := s.edgesFor(r.Context(), p.device.TenantID, false)
@@ -519,7 +521,12 @@ func (s *Server) handleDeviceEdges(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edges", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.DeviceEdges{Edges: edges})
+	update, err := s.deviceClientUpdate(r.Context(), p.device.TenantID)
+	if err != nil {
+		s.internalErr(w, r, "client updates", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.DeviceEdges{Edges: edges, Update: update})
 }
 
 // --- admin endpoints ---
@@ -737,8 +744,11 @@ func (s *Server) handleAdminInfo(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, info)
 }
 
-// buildVersion is the VCS revision of the binary, or "dev".
+// buildVersion is the release version, the VCS revision of the binary, or "dev".
 func buildVersion() string {
+	if v := version.Release(); v != "" {
+		return v
+	}
 	bi, ok := debug.ReadBuildInfo()
 	if !ok {
 		return "dev"

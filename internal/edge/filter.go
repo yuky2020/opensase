@@ -255,6 +255,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 		dec = policy.Decision{Action: policy.ActionAllow, RuleID: RuleDNSRedirect, Layer: LayerEdge, Log: true}
 	}
 	if !builtin {
+		f.e.fillGeo(&flow)
 		dec = c.Evaluate(flow, true)
 	}
 	if dec.Action == policy.ActionAsk {

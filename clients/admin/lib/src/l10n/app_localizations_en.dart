@@ -1941,4 +1941,33 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clientUpdatesSaved => 'Client update settings saved';
+
+  @override
+  String get matchCountries => 'Countries';
+
+  @override
+  String get matchCountriesHint => 'IT, US, DE';
+
+  @override
+  String matchCountriesInvalid(String code) {
+    return 'Invalid country code \"$code\" (use two-letter ISO codes, e.g. IT, US)';
+  }
+
+  @override
+  String get matchCountriesTooMany => 'At most 300 countries per rule';
+
+  @override
+  String get matchAsns => 'ASNs';
+
+  @override
+  String get matchAsnsHint => '13335, 15169';
+
+  @override
+  String get matchAsnsInvalid => 'Enter comma-separated ASN numbers (1 to 4294967295)';
+
+  @override
+  String get matchAsnsTooMany => 'At most 1000 ASNs per rule';
+
+  @override
+  String get matchGeoAttribution => 'IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.';
 }

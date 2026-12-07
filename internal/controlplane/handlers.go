@@ -315,6 +315,7 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "compile snapshot", err)
 		return
 	}
+	s.fillGeo(&req.Flow)
 	d := c.Evaluate(req.Flow, edgeMode)
 	if d.Action == policy.ActionAsk {
 		de, err := s.decideFor(r.Context(), dev.TenantID)
@@ -331,6 +332,7 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 	// When rate limited the verdict is still returned; only the record is dropped.
 	if s.flowLimit.take(dev.ID, 1) == 1 {
 		rec := api.FlowRecord{Start: now, Flow: req.Flow, Decision: d, Where: "cloud", DeviceID: dev.ID}
+		s.tagCountry(&rec)
 		if err := s.cfg.Store.InsertFlows(r.Context(), dev.TenantID, []api.FlowRecord{rec}); err != nil {
 			s.log.WarnContext(r.Context(), "record decision", "err", err)
 		}
@@ -863,6 +865,7 @@ func (s *Server) handlePolicyTest(w http.ResponseWriter, r *http.Request) {
 	if req.Edge {
 		req.Flow.App, req.Flow.UID, req.Flow.Network = "", 0, ""
 	}
+	s.fillGeo(&req.Flow)
 	d := c.Evaluate(req.Flow, req.Edge)
 	if d.Action == policy.ActionAsk {
 		de, err := s.decideFor(r.Context(), dev.TenantID)

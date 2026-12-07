@@ -59,3 +59,41 @@ String? cidrError(String s) {
   }
   return null;
 }
+
+/// Maximum valid 32-bit autonomous system number (ADR-0044).
+const maxAsn = 4294967295;
+
+/// Splits comma- or whitespace-separated ISO 3166-1 alpha-2 country codes, upper-cased and deduplicated.
+List<String> parseCountries(String s) {
+  final out = <String>[];
+  for (final part in s.split(RegExp(r'[\s,]+'))) {
+    final cc = part.trim().toUpperCase();
+    if (cc.isNotEmpty && !out.contains(cc)) out.add(cc);
+  }
+  return out;
+}
+
+/// Checks a two-letter upper-case ISO 3166-1 alpha-2 country code.
+String? countryError(String code) {
+  if (!RegExp(r'^[A-Z]{2}$').hasMatch(code)) {
+    return 'invalid country code "$code" (ISO 3166-1 alpha-2, upper case)';
+  }
+  return null;
+}
+
+/// Parses comma- or whitespace-separated ASN numbers (1..4294967295). Throws [FormatException] on bad input.
+List<int> parseAsns(String s) {
+  final out = <int>[];
+  for (final part in s.split(RegExp(r'[\s,]+'))) {
+    final p = part.trim();
+    if (p.isEmpty) continue;
+    if (!RegExp(r'^\d+$').hasMatch(p)) throw FormatException('invalid ASN "$p"');
+    final n = int.tryParse(p);
+    if (n == null || n < 1 || n > maxAsn) throw FormatException('ASN "$p" out of range (1..$maxAsn)');
+    if (!out.contains(n)) out.add(n);
+  }
+  return out;
+}
+
+/// Checks an autonomous system number (1..4294967295).
+String? asnError(int asn) => asn < 1 || asn > maxAsn ? 'ASN must be between 1 and $maxAsn' : null;

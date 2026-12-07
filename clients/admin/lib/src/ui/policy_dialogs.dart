@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/admin_models.dart';
@@ -129,10 +130,12 @@ class _RuleDialogState extends State<RuleDialog> {
   late final _cidrs = TextEditingController(text: _r.match.cidrs.join('\n'));
   late final _ports = TextEditingController(text: formatPorts(_r.match.ports));
   late final _domains = TextEditingController(text: _r.match.domains.join('\n'));
+  late final _countries = TextEditingController(text: _r.match.countries.join(', '));
+  late final _asns = TextEditingController(text: _r.match.asns.join(', '));
 
   @override
   void dispose() {
-    for (final c in [_id, _priority, _desc, _apps, _cidrs, _ports, _domains]) {
+    for (final c in [_id, _priority, _desc, _apps, _cidrs, _ports, _domains, _countries, _asns]) {
       c.dispose();
     }
     super.dispose();
@@ -148,7 +151,9 @@ class _RuleDialogState extends State<RuleDialog> {
       ..match.apps = parseList(_apps.text)
       ..match.cidrs = parseList(_cidrs.text)
       ..match.ports = parsePorts(_ports.text)
-      ..match.domains = parseList(_domains.text);
+      ..match.domains = parseList(_domains.text)
+      ..match.countries = parseCountries(_countries.text)
+      ..match.asns = parseAsns(_asns.text);
     Navigator.pop(context, _r);
   }
 
@@ -244,6 +249,51 @@ class _RuleDialogState extends State<RuleDialog> {
           maxLines: 6,
           decoration: _dec(l.matchCidrs, hint: '10.0.0.0/8'),
           validator: (s) => _listError(s ?? '', cidrError),
+        ),
+        TextFormField(
+          key: const Key('rule_countries'),
+          controller: _countries,
+          inputFormatters: [
+            TextInputFormatter.withFunction((_, next) {
+              final upper = next.text.toUpperCase();
+              return upper == next.text
+                  ? next
+                  : TextEditingValue(
+                      text: upper,
+                      selection: next.selection.end <= upper.length
+                          ? next.selection
+                          : TextSelection.collapsed(offset: upper.length),
+                    );
+            }),
+          ],
+          decoration: _dec(l.matchCountries, hint: l.matchCountriesHint),
+          validator: (s) {
+            final codes = parseCountries(s ?? '');
+            if (codes.length > 300) return l.matchCountriesTooMany;
+            for (final cc in codes) {
+              if (countryError(cc) != null) return l.matchCountriesInvalid(cc);
+            }
+            return null;
+          },
+        ),
+        TextFormField(
+          key: const Key('rule_asns'),
+          controller: _asns,
+          decoration: _dec(l.matchAsns, hint: l.matchAsnsHint),
+          validator: (s) {
+            try {
+              final asns = parseAsns(s ?? '');
+              if (asns.length > 1000) return l.matchAsnsTooMany;
+              return null;
+            } on FormatException {
+              return l.matchAsnsInvalid;
+            }
+          },
+        ),
+        Text(
+          l.matchGeoAttribution,
+          key: const Key('rule_geo_attribution'),
+          style: tt.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
         Text(l.matchProtocols, style: tt.labelLarge),
         _chips(Protocols.all, _r.match.protocols, (v) => v.toUpperCase()),

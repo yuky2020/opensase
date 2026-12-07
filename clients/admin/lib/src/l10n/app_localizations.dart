@@ -3685,6 +3685,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Client update settings saved'**
   String get clientUpdatesSaved;
+
+  /// Field label for destination countries in a firewall rule
+  ///
+  /// In en, this message translates to:
+  /// **'Countries'**
+  String get matchCountries;
+
+  /// Hint text for destination countries in a firewall rule
+  ///
+  /// In en, this message translates to:
+  /// **'IT, US, DE'**
+  String get matchCountriesHint;
+
+  /// Validation error when a country code is not two uppercase ASCII letters
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid country code \"{code}\" (use two-letter ISO codes, e.g. IT, US)'**
+  String matchCountriesInvalid(String code);
+
+  /// Validation error when more than 300 countries are entered in a rule
+  ///
+  /// In en, this message translates to:
+  /// **'At most 300 countries per rule'**
+  String get matchCountriesTooMany;
+
+  /// Field label for destination ASNs in a firewall rule
+  ///
+  /// In en, this message translates to:
+  /// **'ASNs'**
+  String get matchAsns;
+
+  /// Hint text for destination ASNs in a firewall rule
+  ///
+  /// In en, this message translates to:
+  /// **'13335, 15169'**
+  String get matchAsnsHint;
+
+  /// Validation error when ASN input cannot be parsed as numbers in 1..4294967295
+  ///
+  /// In en, this message translates to:
+  /// **'Enter comma-separated ASN numbers (1 to 4294967295)'**
+  String get matchAsnsInvalid;
+
+  /// Validation error when more than 1000 ASNs are entered in a rule
+  ///
+  /// In en, this message translates to:
+  /// **'At most 1000 ASNs per rule'**
+  String get matchAsnsTooMany;
+
+  /// DB-IP licence attribution and enforcement note under country and ASN rule fields
+  ///
+  /// In en, this message translates to:
+  /// **'IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.'**
+  String get matchGeoAttribution;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

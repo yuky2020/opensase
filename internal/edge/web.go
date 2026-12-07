@@ -120,6 +120,10 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 	if cat, ok := f.e.category(c, flow.Domain); ok {
 		return policy.Decision{Action: policy.ActionBlock, RuleID: "cat:" + cat, Layer: LayerWeb, Log: true}, true
 	}
+	if flow.DstIP == "" && dst.IsValid() {
+		flow.DstIP = dst.Unmap().String()
+	}
+	f.e.fillGeo(&flow)
 	if d := c.Evaluate(flow, true); d.Action == policy.ActionBlock {
 		rule := d.Layer
 		if d.RuleID != "" {

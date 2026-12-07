@@ -1957,4 +1957,33 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get clientUpdatesSaved => 'Impostazioni degli aggiornamenti client salvate';
+
+  @override
+  String get matchCountries => 'Paesi';
+
+  @override
+  String get matchCountriesHint => 'IT, US, DE';
+
+  @override
+  String matchCountriesInvalid(String code) {
+    return 'Codice paese non valido \"$code\" (usa codici ISO a due lettere, es. IT, US)';
+  }
+
+  @override
+  String get matchCountriesTooMany => 'Al massimo 300 paesi per regola';
+
+  @override
+  String get matchAsns => 'ASN';
+
+  @override
+  String get matchAsnsHint => '13335, 15169';
+
+  @override
+  String get matchAsnsInvalid => 'Inserisci numeri ASN separati da virgola (da 1 a 4294967295)';
+
+  @override
+  String get matchAsnsTooMany => 'Al massimo 1000 ASN per regola';
+
+  @override
+  String get matchGeoAttribution => 'IP geolocation by DB-IP. Le condizioni su paesi e ASN sono applicate dall\'Edge.';
 }

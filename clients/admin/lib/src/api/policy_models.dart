@@ -59,12 +59,16 @@ class Match {
     List<String>? cidrs,
     List<PortRange>? ports,
     List<String>? domains,
+    List<String>? countries,
+    List<int>? asns,
   }) : apps = apps ?? [],
        networks = networks ?? [],
        protocols = protocols ?? [],
        cidrs = cidrs ?? [],
        ports = ports ?? [],
-       domains = domains ?? [];
+       domains = domains ?? [],
+       countries = countries ?? [],
+       asns = asns ?? [];
 
   List<String> apps;
   List<String> networks;
@@ -72,9 +76,18 @@ class Match {
   List<String> cidrs;
   List<PortRange> ports;
   List<String> domains;
+  List<String> countries;
+  List<int> asns;
 
   bool get isEmpty =>
-      apps.isEmpty && networks.isEmpty && protocols.isEmpty && cidrs.isEmpty && ports.isEmpty && domains.isEmpty;
+      apps.isEmpty &&
+      networks.isEmpty &&
+      protocols.isEmpty &&
+      cidrs.isEmpty &&
+      ports.isEmpty &&
+      domains.isEmpty &&
+      countries.isEmpty &&
+      asns.isEmpty;
 
   factory Match.fromJson(Json j) => Match(
     apps: strList(j, 'apps'),
@@ -83,6 +96,8 @@ class Match {
     cidrs: strList(j, 'cidrs'),
     ports: objList(j, 'ports', PortRange.fromJson),
     domains: strList(j, 'domains'),
+    countries: strList(j, 'countries'),
+    asns: intList(j, 'asns'),
   );
 
   Json toJson() {
@@ -93,6 +108,8 @@ class Match {
     putOmit(j, 'cidrs', cidrs);
     putOmit(j, 'ports', [for (final p in ports) p.toJson()]);
     putOmit(j, 'domains', domains);
+    putOmit(j, 'countries', countries);
+    putOmit(j, 'asns', asns);
     return j;
   }
 }

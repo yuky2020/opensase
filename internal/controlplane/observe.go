@@ -69,6 +69,9 @@ func (s *Server) initMetrics() {
 		}
 		return s.now().Sub(c.loadedAt).Seconds()
 	})
+	r.NewGaugeValue("opensase_cp_geo_data_age_seconds", "Age of the older loaded country/ASN database; -1 if none or disabled.", func() float64 {
+		return s.geoAgeSeconds(s.now())
+	})
 	r.NewGaugeValue("opensase_cp_audit_chain_ok", "1 if the last audit chain check passed, 0 if it failed, -1 before the first check.", func() float64 {
 		return float64(s.auditOK.Load())
 	})
@@ -160,7 +163,7 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge reports", err)
 		return
 	}
-	st := api.AdminStatus{Leader: s.cfg.Store.IsLeader(), CategoryListAgeSec: -1, AuditChain: "unknown"}
+	st := api.AdminStatus{Leader: s.cfg.Store.IsLeader(), CategoryListAgeSec: -1, GeoDataAgeSec: -1, AuditChain: "unknown"}
 	for _, e := range s.cfg.Edges {
 		st.Edges = append(st.Edges, api.EdgeStatus{ID: e.ID, Region: e.Region, Sessions: counts[e.ID], Reporting: reporting[e.ID]})
 		st.DevicesOnline += counts[e.ID]
@@ -192,6 +195,9 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	if c := s.categoryState(); c != nil {
 		st.CategoryListAgeSec = int64(now.Sub(c.loadedAt).Seconds())
+	}
+	if age := s.geoAgeSeconds(now); age >= 0 {
+		st.GeoDataAgeSec = int64(age)
 	}
 	writeJSON(w, http.StatusOK, st)
 }

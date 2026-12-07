@@ -128,6 +128,7 @@ func (e *Edge) brokerConn(ctx context.Context, c net.Conn, src, dst netip.AddrPo
 		return
 	}
 	// Tenant and user rules still apply to private apps (ADR-0013, policy layer order).
+	e.fillGeo(&rec.Flow)
 	if dec := c4.Evaluate(rec.Flow, true); dec.Action == policy.ActionBlock && (dec.Layer == policy.LayerTenant || dec.Layer == policy.LayerUser) {
 		rec.Decision = dec
 		deny(dec.RuleID, "blocked by "+dec.Layer+" rule", "name", name)

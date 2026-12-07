@@ -43,6 +43,8 @@ func run() error {
 	flowRate := flag.Int("flow-rate", controlplane.DefaultFlowRate, "flow records accepted per device per minute")
 	catFile := flag.String("categories-file", "", "web category archive (UT1 blacklists.tar.gz) to load and cache downloads in (ADR-0022)")
 	catURL := flag.String("categories-url", "", "download the category archive from this URL and refresh it daily (e.g. "+categories.DefaultURL+")")
+	geoCountryURL := flag.String("geo-country-url", "", "download DB-IP Country Lite CSV (.csv or .csv.gz) and refresh weekly; {month} is replaced with YYYY-MM (ADR-0044)")
+	geoASNURL := flag.String("geo-asn-url", "", "download DB-IP ASN Lite CSV (.csv or .csv.gz) and refresh weekly; {month} is replaced with YYYY-MM (ADR-0044)")
 	portalDir := flag.String("portal-dir", os.Getenv("OPENSASE_PORTAL_DIR"), "serve the admin portal (Flutter web build with index.html) from this directory at /admin/ (or env OPENSASE_PORTAL_DIR)")
 	backupDir := flag.String("backup-dir", "", "write scheduled SQLite backups (database and PKI archive) to this directory (issue #67); empty: none")
 	backupEvery := flag.Duration("backup-every", 24*time.Hour, "interval between scheduled backups")
@@ -133,6 +135,7 @@ func run() error {
 		Store: st, Authority: auth, SigningKey: sk, SigningKeyID: keyID,
 		AdminToken: token, Edges: edges, ControlURL: *controlURL, Logger: log,
 		MaxConns: *maxConns, FlowRetention: *retention, FlowRate: *flowRate, PortalDir: *portalDir, CategoriesFile: *catFile, CategoriesURL: *catURL,
+		GeoCountryURL: *geoCountryURL, GeoASNURL: *geoASNURL,
 		BackupDir: *backupDir, BackupEvery: *backupEvery, BackupKeep: *backupKeep, PKIDir: *pkiDir,
 		ServerCertNotAfter: certNotAfter(cert), ExportAllowPrivate: *exportAllowPrivate,
 		ClientReleaseURL: *clientReleaseURL,

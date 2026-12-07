@@ -48,6 +48,22 @@ List<String> strList(Json j, String key) {
   ];
 }
 
+/// Reads a list of integers; Go writes a nil slice as null.
+List<int> intList(Json j, String key) {
+  final v = j[key];
+  if (v == null) return <int>[];
+  if (v is! List) throw FormatException('"$key" must be an array');
+  return [
+    for (final e in v)
+      if (e is int)
+        e
+      else if (e is num && e == e.roundToDouble())
+        e.toInt()
+      else
+        throw FormatException('"$key" must contain only integers'),
+  ];
+}
+
 List<T> objList<T>(Json j, String key, T Function(Json) f) {
   final v = j[key];
   if (v == null) return <T>[];

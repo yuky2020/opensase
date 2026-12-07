@@ -1105,5 +1105,46 @@
   "clientUpdatesSaved": "Client update settings saved",
   "@clientUpdatesSaved": {
     "description": "Snackbar message shown after saving client update settings"
+  },
+  "matchCountries": "Countries",
+  "@matchCountries": {
+    "description": "Field label for destination countries in a firewall rule"
+  },
+  "matchCountriesHint": "IT, US, DE",
+  "@matchCountriesHint": {
+    "description": "Hint text for destination countries in a firewall rule"
+  },
+  "matchCountriesInvalid": "Invalid country code \"{code}\" (use two-letter ISO codes, e.g. IT, US)",
+  "@matchCountriesInvalid": {
+    "description": "Validation error when a country code is not two uppercase ASCII letters",
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "matchCountriesTooMany": "At most 300 countries per rule",
+  "@matchCountriesTooMany": {
+    "description": "Validation error when more than 300 countries are entered in a rule"
+  },
+  "matchAsns": "ASNs",
+  "@matchAsns": {
+    "description": "Field label for destination ASNs in a firewall rule"
+  },
+  "matchAsnsHint": "13335, 15169",
+  "@matchAsnsHint": {
+    "description": "Hint text for destination ASNs in a firewall rule"
+  },
+  "matchAsnsInvalid": "Enter comma-separated ASN numbers (1 to 4294967295)",
+  "@matchAsnsInvalid": {
+    "description": "Validation error when ASN input cannot be parsed as numbers in 1..4294967295"
+  },
+  "matchAsnsTooMany": "At most 1000 ASNs per rule",
+  "@matchAsnsTooMany": {
+    "description": "Validation error when more than 1000 ASNs are entered in a rule"
+  },
+  "matchGeoAttribution": "IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.",
+  "@matchGeoAttribution": {
+    "description": "DB-IP licence attribution and enforcement note under country and ASN rule fields"
   }
 }

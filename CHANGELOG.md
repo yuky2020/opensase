@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Log export to external SIEMs and webhooks: up to 4 per-tenant destinations (`syslog` over TLS with RFC 5424 / RFC 5425 octet-counting framing, or signed NDJSON `webhook` over HTTPS) streaming flow records and admin audit entries from the leader replica, with `/v1/admin/tenants/{t}/exports` endpoints, `opensasectl export list|add|rm|test`, `-export-allow-private`, and Prometheus metrics `opensase_cp_export_events_total` and `opensase_cp_export_lag` (ADR-0042).
 - Client update notice: build-time release version stamping (`pkg/version`), per-tenant `/v1/admin/tenants/{t}/client-updates` settings (migration `0024`), `opensasectl client-updates get|set`, Control Plane `-client-release-url` mirror flag, `DeviceEdges.Update` delivery on `GET /v1/edges`, and persistence/exposure under `"update"` in the Client core `Status()` JSON (ADR-0043).
+- Firewall rules by destination country and ASN (`pkg/geoip` DB-IP Lite CSV/gzip loader and subset codec, Control Plane `-geo-country-url` / `-geo-asn-url` weekly loader, `GET /v1/edge/geo` ETag subset endpoint, `FlowRecord.Country` tagging, `opensase_cp_geo_data_age_seconds` / `AdminStatus.GeoDataAgeSec`, Edge wanted-set subset sync and local evaluation with `ask` fallback, and Admin Portal rule editor Countries/ASNs fields) (ADR-0044, #103).
 
 ## [1.0.3] - 2026-12-06
 

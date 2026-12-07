@@ -332,6 +332,8 @@ class PolicyForm extends StatelessWidget {
     final parts = [
       if (m.domains.isNotEmpty) m.domains.join(', '),
       if (m.cidrs.isNotEmpty) m.cidrs.join(', '),
+      if (m.countries.isNotEmpty) m.countries.join(', '),
+      if (m.asns.isNotEmpty) m.asns.map((a) => 'AS$a').join(', '),
       if (m.ports.isNotEmpty) 'port ${m.ports.join(', ')}',
       if (m.protocols.isNotEmpty) m.protocols.join('/'),
       if (m.networks.isNotEmpty) m.networks.map((n) => networkLabel(context, n)).join('/'),

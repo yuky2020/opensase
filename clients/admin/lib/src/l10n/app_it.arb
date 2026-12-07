@@ -598,5 +598,14 @@
   "clientUpdatesErrorTime": "Usa il formato 24 ore HH:MM (00:00–23:59)",
   "clientUpdatesErrorWindowSame": "L'ora di inizio e quella di fine devono essere diverse",
   "clientUpdatesAdminOnly": "Solo gli amministratori del tenant possono modificare le impostazioni degli aggiornamenti client.",
-  "clientUpdatesSaved": "Impostazioni degli aggiornamenti client salvate"
+  "clientUpdatesSaved": "Impostazioni degli aggiornamenti client salvate",
+  "matchCountries": "Paesi",
+  "matchCountriesHint": "IT, US, DE",
+  "matchCountriesInvalid": "Codice paese non valido \"{code}\" (usa codici ISO a due lettere, es. IT, US)",
+  "matchCountriesTooMany": "Al massimo 300 paesi per regola",
+  "matchAsns": "ASN",
+  "matchAsnsHint": "13335, 15169",
+  "matchAsnsInvalid": "Inserisci numeri ASN separati da virgola (da 1 a 4294967295)",
+  "matchAsnsTooMany": "Al massimo 1000 ASN per regola",
+  "matchGeoAttribution": "IP geolocation by DB-IP. Le condizioni su paesi e ASN sono applicate dall'Edge."
 }

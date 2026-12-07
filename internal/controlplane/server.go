@@ -82,6 +82,11 @@ type Config struct {
 	CategoriesFile    string
 	CategoriesURL     string
 	CategoriesRefresh time.Duration
+	// Country and ASN geolocation databases (ADR-0044). URLs may contain "{month}", replaced
+	// with the current UTC YYYY-MM (falling back to the previous month on 404). Empty = off.
+	GeoCountryURL string
+	GeoASNURL     string
+	GeoRefresh    time.Duration
 	// Scheduled backups (issue #67, SQLite only): every BackupEvery (default 24h) the leader
 	// writes the database and an archive of PKIDir to BackupDir, keeping BackupKeep (default
 	// 7) of each. Empty BackupDir: no scheduled backups.
@@ -119,6 +124,7 @@ type Server struct {
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
 	edgeCats   atomic.Pointer[catState] // cats plus downloaded blocklists, served to Edges (issue #63)
+	geo        atomic.Pointer[geoState] // country/ASN geolocation data (ADR-0044)
 	lists      *listState
 	listClient *http.Client
 
@@ -262,6 +268,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/v1/edge/sessions", s.handleEdgeSessions)
 		r.With(short).Post("/v1/edge/inspection-ca", s.handleInspectionCA)
 		r.Get("/v1/edge/categories", s.handleEdgeCategories)
+		r.Get("/v1/edge/geo", s.handleEdgeGeo)
 		r.Get("/v1/edge/dlp-datasets", s.handleEdgeDatasets)
 	})
 	r.Route("/v1/admin", func(r chi.Router) {
@@ -383,6 +390,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.cfg.Store.KeepLeadership(ctx, func(leader bool) { s.log.Info("leadership changed", "leader", leader) })
 	go s.cfg.Store.Subscribe(ctx, s.notify.notify, s.notify.notifyAll)
 	go s.categoriesLoop(ctx)
+	go s.geoLoop(ctx)
 	go s.listsLoop(ctx)
 	go s.exportLoop(ctx)
 	errc := make(chan error, 1)

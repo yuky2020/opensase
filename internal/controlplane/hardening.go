@@ -410,15 +410,29 @@ func sanitizeFlow(rec api.FlowRecord, now time.Time) api.FlowRecord {
 		rec.SaaSApp = a.ID
 	}
 	rec.Categories = nil
+	rec.Country = ""
 	return rec
 }
 
 // maxFlowCategories bounds the categories stored on one flow record.
 const maxFlowCategories = 3
 
-// tagCategories sets the web categories of a record from the loaded list (issue #27).
+// tagCategories sets the web categories (issue #27) and destination country (ADR-0044) of a
+// record from the loaded data.
 func (s *Server) tagCategories(rec *api.FlowRecord) {
 	if st := s.categoryState(); st != nil && rec.Flow.Domain != "" {
 		rec.Categories = st.db.Match(rec.Flow.Domain, maxFlowCategories)
+	}
+	s.tagCountry(rec)
+}
+
+// tagCountry sets rec.Country from the loaded geo data, always overwriting any value sent by
+// a device or Edge (ADR-0044).
+func (s *Server) tagCountry(rec *api.FlowRecord) {
+	rec.Country = ""
+	if db := s.geoDB(); db != nil && rec.Flow.DstIP != "" {
+		if ip, err := netip.ParseAddr(rec.Flow.DstIP); err == nil {
+			rec.Country, _ = db.Lookup(ip)
+		}
 	}
 }

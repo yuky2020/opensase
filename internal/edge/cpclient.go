@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -33,6 +34,11 @@ type controlPlane interface {
 	Categories(ctx context.Context, names []string, etag string) (body []byte, newETag string, notModified bool, err error)
 	// Datasets fetches a tenant's DLP datasets (ADR-0029).
 	Datasets(ctx context.Context, tenant string, names []string) (api.EdgeDatasets, error)
+}
+
+// geoClient is the optional Control Plane capability that serves geo/ASN subsets (ADR-0044).
+type geoClient interface {
+	Geo(ctx context.Context, countries []string, asns []uint32, etag string) (body []byte, newETag string, notModified bool, err error)
 }
 
 // cpClient talks to the Control Plane over PQ TLS with the edge certificate.
@@ -153,6 +159,43 @@ func (c *cpClient) Categories(ctx context.Context, names []string, etag string) 
 	}
 	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	return nil, "", false, fmt.Errorf("GET /v1/edge/categories: %s: %s", resp.Status, bytes.TrimSpace(msg))
+}
+
+// Geo fetches the filtered country and ASN range subset in JSON form (ADR-0044).
+// With etag set, notModified reports 304.
+func (c *cpClient) Geo(ctx context.Context, countries []string, asns []uint32, etag string) ([]byte, string, bool, error) {
+	q := url.Values{}
+	if len(countries) > 0 {
+		q.Set("countries", strings.Join(countries, ","))
+	}
+	if len(asns) > 0 {
+		parts := make([]string, len(asns))
+		for i, a := range asns {
+			parts[i] = strconv.FormatUint(uint64(a), 10)
+		}
+		q.Set("asns", strings.Join(parts, ","))
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/v1/edge/geo?"+q.Encode(), nil)
+	if err != nil {
+		return nil, "", false, err
+	}
+	if etag != "" {
+		req.Header.Set("If-None-Match", etag)
+	}
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return nil, "", false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusNotModified:
+		return nil, etag, true, nil
+	case http.StatusOK:
+		b, err := io.ReadAll(io.LimitReader(resp.Body, 128<<20))
+		return b, resp.Header.Get("ETag"), false, err
+	}
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return nil, "", false, fmt.Errorf("GET /v1/edge/geo: %s: %s", resp.Status, bytes.TrimSpace(msg))
 }
 
 // trust is the material from the PKI bundle: the pool that verifies device certificates and

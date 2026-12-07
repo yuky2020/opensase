@@ -58,6 +58,20 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
     }
     _ports(m.ports, '$f.match.ports', add);
     _domains(m.domains, '$f.match.domains', add);
+    if (m.countries.length > 300) {
+      add('$f.match.countries', 'more than 300 countries');
+    }
+    for (var j = 0; j < m.countries.length; j++) {
+      final e = countryError(m.countries[j]);
+      if (e != null) add('$f.match.countries[$j]', e);
+    }
+    if (m.asns.length > 1000) {
+      add('$f.match.asns', 'more than 1000 ASNs');
+    }
+    for (var j = 0; j < m.asns.length; j++) {
+      final e = asnError(m.asns[j]);
+      if (e != null) add('$f.match.asns[$j]', e);
+    }
   }
 
   for (final e in p.apps.entries) {

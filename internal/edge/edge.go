@@ -153,16 +153,18 @@ type Edge struct {
 	snoop         *snoop
 	flows         *flowLog
 	guard         *guard
-	synth         *synthMap              // synthetic PrivateApp addresses (ADR-0013)
-	hub           *connectorHub          // live Connector broker connections
-	insp          *inspector             // TLS inspection (ADR-0018); nil when InspectListen is off
-	av            scanner                // malware scanner (ADR-0020)
-	cats          atomic.Pointer[catSet] // web categories (ADR-0022)
-	safe          *safeIPs               // addresses of the SafeSearch hostnames (ADR-0025)
-	redir         *inspectRedirect       // per-device inspection redirect (issue #22); nil without inspection
-	datasets      *datasetCache          // DLP datasets (ADR-0029)
-	kroutes       *kernelRoutes          // kernel routes for routed workload subnets
-	routesChanged bool                   // routes updated in the last peer sync (guarded by syncMu)
+	synth         *synthMap                 // synthetic PrivateApp addresses (ADR-0013)
+	hub           *connectorHub             // live Connector broker connections
+	insp          *inspector                // TLS inspection (ADR-0018); nil when InspectListen is off
+	av            scanner                   // malware scanner (ADR-0020)
+	cats          atomic.Pointer[catSet]    // web categories (ADR-0022)
+	geo           atomic.Pointer[geoSet]    // country/ASN subset (ADR-0044)
+	geoWant       atomic.Pointer[geoWanted] // wanted countries/ASNs across devices' policies
+	safe          *safeIPs                  // addresses of the SafeSearch hostnames (ADR-0025)
+	redir         *inspectRedirect          // per-device inspection redirect (issue #22); nil without inspection
+	datasets      *datasetCache             // DLP datasets (ADR-0029)
+	kroutes       *kernelRoutes             // kernel routes for routed workload subnets
+	routesChanged bool                      // routes updated in the last peer sync (guarded by syncMu)
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
 	// natCmd runs iptables or ip6tables for ensureRedirect (tests stub it).
@@ -361,6 +363,7 @@ func (e *Edge) run(ctx context.Context) error {
 	go e.flowLoop(ctx)
 	go e.reportLoop(ctx)
 	go e.categoryLoop(ctx)
+	go e.geoLoop(ctx)
 	go e.safeSearchLoop(ctx)
 	go e.datasetLoop(ctx)
 
@@ -646,6 +649,7 @@ func (e *Edge) applyState(b api.PKIBundle, peers api.EdgePeers) error {
 	}
 	e.trust.Store(t)
 	res := e.reg.sync(peers, t.keys)
+	e.updateWantedGeo()
 	e.hub.setAllowed(peers.Connectors, e.supersededGrace())
 	e.reg.mu.Lock()
 	for _, d := range res.removed {

@@ -58,6 +58,12 @@ abstract class Engine {
   /// Reconnect after boot (only used when always-on VPN is off).
   Future<void> setConnectOnBoot(bool enabled);
 
+  /// Starts a verified self-update on platforms that support it (Windows desktop).
+  Future<void> installUpdate();
+
+  /// Returns the current self-update phase and error reported by the local daemon.
+  Future<UpdateState> updateState();
+
   /// Core events (kind + JSON payload) and `vpn` state changes.
   Stream<EngineEvent> get events;
 }
@@ -139,6 +145,49 @@ class ClientUpdate {
 
   @override
   int get hashCode => Object.hash(version, releaseUrl, autoUpdate);
+}
+
+/// Self-update status reported by the local desktop daemon (`GET /v1/update`, ADR-0043).
+class UpdateState {
+  const UpdateState({this.phase = 'idle', this.version = '', this.error = ''});
+
+  /// One of `idle`, `downloading`, `verifying`, `installing`, `failed`, or `unsupported`.
+  final String phase;
+
+  /// Target release version being installed, or empty when idle.
+  final String version;
+
+  /// Short error description when [phase] is `failed`.
+  final String error;
+
+  /// Whether a self-update download, verification, or installation is underway.
+  bool get isBusy => phase == 'downloading' || phase == 'verifying' || phase == 'installing';
+
+  /// Parses an [UpdateState] from either the `state` object or the full `GET /v1/update` response.
+  factory UpdateState.fromJson(Map<String, dynamic> j) {
+    final raw = j['state'];
+    final m = raw is Map<String, dynamic> ? raw : (raw is Map ? raw.cast<String, dynamic>() : j);
+    return UpdateState(
+      phase: (m['phase'] as String?) ?? 'idle',
+      version: (m['version'] as String?) ?? '',
+      error: (m['error'] as String?) ?? '',
+    );
+  }
+
+  /// Serializes this [UpdateState] to a JSON map.
+  Map<String, dynamic> toJson() => {
+    'phase': phase,
+    if (version.isNotEmpty) 'version': version,
+    if (error.isNotEmpty) 'error': error,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateState && phase == other.phase && version == other.version && error == other.error;
+
+  @override
+  int get hashCode => Object.hash(phase, version, error);
 }
 
 class VpnStatus {

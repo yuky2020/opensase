@@ -143,7 +143,11 @@ class DaemonEngine implements Engine {
       final phase = isConn || stateStr == 'connected'
           ? VpnPhase.running
           : (stateStr == 'connecting' ? VpnPhase.connecting : (stateStr == 'error' ? VpnPhase.failed : VpnPhase.idle));
-      return VpnStatus(phase: phase, message: err);
+      final rawUpdate = map['update'];
+      final update = rawUpdate is Map<String, dynamic>
+          ? ClientUpdate.fromJson(rawUpdate)
+          : (rawUpdate is Map ? ClientUpdate.fromJson(rawUpdate.cast<String, dynamic>()) : null);
+      return VpnStatus(phase: phase, message: err, update: update);
     } catch (_) {
       return const VpnStatus();
     }
@@ -186,6 +190,35 @@ class DaemonEngine implements Engine {
 
   @override
   Future<void> setConnectOnBoot(bool enabled) async {}
+
+  @override
+  Future<void> installUpdate() async {
+    final resp = await transport.request('POST', '/v1/update/install');
+    if (resp.statusCode == 200 || resp.statusCode == 202 || resp.statusCode == 204) {
+      return;
+    }
+    if (resp.statusCode == 501) {
+      throw UnsupportedError('Self-update is not supported on this platform');
+    }
+    String msg = 'Update failed (HTTP ${resp.statusCode})';
+    try {
+      final errMap = jsonDecode(resp.body) as Map<String, dynamic>;
+      if (errMap['error'] is String && (errMap['error'] as String).isNotEmpty) {
+        msg = errMap['error'] as String;
+      }
+    } catch (_) {}
+    throw EngineException(msg);
+  }
+
+  @override
+  Future<UpdateState> updateState() async {
+    final resp = await transport.request('GET', '/v1/update');
+    if (resp.statusCode != 200) {
+      throw EngineException('Failed to get update state (HTTP ${resp.statusCode})');
+    }
+    final map = jsonDecode(resp.body) as Map<String, dynamic>;
+    return UpdateState.fromJson(map);
+  }
 
   @override
   Future<String> snapshot() async => '';

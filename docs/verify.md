@@ -15,13 +15,16 @@ You need `cosign` (v2 or later) and `sha256sum`. To check build provenance, you 
 
     ```bash
     cosign verify-blob SHA256SUMS \
-      --bundle SHA256SUMS.sigstore.json \
+      --new-bundle-format --bundle SHA256SUMS.sigstore.json \
       --certificate-identity-regexp '^https://github.com/yuky2020/opensase/.github/workflows/release.yml@refs/tags/v' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com
     ```
 
     The command prints `Verified OK`. Any other output means the file was not produced by the
     OpenSASE release workflow: do not install it.
+
+    Releases up to 1.0.3 use the older cosign bundle format: for those, leave out
+    `--new-bundle-format`.
 
 3. Check your downloads against the signed checksums:
 

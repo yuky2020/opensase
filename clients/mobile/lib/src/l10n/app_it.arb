@@ -231,5 +231,10 @@
   "settingsStartAtLoginDesc": "Mostra l'icona di OpenSASE nell'area di notifica quando accedi. La protezione resta attiva in background in ogni caso.",
   "updateAvailable": "OpenSASE {version} è disponibile",
   "updateDownload": "Scarica",
-  "updateDismiss": "Ignora"
+  "updateDismiss": "Ignora",
+  "updateNow": "Aggiorna ora",
+  "updatePhaseDownloading": "Download in corso…",
+  "updatePhaseVerifying": "Verifica in corso…",
+  "updatePhaseInstalling": "Installazione in corso… OpenSASE verrà riavviato",
+  "updatePhaseFailed": "Aggiornamento non riuscito: {error}"
 }

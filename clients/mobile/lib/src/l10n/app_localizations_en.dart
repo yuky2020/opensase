@@ -747,4 +747,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get updateDismiss => 'Dismiss';
+
+  @override
+  String get updateNow => 'Update now';
+
+  @override
+  String get updatePhaseDownloading => 'Downloading…';
+
+  @override
+  String get updatePhaseVerifying => 'Verifying…';
+
+  @override
+  String get updatePhaseInstalling => 'Installing… OpenSASE will restart';
+
+  @override
+  String updatePhaseFailed(String error) {
+    return 'Update failed: $error';
+  }
 }

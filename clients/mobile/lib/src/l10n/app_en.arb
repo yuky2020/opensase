@@ -398,5 +398,30 @@
   "updateDismiss": "Dismiss",
   "@updateDismiss": {
     "description": "Action button on the update notice that hides the notice for this version"
+  },
+  "updateNow": "Update now",
+  "@updateNow": {
+    "description": "Action button on the Windows update notice that downloads and installs the update"
+  },
+  "updatePhaseDownloading": "Downloading…",
+  "@updatePhaseDownloading": {
+    "description": "Status shown in the update banner while the Windows service downloads the release"
+  },
+  "updatePhaseVerifying": "Verifying…",
+  "@updatePhaseVerifying": {
+    "description": "Status shown in the update banner while the Windows service verifies the signature and checksum"
+  },
+  "updatePhaseInstalling": "Installing… OpenSASE will restart",
+  "@updatePhaseInstalling": {
+    "description": "Status shown in the update banner once the Windows installer has started"
+  },
+  "updatePhaseFailed": "Update failed: {error}",
+  "@updatePhaseFailed": {
+    "description": "Error shown in the update banner when self-update fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
   }
 }

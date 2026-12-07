@@ -96,6 +96,16 @@ class MethodChannelEngine implements Engine {
   Future<void> setConnectOnBoot(bool enabled) => _call<void>('setConnectOnBoot', {'enabled': enabled});
 
   @override
+  Future<void> installUpdate() {
+    throw UnsupportedError('installUpdate is not supported on this platform');
+  }
+
+  @override
+  Future<UpdateState> updateState() {
+    throw UnsupportedError('updateState is not supported on this platform');
+  }
+
+  @override
   Stream<EngineEvent> get events => _events ??= _e.receiveBroadcastStream().map((e) {
     final m = e as Map<Object?, Object?>;
     return EngineEvent(m['kind'] as String, (m['payload'] as String?) ?? '');

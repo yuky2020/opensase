@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -287,19 +290,117 @@ class _PostureAttentionCard extends StatelessWidget {
   }
 }
 
-class _UpdateNoticeCard extends ConsumerWidget {
+bool get _isWindowsDesktop => (isDesktopOverride ?? true) && defaultTargetPlatform == TargetPlatform.windows;
+
+class _UpdateNoticeCard extends ConsumerStatefulWidget {
   const _UpdateNoticeCard({required this.update});
   final ClientUpdate update;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_UpdateNoticeCard> createState() => _UpdateNoticeCardState();
+}
+
+class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
+  UpdateState? _updateState;
+  bool _starting = false;
+  Timer? _pollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isWindowsDesktop) {
+      unawaited(_refreshUpdateState());
+    }
+  }
+
+  @override
+  void dispose() {
+    _pollTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _refreshUpdateState() async {
+    if (!_isWindowsDesktop) return;
+    try {
+      final st = await ref.read(engineProvider).updateState();
+      if (!mounted) return;
+      setState(() => _updateState = st);
+      if (st.isBusy) {
+        _ensurePolling();
+      } else {
+        _pollTimer?.cancel();
+        _pollTimer = null;
+      }
+    } on Object {
+      // Ignore when the engine does not support updateState or the service is restarting.
+    }
+  }
+
+  void _ensurePolling() {
+    if (_pollTimer != null) return;
+    final period = ref.read(pollIntervalProvider);
+    if (period == null) return;
+    _pollTimer = Timer.periodic(period, (_) => unawaited(_refreshUpdateState()));
+  }
+
+  Future<void> _install() async {
+    if (_starting) return;
+    setState(() => _starting = true);
+    try {
+      await ref.read(engineProvider).installUpdate();
+      await _refreshUpdateState();
+      if (mounted && (_updateState == null || _updateState!.phase == 'idle')) {
+        setState(() => _updateState = UpdateState(phase: 'downloading', version: widget.update.version));
+        _ensurePolling();
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() => _updateState = UpdateState(phase: 'failed', error: '$e'));
+      }
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
+  }
+
+  Future<void> _openDownload(String downloadUrl) async {
+    final l = context.l10n;
+    try {
+      await ref.read(engineProvider).openBrowser(downloadUrl);
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l.msgError('$e'))));
+      }
+    }
+  }
+
+  String? _phaseText(BuildContext context, UpdateState? st) {
+    if (st == null) return null;
+    final l = context.l10n;
+    return switch (st.phase) {
+      'downloading' => l.updatePhaseDownloading,
+      'verifying' => l.updatePhaseVerifying,
+      'installing' => l.updatePhaseInstalling,
+      'failed' => st.error.isEmpty ? l.stateError : l.updatePhaseFailed(st.error),
+      _ => null,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final dismissed = ref.watch(dismissedUpdateVersionProvider);
-    if (!dismissed.hasValue || dismissed.value == update.version) {
+    if (!dismissed.hasValue || dismissed.value == widget.update.version) {
       return const SizedBox.shrink();
     }
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
-    final downloadUrl = updateDownloadUrl(update);
+    final downloadUrl = updateDownloadUrl(widget.update);
+    final canInstall = _isWindowsDesktop;
+    final phaseText = canInstall ? _phaseText(context, _updateState) : null;
+    final busy = _starting || (_updateState?.isBusy ?? false);
+    final isError = _updateState?.phase == 'failed';
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Card(
@@ -316,12 +417,21 @@ class _UpdateNoticeCard extends ConsumerWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      l.updateAvailable(update.version),
+                      l.updateAvailable(widget.update.version),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onSecondaryContainer),
                     ),
                   ),
                 ],
               ),
+              if (phaseText != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  phaseText,
+                  key: const Key('update_phase_status'),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: isError ? scheme.error : scheme.onSecondaryContainer),
+                ),
+              ],
               const SizedBox(height: 8),
               Wrap(
                 alignment: WrapAlignment.end,
@@ -330,26 +440,26 @@ class _UpdateNoticeCard extends ConsumerWidget {
                 children: [
                   TextButton(
                     key: const Key('update_dismiss'),
-                    onPressed: () => ref.read(dismissedUpdateVersionProvider.notifier).dismiss(update.version),
+                    onPressed: () => ref.read(dismissedUpdateVersionProvider.notifier).dismiss(widget.update.version),
                     child: Text(l.updateDismiss),
                   ),
-                  FilledButton(
-                    key: const Key('update_download'),
-                    onPressed: downloadUrl.isEmpty
-                        ? null
-                        : () async {
-                            try {
-                              await ref.read(engineProvider).openBrowser(downloadUrl);
-                            } on Object catch (e) {
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context)
-                                  ..hideCurrentSnackBar()
-                                  ..showSnackBar(SnackBar(content: Text(l.msgError('$e'))));
-                              }
-                            }
-                          },
-                    child: Text(l.updateDownload),
-                  ),
+                  if (canInstall) ...[
+                    OutlinedButton(
+                      key: const Key('update_download'),
+                      onPressed: downloadUrl.isEmpty ? null : () => _openDownload(downloadUrl),
+                      child: Text(l.updateDownload),
+                    ),
+                    FilledButton(
+                      key: const Key('update_install'),
+                      onPressed: busy ? null : _install,
+                      child: Text(l.updateNow),
+                    ),
+                  ] else
+                    FilledButton(
+                      key: const Key('update_download'),
+                      onPressed: downloadUrl.isEmpty ? null : () => _openDownload(downloadUrl),
+                      child: Text(l.updateDownload),
+                    ),
                 ],
               ),
             ],

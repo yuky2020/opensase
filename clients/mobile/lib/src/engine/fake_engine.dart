@@ -219,6 +219,14 @@ class FakeEngine implements Engine {
   @override
   Future<void> setConnectOnBoot(bool enabled) async => calls.add('setConnectOnBoot:$enabled');
 
+  @override
+  Future<void> installUpdate() {
+    throw UnsupportedError('installUpdate is not supported on FakeEngine');
+  }
+
+  @override
+  Future<UpdateState> updateState() async => const UpdateState(phase: 'unsupported');
+
   /// Changes the simulated network type (the native side does this from NetworkCallback).
   void setNetwork(NetworkType n) => _network = n;
 

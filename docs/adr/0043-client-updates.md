@@ -64,6 +64,11 @@ only the latest release (ADR-0038), devices need a clear update path.
 - Additive fields on `DeviceEdges` stay backward compatible with older Clients, which ignore
   unknown JSON fields.
 
+- The release workflow signs `SHA256SUMS` with `cosign sign-blob --new-bundle-format`
+  (Sigstore protobuf bundle), which `sigstore-go` verifies. Releases up to 1.0.3 carry the
+  legacy cosign bundle, so the first release a device can update to by itself is the first
+  one signed in the new format.
+
 ## Not decided here
 
 - Staged rollouts by percentage of devices.

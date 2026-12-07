@@ -632,7 +632,13 @@ jobs:
           # lists the names users download (the rpm is opensase-1.0.0~rc.N-1...).
           for f in *~*; do [ -e "$f" ] && mv "$f" "${f//\~/.}"; done
           sha256sum * > SHA256SUMS
-          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          # Sigstore protobuf bundle (not the legacy cosign bundle): the Windows self-update
+          # verifies it with sigstore-go (ADR-0043).
+          cosign sign-blob --yes --new-bundle-format --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          grep -q '"mediaType"' SHA256SUMS.sigstore.json || { echo "::error::SHA256SUMS bundle is not a Sigstore protobuf bundle"; exit 1; }
+          cosign verify-blob SHA256SUMS --new-bundle-format --bundle SHA256SUMS.sigstore.json \
+            --certificate-identity "https://github.com/${{ github.repository }}/.github/workflows/release.yml@${{ github.ref }}" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
       - name: Attest build provenance of the release files
         uses: actions/attest-build-provenance@v2
@@ -689,7 +695,7 @@ jobs:
           \`SHA256SUMS\` is signed with keyless cosign by this release workflow, and every image is signed and carries an SBOM and build provenance. See the [verification guide](https://yuky2020.github.io/opensase/verify/).
 
           \`\`\`shell
-          cosign verify-blob SHA256SUMS --bundle SHA256SUMS.sigstore.json \\
+          cosign verify-blob SHA256SUMS --new-bundle-format --bundle SHA256SUMS.sigstore.json \\
             --certificate-identity-regexp '^https://github.com/${{ github.repository }}/.github/workflows/release.yml@refs/tags/v' \\
             --certificate-oidc-issuer https://token.actions.githubusercontent.com
           sha256sum -c SHA256SUMS --ignore-missing

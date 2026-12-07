@@ -18,6 +18,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/desktop"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 const (
@@ -101,11 +102,12 @@ func main() {
 	}
 
 	d, err := desktop.NewDaemon(desktop.Config{
-		StateDir:    stateDir,
-		SocketGroup: group,
-		TUNName:     tunName,
-		ControlURL:  controlURL,
-		Logger:      log,
+		StateDir:       stateDir,
+		SocketGroup:    group,
+		TUNName:        tunName,
+		ControlURL:     controlURL,
+		Logger:         log,
+		CurrentVersion: version.Release(),
 	})
 	if err != nil {
 		log.Error("initialize daemon failed", "err", err)

@@ -24,6 +24,8 @@ import (
 
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/desktop"
+	"github.com/yuky2020/opensase/internal/selfupdate"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 const (
@@ -294,11 +296,20 @@ func runDaemon(stateDir, pipePath, tunName, controlURL string, connectOnStart, v
 	}
 	defer ln.Close()
 
+	curVer := version.Release()
+	updater := &selfupdate.Updater{
+		Dir:     filepath.Join(stateDir, "updates"),
+		Current: curVer,
+		Logger:  log,
+	}
+
 	d, err := desktop.NewDaemon(desktop.Config{
-		StateDir:   stateDir,
-		TUNName:    tunName,
-		ControlURL: controlURL,
-		Logger:     log,
+		StateDir:       stateDir,
+		TUNName:        tunName,
+		ControlURL:     controlURL,
+		Logger:         log,
+		Updater:        updater,
+		CurrentVersion: curVer,
 	})
 	if err != nil {
 		log.Error("initialize daemon failed", "err", err)

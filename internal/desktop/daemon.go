@@ -22,6 +22,7 @@ import (
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/posture"
 	"github.com/yuky2020/opensase/mobile"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 const (
@@ -70,19 +71,25 @@ type Config struct {
 	NetworkType    string
 	ControlURL     string
 	Logger         *slog.Logger
-	Engine         Engine         // optional, for tests
-	NetworkManager NetworkManager // optional, for tests
+	Engine         Engine           // optional, for tests
+	NetworkManager NetworkManager   // optional, for tests
+	Updater        Updater          // optional; nil when self-update is unsupported on this platform
+	CurrentVersion string           // optional; defaults to version.Release()
+	Now            func() time.Time // optional clock for tests
 }
 
 // Daemon manages the client engine and exposes a local HTTP API.
 type Daemon struct {
-	cfg     Config
-	eng     Engine
-	netMgr  NetworkManager
-	log     *slog.Logger
-	group   string
-	tunName string
-	netType string
+	cfg            Config
+	eng            Engine
+	netMgr         NetworkManager
+	log            *slog.Logger
+	group          string
+	tunName        string
+	netType        string
+	updater        Updater
+	currentVersion string
+	nowFn          func() time.Time
 
 	connMu    sync.Mutex
 	connected bool
@@ -94,6 +101,15 @@ type Daemon struct {
 	subMu       sync.Mutex
 	subscribers map[chan Event]struct{}
 	activeSubs  int
+
+	updateMu        sync.Mutex
+	updateRunning   bool
+	activeUpdateVer string
+	updateCancel    context.CancelFunc
+	lastAutoVersion string
+	lastAutoDay     string
+	lastFailVersion string
+	lastFailAt      time.Time
 }
 
 type daemonPlatform struct {
@@ -126,15 +142,23 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 		cfg.TUNName = clientnet.DefaultTUNName()
 	}
 
+	curVer := cfg.CurrentVersion
+	if curVer == "" {
+		curVer = version.Release()
+	}
+
 	d := &Daemon{
-		cfg:         cfg,
-		netMgr:      cfg.NetworkManager,
-		log:         cfg.Logger,
-		group:       cfg.SocketGroup,
-		tunName:     cfg.TUNName,
-		netType:     cfg.NetworkType,
-		events:      newRingBuffer(eventRingCap),
-		subscribers: make(map[chan Event]struct{}),
+		cfg:            cfg,
+		netMgr:         cfg.NetworkManager,
+		log:            cfg.Logger,
+		group:          cfg.SocketGroup,
+		tunName:        cfg.TUNName,
+		netType:        cfg.NetworkType,
+		updater:        cfg.Updater,
+		currentVersion: curVer,
+		nowFn:          cfg.Now,
+		events:         newRingBuffer(eventRingCap),
+		subscribers:    make(map[chan Event]struct{}),
 	}
 
 	if cfg.Engine != nil {
@@ -333,6 +357,8 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/unenroll", d.handleUnenroll)
 	mux.HandleFunc("GET /v1/flows", d.handleFlows)
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
+	mux.HandleFunc("GET /v1/update", d.handleUpdateStatus)
+	mux.HandleFunc("POST /v1/update/install", d.handleUpdateInstall)
 
 	// Wrap with access control and host header defense
 	return hostHeaderMiddleware(d.peerAccessMiddleware(d.adminOpMiddleware(mux)))
@@ -580,6 +606,10 @@ func (d *Daemon) Serve(ctx context.Context, ln net.Listener) error {
 		}
 	}()
 
+	if d.updater != nil {
+		go d.autoUpdateLoop(ctx)
+	}
+
 	errCh := make(chan error, 1)
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
@@ -590,11 +620,13 @@ func (d *Daemon) Serve(ctx context.Context, ln net.Listener) error {
 
 	select {
 	case <-ctx.Done():
+		d.cancelActiveUpdate()
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(shutdownCtx)
 		return nil
 	case err := <-errCh:
+		d.cancelActiveUpdate()
 		return err
 	}
 }

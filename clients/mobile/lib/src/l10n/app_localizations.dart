@@ -1480,6 +1480,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dismiss'**
   String get updateDismiss;
+
+  /// Action button on the Windows update notice that downloads and installs the update
+  ///
+  /// In en, this message translates to:
+  /// **'Update now'**
+  String get updateNow;
+
+  /// Status shown in the update banner while the Windows service downloads the release
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading…'**
+  String get updatePhaseDownloading;
+
+  /// Status shown in the update banner while the Windows service verifies the signature and checksum
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying…'**
+  String get updatePhaseVerifying;
+
+  /// Status shown in the update banner once the Windows installer has started
+  ///
+  /// In en, this message translates to:
+  /// **'Installing… OpenSASE will restart'**
+  String get updatePhaseInstalling;
+
+  /// Error shown in the update banner when self-update fails
+  ///
+  /// In en, this message translates to:
+  /// **'Update failed: {error}'**
+  String updatePhaseFailed(String error);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -168,6 +168,27 @@ The Windows client features an integrated kill switch built on the Windows Filte
 
     Because the kill switch uses a dynamic WFP session tied to the process, unexpected termination of `opensased.exe` automatically cleans up all filters, failing open while the service restarts.
 
+## Automatic updates
+
+The Windows `OpenSASE` service (`opensased.exe`) can download, verify, and install newer MSI releases recommended by the Control Plane ([ADR-0043](../adr/0043-client-updates.md)).
+
+### Verification before install
+
+Every update is checked cryptographically before `msiexec.exe` is started:
+
+1. The service downloads `SHA256SUMS`, `SHA256SUMS.sigstore.json`, and `opensase-<version>-x64.msi` over HTTPS only (redirects to non-HTTPS URLs are refused) into `%ProgramData%\OpenSASE\updates\<version>`, protected with a DACL granting access exclusively to `SYSTEM` and `Administrators`.
+2. It verifies the keyless Sigstore signature in `SHA256SUMS.sigstore.json` against the Sigstore public-good trusted root, pinning both the GitHub Actions OIDC issuer (`https://token.actions.githubusercontent.com`) and the exact release workflow identity for the target tag (`https://github.com/yuky2020/opensase/.github/workflows/release.yml@refs/tags/v<version>`).
+3. It checks the SHA-256 digest of the downloaded MSI against the signed `SHA256SUMS` file.
+
+If any check fails, the downloaded files are deleted and nothing is installed. Downgrades and reinstalls of the same version are always refused.
+
+### Manual and scheduled installation
+
+- **Manual ("Update now")**: When a newer version is recommended, the Windows desktop app shows an **Update now** button in the update banner on the Home screen. Any local interactive user can start the update and follow its progress (`Downloading…`, `Verifying…`, `Installing…`).
+- **Maintenance window**: Your administrator can configure an automatic local-time maintenance window (`HH:MM-HH:MM`, which may wrap across midnight; `off` by default) in the tenant's client update settings. During that window, the service checks every 10 minutes and attempts each new version at most once per day (retrying after a failure no sooner than 6 hours later).
+- **Service restart**: The service launches `msiexec.exe /i <msi> /qn /norestart` detached so the upgrade can stop and restart the `OpenSASE` service cleanly without rebooting Windows. Once the updated service starts, the tunnel reconnects automatically.
+- **Development builds**: Builds without a release semantic version (development builds) never download or install updates.
+
 ## Unenroll and uninstall
 
 ### Unenroll the device

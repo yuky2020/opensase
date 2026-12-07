@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Log export to external SIEMs and webhooks: up to 4 per-tenant destinations (`syslog` over TLS with RFC 5424 / RFC 5425 octet-counting framing, or signed NDJSON `webhook` over HTTPS) streaming flow records and admin audit entries from the leader replica, with `/v1/admin/tenants/{t}/exports` endpoints, `opensasectl export list|add|rm|test`, `-export-allow-private`, and Prometheus metrics `opensase_cp_export_events_total` and `opensase_cp_export_lag` (ADR-0042).
 - Client update notice: build-time release version stamping (`pkg/version`), per-tenant `/v1/admin/tenants/{t}/client-updates` settings (migration `0024`), `opensasectl client-updates get|set`, Control Plane `-client-release-url` mirror flag, `DeviceEdges.Update` delivery on `GET /v1/edges`, and persistence/exposure under `"update"` in the Client core `Status()` JSON (ADR-0043).
+- Windows: the OpenSASE service can install a newer release itself (ADR-0043, #102): "Update
+  now" in the app, or automatically in a maintenance window set by the administrator. It
+  installs only after verifying the Sigstore signature of `SHA256SUMS` (bound to the release
+  workflow and tag) and the MSI checksum.
 - Firewall rules by destination country and ASN (`pkg/geoip` DB-IP Lite CSV/gzip loader and subset codec, Control Plane `-geo-country-url` / `-geo-asn-url` weekly loader, `GET /v1/edge/geo` ETag subset endpoint, `FlowRecord.Country` tagging, `opensase_cp_geo_data_age_seconds` / `AdminStatus.GeoDataAgeSec`, Edge wanted-set subset sync and local evaluation with `ask` fallback, and Admin Portal rule editor Countries/ASNs fields) (ADR-0044, #103).
 - Dedicated egress addresses (ADR-0045, #104): the operator gives a tenant its own source
   address on each Edge (`opensasectl egress set`), so SaaS allowlists can trust that tenant's

@@ -450,6 +450,18 @@ if out="$(cexec wget -qO- -T 5 http://intranet.acme.internal:81/ 2>&1)"; then
 else
   ok "port 81 not in the app: refused"
 fi
+# UDP private app through the Connector (ADR-0049): send one datagram to UDP 7 (echo).
+udp_out=""
+for _ in 1 2 3 4 5; do
+  udp_out="$(cexec sh -c 'printf "hello udp\n" | nc -4 -u -w 2 intranet.acme.internal 7' 2>/dev/null || true)"
+  [ "$udp_out" = "hello udp" ] && break
+  sleep 2
+done
+if [ "$udp_out" = "hello udp" ]; then
+  ok "UDP intranet.acme.internal:7 -> '$udp_out' (via connector)"
+else
+  ko "UDP intranet.acme.internal:7 echo failed: '$udp_out'"
+fi
 i=0
 while :; do
   flows="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
@@ -475,6 +487,21 @@ else
     if [ "$i" -lt 20 ]; then ok "access fails ${i}s after connector revoke"; else ko "private app still reachable 20s after revoke"; fi
   else
     ko "opensasectl connector revoke failed"
+  fi
+  # Revoking the connector also closes the open UDP flow immediately so its flow record flushes.
+  i=0
+  while :; do
+    if ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | jq -e '[.records[] | select(.flow.protocol == "udp" and .decision.ruleId == "ztna:intranet")] | length > 0' >/dev/null 2>&1; then
+      break
+    fi
+    i=$((i + 1))
+    [ "$i" -ge 10 ] && break
+    sleep 3
+  done
+  if [ "$i" -lt 10 ]; then
+    ok "ztna udp flow recorded (protocol udp, rule ztna:intranet)"
+  else
+    ko "no ztna:intranet udp flow record"
   fi
   # The revoked identity is useless: drop it so bootstrap.sh adds a fresh connector.
   docker compose stop connector >/dev/null 2>&1 || true

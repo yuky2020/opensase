@@ -459,6 +459,7 @@ class _PrivateAppDialogState extends State<PrivateAppDialog> {
   late final _name = TextEditingController(text: widget.app.name);
   late final _domains = TextEditingController(text: widget.app.domains.join('\n'));
   late final _ports = TextEditingController(text: formatPorts(widget.app.ports));
+  late final _udpPorts = TextEditingController(text: formatPorts(widget.app.udpPorts));
   late final _group = TextEditingController(
     text: widget.app.connectorGroup.isEmpty ? 'default' : widget.app.connectorGroup,
   );
@@ -467,7 +468,7 @@ class _PrivateAppDialogState extends State<PrivateAppDialog> {
 
   @override
   void dispose() {
-    for (final c in [_id, _name, _domains, _ports, _group, _users]) {
+    for (final c in [_id, _name, _domains, _ports, _udpPorts, _group, _users]) {
       c.dispose();
     }
     super.dispose();
@@ -488,6 +489,7 @@ class _PrivateAppDialogState extends State<PrivateAppDialog> {
             name: _name.text.trim(),
             domains: parseList(_domains.text),
             ports: parsePorts(_ports.text),
+            udpPorts: parsePorts(_udpPorts.text),
             connectorGroup: _group.text.trim(),
             posture: _posture,
             users: parseList(_users.text),
@@ -520,7 +522,15 @@ class _PrivateAppDialogState extends State<PrivateAppDialog> {
           key: const Key('papp_ports'),
           controller: _ports,
           decoration: _dec(l.privateAppPorts, hint: '443, 8080-8090'),
-          validator: (s) => parseList(s ?? '').isEmpty ? l.fieldRequired : _portsError(s ?? ''),
+          validator: (s) => (parseList(s ?? '').isEmpty && parseList(_udpPorts.text).isEmpty)
+              ? l.fieldRequired
+              : _portsError(s ?? ''),
+        ),
+        TextFormField(
+          key: const Key('papp_udp_ports'),
+          controller: _udpPorts,
+          decoration: _dec(l.privateAppUdpPorts, hint: '53, 5060-5061'),
+          validator: (s) => _portsError(s ?? ''),
         ),
         TextFormField(
           key: const Key('papp_group'),

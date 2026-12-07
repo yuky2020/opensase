@@ -558,6 +558,7 @@ func TestPrivateAppValidation(t *testing.T) {
 		{"bad domain", func(a *api.TenantPrivateApp) { a.Domains = []string{"ok.example", "bad domain"} }, "privateApps[1].domains[1]"},
 		{"no ports", func(a *api.TenantPrivateApp) { a.Ports = nil }, "privateApps[1].ports"},
 		{"port zero", func(a *api.TenantPrivateApp) { a.Ports = []policy.PortRange{{From: 0, To: 10}} }, "privateApps[1].ports[0]"},
+		{"udp port zero", func(a *api.TenantPrivateApp) { a.UDPPorts = []policy.PortRange{{From: 0}} }, "privateApps[1].udpPorts[0]"},
 		{"bad port range", func(a *api.TenantPrivateApp) { a.Ports = []policy.PortRange{{From: 10, To: 1}} }, "privateApps[1].ports[0]"},
 		{"bad group", func(a *api.TenantPrivateApp) { a.ConnectorGroup = "a/b" }, "privateApps[1].connectorGroup"},
 		{"empty user", func(a *api.TenantPrivateApp) { a.Users = []string{" "} }, "privateApps[1].users[0]"},

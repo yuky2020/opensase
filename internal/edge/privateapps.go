@@ -33,3 +33,12 @@ func (v *ztnaView) access(name string, port uint16) (policy.PrivateApp, bool) {
 	}
 	return v.c.PrivateAppAccess(name, port)
 }
+
+// accessUDP returns the entitled app matching name whose UDPPorts contain port (empty
+// UDPPorts means no UDP access; ADR-0049). The result must not be modified.
+func (v *ztnaView) accessUDP(name string, port uint16) (policy.PrivateApp, bool) {
+	if v == nil || v.c == nil {
+		return policy.PrivateApp{}, false
+	}
+	return v.c.PrivateAppAccessUDP(name, port)
+}

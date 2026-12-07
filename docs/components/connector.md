@@ -53,6 +53,15 @@ The Connector is a customer-managed data-plane component deployed within private
 - **Network congestion / backpressure**: Stream-level HTTP/2 or QUIC window exhaustion applies immediate backpressure upstream to prevent connector memory exhaustion.
 - **Certificate expiry during network partition**: Retains an automated grace period on cached valid certificates while continuing background retry attempts against the tenant CA.
 
+## UDP applications
+
+Private applications can expose UDP ports alongside or instead of TCP via `PrivateApp.UDPPorts` (ADR-0049, issue #108).
+
+- **Broker stream (`POST /v1/dial-udp`).** Each client UDP 4-tuple opens one full-duplex HTTP/2 stream over the existing outbound PQ mTLS broker link. Request headers match `/v1/dial` (`X-OpenSASE-Target`, `X-OpenSASE-App`, `X-OpenSASE-Device`). The Connector enforces the same second-point authorization check against its own `ConnectorConfig.Apps` (`UDPPorts`) and SSRF address filter before resolving the target name and dialling a connected UDP socket (`5s` dial timeout).
+- **Framing.** Both directions carry length-prefixed datagrams on the HTTP/2 stream: a 2-byte big-endian unsigned length followed by the raw UDP payload, flushed per datagram. Zero-length payloads are allowed; payloads larger than `8192` bytes (`api.BrokerMaxDatagram`) are rejected and close the stream.
+- **Limits and idle timeouts.** The Connector enforces an idle read deadline of `60s` (`30s` when the destination port is `53`), refreshed on datagrams in either direction. Any error on the local UDP socket or HTTP/2 stream ends the flow cleanly and logs open/close with payload byte counts.
+- **Head-of-line blocking.** Because all TCP and UDP streams share the Connector's TCP/HTTP/2 link to the Edge, packet loss on the Edge-to-Connector WAN link causes TCP retransmissions that can briefly stall datagrams on other streams until the lost segment arrives. UDP applications over the Connector are suited for internal DNS, NTP, RADIUS, Syslog, and moderate-rate enterprise UDP rather than latency-critical media over lossy WAN links (HTTP/3 / QUIC datagrams are deferred to a later phase).
+
 ## MVP scope vs later
 - **MVP**:
   - Linux binary (systemd) and Docker container deployments.

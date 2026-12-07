@@ -182,21 +182,25 @@ services:
         condition: service_started
     command: ["-control", "https://controlplane:9443#sha256=${OPENSASE_ROOT_SHA256:-}", "-key-file", "/run/secrets/connector_key", "-state", "/var/lib/opensase-connector"]
 
-  # A private app reachable only from corp, under the name the PrivateApp publishes.
+  # A private app reachable only from corp, under the name the PrivateApp publishes
+  # (HTTP on TCP 80 and UDP echo on UDP 7 for ADR-0049).
   intranet:
-    image: busybox:1.37
+    image: opensase/e2e-origin:dev # built by the origin service
     restart: unless-stopped
     cap_drop:
       - ALL
-    cap_add:
-      - NET_BIND_SERVICE
     security_opt:
       - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
     networks:
       corp:
         aliases:
           - intranet.acme.internal
-    command: ["sh", "-c", "mkdir -p /tmp/www && echo 'hello from intranet' >/tmp/www/index.html && exec httpd -f -p 80 -h /tmp/www"]
+    depends_on:
+      origin:
+        condition: service_started
+    command: ["-http-listen", ":80", "-http-body", "hello from intranet\n", "-udp-echo", ":7"]
 
   # Local HTTPS site for the end-to-end tests (test/tools/e2e-origin): SNI, TLS inspection,
   # DLP and malware tests reach it through the tunnel with curl --connect-to instead of

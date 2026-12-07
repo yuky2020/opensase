@@ -147,6 +147,7 @@ class _PrivateAppsEditorState extends ConsumerState<_PrivateAppsEditor> {
                       DataColumn(label: Text(l.fieldName)),
                       DataColumn(label: Text(l.matchDomains)),
                       DataColumn(label: Text(l.privateAppPorts)),
+                      DataColumn(label: Text(l.privateAppUdpPorts)),
                       DataColumn(label: Text(l.privateAppConnectorGroup)),
                       DataColumn(label: Text(l.navUsers)),
                       const DataColumn(label: SizedBox.shrink()),
@@ -158,7 +159,8 @@ class _PrivateAppsEditorState extends ConsumerState<_PrivateAppsEditor> {
                             DataCell(Text(a.id)),
                             DataCell(Text(a.name)),
                             DataCell(Text(a.domains.join('\n'))),
-                            DataCell(Text(a.ports.join(', '))),
+                            DataCell(Text(a.ports.isEmpty ? '—' : a.ports.join(', '))),
+                            DataCell(Text(a.udpPorts.isEmpty ? '—' : a.udpPorts.join(', '))),
                             DataCell(Text(a.connectorGroup)),
                             DataCell(Text(a.users.isEmpty ? l.privateAppEveryone : a.users.join(', '))),
                             DataCell(

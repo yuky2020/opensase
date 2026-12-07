@@ -47,6 +47,7 @@ func run() error {
 	inspectIPv6 := flag.Bool("inspect-ipv6", false, "also inspect IPv6 web traffic (issue #92); only when this Edge has working IPv6 Internet access, otherwise IPv6 web traffic of inspected devices is refused so browsers use IPv4. The host firewall must accept tunnel IPv6 TCP to the inspection port that was REDIRECTed from ports 80/443 (the dev entrypoint does with EDGE_INSPECT_IPV6=1); without it IPv6 web traffic hangs instead of falling back")
 	inspectCA := flag.String("inspect-upstream-ca", os.Getenv("OPENSASE_INSPECT_UPSTREAM_CA"), "PEM file of extra CA certificates trusted, besides the system roots, when the Edge verifies upstream servers of inspected traffic (for example a company's private web servers); default $OPENSASE_INSPECT_UPSTREAM_CA")
 	ztnaListen := flag.String("ztna-listen", "0.0.0.0:15001", "ZTNA broker listener for TCP the kernel REDIRECTs from the tunnel to 100.96.0.0/12 (\"off\" disables)")
+	ztnaUDPListen := flag.String("ztna-udp-listen", edge.DefaultZTNAUDPListen, "ZTNA UDP TPROXY listener for UDP from the tunnel to 100.96.0.0/12 (empty or \"off\" disables)")
 	brokerListen := flag.String("broker-listen", ":8444", "Connector listener (mTLS, ALPN opensase-broker/1; \"off\" disables)")
 	tenant := flag.String("tenant", "", "Private Edge: serve only this tenant (must match the edge registration, opensasectl edge add -tenant)")
 	stateDir := flag.String("state-dir", "", "cache the last good Control Plane state here, so the Edge starts and keeps enforcing while the Control Plane is unreachable")
@@ -103,7 +104,7 @@ func run() error {
 		ListenAddr: *listen, OpsListen: *opsListen, WGPort: *wgPort, WGEndpoint: *wgEndpoint, TUNName: *tunName,
 		MTU: *mtu, Upstream: *upstream, RotateAfter: *rotate, Logger: log,
 		DenyCIDRs: deny, AllowPrivate: *allowPrivate, AllowDoH: *allowDoH,
-		ZTNAListen: *ztnaListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
+		ZTNAListen: *ztnaListen, ZTNAUDPListen: *ztnaUDPListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
 		TenantID: *tenant, StateDir: *stateDir, FlowLogPath: *flowLog,
 	})
 }

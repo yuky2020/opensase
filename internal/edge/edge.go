@@ -54,11 +54,14 @@ type Config struct {
 	// AllowDoH disables the DNS-over-HTTPS endpoint blocklist (plain DNS and DoT to other
 	// resolvers stay blocked).
 	AllowDoH bool
-	// ZTNA (ADR-0013): ZTNAListen receives the TCP connections the kernel REDIRECTs from the
-	// tunnel to SyntheticPrefix (default "0.0.0.0:15001"); BrokerListen accepts Connector
-	// connections (default ":8444"). "off" disables either.
-	ZTNAListen   string
-	BrokerListen string
+	// ZTNA (ADR-0013, ADR-0049): ZTNAListen receives the TCP connections the kernel REDIRECTs
+	// from the tunnel to SyntheticPrefix (default "0.0.0.0:15001"); ZTNAUDPListen receives UDP
+	// datagrams to SyntheticPrefix via Linux TPROXY (DefaultZTNAUDPListen is "0.0.0.0:15002";
+	// empty or "off" disables); BrokerListen accepts Connector connections (default ":8444").
+	// "off" disables any of them.
+	ZTNAListen    string
+	ZTNAUDPListen string
+	BrokerListen  string
 	// Private Edge (ADR-0014). TenantID != "" makes the Edge single-tenant: it trusts only
 	// that tenant's CA and drops other tenants from the peer feed. StateDir caches the last
 	// good Control Plane state so the Edge can start and keep enforcing while the Control
@@ -133,6 +136,9 @@ func (c *Config) defaults() {
 	}
 }
 
+// DefaultZTNAUDPListen is the default listen address for the ZTNA UDP TPROXY listener (ADR-0049).
+const DefaultZTNAUDPListen = "0.0.0.0:15002"
+
 // listenOff is the Config value that disables a ZTNA listener.
 const listenOff = "off"
 
@@ -155,6 +161,7 @@ type Edge struct {
 	guard         *guard
 	synth         *synthMap                 // synthetic PrivateApp addresses (ADR-0013)
 	hub           *connectorHub             // live Connector broker connections
+	udp           *udpBroker                // ZTNA UDP broker over TPROXY (ADR-0049)
 	insp          *inspector                // TLS inspection (ADR-0018); nil when InspectListen is off
 	av            scanner                   // malware scanner (ADR-0020)
 	cats          atomic.Pointer[catSet]    // web categories (ADR-0022)
@@ -218,6 +225,7 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		kroutes:     newKernelRoutes("", cfg.Logger),
 	}
 	e.initMetrics()
+	e.udp = newUDPBroker(e)
 	if cfg.InspectListen != listenOff {
 		e.insp = newInspector(cp, cfg.InspectRoots)
 		e.insp.onIssued = e.saveInspection
@@ -387,6 +395,9 @@ func (e *Edge) run(ctx context.Context) error {
 	e.log.Info("edge ready", "tenant", e.cfg.TenantID, "stateDir", e.cfg.StateDir, "session", e.cfg.ListenAddr, "wg", e.cfg.WGPort, "tun", name, "mtu", e.cfg.MTU, "ipv6", e.ipv6, "kex", "X25519MLKEM768")
 	select {
 	case <-ctx.Done():
+		if e.udp != nil {
+			e.udp.close()
+		}
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)
@@ -450,23 +461,81 @@ func (e *Edge) configureIPv6(run func(...string) error, checkFwd func() error, n
 	return true
 }
 
-// redirectZTNA installs the REDIRECT of tunnel TCP to SyntheticPrefix to the broker
-// listener (ADR-0013). edge-entrypoint.sh installs the same rule as root before dropping
-// privileges; here it is only checked and added if missing (needs NET_ADMIN).
+// ztnaUDPEnabled reports whether the ZTNA UDP TPROXY listener is enabled.
+func (e *Edge) ztnaUDPEnabled() bool {
+	return e.cfg.ZTNAUDPListen != "" && e.cfg.ZTNAUDPListen != listenOff
+}
+
+// redirectZTNA installs the REDIRECT of tunnel TCP to SyntheticPrefix to the TCP broker
+// listener (ADR-0013) and, when ZTNAUDPListen is set, the mangle TPROXY rule and policy
+// routing for tunnel UDP to SyntheticPrefix (ADR-0049). edge-entrypoint.sh installs the same
+// rules as root before dropping privileges; here they are checked and added if missing
+// (needs NET_ADMIN).
 func (e *Edge) redirectZTNA(ctx context.Context, tunName string) error {
-	if e.cfg.ZTNAListen == listenOff {
-		return nil
+	if e.cfg.ZTNAListen != listenOff {
+		_, port, err := net.SplitHostPort(e.cfg.ZTNAListen)
+		if err != nil {
+			return fmt.Errorf("edge: -ztna-listen %q: %w", e.cfg.ZTNAListen, err)
+		}
+		e.ensureRedirect(ctx, "iptables", "ztna", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
+		if e.ipv6 {
+			// Private apps for IPv6 clients (issue #92): the IPv6 form of the synthetic addresses.
+			e.ensureRedirect(ctx, "ip6tables", "ztna6", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix6.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
+		}
 	}
-	_, port, err := net.SplitHostPort(e.cfg.ZTNAListen)
-	if err != nil {
-		return fmt.Errorf("edge: -ztna-listen %q: %w", e.cfg.ZTNAListen, err)
-	}
-	e.ensureRedirect(ctx, "iptables", "ztna", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
-	if e.ipv6 {
-		// Private apps for IPv6 clients (issue #92): the IPv6 form of the synthetic addresses.
-		e.ensureRedirect(ctx, "ip6tables", "ztna6", []string{"PREROUTING", "-i", tunName, "-d", SyntheticPrefix6.String(), "-p", "tcp", "-j", "REDIRECT", "--to-ports", port})
+	if e.ztnaUDPEnabled() {
+		host, port, err := net.SplitHostPort(e.cfg.ZTNAUDPListen)
+		if err != nil {
+			return fmt.Errorf("edge: -ztna-udp-listen %q: %w", e.cfg.ZTNAUDPListen, err)
+		}
+		onIP4 := host
+		if onIP4 == "" {
+			onIP4 = "0.0.0.0"
+		}
+		e.ensureTableRule(ctx, "iptables", "mangle", "ztna-udp", []string{
+			"PREROUTING", "-i", tunName, "-d", SyntheticPrefix.String(), "-p", "udp",
+			"-j", "TPROXY", "--on-port", port, "--on-ip", onIP4, "--tproxy-mark", tproxyMarkMask,
+		})
+		if e.ipv6 {
+			e.ensureTableRule(ctx, "ip6tables", "mangle", "ztna-udp6", []string{
+				"PREROUTING", "-i", tunName, "-d", SyntheticPrefix6.String(), "-p", "udp",
+				"-j", "TPROXY", "--on-port", port, "--on-ip", "::", "--tproxy-mark", tproxyMarkMask,
+			})
+		}
+		e.ensureTPROXYRouting(ctx)
 	}
 	return nil
+}
+
+// ensureTPROXYRouting tries to add the fwmark policy routing rule and local loopback route
+// required for TPROXY (ADR-0049). Existing entries ("File exists") are ignored and permission
+// failures are logged once so the Edge can continue when an entrypoint installed them.
+func (e *Edge) ensureTPROXYRouting(ctx context.Context) {
+	run := e.natCmd
+	if run == nil {
+		run = runNAT
+	}
+	cmds := [][]string{
+		{"rule", "add", "fwmark", tproxyMarkMask, "lookup", tproxyRouteTable},
+		{"route", "add", "local", "0.0.0.0/0", "dev", "lo", "table", tproxyRouteTable},
+	}
+	if e.ipv6 {
+		cmds = append(cmds,
+			[]string{"-6", "rule", "add", "fwmark", tproxyMarkMask, "lookup", tproxyRouteTable},
+			[]string{"-6", "route", "add", "local", "::/0", "dev", "lo", "table", tproxyRouteTable},
+		)
+	}
+	var warned bool
+	for _, args := range cmds {
+		err := run(ctx, "ip", args...)
+		if err == nil || strings.Contains(err.Error(), "File exists") {
+			continue
+		}
+		if !warned {
+			warned = true
+			e.log.Warn("ztna-udp policy routing not installed; unreachable unless configured on the host", "args", strings.Join(args, " "), "err", err)
+		}
+	}
 }
 
 // redirectDNS sends tunnel DNS addressed to other resolvers to the Edge resolver (issue
@@ -509,12 +578,18 @@ func (e *Edge) redirectInspect(ctx context.Context, tunName string) error {
 // missing. Failure is logged, not fatal: the entrypoint may have installed it with
 // privileges the Edge no longer has.
 func (e *Edge) ensureRedirect(ctx context.Context, bin, what string, rule []string) {
+	e.ensureTableRule(ctx, bin, "nat", what, rule)
+}
+
+// ensureTableRule checks a rule in table with bin ("iptables" or "ip6tables") and appends it
+// if missing. Failure is logged, not fatal.
+func (e *Edge) ensureTableRule(ctx context.Context, bin, table, what string, rule []string) {
 	run := e.natCmd
 	if run == nil {
 		run = runNAT
 	}
 	ipt := func(op string) error {
-		args := append([]string{"-w", "5", "-t", "nat", op}, rule...)
+		args := append([]string{"-w", "5", "-t", table, op}, rule...)
 		return run(ctx, bin, args...)
 	}
 	if ipt("-C") == nil {
@@ -529,7 +604,7 @@ func (e *Edge) ensureRedirect(ctx context.Context, bin, what string, rule []stri
 }
 
 func runNAT(ctx context.Context, bin string, args ...string) error {
-	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput() //nolint:gosec // G204: bin is "iptables" or "ip6tables"; args from Edge config and constants
+	out, err := exec.CommandContext(ctx, bin, args...).CombinedOutput() //nolint:gosec // G204: bin is "iptables", "ip6tables" or "ip"; args from Edge config and constants
 	if err != nil {
 		return fmt.Errorf("%s %v: %w: %s", bin, args, err, bytes.TrimSpace(out))
 	}
@@ -586,6 +661,26 @@ func (e *Edge) startZTNA(ctx context.Context) error {
 			}
 		}
 	}
+	if e.ztnaUDPEnabled() {
+		pc, err := listenTPROXYUDP(ctx, "udp4", e.cfg.ZTNAUDPListen)
+		if err != nil {
+			return fmt.Errorf("edge: ztna udp listener: %w", err)
+		}
+		go e.udp.runJanitor(ctx)
+		go e.udp.serve(ctx, pc)
+		e.log.Info("ztna udp broker listening", "addr", e.cfg.ZTNAUDPListen, "prefix", SyntheticPrefix)
+		if e.ipv6 {
+			_, port, _ := net.SplitHostPort(e.cfg.ZTNAUDPListen)
+			addr6 := net.JoinHostPort("::", port)
+			pc6, err := listenTPROXYUDP(ctx, "udp6", addr6)
+			if err != nil {
+				e.log.Warn("ipv6 ztna udp listener failed, private udp apps over IPv6 unavailable", "addr", addr6, "err", err)
+			} else {
+				go e.udp.serve(ctx, pc6)
+				e.log.Info("ztna udp broker listening", "addr", addr6, "prefix", SyntheticPrefix6)
+			}
+		}
+	}
 	if e.cfg.BrokerListen != listenOff {
 		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", e.cfg.BrokerListen)
 		if err != nil {
@@ -614,6 +709,31 @@ func (e *Edge) ztnaName(d *device, dst netip.Addr, now time.Time) (string, bool)
 	}
 	_, entitled := v.app(name)
 	return name, entitled
+}
+
+// ztnaNameUDP reports the name a synthetic address maps to for d's tenant, whether d is
+// entitled to that name, and whether UDP traffic to dst:port should be forwarded to the
+// kernel TPROXY UDP broker (ADR-0049).
+func (e *Edge) ztnaNameUDP(d *device, dst netip.Addr, port uint16, now time.Time) (name string, entitled, hasUDP bool) {
+	v := d.ztna.Load()
+	if v == nil {
+		return "", false, false
+	}
+	v4, ok := synthV4(dst)
+	if !ok {
+		return "", false, false
+	}
+	tenant, name, ok := e.synth.lookup(v4, now)
+	if !ok || tenant != v.tenant {
+		return "", false, false
+	}
+	if _, ok := v.accessUDP(name, port); ok {
+		return name, true, true
+	}
+	if a, ok := v.app(name); ok {
+		return name, true, len(a.UDPPorts) > 0
+	}
+	return name, false, false
 }
 
 // syncPeers refreshes trust material and the device list from the Control Plane, and caches

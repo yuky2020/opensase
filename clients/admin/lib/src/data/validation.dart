@@ -129,8 +129,11 @@ List<PolicyIssue> validatePrivateApps(List<TenantPrivateApp> apps) {
     }
     if (a.domains.isEmpty) add('$f.domains', 'at least one domain is required');
     _domains(a.domains, '$f.domains', add);
-    if (a.ports.isEmpty) add('$f.ports', 'at least one TCP port is required (empty means no access)');
+    if (a.ports.isEmpty && a.udpPorts.isEmpty) {
+      add('$f.ports', 'at least one TCP or UDP port is required (empty means no access)');
+    }
     _ports(a.ports, '$f.ports', add);
+    _ports(a.udpPorts, '$f.udpPorts', add);
     // An empty connectorGroup means "default" on the server.
     for (var j = 0; j < a.users.length; j++) {
       if (a.users[j].trim().isEmpty) add('$f.users[$j]', 'empty');

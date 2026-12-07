@@ -26,10 +26,11 @@ type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
-// DialHandler serves POST /v1/dial (ADR-0013, the connector side of the broker channel).
-// It is the second enforcement point: only name:port pairs of Apps are dialled, and resolved
-// addresses that are loopback (unless AllowLoopback), link-local, multicast or unspecified
-// are refused, so a compromised Edge cannot use the connector to scan its LAN.
+// DialHandler serves POST /v1/dial (ADR-0013) and POST /v1/dial-udp (ADR-0049), the
+// connector side of the broker channel. It is the second enforcement point: only name:port
+// pairs of Apps are dialled, and resolved addresses that are loopback (unless AllowLoopback),
+// link-local, multicast or unspecified are refused, so a compromised Edge cannot use the
+// connector to scan its LAN.
 type DialHandler struct {
 	Apps          func() []policy.PrivateApp // current ConnectorConfig.Apps
 	Resolver      Resolver                   // default net.DefaultResolver
@@ -60,7 +61,16 @@ func (h *DialHandler) allowedAddr(a netip.Addr) bool {
 }
 
 func (h *DialHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost || r.URL.Path != "/v1/dial" {
+	if r.Method != http.MethodPost {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	switch r.URL.Path {
+	case "/v1/dial":
+	case "/v1/dial-udp":
+		h.serveUDP(w, r)
+		return
+	default:
 		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}

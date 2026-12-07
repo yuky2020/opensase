@@ -55,6 +55,9 @@ func run(args []string) error {
 	dir := flags.String("dir", "/state", "directory for the test CA and the server certificate")
 	names := flags.String("names", "example.com,example.org", "comma-separated DNS names of the server certificate")
 	listen := flags.String("listen", ":443", "HTTPS listen address")
+	httpListen := flags.String("http-listen", "", "plain HTTP listen address (skips HTTPS/CA setup when set)")
+	httpBody := flags.String("http-body", "", "static text/plain response body for -http-listen")
+	udpEcho := flags.String("udp-echo", "", "optional UDP echo listen address (e.g. :7)")
 	health := flags.Bool("health", false, "exit 0 when the CA exists and the server accepts connections (container health check)")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -71,6 +74,32 @@ func run(args []string) error {
 		}
 		return c.Close()
 	}
+	if *udpEcho != "" {
+		pc, err := net.ListenPacket("udp", *udpEcho)
+		if err != nil {
+			return err
+		}
+		defer pc.Close()
+		go serveUDPEcho(pc)
+		slog.Info("serving udp echo", "listen", *udpEcho)
+	}
+	if *httpListen != "" {
+		h := http.HandlerFunc(handle)
+		if *httpBody != "" {
+			body := *httpBody
+			h = func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+				_, _ = io.WriteString(w, body)
+			}
+		}
+		srv := &http.Server{
+			Addr:              *httpListen,
+			Handler:           h,
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+		slog.Info("serving http", "listen", *httpListen)
+		return srv.ListenAndServe()
+	}
 	if err := ensureCerts(*dir, strings.Split(*names, ","), time.Now()); err != nil {
 		return err
 	}
@@ -86,6 +115,17 @@ func run(args []string) error {
 	}
 	slog.Info("serving", "listen", *listen, "names", *names)
 	return srv.ListenAndServeTLS("", "")
+}
+
+func serveUDPEcho(pc net.PacketConn) {
+	buf := make([]byte, 65535)
+	for {
+		n, addr, err := pc.ReadFrom(buf)
+		if err != nil {
+			return
+		}
+		_, _ = pc.WriteTo(buf[:n], addr)
+	}
 }
 
 var zeroChunk [32 << 10]byte

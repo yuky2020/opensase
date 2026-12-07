@@ -138,6 +138,34 @@ opensasectl egress tenant -tenant acme
   `GET /v1/admin/edges/{edge}/egress` and `opensasectl egress get`. Once the address is added to
   the host, the next peer refresh activates it and clears the warning.
 
+## UDP applications
+
+Private applications with `udpPorts` configured (ADR-0049, issue #108) are brokered to Connectors over the same outbound PQ mTLS HTTP/2 channel as TCP private apps:
+
+```
+edge -ztna-udp-listen 0.0.0.0:15002 ...   # default 0.0.0.0:15002; empty or "off" disables
+```
+
+- **How it works.** When a device sends UDP to a synthetic PrivateApp address (`100.96.0.0/12` or `fd7a:5a5e:5::/96`), the Edge filter lets datagrams for UDP-enabled apps pass to the kernel, where `TPROXY` delivers them to the Edge's transparent UDP listener (`IP_TRANSPARENT` + `IP_RECVORIGDSTADDR`, and the IPv6 equivalents). The Edge extracts the original synthetic destination from the socket control message, tracks flows by `(client src addr:port, original dst addr:port)`, checks device entitlement (`UDPPorts`), tenant/user policy rules, and picks a live Connector. Allowed flows open `POST /v1/dial-udp` (falling back to a second Connector on transport error), frame datagrams with a 2-byte big-endian length prefix, and return responses via a per-flow `IP_TRANSPARENT` UDP socket bound to the original synthetic destination. On flow end, one `api.FlowRecord` (`protocol: "udp"`, `layer: "ztna"`, `ruleId: "ztna:<app>"`) is recorded with payload byte counts.
+- **Required host settings (Linux only).** The UDP listener requires Linux, `CAP_NET_ADMIN`, the `TPROXY` iptables/ip6tables target, policy routing, and firewall acceptance of marked synthetic UDP packets. `deploy/dev/edge-entrypoint.sh` installs these before dropping privileges; the Edge also attempts them once at startup (ignoring `File exists` and logging once without `CAP_NET_ADMIN`):
+
+```
+iptables -t mangle -A PREROUTING -i wg0 -d 100.96.0.0/12 -p udp \
+  -j TPROXY --on-port 15002 --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1
+ip rule add fwmark 0x1/0x1 lookup 100
+ip route add local 0.0.0.0/0 dev lo table 100
+
+# IPv6 (when enabled on the Edge):
+ip6tables -t mangle -A PREROUTING -i wg0 -d fd7a:5a5e:5::/96 -p udp \
+  -j TPROXY --on-port 15002 --on-ip :: --tproxy-mark 0x1/0x1
+ip -6 rule add fwmark 0x1/0x1 lookup 100
+ip -6 route add local ::/0 dev lo table 100
+```
+
+  If the host runs a restrictive `INPUT` policy (like `OSASE_IN` / `OSASE_IN6`), accept tunnel UDP to the synthetic prefix carrying mark `0x1/0x1`.
+- **Limits and metrics.** Datagrams larger than `8192` bytes (`api.BrokerMaxDatagram`) are dropped; each device is capped at `256` concurrent UDP flows (excess flows are dropped and recorded with rule `ztna:udp-limit`); at most `16` datagrams are queued per flow while its Connector stream is opening; denied keys are rate-limited to one log/flow record per 10 seconds; idle flows expire after `60s` (`30s` for destination port `53`), swept every `5s`. Prometheus counters `opensase_edge_ztna_udp_flows_total{result}` and `opensase_edge_ztna_udp_dropped_total{reason}` are exported on `/metrics`.
+- **Head-of-line blocking.** Because UDP datagrams are framed over the Connector's TCP/HTTP/2 broker connection, TCP loss between the Edge and Connector introduces head-of-line delay across concurrent streams. This transport targets DNS, NTP, RADIUS, Syslog, and moderate-rate internal UDP services; native unreliable datagrams over QUIC/HTTP/3 are deferred.
+
 ## MVP scope vs later
 - **MVP**:
   - Single Go binary supporting both public multi-tenant and private single-tenant modes.

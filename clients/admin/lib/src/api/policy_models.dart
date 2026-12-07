@@ -301,30 +301,33 @@ class DnsPolicy {
   DnsPolicy copy() => DnsPolicy.fromJson(toJson());
 }
 
-/// policy.PrivateApp (ADR-0013).
+/// policy.PrivateApp (ADR-0013, ADR-0049).
 class PrivateApp {
   PrivateApp({
     this.id = '',
     this.name = '',
     List<String>? domains,
     List<PortRange>? ports,
+    List<PortRange>? udpPorts,
     this.connectorGroup = '',
     this.posture = '',
     Map<String, dynamic>? extra,
   }) : domains = domains ?? [],
        ports = ports ?? [],
+       udpPorts = udpPorts ?? [],
        extra = extra ?? {};
 
   String id;
   String name;
   List<String> domains;
   List<PortRange> ports;
+  List<PortRange> udpPorts;
   String connectorGroup;
   String posture;
   Map<String, dynamic> extra;
 
   factory PrivateApp.fromJson(Json j) {
-    const known = {'id', 'name', 'domains', 'ports', 'connectorGroup', 'posture'};
+    const known = {'id', 'name', 'domains', 'ports', 'udpPorts', 'connectorGroup', 'posture'};
     final extra = <String, dynamic>{
       for (final e in j.entries)
         if (!known.contains(e.key)) e.key: e.value,
@@ -334,6 +337,7 @@ class PrivateApp {
       name: str(j, 'name'),
       domains: strList(j, 'domains'),
       ports: objList(j, 'ports', PortRange.fromJson),
+      udpPorts: objList(j, 'udpPorts', PortRange.fromJson),
       connectorGroup: str(j, 'connectorGroup'),
       posture: str(j, 'posture'),
       extra: extra,
@@ -346,6 +350,7 @@ class PrivateApp {
     j['name'] = name;
     j['domains'] = domains;
     j['ports'] = [for (final p in ports) p.toJson()];
+    putOmit(j, 'udpPorts', [for (final p in udpPorts) p.toJson()]);
     j['connectorGroup'] = connectorGroup;
     putOmit(j, 'posture', posture);
     return j;

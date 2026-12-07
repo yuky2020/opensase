@@ -4,6 +4,7 @@
     "name": "Intranet",
     "domains": ["intranet.acme.internal"],
     "ports": [{ "from": 80 }],
+    "udpPorts": [{ "from": 7 }],
     "connectorGroup": "default"
   }
 ]

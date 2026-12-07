@@ -294,9 +294,10 @@ func (f *Filter) outbound(pkt []byte) bool {
 }
 
 // ztnaOutbound decides the first packet of a flow to a synthetic PrivateApp address
-// (ADR-0013). It is the only exemption from the built-in deny of 100.64.0.0/10: TCP to an
+// (ADR-0013, ADR-0049). It is the only exemption from the built-in deny of 100.64.0.0/10:
+// TCP (and UDP when the UDP TPROXY listener is enabled and the app declares UDP ports) to an
 // address that maps to a name entitled in this device's snapshot is handed to the kernel,
-// where the REDIRECT rule sends it to the broker listener, which re-checks the name, port
+// where REDIRECT / TPROXY sends it to the broker listener, which re-checks the name, port
 // and tenant and records the flow. Everything else is rejected here.
 func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time) bool {
 	flow := policy.Flow{Protocol: protoName(p.Protocol), SrcIP: p.Src.Unmap().String(), DstIP: dst.String(), DstPort: p.DstPort}
@@ -304,13 +305,28 @@ func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		flow.DstPort = 0
 	}
 	rule := "ztna:tcp-only"
-	if p.Protocol == packet.ProtoTCP {
+	switch p.Protocol {
+	case packet.ProtoTCP:
 		rule = "ztna:unknown-address"
 		if name, ok := f.e.ztnaName(d, dst, now); ok {
 			// Reported by the broker, with the real byte counts of the brokered stream.
-			return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, start: now}, now, len(pkt), p)
+			return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, ztna: true, start: now}, now, len(pkt), p)
 		} else if name != "" {
 			flow.Domain = name
+		}
+	case packet.ProtoUDP:
+		if f.e.ztnaUDPEnabled() {
+			name, entitled, hasUDP := f.e.ztnaNameUDP(d, dst, p.DstPort, now)
+			if name != "" {
+				flow.Domain = name
+			}
+			if hasUDP {
+				// Reported by the UDP broker, with payload byte counts of the brokered flow.
+				return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, ztna: true, start: now}, now, len(pkt), p)
+			}
+			if !entitled {
+				rule = "ztna:unknown-address"
+			}
 		}
 	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, start: now,
@@ -425,7 +441,8 @@ type conn struct {
 	deviceID string
 	proto    uint8
 	start    time.Time
-	local    bool      // to the Edge itself (DNS, ping): not reported
+	local    bool      // to the Edge itself (DNS, ping, ZTNA broker): not reported by conntrack
+	ztna     bool      // ZTNA brokered flow: keep standard udpIdle instead of localUDPIdle
 	mesh     bool      // device to device (ADR-0034)
 	peek     *hostPeek // allowed TCP flows until their host is known (ADR-0017); nil otherwise
 
@@ -512,7 +529,7 @@ func (c *conn) expired(now time.Time) bool {
 		}
 		return idle > tcpIdle
 	case packet.ProtoUDP:
-		if c.local {
+		if c.local && !c.ztna {
 			return idle > localUDPIdle
 		}
 		return idle > udpIdle

@@ -207,8 +207,8 @@ func validatePrivateApps(apps []api.TenantPrivateApp) error {
 			return &policy.ValidationError{Field: field + ".name", Msg: "longer than 128 characters"}
 		case len(a.Domains) == 0:
 			return &policy.ValidationError{Field: field + ".domains", Msg: "at least one domain is required"}
-		case len(a.Ports) == 0:
-			return &policy.ValidationError{Field: field + ".ports", Msg: "at least one port is required"}
+		case len(a.Ports) == 0 && len(a.UDPPorts) == 0:
+			return &policy.ValidationError{Field: field + ".ports", Msg: "at least one TCP or UDP port is required"}
 		case !pki.ValidID(a.ConnectorGroup):
 			return &policy.ValidationError{Field: field + ".connectorGroup", Msg: "must match [a-zA-Z0-9][a-zA-Z0-9._-]*"}
 		}
@@ -221,6 +221,11 @@ func validatePrivateApps(apps []api.TenantPrivateApp) error {
 		for j, p := range a.Ports {
 			if p.From == 0 {
 				return &policy.ValidationError{Field: fmt.Sprintf("%s.ports[%d]", field, j), Msg: "port 0 is not valid"}
+			}
+		}
+		for j, p := range a.UDPPorts {
+			if p.From == 0 {
+				return &policy.ValidationError{Field: fmt.Sprintf("%s.udpPorts[%d]", field, j), Msg: "port 0 is not valid"}
 			}
 		}
 		for j, u := range a.Users {

@@ -20,7 +20,8 @@ EDGE_IP="100.64.0.1"
 EDGE_IP6="fd7a:5a5e::1"
 SYNTH="100.96.0.0/12"                  # synthetic PrivateApp addresses (ADR-0013)
 SYNTH6="fd7a:5a5e:5::/96"              # their IPv6 form (issue #92; policy.SyntheticPrefix6)
-ZTNA_PORT="${EDGE_ZTNA_PORT:-15001}"  # must match -ztna-listen
+ZTNA_PORT="${EDGE_ZTNA_PORT:-15001}"          # must match -ztna-listen
+ZTNA_UDP_PORT="${EDGE_ZTNA_UDP_PORT:-15002}"  # must match -ztna-udp-listen (empty = off)
 OCR="${EDGE_OCR:-}"                    # OCR service URL for DLP (ADR-0024); adds -ocr
 ICAP="${EDGE_ICAP:-}"                  # ICAP malware service icap://host/service (issue #25); overrides clamd
 CLAMD="${EDGE_CLAMD:-}"                # malware scanner host:port (ADR-0020); adds -clamd
@@ -82,6 +83,20 @@ iptables -t mangle -C FORWARD -p tcp --tcp-flags SYN,RST SYN -j TCPMSS --clamp-m
 iptables -t nat -C PREROUTING -i "$TUN" -d "$SYNTH" -p tcp -j REDIRECT --to-ports "$ZTNA_PORT" 2>/dev/null ||
   iptables -t nat -A PREROUTING -i "$TUN" -d "$SYNTH" -p tcp -j REDIRECT --to-ports "$ZTNA_PORT"
 
+# ZTNA UDP (ADR-0049): TPROXY tunnel UDP to synthetic addresses to the UDP broker listener
+# and route marked packets locally through table 100.
+ZTNA_UDP_ACTIVE=0
+if [ -n "$ZTNA_UDP_PORT" ]; then
+  if iptables -t mangle -C PREROUTING -i "$TUN" -d "$SYNTH" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1 2>/dev/null ||
+    iptables -t mangle -A PREROUTING -i "$TUN" -d "$SYNTH" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1 2>/dev/null; then
+    ip rule show | grep -q 'fwmark 0x1/0x1 lookup 100' || ip rule add fwmark 0x1/0x1 lookup 100
+    ip route replace local 0.0.0.0/0 dev lo table 100
+    ZTNA_UDP_ACTIVE=1
+  else
+    log "iptables TPROXY unavailable; ZTNA UDP skipped"
+  fi
+fi
+
 # TLS inspection (ADR-0018, issue #22): tunnel TCP to ports 80/443 jumps to OSASE_INSPECT,
 # where the Edge keeps one REDIRECT rule per device whose policy needs inspection. After the
 # ZTNA rule, and synthetic addresses are excluded anyway.
@@ -134,6 +149,10 @@ iptables -A OSASE_IN -d "$EDGE_IP" -p tcp --dport 53 -j ACCEPT
 iptables -A OSASE_IN -d "$EDGE_IP" -p icmp -j ACCEPT
 # Only connections REDIRECTed from the synthetic prefix reach the broker port, never direct ones.
 iptables -A OSASE_IN -p tcp --dport "$ZTNA_PORT" -m conntrack --ctstate DNAT --ctorigdst "$SYNTH" -j ACCEPT
+if [ "$ZTNA_UDP_ACTIVE" = 1 ]; then
+  # TPROXY preserves the synthetic destination and marks matched tunnel UDP with 0x1/0x1.
+  iptables -A OSASE_IN -d "$SYNTH" -p udp -m mark --mark 0x1/0x1 -j ACCEPT
+fi
 if [ -n "$INSPECT_PORT" ]; then
   # Only connections REDIRECTed from ports 80/443, never direct ones to the listener.
   iptables -A OSASE_IN -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 80 -j ACCEPT
@@ -210,6 +229,16 @@ if ip6tables -L -n >/dev/null 2>&1; then
       ip6tables -t nat -A PREROUTING -i "$TUN" -d "$SYNTH6" -p tcp -j REDIRECT --to-ports "$ZTNA_PORT"
     ip6tables -A OSASE_IN6 -p tcp --dport "$ZTNA_PORT" -m conntrack --ctstate DNAT --ctorigdst "$SYNTH6" -j ACCEPT
   fi
+  if [ -n "$ZTNA_UDP_PORT" ] && ip6tables -t mangle -L -n >/dev/null 2>&1; then
+    if ip6tables -t mangle -C PREROUTING -i "$TUN" -d "$SYNTH6" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip :: --tproxy-mark 0x1/0x1 2>/dev/null ||
+      ip6tables -t mangle -A PREROUTING -i "$TUN" -d "$SYNTH6" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip :: --tproxy-mark 0x1/0x1 2>/dev/null; then
+      ip -6 rule show | grep -q 'fwmark 0x1/0x1 lookup 100' || ip -6 rule add fwmark 0x1/0x1 lookup 100 2>/dev/null || true
+      ip -6 route replace local ::/0 dev lo table 100 2>/dev/null || true
+      ip6tables -A OSASE_IN6 -d "$SYNTH6" -p udp -m mark --mark 0x1/0x1 -j ACCEPT
+    else
+      log "ip6tables TPROXY unavailable; IPv6 ZTNA UDP skipped"
+    fi
+  fi
   if [ -n "$INSPECT_PORT" ] && [ "${EDGE_INSPECT_IPV6:-0}" = 1 ] && ip6tables -t nat -L -n >/dev/null 2>&1; then
     # TLS inspection over IPv6 (issue #92): same per-device chain as OSASE_INSPECT, managed
     # by the Edge; only connections REDIRECTed from ports 80/443 reach the listener.
@@ -224,9 +253,14 @@ else
   log "ip6tables unavailable; IPv6 kernel rules skipped"
 fi
 
-log "NAT $POOL -> $WAN (ipv6-nat=$IP6_NAT $POOL6), FORWARD default DROP, tunnel INPUT limited to DNS/ICMP and ZTNA $SYNTH -> :$ZTNA_PORT, inspection :${INSPECT_PORT:-off} (allow-private=$ALLOW_PRIVATE)"
+log "NAT $POOL -> $WAN (ipv6-nat=$IP6_NAT $POOL6), FORWARD default DROP, tunnel INPUT limited to DNS/ICMP and ZTNA $SYNTH -> tcp:$ZTNA_PORT udp:${ZTNA_UDP_PORT:-off}, inspection :${INSPECT_PORT:-off} (allow-private=$ALLOW_PRIVATE)"
 
 set -- /usr/local/bin/edge "$@"
+if [ -n "$ZTNA_UDP_PORT" ]; then
+  set -- "$@" -ztna-udp-listen "0.0.0.0:$ZTNA_UDP_PORT"
+else
+  set -- "$@" -ztna-udp-listen ""
+fi
 if [ "$ALLOW_PRIVATE" = 1 ]; then
   set -- "$@" -allow-private
 fi

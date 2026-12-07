@@ -97,6 +97,15 @@
 //	DELETE /v1/admin/tenants/{t}/oidc     -> 204 | 404 (admin role only)
 //	GET  /v1/auth/oidc/{tenant}/login     -> 302 to IdP authorize URL (no auth)
 //	GET  /v1/auth/oidc/callback?state=&code= -> 303 to /admin/#/oidc-signin?token=... (no auth)
+//	GET  /v1/admin/tenants/{t}/saml       -> TenantSAML (every tenant role; ADR-0047)
+//	PUT  /v1/admin/tenants/{t}/saml       TenantSAML -> TenantSAML (admin role only; audited; 409 if OIDC is configured)
+//	DELETE /v1/admin/tenants/{t}/saml     -> 204 | 404 (admin role only; audited)
+//	GET  /v1/auth/saml/{tenant}/metadata  -> SP metadata XML (no auth)
+//	GET  /v1/auth/saml/{tenant}/login     -> 302 to the IdP (HTTP-Redirect binding; no auth)
+//	POST /v1/auth/saml/{tenant}/acs       SAMLResponse+RelayState form -> 303 to /admin/#/oidc-signin?token=...
+//	                                      or, for enrollment, to the return URL with a provisioning key (no auth)
+//	GET  /v1/enroll/saml/{tenant}/start?return_to=URL&state=S -> like /v1/enroll/oidc/{tenant}/start, via SAML;
+//	                                      /v1/enroll/oidc/{tenant}/start redirects here when the tenant uses SAML
 //	GET  /v1/admin/tenants/{t}/retention  -> TenantRetention (every tenant role; ADR-0039)
 //	PUT  /v1/admin/tenants/{t}/retention  TenantRetention -> TenantRetention (tenant admin role; audited; ADR-0039)
 //	GET  /v1/admin/tenants/{t}/exports    -> []ExportDestination (every tenant role; ADR-0042)
@@ -881,6 +890,25 @@ type TenantOIDC struct {
 	HasSecret    bool              `json:"hasSecret,omitempty"`
 	GroupRoles   map[string]string `json:"groupRoles"`
 	RedirectURL  string            `json:"redirectUrl,omitempty"`
+}
+
+// TenantSAML configures SAML 2.0 sign-in for tenant admins and device enrollment (ADR-0047).
+// A tenant uses either TenantOIDC or TenantSAML. Exactly one of IdPMetadataXML and
+// IdPMetadataURL is set on PUT; the URL is fetched by the Control Plane (public addresses
+// only). GroupAttribute names the assertion attribute holding group names, GroupRoles maps
+// them to tenant roles like TenantOIDC.GroupRoles. The Control Plane generates the SP key
+// pair: SPCertificate (PEM), EntityID, ACSURL and MetadataURL are read-only, filled on GET,
+// and IdPEntityID is read-only too (parsed from the metadata).
+type TenantSAML struct {
+	IdPMetadataXML string            `json:"idpMetadataXml,omitempty"`
+	IdPMetadataURL string            `json:"idpMetadataUrl,omitempty"`
+	GroupAttribute string            `json:"groupAttribute"`
+	GroupRoles     map[string]string `json:"groupRoles"`
+	IdPEntityID    string            `json:"idpEntityId,omitempty"`
+	EntityID       string            `json:"entityId,omitempty"`
+	ACSURL         string            `json:"acsUrl,omitempty"`
+	MetadataURL    string            `json:"metadataUrl,omitempty"`
+	SPCertificate  string            `json:"spCertificate,omitempty"`
 }
 
 // AdminStatus is the reply to GET /v1/admin/status (super-admin): the health of the

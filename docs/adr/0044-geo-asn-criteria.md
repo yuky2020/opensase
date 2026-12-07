@@ -49,7 +49,7 @@ country or ASN rules without maintaining large CIDR lists by hand.
 - **Licence attribution.** The CC BY 4.0 licence requires keeping the "IP geolocation by DB-IP"
   attribution visible in the portal and docs. The CSV files are downloaded at run time and are
   never committed to the repository.
-- **Memory.** Roughly 30 MB of CSV data parses into about 10 MB of sorted range tables in the
+- **Memory.** Roughly 30 MB of CSV data parses into about 35 MB of sorted range tables (measured with the December 2026 files: 0.3 s to parse, about 80 ns per lookup) in the
   Control Plane. Each Edge holds only the ranges referenced by its tenants' policies.
 - **Accuracy limits.** Free IP geolocation databases have known inaccuracies. Anycast CDNs and
   VPN providers often map to the provider's registration country rather than where a service

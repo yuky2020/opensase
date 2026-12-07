@@ -851,6 +851,7 @@ type AdminStatus struct {
 	AuditChain         string       `json:"auditChain"`             // "ok", "broken" or "unknown" (not checked yet)
 	Leader             bool         `json:"leader"`                 // this replica runs the singleton jobs
 	CategoryListAgeSec int64        `json:"categoryListAgeSeconds"` // -1 if no list is loaded
+	GeoDataAgeSec      int64        `json:"geoDataAgeSeconds"`      // country/ASN data (ADR-0044); -1 if not loaded or disabled
 }
 
 // EdgeStatus is one Edge in AdminStatus.

@@ -96,6 +96,12 @@
 //	GET  /v1/auth/oidc/callback?state=&code= -> 303 to /admin/#/oidc-signin?token=... (no auth)
 //	GET  /v1/admin/tenants/{t}/retention  -> TenantRetention (every tenant role; ADR-0039)
 //	PUT  /v1/admin/tenants/{t}/retention  TenantRetention -> TenantRetention (tenant admin role; audited; ADR-0039)
+//	GET  /v1/admin/tenants/{t}/exports    -> []ExportDestination (every tenant role; ADR-0042)
+//	POST /v1/admin/tenants/{t}/exports    ExportDestination -> 201 ExportDestination (tenant admin role; audited)
+//	GET  /v1/admin/tenants/{t}/exports/{id} -> ExportDestination | 404
+//	PUT  /v1/admin/tenants/{t}/exports/{id} ExportDestination -> ExportDestination (tenant admin role; audited)
+//	DELETE /v1/admin/tenants/{t}/exports/{id} -> 204 | 404 (tenant admin role; audited)
+//	POST /v1/admin/tenants/{t}/exports/{id}/test -> ExportTestResult (tenant admin role; audited)
 //
 // Admin portal: the Control Plane serves the static Flutter web build at /admin/ (flag -portal-dir).
 //
@@ -125,6 +131,7 @@
 package api
 
 import (
+	"encoding/json"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -394,6 +401,71 @@ type TenantRetention struct {
 
 // MaxRetentionDays is the longest per-tenant retention (ADR-0039).
 const MaxRetentionDays = 365
+
+// Log export (ADR-0042): destination kinds, streams and limits.
+const (
+	ExportKindSyslog  = "syslog"  // RFC 5424 over TLS (RFC 5425 framing) to Address "host:port"
+	ExportKindWebhook = "webhook" // HTTPS POST of NDJSON batches to URL
+
+	ExportStreamFlows = "flows"
+	ExportStreamAudit = "audit"
+
+	MaxExportDestinations = 4
+)
+
+// ExportDestination is one log export destination of a tenant (ADR-0042). The secrets
+// (Authorization, SigningSecret) are write-only: responses leave them empty and report
+// HasAuthorization and HasSigningSecret instead. On PUT an empty secret keeps the stored
+// value; ClearAuthorization and ClearSigningSecret remove it.
+type ExportDestination struct {
+	ID      string   `json:"id,omitempty"` // set by the Control Plane on POST
+	Name    string   `json:"name"`         // 1..64 characters
+	Kind    string   `json:"kind"`         // ExportKindSyslog | ExportKindWebhook
+	Streams []string `json:"streams"`      // non-empty subset of ExportStreamFlows, ExportStreamAudit
+	Enabled bool     `json:"enabled"`
+
+	// Syslog only.
+	Address string `json:"address,omitempty"` // host:port
+	CAPEM   string `json:"caPem,omitempty"`   // optional PEM bundle that replaces the system roots
+
+	// Webhook only.
+	URL           string `json:"url,omitempty"`           // https:// only
+	Authorization string `json:"authorization,omitempty"` // write-only: value of the Authorization header
+	SigningSecret string `json:"signingSecret,omitempty"` // write-only: HMAC-SHA256 key for X-OpenSASE-Signature
+
+	ClearAuthorization bool `json:"clearAuthorization,omitempty"` // PUT only
+	ClearSigningSecret bool `json:"clearSigningSecret,omitempty"` // PUT only
+
+	HasAuthorization bool          `json:"hasAuthorization,omitempty"` // read only
+	HasSigningSecret bool          `json:"hasSigningSecret,omitempty"` // read only
+	Status           *ExportStatus `json:"status,omitempty"`           // read only
+}
+
+// ExportStatus is the delivery state of an export destination (ADR-0042).
+type ExportStatus struct {
+	LastSuccess time.Time `json:"lastSuccess,omitzero"`
+	LastError   string    `json:"lastError,omitempty"` // short and sanitised; never a secret or a response body
+	LastErrorAt time.Time `json:"lastErrorAt,omitzero"`
+	Sent        int64     `json:"sent"`
+	Dropped     int64     `json:"dropped"` // rows deleted by retention before they were sent
+	Lag         int64     `json:"lag"`     // rows not sent yet, over the destination's streams
+}
+
+// ExportTestResult is the reply to POST /v1/admin/tenants/{t}/exports/{id}/test.
+type ExportTestResult struct {
+	OK    bool   `json:"ok"`
+	Error string `json:"error,omitempty"`
+}
+
+// ExportEvent is one exported event (ADR-0042), sent as one NDJSON line by webhooks and as
+// the MSG part of a syslog message. Event is the stored api.FlowRecord or the audit entry.
+type ExportEvent struct {
+	Type   string          `json:"type"` // "flow" | "audit" | "test"
+	Tenant string          `json:"tenant"`
+	ID     int64           `json:"id"` // row ID, monotonic per type; receivers deduplicate on Tenant+Type+ID
+	At     time.Time       `json:"at"`
+	Event  json.RawMessage `json:"event"`
+}
 
 // AdminIdentity is the reply to GET /v1/admin/whoami.
 type AdminIdentity struct {

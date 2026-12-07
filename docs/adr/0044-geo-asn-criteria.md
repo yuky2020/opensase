@@ -1,7 +1,7 @@
 # ADR-0044: Firewall rules by country and ASN
 
-Status: Proposed (2026-12-07). Tracks issue #103. Needs the lead's approval for the contract
-changes in `pkg/policy/types.go` and `pkg/api/types.go`.
+Status: Accepted (2026-12-07). Tracks issue #103. Contract changes approved by the lead
+(`pkg/policy/types.go` and `pkg/api/types.go`).
 
 ## Context
 

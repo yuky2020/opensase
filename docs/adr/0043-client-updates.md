@@ -1,7 +1,7 @@
 # ADR-0043: Client update notice and Windows self-update
 
-Status: Proposed (2026-12-07). Tracks issue #102. Needs the lead's approval for the contract
-changes in `pkg/api/types.go` and `mobile/api.go`.
+Status: Accepted (2026-12-07). Tracks issue #102. Contract changes approved by the lead
+(`pkg/api/types.go` and `mobile/api.go`).
 
 ## Context
 

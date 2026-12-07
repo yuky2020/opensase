@@ -167,10 +167,10 @@ nav:
       - "0039 Per-tenant data retention": adr/0039-per-tenant-retention.md
       - "0040 Branch Connector packaging": adr/0040-branch-connector-packaging.md
       - "0041 Branch sites and HA (proposed)": adr/0041-branch-sites-ha-per-host-policy.md
-      - "0042 Log export to SIEM (proposed)": adr/0042-log-export-siem.md
-      - "0043 Client updates (proposed)": adr/0043-client-updates.md
-      - "0044 Country and ASN rules (proposed)": adr/0044-geo-asn-criteria.md
-      - "0045 Dedicated egress IP per tenant (proposed)": adr/0045-tenant-egress-ip.md
+      - "0042 Log export to SIEM": adr/0042-log-export-siem.md
+      - "0043 Client updates": adr/0043-client-updates.md
+      - "0044 Country and ASN rules": adr/0044-geo-asn-criteria.md
+      - "0045 Dedicated egress IP per tenant": adr/0045-tenant-egress-ip.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

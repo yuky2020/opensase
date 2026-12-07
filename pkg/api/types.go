@@ -62,6 +62,9 @@
 //	PUT  /v1/admin/tenants/{t}/devices/{d}/routes DeviceRoutes -> DeviceRoutes (tenant role admin only)
 //	POST /v1/admin/edges                AdminEdge -> 201 | 409 | 404 (unknown tenant); TenantID set = Private Edge (ADR-0014)
 //	GET  /v1/admin/edges                -> []AdminEdge
+//	GET  /v1/admin/edges/{edge}/egress  -> EdgeEgress (super-admin; ADR-0045)
+//	PUT  /v1/admin/edges/{edge}/egress  EdgeEgress -> EdgeEgress (super-admin; audited)
+//	GET  /v1/admin/tenants/{t}/egress   -> TenantEgress (every tenant role; ADR-0045)
 //	POST /v1/admin/edges/{e}/revoke     -> 204 | 404
 //	POST /v1/admin/tenants/{t}/connectors              AdminConnectorRequest -> AdminConnectorCreated (one-time provisioning key)
 //	GET  /v1/admin/tenants/{t}/connectors              -> []AdminConnector
@@ -375,6 +378,9 @@ type SessionResponse struct {
 type EdgePeers struct {
 	Devices    []EdgeDevice    `json:"devices"`
 	Connectors []EdgeConnector `json:"connectors"` // enrolled, non-revoked connectors; Edges refuse all others
+	// Egress maps tenant ID to the source addresses this Edge uses for that tenant's Internet
+	// traffic (ADR-0045). Tenants not listed use the Edge's shared address.
+	Egress map[string][]string `json:"egress,omitempty"`
 }
 
 // EdgeConnector is a connector an Edge may accept broker connections from.
@@ -670,6 +676,37 @@ type EdgeSessions struct {
 	ConnectorIDs []string `json:"connectorIds,omitempty"` // connectors with a live broker connection
 	// Endpoints maps device ID to the WireGuard outer UDP ip:port the Edge observed for it (ADR-0034).
 	Endpoints map[string]string `json:"endpoints,omitempty"`
+	// EgressMissing lists assigned egress addresses (ADR-0045) that are not configured on the
+	// Edge host, so the Control Plane can show them to the operator.
+	EgressMissing []string `json:"egressMissing,omitempty"`
+}
+
+// EdgeEgress is the body of GET and PUT /v1/admin/edges/{edge}/egress (ADR-0045): the
+// dedicated egress addresses of tenants on one Edge. Missing is filled in by GET from the
+// Edge's last report and ignored by PUT.
+type EdgeEgress struct {
+	Assignments []EgressAssignment `json:"assignments"`
+	Missing     []string           `json:"missing,omitempty"`
+}
+
+// EgressAssignment gives one tenant dedicated source addresses on an Edge. The first version
+// uses one IPv4 and at most one IPv6 address per tenant per Edge.
+type EgressAssignment struct {
+	TenantID  string   `json:"tenantId"`
+	Addresses []string `json:"addresses"`
+}
+
+// TenantEgress is the reply to GET /v1/admin/tenants/{t}/egress: the tenant's dedicated
+// egress addresses on every Edge, to copy into SaaS allowlists (ADR-0045).
+type TenantEgress struct {
+	Edges []TenantEdgeEgress `json:"edges"`
+}
+
+// TenantEdgeEgress is one Edge in TenantEgress.
+type TenantEdgeEgress struct {
+	EdgeID    string   `json:"edgeId"`
+	Region    string   `json:"region,omitempty"`
+	Addresses []string `json:"addresses"` // empty: the Edge's shared address
 }
 
 // AdminEdge is a registered Edge in the admin API.

@@ -103,6 +103,12 @@ The `payload` parameter is always a JSON document:
   ```json
   {"version":7,"stale":true}
   ```
+- `stepup`: a flow matched a rule that requires a recent identity provider sign-in
+  (`authMaxAge`, ADR-0048) and was blocked. Sent at most once per rule every 60 seconds.
+  The app asks the user to sign in again and calls `StartReauth`:
+  ```json
+  {"ruleId":"stepup:hr-portal","domain":"hr.example.com","app":"com.android.chrome"}
+  ```
 - `flow`: one `api.FlowRecord`:
   ```json
   {"start":"2026-11-19T10:00:00Z","end":"0001-01-01T00:00:00Z","flow":{"app":"com.example","uid":10123,"network":"wifi","protocol":"tcp","dstIp":"203.0.113.5","dstPort":443,"domain":"www.example.com"},"decision":{"action":"block","ruleId":"no-social","layer":"tenant","log":false},"bytesOut":0,"bytesIn":0,"where":"device","deviceId":"dev-1"}

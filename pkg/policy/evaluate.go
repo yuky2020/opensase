@@ -178,6 +178,20 @@ func (c *Compiled) RedirectDNS() bool { return c.redirectDNS }
 // Categories returns the web categories the device's tenant blocks (ADR-0022).
 func (c *Compiled) Categories() []string { return c.categories }
 
+// GeoSets returns the sorted, de-duplicated destination countries and ASNs that the tenant
+// and user rules use (ADR-0044), so the Edge fetches only that data.
+func (c *Compiled) GeoSets() (countries []string, asns []uint32) {
+	for _, rules := range [][]compiledRule{c.tenantRules, c.userRules} {
+		for i := range rules {
+			countries = append(countries, rules[i].countries...)
+			asns = append(asns, rules[i].asns...)
+		}
+	}
+	slices.Sort(countries)
+	slices.Sort(asns)
+	return slices.Compact(countries), slices.Compact(asns)
+}
+
 // Compile validates s and builds its evaluation form. s is not retained or modified.
 func Compile(s *Snapshot) (*Compiled, error) {
 	if s == nil {

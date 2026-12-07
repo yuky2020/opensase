@@ -351,6 +351,7 @@ type Envelope struct {
 //	func Compile(s *Snapshot) (*Compiled, error)
 //	func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision
 //	func (c *Compiled) EvaluateDNS(name string) (blocked bool, listID string)
+//	func (c *Compiled) GeoSets() (countries []string, asns []uint32) // ADR-0044
 //	func (c *Compiled) PrivateApp(name string) (PrivateApp, bool)          // name match only
 //	func (c *Compiled) PrivateAppAccess(name string, port uint16) (PrivateApp, bool) // name + port
 //	func Sign(s *Snapshot, keyID string, priv ed25519.PrivateKey) (*Envelope, error)

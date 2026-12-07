@@ -85,3 +85,19 @@ func TestGeoEvaluateDoesNotAllocate(t *testing.T) {
 		t.Fatalf("allocs = %v", n)
 	}
 }
+
+func TestGeoSets(t *testing.T) {
+	s := baseSnapshot()
+	s.Firewall.Rules = []Rule{
+		{ID: "a", Source: SourceTenant, Action: ActionBlock, Match: Match{Countries: []string{"RU", "CN"}, ASNs: []uint32{7}}},
+		{ID: "b", Source: SourceTenant, Action: ActionBlock, Match: Match{Countries: []string{"CN"}, ASNs: []uint32{3, 7}}},
+		{ID: "c", Source: SourceTenant, Action: ActionBlock},
+	}
+	cc, asns := mustCompile(t, s).GeoSets()
+	if strings.Join(cc, ",") != "CN,RU" || len(asns) != 2 || asns[0] != 3 || asns[1] != 7 {
+		t.Fatalf("GeoSets = %v %v", cc, asns)
+	}
+	if cc, asns := mustCompile(t, baseSnapshot()).GeoSets(); len(cc) != 0 || len(asns) != 0 {
+		t.Fatalf("empty policy GeoSets = %v %v", cc, asns)
+	}
+}

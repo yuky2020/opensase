@@ -358,6 +358,9 @@ type Device struct {
 	// TunnelOffset is the device's host offset in the tunnel prefixes (pkg/tunneladdr),
 	// the same on every Edge (issue #70).
 	TunnelOffset uint32
+	// JoinSite, set by the Enroll callback, joins the new device to that site of the tenant
+	// (ID or name, ADR-0041) in the enrolment transaction. It is not stored on the device.
+	JoinSite string
 	// AuthAt is the device owner's last identity provider sign-in time (ADR-0048); zero
 	// when unknown (for example, enrolled with a static provisioning key).
 	AuthAt time.Time
@@ -449,9 +452,12 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 		_, err = tx.ExecContext(ctx, `INSERT INTO devices(id, tenant_id, user_id, name, platform, cert_serial, created_at, tunnel_offset, auth_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			d.ID, e.TenantID, e.UserID, d.Name, d.Platform, d.CertSerial, now.Unix(), d.TunnelOffset, authAt)
 		d.TenantID, d.UserID, d.CreatedAt, d.AuthAt = e.TenantID, e.UserID, now, timeFromUnix(authAt)
-		return err
+		if err != nil || d.JoinSite == "" {
+			return err
+		}
+		return joinSiteTx(ctx, tx, e.TenantID, d.JoinSite, d.ID, now)
 	})
-	if errors.Is(err, ErrKeyInvalid) {
+	if errors.Is(err, ErrKeyInvalid) || errors.Is(err, ErrSiteNotFound) || errors.Is(err, ErrSiteFull) {
 		return Device{}, err
 	}
 	return d, mapErr(err)
@@ -500,16 +506,24 @@ func (s *Store) ListDevices(ctx context.Context, f DeviceFilter) ([]Device, erro
 	return out, rows.Err()
 }
 
-// RevokeDevice marks a device of a tenant as revoked.
+// RevokeDevice marks a device of a tenant as revoked. A revoked Branch Connector leaves its
+// site (ADR-0041); if it was the active one, the site has no active connector until the
+// other one claims it.
 func (s *Store) RevokeDevice(ctx context.Context, tenantID, deviceID string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE devices SET revoked = 1 WHERE tenant_id = ? AND id = ?`, tenantID, deviceID)
-	if err != nil {
+	return s.tx(ctx, func(tx *txh) error {
+		res, err := tx.ExecContext(ctx, `UPDATE devices SET revoked = 1 WHERE tenant_id = ? AND id = ?`, tenantID, deviceID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM site_connectors WHERE device_id = ?`, deviceID); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE sites SET active = '', active_at = 0 WHERE active = ?`, deviceID)
 		return err
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return ErrNotFound
-	}
-	return nil
+	})
 }
 
 // SetDeviceAuthAt records the device owner's last identity provider sign-in time

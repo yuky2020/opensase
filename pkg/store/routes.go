@@ -148,6 +148,21 @@ func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, 
 			}
 		}
 
+		if len(norm) > 0 {
+			sites, err := routedSiteSubnetsTx(ctx, tx, deviceID)
+			if err != nil {
+				return err
+			}
+			for name, ps := range sites {
+				for _, otherP := range ps {
+					for _, p := range norm {
+						if routesOverlap(p, otherP) {
+							return fmt.Errorf("%w: %s overlaps %s of site %s", ErrRouteOverlap, p, otherP, name)
+						}
+					}
+				}
+			}
+		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM device_routes WHERE device_id = ?`, deviceID); err != nil {
 			return mapErr(err)
 		}

@@ -85,11 +85,19 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return store.Device{}, err
 		}
 		certPEM, tenantCAPEM = pemChain, ca.CertPEM()
-		return store.Device{ID: id, Name: req.DeviceName, Platform: req.Platform, CertSerial: leaf.SerialNumber.String()}, nil
+		return store.Device{ID: id, Name: req.DeviceName, Platform: req.Platform, CertSerial: leaf.SerialNumber.String(), JoinSite: strings.TrimSpace(req.Site)}, nil
 	})
 	var pe *postureError
 	if errors.As(err, &pe) {
 		writeErr(w, http.StatusForbidden, pe.msg)
+		return
+	}
+	if errors.Is(err, store.ErrSiteNotFound) {
+		writeErr(w, http.StatusNotFound, "site not found")
+		return
+	}
+	if errors.Is(err, store.ErrSiteFull) {
+		writeErr(w, http.StatusConflict, "the site has two connectors already")
 		return
 	}
 	if errors.Is(err, store.ErrKeyInvalid) {
@@ -485,6 +493,16 @@ func (s *Server) handleEdgePeers(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internalErr(w, r, "all device routes", err)
 		return
+	}
+	// Routed sites (ADR-0041): the active connector carries the site's subnets; the
+	// standby gets none until it claims the site.
+	siteRoutes, err := s.cfg.Store.ActiveRoutedSiteRoutes(r.Context())
+	if err != nil {
+		s.internalErr(w, r, "site routes", err)
+		return
+	}
+	for dev, ps := range siteRoutes {
+		routes[dev] = append(routes[dev], ps...)
 	}
 	egressRows, _, err := s.cfg.Store.GetEdgeEgress(r.Context(), p.id.EdgeID)
 	if err != nil {

@@ -132,6 +132,13 @@
                 "minimum": 0,
                 "maximum": 2592000,
                 "description": "Seconds since the last identity provider sign-in (ADR-0048); 0 = no condition, otherwise at least 300; allow rules only"
+              },
+              "srcCidrs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Source prefixes (LAN hosts behind a routed connector); evaluated at the Edge only (ADR-0041)"
               }
             },
             "additionalProperties": false

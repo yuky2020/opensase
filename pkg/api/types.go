@@ -32,6 +32,8 @@
 //	GET  /v1/device/reauth/callback     IdP return (OIDC; SAML returns to /v1/auth/saml/{tenant}/acs): checks the
 //	                                    signed-in user is the device owner, records the sign-in time (Snapshot.AuthAt),
 //	                                    issues a new snapshot and redirects to ReturnTo?result=ok|denied (no auth)
+//	POST /v1/site/active                SiteActiveRequest -> SiteActiveResponse (mTLS device that is a connector of
+//	                                    the site; the VRRP master claims the site's routes, last claim wins; ADR-0041)
 //	POST /v1/decide                     DecideRequest -> DecideResponse (mTLS device cert, or edge cert with ?device=<id>, evaluated in edge mode)
 //	POST /v1/flows                      FlowBatch -> 202 (mTLS device or edge cert; with an edge cert the tenant comes from each record's DeviceID)
 //	GET  /v1/edges                      -> DeviceEdges; for devices, mTLS (issue #71)
@@ -66,6 +68,11 @@
 //	POST /v1/admin/tenants/{t}/devices/{d}/revoke -> 204
 //	GET  /v1/admin/tenants/{t}/devices/{d}/routes -> DeviceRoutes (tenant role admin only)
 //	PUT  /v1/admin/tenants/{t}/devices/{d}/routes DeviceRoutes -> DeviceRoutes (tenant role admin only)
+//	GET  /v1/admin/tenants/{t}/sites      -> []Site (every tenant role; ADR-0041)
+//	POST /v1/admin/tenants/{t}/sites      Site -> 201 Site (tenant admin role; audited; 409 on overlapping subnets)
+//	GET  /v1/admin/tenants/{t}/sites/{id} -> Site | 404
+//	PUT  /v1/admin/tenants/{t}/sites/{id} Site -> Site (tenant admin role; audited)
+//	DELETE /v1/admin/tenants/{t}/sites/{id} -> 204 | 404 (tenant admin role; audited; connectors stay enrolled)
 //	POST /v1/admin/edges                AdminEdge -> 201 | 409 | 404 (unknown tenant); TenantID set = Private Edge (ADR-0014)
 //	GET  /v1/admin/edges                -> []AdminEdge
 //	GET  /v1/admin/edges/{edge}/egress  -> EdgeEgress (super-admin; ADR-0045)
@@ -172,6 +179,9 @@ type EnrollRequest struct {
 	// Posture is the device's posture at enrolment (ADR-0035); the minimum OS and client
 	// versions of the tenant are checked against it.
 	Posture *Posture `json:"posture,omitempty"`
+	// Site joins a Branch Connector to a site of the tenant at enrolment (ADR-0041), by ID
+	// or name; 404 if unknown, 409 if the site has two connectors already.
+	Site string `json:"site,omitempty"`
 }
 
 // Posture is a device's self-reported posture (ADR-0035). It is advisory evidence, not
@@ -448,6 +458,55 @@ type EdgeDevice struct {
 // DeviceRoutes is the body of GET/PUT /v1/admin/tenants/{tenant}/devices/{device}/routes (issue #21, slice B).
 type DeviceRoutes struct {
 	CIDRs []string `json:"cidrs"`
+}
+
+// Site groups the Branch Connectors of one branch office (ADR-0041). Subnets are the LAN
+// prefixes behind it; in routed mode the Control Plane gives them as routes to the active
+// connector (no device-routes call needed), in nat mode the connectors NAT the LAN. At most
+// MaxSiteConnectors connectors form an active/standby pair (VRRP on the LAN). Active, Epoch
+// and Status are read-only.
+type Site struct {
+	ID         string                `json:"id,omitempty"`
+	Name       string                `json:"name"`
+	Subnets    []string              `json:"subnets"`
+	Mode       string                `json:"mode"` // SiteModeNAT or SiteModeRouted
+	Connectors []string              `json:"connectors,omitempty"`
+	Active     string                `json:"active,omitempty"` // device ID holding the routes
+	Epoch      uint64                `json:"epoch,omitempty"`  // increases on every active change
+	Status     []SiteConnectorStatus `json:"status,omitempty"`
+	CreatedAt  time.Time             `json:"createdAt,omitzero"`
+	UpdatedAt  time.Time             `json:"updatedAt,omitzero"`
+}
+
+// Site modes and limits (ADR-0041).
+const (
+	SiteModeNAT       = "nat"
+	SiteModeRouted    = "routed"
+	MaxSiteConnectors = 2
+)
+
+// SiteConnectorStatus is the state of one connector of a Site.
+type SiteConnectorStatus struct {
+	DeviceID string    `json:"deviceId"`
+	Name     string    `json:"name"`
+	Online   bool      `json:"online"` // live session on an Edge
+	Active   bool      `json:"active"`
+	EdgeID   string    `json:"edgeId,omitempty"`
+	LastSeen time.Time `json:"lastSeen,omitzero"`
+	Version  string    `json:"version,omitempty"` // from the connector's posture report
+}
+
+// SiteActiveRequest is the body of POST /v1/site/active: the calling connector became the
+// VRRP master of the site.
+type SiteActiveRequest struct {
+	SiteID string `json:"siteId"`
+}
+
+// SiteActiveResponse reports the site's active connector after the claim.
+type SiteActiveResponse struct {
+	SiteID string `json:"siteId"`
+	Active string `json:"active"`
+	Epoch  uint64 `json:"epoch"`
 }
 
 // AdminTenant is a tenant in the admin API.

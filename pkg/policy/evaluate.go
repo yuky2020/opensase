@@ -78,6 +78,7 @@ type Compiled struct {
 	defaultAction  Action
 	lockdown       bool
 	authAt         time.Time // Snapshot.AuthAt (ADR-0048)
+	hasSrcRules    bool      // some rule has SrcCIDRs (ADR-0041)
 	tenantRules    []compiledRule
 	userRules      []compiledRule // empty when !AllowUserRules
 	apps           map[string]compiledApp
@@ -118,20 +119,22 @@ type appIndex struct {
 }
 
 type compiledRule struct {
-	id         string
-	action     Action
-	log        bool
-	deviceOnly bool // has Apps or Networks: skipped in edge mode
-	protos     uint8
-	apps       []string
-	networks   []NetworkType
-	prefixes   []netip.Prefix
-	ports      []PortRange   // normalized: To >= From
-	domainIDs  []int32       // sorted pattern IDs; nil = any domain
-	countries  []string      // sorted ISO 3166-1 alpha-2 codes (ADR-0044)
-	asns       []uint32      // sorted
-	authMaxAge time.Duration // ADR-0048; 0 = no condition
-	stepUpID   string        // StepUpPrefix + id, precomputed so Evaluate does not allocate
+	id          string
+	action      Action
+	log         bool
+	deviceOnly  bool // has Apps or Networks: skipped in edge mode
+	edgeOnly    bool // has SrcCIDRs: skipped in device mode (ADR-0041)
+	srcPrefixes []netip.Prefix
+	protos      uint8
+	apps        []string
+	networks    []NetworkType
+	prefixes    []netip.Prefix
+	ports       []PortRange   // normalized: To >= From
+	domainIDs   []int32       // sorted pattern IDs; nil = any domain
+	countries   []string      // sorted ISO 3166-1 alpha-2 codes (ADR-0044)
+	asns        []uint32      // sorted
+	authMaxAge  time.Duration // ADR-0048; 0 = no condition
+	stepUpID    string        // StepUpPrefix + id, precomputed so Evaluate does not allocate
 }
 
 // geo reports whether the rule has destination country or ASN conditions (ADR-0044).
@@ -224,6 +227,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 		if err != nil {
 			return nil, err
 		}
+		c.hasSrcRules = c.hasSrcRules || cr.edgeOnly
 		switch r.Source {
 		case SourceTenant:
 			tenant = append(tenant, cr)
@@ -468,6 +472,17 @@ func (c *Compiled) compileRule(r *Rule, field string) (compiledRule, error) {
 			return compiledRule{}, verr(fmt.Sprintf("%s.match.cidrs[%d]", field, i), "%v", err)
 		}
 		cr.prefixes = append(cr.prefixes, p)
+	}
+	for i, s := range m.SrcCIDRs {
+		p, err := parsePrefix(s)
+		if err != nil {
+			return compiledRule{}, verr(fmt.Sprintf("%s.match.srcCidrs[%d]", field, i), "%v", err)
+		}
+		cr.srcPrefixes = append(cr.srcPrefixes, p)
+	}
+	cr.edgeOnly = len(cr.srcPrefixes) > 0
+	if cr.edgeOnly && cr.deviceOnly {
+		return compiledRule{}, verr(field+".match.srcCidrs", "cannot be combined with apps or networks")
 	}
 	for i, pr := range m.Ports {
 		to := pr.To
@@ -745,6 +760,7 @@ type flowCtx struct {
 	f        *Flow
 	proto    uint8
 	ip       netip.Addr // invalid when DstIP is empty or unparsable
+	src      netip.Addr // invalid when SrcIP is empty or unparsable
 	nDomains int
 	domains  [maxLabels]int32 // pattern IDs matched by f.Domain, unsorted
 }
@@ -775,6 +791,11 @@ func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision {
 	if f.DstIP != "" {
 		if ip, err := netip.ParseAddr(f.DstIP); err == nil {
 			fc.ip = ip.Unmap()
+		}
+	}
+	if f.SrcIP != "" && edgeMode && c.hasSrcRules {
+		if ip, err := netip.ParseAddr(f.SrcIP); err == nil {
+			fc.src = ip.Unmap()
 		}
 	}
 	if c.hasDomainRules && f.Domain != "" {
@@ -939,7 +960,7 @@ func (c *Compiled) matchDomains(fc *flowCtx) {
 func (c *Compiled) matchRules(rules []compiledRule, fc *flowCtx, edgeMode bool, layer string) (Decision, bool) {
 	for i := range rules {
 		r := &rules[i]
-		if edgeMode && r.deviceOnly {
+		if (edgeMode && r.deviceOnly) || (!edgeMode && r.edgeOnly) {
 			continue
 		}
 		if r.matches(fc) {
@@ -997,6 +1018,21 @@ func (r *compiledRule) matches(fc *flowCtx) bool {
 		ok := false
 		for _, p := range r.prefixes {
 			if p.Contains(fc.ip) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	if len(r.srcPrefixes) > 0 {
+		if !fc.src.IsValid() {
+			return false
+		}
+		ok := false
+		for _, p := range r.srcPrefixes {
+			if p.Contains(fc.src) {
 				ok = true
 				break
 			}

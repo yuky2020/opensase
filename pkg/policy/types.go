@@ -265,6 +265,10 @@ type Match struct {
 	// Snapshot.AuthAt is older than AuthMaxAge, or unknown, the rule answers "ask" with
 	// RuleID "stepup:<rule id>" instead of allowing. Client and Edge evaluate it the same way.
 	AuthMaxAge int64 `json:"authMaxAge,omitempty"`
+	// SrcCIDRs match the flow's source address (Flow.SrcIP) as the Edge sees it: a LAN host
+	// behind a routed Branch Connector or Workload Gateway (ADR-0041). Edge-only: devices
+	// skip rules with source conditions, like the Edge skips device-only attributes.
+	SrcCIDRs []string `json:"srcCidrs,omitempty"`
 }
 
 // PortRange is an inclusive destination port range.

@@ -984,18 +984,18 @@ type TenantOIDC struct {
 }
 
 // TenantSAML configures SAML 2.0 sign-in for tenant admins and device enrollment (ADR-0047).
-// A tenant uses either TenantOIDC or TenantSAML. Exactly one of IdPMetadataXML and
-// IdPMetadataURL is set on PUT; the URL is fetched by the Control Plane (public addresses
+// A tenant uses either TenantOIDC or TenantSAML. Exactly one of IDPMetadataXML and
+// IDPMetadataURL is set on PUT; the URL is fetched by the Control Plane (public addresses
 // only). GroupAttribute names the assertion attribute holding group names, GroupRoles maps
 // them to tenant roles like TenantOIDC.GroupRoles. The Control Plane generates the SP key
 // pair: SPCertificate (PEM), EntityID, ACSURL and MetadataURL are read-only, filled on GET,
-// and IdPEntityID is read-only too (parsed from the metadata).
+// and IDPEntityID is read-only too (parsed from the metadata).
 type TenantSAML struct {
-	IdPMetadataXML string            `json:"idpMetadataXml,omitempty"`
-	IdPMetadataURL string            `json:"idpMetadataUrl,omitempty"`
+	IDPMetadataXML string            `json:"idpMetadataXml,omitempty"`
+	IDPMetadataURL string            `json:"idpMetadataUrl,omitempty"`
 	GroupAttribute string            `json:"groupAttribute"`
 	GroupRoles     map[string]string `json:"groupRoles"`
-	IdPEntityID    string            `json:"idpEntityId,omitempty"`
+	IDPEntityID    string            `json:"idpEntityId,omitempty"`
 	EntityID       string            `json:"entityId,omitempty"`
 	ACSURL         string            `json:"acsUrl,omitempty"`
 	MetadataURL    string            `json:"metadataUrl,omitempty"`

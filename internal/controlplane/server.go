@@ -237,6 +237,10 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/v1/auth/oidc/{tenant}/login", s.handleOIDCLogin)
 	r.Get("/v1/auth/oidc/callback", s.handleOIDCCallback)
 	r.With(s.limitEnroll).Get("/v1/enroll/oidc/{tenant}/start", s.handleEnrollOIDCStart)
+	r.Get("/v1/auth/saml/{tenant}/metadata", s.handleSAMLMetadata)
+	r.With(s.limitEnroll).Get("/v1/auth/saml/{tenant}/login", s.handleSAMLLogin)
+	r.With(s.limitEnroll).Post("/v1/auth/saml/{tenant}/acs", s.handleSAMLACS)
+	r.With(s.limitEnroll).Get("/v1/enroll/saml/{tenant}/start", s.handleEnrollSAMLStart)
 	r.Route("/scim/v2/{tenant}", s.scimRoutes) // issue #68
 
 	r.Group(func(r chi.Router) {
@@ -324,6 +328,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/oidc", s.handleGetTenantOIDC)
 			r.Put("/oidc", s.handlePutTenantOIDC)
 			r.Delete("/oidc", s.handleDeleteTenantOIDC)
+			r.Get("/saml", s.handleGetTenantSAML)
+			r.Put("/saml", s.handlePutTenantSAML)
+			r.Delete("/saml", s.handleDeleteTenantSAML)
 			r.Get("/retention", s.handleGetTenantRetention)
 			r.Put("/retention", s.handlePutTenantRetention)
 			r.Get("/client-updates", s.handleGetTenantClientUpdates)
@@ -474,6 +481,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredMeshCandidates(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("mesh candidate retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteExpiredSAMLRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
+		s.log.Warn("saml request retention failed", "err", err)
 	}
 	s.logAuditHead(ctx)
 }

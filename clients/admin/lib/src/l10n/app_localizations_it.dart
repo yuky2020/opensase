@@ -444,6 +444,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get privateAppPorts => 'Porte TCP';
 
   @override
+  String get privateAppUdpPorts => 'Porte UDP';
+
+  @override
   String get privateAppConnectorGroup => 'Gruppo connettori';
 
   @override
@@ -1999,4 +2002,86 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get egressEmpty => 'Nessun Edge disponibile per questo tenant.';
+
+  @override
+  String get ssoTabOidc => 'OIDC';
+
+  @override
+  String get ssoTabSaml => 'SAML';
+
+  @override
+  String get ssoConflictRemoveOidc => 'Rimuovi prima la configurazione OIDC';
+
+  @override
+  String get ssoConflictRemoveSaml => 'Rimuovi prima la configurazione SAML';
+
+  @override
+  String get samlSpSection => 'Service Provider (da inserire nell\'IdP)';
+
+  @override
+  String get samlSpHelp =>
+      'Configura questi valori nel tuo identity provider SAML 2.0 oppure importa direttamente l\'URL dei metadati.';
+
+  @override
+  String get samlEntityId => 'Entity ID';
+
+  @override
+  String get samlAcsUrl => 'URL ACS';
+
+  @override
+  String get samlMetadataUrl => 'URL metadati';
+
+  @override
+  String get samlDownloadMetadata => 'Scarica metadati';
+
+  @override
+  String get samlIdpEntityId => 'Entity ID IdP';
+
+  @override
+  String get samlIdpSection => 'Identity Provider';
+
+  @override
+  String get samlMetadataSourceUrl => 'URL dei metadati';
+
+  @override
+  String get samlMetadataSourceXml => 'Incolla XML dei metadati';
+
+  @override
+  String get samlIdpMetadataUrl => 'URL metadati IdP';
+
+  @override
+  String get samlIdpMetadataUrlHint => 'https://idp.example.com/metadata.xml';
+
+  @override
+  String get samlIdpMetadataXml => 'XML metadati IdP';
+
+  @override
+  String get samlIdpMetadataXmlHint => '<EntityDescriptor ...>';
+
+  @override
+  String get samlGroupAttribute => 'Attributo gruppi';
+
+  @override
+  String get samlGroupAttributeHint => 'groups';
+
+  @override
+  String get samlErrorMetadataUrl => 'L\'URL dei metadati deve iniziare con https://';
+
+  @override
+  String get samlErrorMetadataXml => 'Incolla l\'XML dei metadati dell\'IdP';
+
+  @override
+  String get samlErrorGroupAttribute => 'L\'attributo gruppi è obbligatorio';
+
+  @override
+  String get samlSaved => 'Configurazione SAML salvata';
+
+  @override
+  String get samlDeleted => 'Configurazione SAML rimossa';
+
+  @override
+  String get samlDeleteConfirmTitle => 'Rimuovere la configurazione SAML?';
+
+  @override
+  String get samlDeleteConfirmBody => 'Gli utenti non potranno più accedere o registrare dispositivi tramite SAML.';
 }

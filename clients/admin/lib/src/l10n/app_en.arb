@@ -186,6 +186,7 @@
   "privateAppNew": "New private app",
   "privateAppEdit": "Edit private app",
   "privateAppPorts": "TCP ports",
+  "privateAppUdpPorts": "UDP ports",
   "privateAppConnectorGroup": "Connector group",
   "privateAppUsers": "Users (IDs or emails; empty = every user)",
   "privateAppEveryone": "everyone",
@@ -1162,5 +1163,113 @@
   "egressEmpty": "No Edges are available for this tenant.",
   "@egressEmpty": {
     "description": "Empty state shown in the egress addresses card when no Edges are available"
+  },
+  "ssoTabOidc": "OIDC",
+  "@ssoTabOidc": {
+    "description": "Tab label for OpenID Connect on the identity provider screen"
+  },
+  "ssoTabSaml": "SAML",
+  "@ssoTabSaml": {
+    "description": "Tab label for SAML 2.0 on the identity provider screen"
+  },
+  "ssoConflictRemoveOidc": "Remove the OIDC configuration first",
+  "@ssoConflictRemoveOidc": {
+    "description": "Error shown when saving SAML while OIDC is configured (HTTP 409)"
+  },
+  "ssoConflictRemoveSaml": "Remove the SAML configuration first",
+  "@ssoConflictRemoveSaml": {
+    "description": "Error shown when saving OIDC while SAML is configured (HTTP 409)"
+  },
+  "samlSpSection": "Service Provider (give to your IdP)",
+  "@samlSpSection": {
+    "description": "Section heading for read-only SAML SP values"
+  },
+  "samlSpHelp": "Configure these values in your SAML 2.0 identity provider, or import the metadata URL directly.",
+  "@samlSpHelp": {
+    "description": "Help text explaining how to register the SP with a SAML IdP"
+  },
+  "samlEntityId": "Entity ID",
+  "@samlEntityId": {
+    "description": "Label for the SAML Service Provider Entity ID"
+  },
+  "samlAcsUrl": "ACS URL",
+  "@samlAcsUrl": {
+    "description": "Label for the SAML Assertion Consumer Service URL"
+  },
+  "samlMetadataUrl": "Metadata URL",
+  "@samlMetadataUrl": {
+    "description": "Label for the SAML SP metadata URL"
+  },
+  "samlDownloadMetadata": "Download metadata",
+  "@samlDownloadMetadata": {
+    "description": "Button label to open/download the SP metadata XML URL"
+  },
+  "samlIdpEntityId": "IdP Entity ID",
+  "@samlIdpEntityId": {
+    "description": "Label for the parsed Identity Provider Entity ID"
+  },
+  "samlIdpSection": "Identity Provider",
+  "@samlIdpSection": {
+    "description": "Section heading for the SAML IdP configuration form"
+  },
+  "samlMetadataSourceUrl": "Metadata URL",
+  "@samlMetadataSourceUrl": {
+    "description": "Radio option to supply IdP metadata by HTTPS URL"
+  },
+  "samlMetadataSourceXml": "Paste metadata XML",
+  "@samlMetadataSourceXml": {
+    "description": "Radio option to supply IdP metadata by pasting XML"
+  },
+  "samlIdpMetadataUrl": "IdP metadata URL",
+  "@samlIdpMetadataUrl": {
+    "description": "Field label for the IdP metadata HTTPS URL"
+  },
+  "samlIdpMetadataUrlHint": "https://idp.example.com/metadata.xml",
+  "@samlIdpMetadataUrlHint": {
+    "description": "Hint text for the IdP metadata HTTPS URL"
+  },
+  "samlIdpMetadataXml": "IdP metadata XML",
+  "@samlIdpMetadataXml": {
+    "description": "Field label for pasted IdP metadata XML"
+  },
+  "samlIdpMetadataXmlHint": "<EntityDescriptor ...>",
+  "@samlIdpMetadataXmlHint": {
+    "description": "Hint text for pasted IdP metadata XML"
+  },
+  "samlGroupAttribute": "Group attribute",
+  "@samlGroupAttribute": {
+    "description": "Field label for the SAML assertion attribute containing group names"
+  },
+  "samlGroupAttributeHint": "groups",
+  "@samlGroupAttributeHint": {
+    "description": "Hint text for the SAML group attribute name"
+  },
+  "samlErrorMetadataUrl": "Metadata URL must start with https://",
+  "@samlErrorMetadataUrl": {
+    "description": "Validation error for invalid SAML IdP metadata URL"
+  },
+  "samlErrorMetadataXml": "Paste the IdP metadata XML",
+  "@samlErrorMetadataXml": {
+    "description": "Validation error when pasted SAML IdP metadata XML is empty"
+  },
+  "samlErrorGroupAttribute": "Group attribute is required",
+  "@samlErrorGroupAttribute": {
+    "description": "Validation error when SAML group attribute is empty"
+  },
+  "samlSaved": "SAML configuration saved",
+  "@samlSaved": {
+    "description": "Snackbar message shown after saving SAML configuration"
+  },
+  "samlDeleted": "SAML configuration removed",
+  "@samlDeleted": {
+    "description": "Snackbar message shown after deleting SAML configuration"
+  },
+  "samlDeleteConfirmTitle": "Remove SAML configuration?",
+  "@samlDeleteConfirmTitle": {
+    "description": "Confirmation dialog title when deleting SAML configuration"
+  },
+  "samlDeleteConfirmBody": "Users will no longer be able to sign in or enroll with SAML.",
+  "@samlDeleteConfirmBody": {
+    "description": "Confirmation dialog body when deleting SAML configuration"
   }
 }

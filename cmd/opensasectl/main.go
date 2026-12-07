@@ -33,6 +33,9 @@
 //	oidc get         print tenant OIDC configuration
 //	oidc set         configure OIDC sign-in for a tenant
 //	oidc delete      remove tenant OIDC configuration
+//	saml get         print tenant SAML 2.0 configuration (ADR-0047)
+//	saml set         configure SAML 2.0 sign-in for a tenant
+//	saml delete      remove tenant SAML 2.0 configuration
 //	retention get    print tenant data retention settings
 //	retention set    configure tenant data retention (0 = Control Plane default)
 //	client-updates get  print tenant client update settings (ADR-0043)
@@ -169,6 +172,9 @@ commands:
   oidc get -tenant ID [-json]
   oidc set -tenant ID -issuer URL -client-id ID [-client-secret-file FILE] -group G=ROLE...
   oidc delete -tenant ID
+  saml get -tenant ID [-json]
+  saml set -tenant ID (-metadata-file FILE | -metadata-url URL) -group-attribute ATTR -group-role G=ROLE...
+  saml delete -tenant ID
   retention get -tenant ID [-json]
   retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
   client-updates get -tenant ID [-json]
@@ -256,6 +262,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return dlpDataset(ctx, g, rest)
 	case "oidc":
 		return oidcCmd(ctx, g, rest)
+	case "saml":
+		return samlCmd(ctx, g, rest)
 	case "retention":
 		return retentionCmd(ctx, g, rest)
 	case "client-updates":
@@ -1348,6 +1356,112 @@ func parseGroupRoles(groups []string) (map[string]string, error) {
 		groupRoles[item[:idx]] = role
 	}
 	return groupRoles, nil
+}
+
+// samlCmd manages per-tenant SAML 2.0 identity provider configuration (ADR-0047).
+func samlCmd(ctx context.Context, g *globals, args []string) error {
+	if len(args) == 0 {
+		return errors.New("saml get|set|delete")
+	}
+	sub, args := args[0], args[1:]
+	fs := flag.NewFlagSet("saml "+sub, flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	switch sub {
+	case "get":
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		var out api.TenantSAML
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/saml"
+		if err := g.do(ctx, http.MethodGet, path, nil, &out); err != nil {
+			return err
+		}
+		if *asJSON {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(out)
+		}
+		printTenantSAML(out)
+		return nil
+
+	case "set":
+		metadataFile := fs.String("metadata-file", "", "file containing IdP metadata XML")
+		metadataURL := fs.String("metadata-url", "", "IdP metadata URL (https)")
+		groupAttr := fs.String("group-attribute", "", "SAML attribute name carrying group memberships")
+		var groupRoleFlags fileList
+		fs.Var(&groupRoleFlags, "group-role", "group to role mapping in GROUP=ROLE format (repeatable)")
+		_ = fs.Parse(args)
+
+		hasFile := strings.TrimSpace(*metadataFile) != ""
+		hasURL := strings.TrimSpace(*metadataURL) != ""
+		if hasFile == hasURL {
+			return errors.New("exactly one of -metadata-file or -metadata-url is required")
+		}
+		if strings.TrimSpace(*groupAttr) == "" {
+			return errors.New("-group-attribute is required")
+		}
+		if len(groupRoleFlags) == 0 {
+			return errors.New("at least one -group-role GROUP=ROLE is required")
+		}
+		groupRoles, err := parseGroupRoles(groupRoleFlags)
+		if err != nil {
+			return err
+		}
+
+		req := api.TenantSAML{
+			IDPMetadataURL: strings.TrimSpace(*metadataURL),
+			GroupAttribute: strings.TrimSpace(*groupAttr),
+			GroupRoles:     groupRoles,
+		}
+		if hasFile {
+			raw, err := os.ReadFile(*metadataFile)
+			if err != nil {
+				return err
+			}
+			req.IDPMetadataXML = string(raw)
+		}
+		var out api.TenantSAML
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/saml"
+		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "SAML configured for tenant %s\n", *tenant)
+		fmt.Printf("entity ID    %s\n", out.EntityID)
+		fmt.Printf("ACS URL      %s\n", out.ACSURL)
+		fmt.Printf("metadata URL %s\n", out.MetadataURL)
+		return nil
+
+	case "delete":
+		_ = fs.Parse(args)
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/saml"
+		if err := g.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "SAML removed for tenant %s\n", *tenant)
+		return nil
+	}
+	return fmt.Errorf("unknown saml command %q", sub)
+}
+
+func printTenantSAML(s api.TenantSAML) {
+	if s.IDPEntityID != "" {
+		fmt.Printf("IdP entity ID    %s\n", s.IDPEntityID)
+	}
+	if s.IDPMetadataURL != "" {
+		fmt.Printf("IdP metadata URL %s\n", s.IDPMetadataURL)
+	}
+	fmt.Printf("group attribute  %s\n", s.GroupAttribute)
+	fmt.Println("group roles:")
+	grps := make([]string, 0, len(s.GroupRoles))
+	for grp := range s.GroupRoles {
+		grps = append(grps, grp)
+	}
+	sort.Strings(grps)
+	for _, grp := range grps {
+		fmt.Printf("  %s -> %s\n", grp, s.GroupRoles[grp])
+	}
+	fmt.Printf("entity ID        %s\n", s.EntityID)
+	fmt.Printf("ACS URL          %s\n", s.ACSURL)
+	fmt.Printf("metadata URL     %s\n", s.MetadataURL)
 }
 
 // retentionCmd manages per-tenant data retention (ADR-0039).

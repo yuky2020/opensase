@@ -27,7 +27,7 @@ type oidcProviderEntry struct {
 	fetchedAt time.Time
 }
 
-func (s *Server) oidcCallbackURL(r *http.Request) string {
+func (s *Server) publicBaseURL(r *http.Request) string {
 	base := strings.TrimRight(s.cfg.ControlURL, "/")
 	if base == "" && r != nil {
 		scheme := "https"
@@ -36,7 +36,11 @@ func (s *Server) oidcCallbackURL(r *http.Request) string {
 		}
 		base = scheme + "://" + r.Host
 	}
-	return base + "/v1/auth/oidc/callback"
+	return base
+}
+
+func (s *Server) oidcCallbackURL(r *http.Request) string {
+	return s.publicBaseURL(r) + "/v1/auth/oidc/callback"
 }
 
 func (s *Server) getOIDCProvider(ctx context.Context, tenantID string, cfg store.TenantOIDC, redirectURL string) (*oidc.Provider, error) {
@@ -145,6 +149,14 @@ func (s *Server) handlePutTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if _, err := s.cfg.Store.GetTenantSAML(r.Context(), t); err == nil {
+		writeErr(w, http.StatusConflict, "SAML is configured for this tenant; remove the SAML configuration first")
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.internalErr(w, r, "check tenant saml", err)
+		return
+	}
+
 	clientSecret := req.ClientSecret
 	if clientSecret == "" {
 		if existing, err := s.cfg.Store.GetTenantOIDC(r.Context(), t); err == nil {
@@ -210,6 +222,14 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := s.cfg.Store.GetTenantOIDC(r.Context(), tenant)
 	if errors.Is(err, store.ErrNotFound) {
+		if _, serr := s.cfg.Store.GetTenantSAML(r.Context(), tenant); serr == nil {
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, "/v1/auth/saml/"+url.PathEscape(tenant)+"/login", http.StatusFound)
+			return
+		} else if !errors.Is(serr, store.ErrNotFound) {
+			s.internalErr(w, r, "get tenant saml", serr)
+			return
+		}
 		writeErr(w, http.StatusNotFound, "OIDC is not configured for this tenant")
 		return
 	}
@@ -304,6 +324,13 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.finishAdminSSO(w, r, pending.TenantID, "oidc", claims.Subject, claims.Email, claims.Groups, cfg.GroupRoles, "")
+}
+
+// finishAdminSSO maps groups from an identity provider (OIDC or SAML) to the highest tenant
+// role, mints a 1-hour tenant admin token, records the audit entry, and redirects to the
+// portal. methodPrefix is "oidc" or "saml"; auditExtra, if non-empty, is appended to Path.
+func (s *Server) finishAdminSSO(w http.ResponseWriter, r *http.Request, tenantID, methodPrefix, subject, email string, groups []string, groupRoles map[string]string, auditExtra string) {
 	roleRank := func(role string) int {
 		switch role {
 		case api.TenantRoleAdmin:
@@ -319,27 +346,32 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 
 	var matchedRole string
 	bestRank := 0
-	for _, g := range claims.Groups {
-		if r, ok := cfg.GroupRoles[g]; ok {
-			if rank := roleRank(r); rank > bestRank {
+	for _, g := range groups {
+		if role, ok := groupRoles[g]; ok {
+			if rank := roleRank(role); rank > bestRank {
 				bestRank = rank
-				matchedRole = r
+				matchedRole = role
 			}
 		}
 	}
 
-	userActor := claims.Email
+	userActor := email
 	if userActor == "" {
-		userActor = claims.Subject
+		userActor = subject
+	}
+
+	extra := ""
+	if auditExtra != "" {
+		extra = " " + auditExtra
 	}
 
 	if bestRank == 0 {
 		auditEntry := store.AuditEntry{
 			At:       s.now(),
 			Actor:    userActor,
-			TenantID: pending.TenantID,
-			Method:   "oidc.login.denied",
-			Path:     "sub=" + claims.Subject + " email=" + claims.Email,
+			TenantID: tenantID,
+			Method:   methodPrefix + ".login.denied",
+			Path:     "sub=" + subject + " email=" + email + extra,
 			Status:   http.StatusForbidden,
 		}
 		if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), auditEntry); err != nil {
@@ -359,14 +391,11 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	hash := sha256.Sum256([]byte(tok))
 	tokenNow := s.now().UTC().Truncate(time.Second)
 
-	label := "oidc:" + claims.Email
-	if claims.Email == "" {
-		label = "oidc:" + claims.Subject
-	}
+	label := methodPrefix + ":" + userActor
 
 	row := store.AdminToken{
 		ID:        uuid.NewString(),
-		TenantID:  pending.TenantID,
+		TenantID:  tenantID,
 		Name:      label,
 		Hash:      hash[:],
 		CreatedAt: tokenNow,
@@ -381,9 +410,9 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	auditEntry := store.AuditEntry{
 		At:       s.now(),
 		Actor:    userActor,
-		TenantID: pending.TenantID,
-		Method:   "oidc.login",
-		Path:     "sub=" + claims.Subject + " role=" + matchedRole,
+		TenantID: tenantID,
+		Method:   methodPrefix + ".login",
+		Path:     "sub=" + subject + " role=" + matchedRole + extra,
 		Status:   http.StatusOK,
 	}
 	if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), auditEntry); err != nil {

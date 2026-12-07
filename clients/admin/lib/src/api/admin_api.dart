@@ -308,6 +308,26 @@ class AdminApi {
 
   Future<void> deleteTenantOidc(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/oidc');
 
+  // --- SAML (ADR-0047) ---
+
+  Future<TenantSaml?> getTenantSaml(String tenant) async {
+    try {
+      final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/saml');
+      if (v == null) return null;
+      return TenantSaml.fromJson(obj(v, 'saml'));
+    } on ApiException catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<TenantSaml> putTenantSaml(String tenant, TenantSaml saml) async {
+    final v = await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/saml', body: saml.toJson());
+    return TenantSaml.fromJson(obj(v, 'saml'));
+  }
+
+  Future<void> deleteTenantSaml(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/saml');
+
   // --- Retention (ADR-0039) ---
 
   Future<TenantRetention> getTenantRetention(String tenant) async {

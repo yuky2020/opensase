@@ -95,6 +95,10 @@ final tenantOidcProvider = FutureProvider.family<TenantOidc?, String>(
   (ref, t) => ref.watch(apiProvider).getTenantOidc(t),
 );
 
+final tenantSamlProvider = FutureProvider.family<TenantSaml?, String>(
+  (ref, t) => ref.watch(apiProvider).getTenantSaml(t),
+);
+
 /// Number of flow records the Activity and Overview screens fetch.
 const flowLimit = 500;
 

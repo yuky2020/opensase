@@ -19,6 +19,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   address on each Edge (`opensasectl egress set`), so SaaS allowlists can trust that tenant's
   traffic; forwarded traffic, inspected web traffic and Internet DNS use it. Tenants see their
   addresses in the portal (Settings, Egress addresses).
+- SAML 2.0 sign-in for tenant admins and device enrollment (ADR-0047, #106): per-tenant SAML SP
+  configuration (`tenant_saml` and `saml_requests` tables, RSA-3072 SP key pair, `/v1/admin/tenants/{t}/saml`,
+  SP metadata/login/ACS/enroll endpoints, SHA-1 refusal, 2-minute clock skew, OIDC/SAML mutual
+  exclusion, automatic redirect from OIDC login/enroll start), `opensasectl saml get|set|delete`,
+  and a SAML tab on the Admin Portal Single sign-on screen.
+- UDP private applications through the Connector (ADR-0049, #108): Edge Linux TPROXY UDP broker (`-ztna-udp-listen`, default `0.0.0.0:15002`), length-prefixed datagram framing (`internal/udpframe`), Connector `POST /v1/dial-udp` relay, Admin Portal UDP ports column and editor field (`udpPorts`), Prometheus counters (`opensase_edge_ztna_udp_flows_total`, `opensase_edge_ztna_udp_dropped_total`), and dev e2e coverage.
 
 ## [1.0.3] - 2026-12-06
 

@@ -91,6 +91,7 @@ class TenantPrivateApp extends PrivateApp {
     super.name,
     super.domains,
     super.ports,
+    super.udpPorts,
     super.connectorGroup,
     super.posture,
     super.extra,
@@ -108,6 +109,7 @@ class TenantPrivateApp extends PrivateApp {
       name: p.name,
       domains: p.domains,
       ports: p.ports,
+      udpPorts: p.udpPorts,
       connectorGroup: p.connectorGroup,
       posture: p.posture,
       extra: p.extra,
@@ -1622,4 +1624,57 @@ class TenantEgress {
   Json toJson() => {
     'edges': [for (final e in edges) e.toJson()],
   };
+}
+
+/// api.TenantSAML: SAML 2.0 sign-in configuration for a tenant (ADR-0047).
+class TenantSaml {
+  TenantSaml({
+    this.idpMetadataXml = '',
+    this.idpMetadataUrl = '',
+    required this.groupAttribute,
+    Map<String, String>? groupRoles,
+    this.idpEntityId = '',
+    this.entityId = '',
+    this.acsUrl = '',
+    this.metadataUrl = '',
+    this.spCertificate = '',
+  }) : groupRoles = groupRoles ?? <String, String>{};
+
+  String idpMetadataXml;
+  String idpMetadataUrl;
+  String groupAttribute;
+  Map<String, String> groupRoles;
+  String idpEntityId;
+  String entityId;
+  String acsUrl;
+  String metadataUrl;
+  String spCertificate;
+
+  factory TenantSaml.fromJson(Json j) {
+    final gr = j['groupRoles'];
+    final mapped = <String, String>{};
+    if (gr is Map) {
+      for (final e in gr.entries) {
+        mapped[e.key.toString()] = e.value.toString();
+      }
+    }
+    return TenantSaml(
+      idpMetadataXml: str(j, 'idpMetadataXml'),
+      idpMetadataUrl: str(j, 'idpMetadataUrl'),
+      groupAttribute: str(j, 'groupAttribute'),
+      groupRoles: mapped,
+      idpEntityId: str(j, 'idpEntityId'),
+      entityId: str(j, 'entityId'),
+      acsUrl: str(j, 'acsUrl'),
+      metadataUrl: str(j, 'metadataUrl'),
+      spCertificate: str(j, 'spCertificate'),
+    );
+  }
+
+  Json toJson() {
+    final j = <String, dynamic>{'groupAttribute': groupAttribute, 'groupRoles': groupRoles};
+    putOmit(j, 'idpMetadataXml', idpMetadataXml);
+    putOmit(j, 'idpMetadataUrl', idpMetadataUrl);
+    return j;
+  }
 }

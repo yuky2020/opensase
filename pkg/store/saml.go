@@ -1,0 +1,160 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+)
+
+func init() {
+	copyTables = append(copyTables,
+		struct{ name, identity, order string }{"tenant_saml", "", "tenant_id"},
+		struct{ name, identity, order string }{"saml_requests", "", "id"},
+	)
+}
+
+// TenantSAML is the stored SAML 2.0 identity provider configuration and SP key pair for a
+// tenant (ADR-0047).
+type TenantSAML struct {
+	TenantID       string
+	IdPMetadata    string
+	IDPMetadataURL string
+	GroupAttribute string
+	GroupRoles     map[string]string
+	SPKey          []byte
+	SPCert         []byte
+	UpdatedAt      time.Time
+}
+
+// PutTenantSAML creates or updates the tenant's SAML configuration. ErrNotFound if the
+// tenant does not exist.
+func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
+	roles := cfg.GroupRoles
+	if roles == nil {
+		roles = make(map[string]string)
+	}
+	raw, err := json.Marshal(roles)
+	if err != nil {
+		return fmt.Errorf("store: marshal saml group roles: %w", err)
+	}
+	at := cfg.UpdatedAt
+	if at.IsZero() {
+		at = time.Now()
+	}
+	res, err := s.db.ExecContext(ctx, `INSERT INTO tenant_saml(tenant_id, idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
+		ON CONFLICT(tenant_id) DO UPDATE SET
+			idp_metadata = excluded.idp_metadata,
+			idp_metadata_url = excluded.idp_metadata_url,
+			group_attribute = excluded.group_attribute,
+			group_roles = excluded.group_roles,
+			sp_key = excluded.sp_key,
+			sp_cert = excluded.sp_cert,
+			updated_at = excluded.updated_at`,
+		cfg.TenantID, cfg.IdPMetadata, cfg.IDPMetadataURL, cfg.GroupAttribute, string(raw),
+		cfg.SPKey, cfg.SPCert, at.Unix(), cfg.TenantID)
+	return affected(res, err)
+}
+
+// GetTenantSAML retrieves the SAML configuration of a tenant. ErrNotFound if not configured.
+func (s *Store) GetTenantSAML(ctx context.Context, tenantID string) (TenantSAML, error) {
+	cfg := TenantSAML{TenantID: tenantID}
+	var rawRoles string
+	var at int64
+	err := s.db.QueryRowContext(ctx, `SELECT idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at FROM tenant_saml WHERE tenant_id = ?`, tenantID).
+		Scan(&cfg.IdPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at)
+	if err != nil {
+		return TenantSAML{}, mapErr(err)
+	}
+	if err := json.Unmarshal([]byte(rawRoles), &cfg.GroupRoles); err != nil {
+		return TenantSAML{}, fmt.Errorf("store: unmarshal saml group roles: %w", err)
+	}
+	if cfg.GroupRoles == nil {
+		cfg.GroupRoles = make(map[string]string)
+	}
+	cfg.UpdatedAt = time.Unix(at, 0).UTC()
+	return cfg, nil
+}
+
+// DeleteTenantSAML removes the SAML configuration of a tenant. ErrNotFound if it does not exist.
+func (s *Store) DeleteTenantSAML(ctx context.Context, tenantID string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_saml WHERE tenant_id = ?`, tenantID)
+	return affected(res, err)
+}
+
+// SAMLRequest is an outstanding SP-initiated SAML AuthnRequest awaiting a response at the
+// ACS endpoint (ADR-0047).
+type SAMLRequest struct {
+	ID        string
+	TenantID  string
+	Purpose   string // "signin" or "enroll"
+	Relay     string // JSON of enroll return_to/state; "" for signin
+	ExpiresAt time.Time
+}
+
+// PutSAMLRequest stores req after deleting expired requests. It returns ErrCapacity when
+// limit is positive and at least limit unexpired requests are already pending.
+func (s *Store) PutSAMLRequest(ctx context.Context, req SAMLRequest, now time.Time, limit int) error {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM saml_requests WHERE expires_at <= ?`, now.Unix()); err != nil {
+		return err
+	}
+	if limit > 0 {
+		var n int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM saml_requests`).Scan(&n); err != nil {
+			return err
+		}
+		if n >= limit {
+			return ErrCapacity
+		}
+	}
+	if req.Purpose == "" {
+		req.Purpose = "signin"
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO saml_requests(id, tenant_id, purpose, relay, expires_at) VALUES (?, ?, ?, ?, ?)`,
+		req.ID, req.TenantID, req.Purpose, req.Relay, req.ExpiresAt.Unix()); err != nil {
+		return mapErr(err)
+	}
+	return tx.Commit()
+}
+
+// TakeSAMLRequest atomically deletes and returns the pending request with this ID, ensuring
+// single use across replicas. ErrNotFound if the ID is absent or expired at now.
+func (s *Store) TakeSAMLRequest(ctx context.Context, id string, now time.Time) (SAMLRequest, error) {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	req := SAMLRequest{ID: id}
+	var exp int64
+	err := s.db.QueryRowContext(ctx, `DELETE FROM saml_requests WHERE id = ? RETURNING tenant_id, purpose, relay, expires_at`, id).
+		Scan(&req.TenantID, &req.Purpose, &req.Relay, &exp)
+	if err != nil {
+		return SAMLRequest{}, mapErr(err)
+	}
+	req.ExpiresAt = time.Unix(exp, 0).UTC()
+	if exp <= now.Unix() {
+		return SAMLRequest{}, ErrNotFound
+	}
+	return req, nil
+}
+
+// DeleteExpiredSAMLRequests deletes pending SAML requests with expires_at <= now and
+// returns how many rows were removed.
+func (s *Store) DeleteExpiredSAMLRequests(ctx context.Context, now time.Time) (int64, error) {
+	if now.IsZero() {
+		now = time.Now()
+	}
+	res, err := s.db.ExecContext(ctx, `DELETE FROM saml_requests WHERE expires_at <= ?`, now.Unix())
+	if err != nil {
+		return 0, mapErr(err)
+	}
+	return res.RowsAffected()
+}

@@ -914,6 +914,12 @@ abstract class AppLocalizations {
   /// **'TCP ports'**
   String get privateAppPorts;
 
+  /// No description provided for @privateAppUdpPorts.
+  ///
+  /// In en, this message translates to:
+  /// **'UDP ports'**
+  String get privateAppUdpPorts;
+
   /// No description provided for @privateAppConnectorGroup.
   ///
   /// In en, this message translates to:
@@ -3763,6 +3769,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'No Edges are available for this tenant.'**
   String get egressEmpty;
+
+  /// Tab label for OpenID Connect on the identity provider screen
+  ///
+  /// In en, this message translates to:
+  /// **'OIDC'**
+  String get ssoTabOidc;
+
+  /// Tab label for SAML 2.0 on the identity provider screen
+  ///
+  /// In en, this message translates to:
+  /// **'SAML'**
+  String get ssoTabSaml;
+
+  /// Error shown when saving SAML while OIDC is configured (HTTP 409)
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the OIDC configuration first'**
+  String get ssoConflictRemoveOidc;
+
+  /// Error shown when saving OIDC while SAML is configured (HTTP 409)
+  ///
+  /// In en, this message translates to:
+  /// **'Remove the SAML configuration first'**
+  String get ssoConflictRemoveSaml;
+
+  /// Section heading for read-only SAML SP values
+  ///
+  /// In en, this message translates to:
+  /// **'Service Provider (give to your IdP)'**
+  String get samlSpSection;
+
+  /// Help text explaining how to register the SP with a SAML IdP
+  ///
+  /// In en, this message translates to:
+  /// **'Configure these values in your SAML 2.0 identity provider, or import the metadata URL directly.'**
+  String get samlSpHelp;
+
+  /// Label for the SAML Service Provider Entity ID
+  ///
+  /// In en, this message translates to:
+  /// **'Entity ID'**
+  String get samlEntityId;
+
+  /// Label for the SAML Assertion Consumer Service URL
+  ///
+  /// In en, this message translates to:
+  /// **'ACS URL'**
+  String get samlAcsUrl;
+
+  /// Label for the SAML SP metadata URL
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata URL'**
+  String get samlMetadataUrl;
+
+  /// Button label to open/download the SP metadata XML URL
+  ///
+  /// In en, this message translates to:
+  /// **'Download metadata'**
+  String get samlDownloadMetadata;
+
+  /// Label for the parsed Identity Provider Entity ID
+  ///
+  /// In en, this message translates to:
+  /// **'IdP Entity ID'**
+  String get samlIdpEntityId;
+
+  /// Section heading for the SAML IdP configuration form
+  ///
+  /// In en, this message translates to:
+  /// **'Identity Provider'**
+  String get samlIdpSection;
+
+  /// Radio option to supply IdP metadata by HTTPS URL
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata URL'**
+  String get samlMetadataSourceUrl;
+
+  /// Radio option to supply IdP metadata by pasting XML
+  ///
+  /// In en, this message translates to:
+  /// **'Paste metadata XML'**
+  String get samlMetadataSourceXml;
+
+  /// Field label for the IdP metadata HTTPS URL
+  ///
+  /// In en, this message translates to:
+  /// **'IdP metadata URL'**
+  String get samlIdpMetadataUrl;
+
+  /// Hint text for the IdP metadata HTTPS URL
+  ///
+  /// In en, this message translates to:
+  /// **'https://idp.example.com/metadata.xml'**
+  String get samlIdpMetadataUrlHint;
+
+  /// Field label for pasted IdP metadata XML
+  ///
+  /// In en, this message translates to:
+  /// **'IdP metadata XML'**
+  String get samlIdpMetadataXml;
+
+  /// Hint text for pasted IdP metadata XML
+  ///
+  /// In en, this message translates to:
+  /// **'<EntityDescriptor ...>'**
+  String get samlIdpMetadataXmlHint;
+
+  /// Field label for the SAML assertion attribute containing group names
+  ///
+  /// In en, this message translates to:
+  /// **'Group attribute'**
+  String get samlGroupAttribute;
+
+  /// Hint text for the SAML group attribute name
+  ///
+  /// In en, this message translates to:
+  /// **'groups'**
+  String get samlGroupAttributeHint;
+
+  /// Validation error for invalid SAML IdP metadata URL
+  ///
+  /// In en, this message translates to:
+  /// **'Metadata URL must start with https://'**
+  String get samlErrorMetadataUrl;
+
+  /// Validation error when pasted SAML IdP metadata XML is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the IdP metadata XML'**
+  String get samlErrorMetadataXml;
+
+  /// Validation error when SAML group attribute is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Group attribute is required'**
+  String get samlErrorGroupAttribute;
+
+  /// Snackbar message shown after saving SAML configuration
+  ///
+  /// In en, this message translates to:
+  /// **'SAML configuration saved'**
+  String get samlSaved;
+
+  /// Snackbar message shown after deleting SAML configuration
+  ///
+  /// In en, this message translates to:
+  /// **'SAML configuration removed'**
+  String get samlDeleted;
+
+  /// Confirmation dialog title when deleting SAML configuration
+  ///
+  /// In en, this message translates to:
+  /// **'Remove SAML configuration?'**
+  String get samlDeleteConfirmTitle;
+
+  /// Confirmation dialog body when deleting SAML configuration
+  ///
+  /// In en, this message translates to:
+  /// **'Users will no longer be able to sign in or enroll with SAML.'**
+  String get samlDeleteConfirmBody;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -59,6 +59,18 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg, err := s.cfg.Store.GetTenantOIDC(r.Context(), tenant)
 	if errors.Is(err, store.ErrNotFound) {
+		if _, serr := s.cfg.Store.GetTenantSAML(r.Context(), tenant); serr == nil {
+			target := "/v1/enroll/saml/" + url.PathEscape(tenant) + "/start"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			http.Redirect(w, r, target, http.StatusFound)
+			return
+		} else if !errors.Is(serr, store.ErrNotFound) {
+			s.internalErr(w, r, "get tenant saml", serr)
+			return
+		}
 		writeOIDCErrorPage(w, http.StatusNotFound, "Not Available", "Sign-in enrolment is not configured for this organisation. Ask your administrator for a provisioning key.")
 		return
 	}
@@ -95,15 +107,22 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 
 // finishEnrollOIDC handles the identity provider callback of a device enrolment.
 func (s *Server) finishEnrollOIDC(w http.ResponseWriter, r *http.Request, pending store.OIDCPending, claims *oidc.Claims) {
+	s.finishEnrollSSO(w, r, pending.TenantID, pending.ReturnTo, pending.ClientState, "oidc.enroll", claims.Subject, claims.Email, claims.Name, claims.Groups, "")
+}
+
+// finishEnrollSSO completes an IdP-authenticated device enrolment (OIDC or SAML): upserts
+// the user, updates their groups, mints a single-use provisioning key valid for
+// enrollGrantTTL, records the audit entry, and redirects to returnTo.
+func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantID, returnTo, clientState, method, subject, rawEmail, name string, rawGroups []string, auditExtra string) {
 	ctx := r.Context()
-	email := strings.TrimSpace(claims.Email)
+	email := strings.TrimSpace(rawEmail)
 	if email == "" {
 		writeOIDCErrorPage(w, http.StatusForbidden, "Sign-in Error", "Your identity provider did not send an email address, which enrolment needs.")
 		return
 	}
-	u, err := s.cfg.Store.UserByEmail(ctx, pending.TenantID, email)
+	u, err := s.cfg.Store.UserByEmail(ctx, tenantID, email)
 	if errors.Is(err, store.ErrNotFound) {
-		u = store.User{ID: uuid.NewString(), TenantID: pending.TenantID, Email: email, Name: claims.Name}
+		u = store.User{ID: uuid.NewString(), TenantID: tenantID, Email: email, Name: strings.TrimSpace(name)}
 		if u.Name == "" {
 			u.Name = email
 		}
@@ -113,13 +132,13 @@ func (s *Server) finishEnrollOIDC(w http.ResponseWriter, r *http.Request, pendin
 		s.internalErr(w, r, "enrolment user", err)
 		return
 	}
-	if active, err := s.cfg.Store.UserActive(ctx, pending.TenantID, u.ID); err != nil || !active {
+	if active, err := s.cfg.Store.UserActive(ctx, tenantID, u.ID); err != nil || !active {
 		writeOIDCErrorPage(w, http.StatusForbidden, "Access Denied", "Your account is deactivated in this organisation.")
 		return
 	}
-	groups := slices.Clone(claims.Groups)
+	groups := slices.Clone(rawGroups)
 	slices.Sort(groups)
-	if err := s.cfg.Store.SetUserGroups(ctx, pending.TenantID, u.ID, slices.Compact(groups)); err != nil {
+	if err := s.cfg.Store.SetUserGroups(ctx, tenantID, u.ID, slices.Compact(groups)); err != nil {
 		s.internalErr(w, r, "user groups", err)
 		return
 	}
@@ -131,25 +150,29 @@ func (s *Server) finishEnrollOIDC(w http.ResponseWriter, r *http.Request, pendin
 	key := provisioningKeyPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	clear(raw)
 	hash := sha256.Sum256([]byte(key))
-	if err := s.cfg.Store.CreateProvisioningKey(ctx, store.ProvisioningKey{Hash: hash[:], TenantID: pending.TenantID, UserID: u.ID, MaxUses: 1,
+	if err := s.cfg.Store.CreateProvisioningKey(ctx, store.ProvisioningKey{Hash: hash[:], TenantID: tenantID, UserID: u.ID, MaxUses: 1,
 		ExpiresAt: s.now().Add(enrollGrantTTL).UTC().Truncate(time.Second)}); err != nil {
 		s.internalErr(w, r, "enrolment key", err)
 		return
 	}
+	auditPath := "sub=" + subject
+	if auditExtra != "" {
+		auditPath += " " + auditExtra
+	}
 	if err := s.cfg.Store.AddAudit(context.WithoutCancel(ctx), store.AuditEntry{
-		At: s.now(), Actor: email, TenantID: pending.TenantID, Method: "oidc.enroll", Path: "sub=" + claims.Subject, Status: http.StatusOK,
+		At: s.now(), Actor: email, TenantID: tenantID, Method: method, Path: auditPath, Status: http.StatusOK,
 	}); err != nil {
 		s.log.ErrorContext(ctx, "audit write failed", "err", err)
 	}
 	q := url.Values{"code": {key}}
-	if pending.ClientState != "" {
-		q.Set("state", pending.ClientState)
+	if clientState != "" {
+		q.Set("state", clientState)
 	}
 	sep := "?"
-	if strings.Contains(pending.ReturnTo, "?") {
+	if strings.Contains(returnTo, "?") {
 		sep = "&"
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Referrer-Policy", "no-referrer")
-	http.Redirect(w, r, pending.ReturnTo+sep+q.Encode(), http.StatusSeeOther)
+	http.Redirect(w, r, returnTo+sep+q.Encode(), http.StatusSeeOther)
 }

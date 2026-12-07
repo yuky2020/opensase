@@ -349,16 +349,15 @@ func (c *Compiled) compilePrivateApps(apps []PrivateApp) error {
 		}
 		ca := compiledPrivateApp{app: *a, ruleID: "ztna:" + a.ID}
 		ca.app.Domains = slices.Clone(a.Domains)
-		ca.app.Ports = make([]PortRange, 0, len(a.Ports))
-		for j, pr := range a.Ports {
-			to := pr.To
-			if to == 0 {
-				to = pr.From
-			}
-			if to < pr.From {
-				return verr(fmt.Sprintf("%s.ports[%d]", field, j), "to %d < from %d", to, pr.From)
-			}
-			ca.app.Ports = append(ca.app.Ports, PortRange{From: pr.From, To: to})
+		var err error
+		if ca.app.Ports, err = normalizeAppPorts(a.Ports, field+".ports"); err != nil {
+			return err
+		}
+		if ca.app.UDPPorts, err = normalizeAppPorts(a.UDPPorts, field+".udpPorts"); err != nil {
+			return err
+		}
+		if len(ca.app.UDPPorts) == 0 {
+			ca.app.UDPPorts = nil
 		}
 		idx := int32(len(c.privateApps))
 		for j, d := range a.Domains {
@@ -377,6 +376,22 @@ func (c *Compiled) compilePrivateApps(apps []PrivateApp) error {
 		c.privateApps = append(c.privateApps, ca)
 	}
 	return nil
+}
+
+// normalizeAppPorts copies ranges with To defaulted to From and rejects To < From.
+func normalizeAppPorts(in []PortRange, field string) ([]PortRange, error) {
+	out := make([]PortRange, 0, len(in))
+	for j, pr := range in {
+		to := pr.To
+		if to == 0 {
+			to = pr.From
+		}
+		if to < pr.From {
+			return nil, verr(fmt.Sprintf("%s[%d]", field, j), "to %d < from %d", to, pr.From)
+		}
+		out = append(out, PortRange{From: pr.From, To: to})
+	}
+	return out, nil
 }
 
 func sortByPriority(rules []compiledRule, src []Rule, source RuleSource) []compiledRule {
@@ -730,8 +745,8 @@ func flowProto(p string) uint8 {
 
 // Evaluate returns the verdict for a new flow. Precedence: tenant rules, then user rules (if
 // the snapshot allows them), then the per-app policy for the flow's network (roaming falls
-// back to cellular), then lockdown, then the ZTNA private apps (TCP flows with a Domain whose
-// name and port match an entitled app: allow, RuleID "ztna:<id>"), then the default action.
+// back to cellular), then lockdown, then the ZTNA private apps (TCP or UDP flows with a Domain
+// whose name and port match an entitled app: allow, RuleID "ztna:<id>"), then the default action.
 // First match wins in each rule layer. In edgeMode, rules with Apps or Networks are skipped,
 // as are the app and lockdown layers; the ZTNA layer applies in both modes. Evaluate does
 // not allocate.
@@ -777,9 +792,9 @@ func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision {
 			return Decision{Action: ActionBlock, RuleID: LayerLockdown, Layer: LayerLockdown}
 		}
 	}
-	// ZTNA layer (ADR-0013): an entitled private app, by name and TCP port.
-	if len(c.privateApps) > 0 && fc.proto == protoTCP && f.Domain != "" {
-		if i, ok := c.privateAppIndex(f.Domain, f.DstPort, true); ok {
+	// ZTNA layer (ADR-0013, ADR-0049): an entitled private app, by name and TCP or UDP port.
+	if len(c.privateApps) > 0 && (fc.proto == protoTCP || fc.proto == protoUDP) && f.Domain != "" {
+		if i, ok := c.privateAppIndex(f.Domain, f.DstPort, portCheckFor(fc.proto)); ok {
 			return Decision{Action: ActionAllow, RuleID: c.privateApps[i].ruleID, Layer: LayerZTNA}
 		}
 	}
@@ -792,7 +807,7 @@ func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision {
 // the first app in snapshot order among apps listing the same pattern. The returned value
 // shares its slices with c and must not be modified.
 func (c *Compiled) PrivateApp(name string) (PrivateApp, bool) {
-	if i, ok := c.privateAppIndex(name, 0, false); ok {
+	if i, ok := c.privateAppIndex(name, 0, portAny); ok {
 		return c.privateApps[i].app, true
 	}
 	return PrivateApp{}, false
@@ -802,14 +817,39 @@ func (c *Compiled) PrivateApp(name string) (PrivateApp, bool) {
 // specific matching pattern whose apps include one with the port wins. An app with empty
 // Ports never grants access. The returned value must not be modified.
 func (c *Compiled) PrivateAppAccess(name string, port uint16) (PrivateApp, bool) {
-	if i, ok := c.privateAppIndex(name, port, true); ok {
+	if i, ok := c.privateAppIndex(name, port, portTCP); ok {
 		return c.privateApps[i].app, true
 	}
 	return PrivateApp{}, false
 }
 
+// PrivateAppAccessUDP is PrivateAppAccess for UDP: the app must list port in UDPPorts
+// (ADR-0049). The returned value must not be modified.
+func (c *Compiled) PrivateAppAccessUDP(name string, port uint16) (PrivateApp, bool) {
+	if i, ok := c.privateAppIndex(name, port, portUDP); ok {
+		return c.privateApps[i].app, true
+	}
+	return PrivateApp{}, false
+}
+
+// portCheck selects which port list of a private app privateAppIndex checks.
+type portCheck uint8
+
+const (
+	portAny portCheck = iota // name match only
+	portTCP                  // PrivateApp.Ports
+	portUDP                  // PrivateApp.UDPPorts
+)
+
+func portCheckFor(proto uint8) portCheck {
+	if proto == protoUDP {
+		return portUDP
+	}
+	return portTCP
+}
+
 // privateAppIndex finds the app for name (and port, if checkPort). It does not allocate.
-func (c *Compiled) privateAppIndex(name string, port uint16, checkPort bool) (int32, bool) {
+func (c *Compiled) privateAppIndex(name string, port uint16, check portCheck) (int32, bool) {
 	if len(c.privateApps) == 0 {
 		return 0, false
 	}
@@ -818,7 +858,7 @@ func (c *Compiled) privateAppIndex(name string, port uint16, checkPort bool) (in
 		return 0, false
 	}
 	n := nb.b[:nb.n]
-	if i, ok := c.pickApp(c.appIndex.exact[string(n)], port, checkPort); ok {
+	if i, ok := c.pickApp(c.appIndex.exact[string(n)], port, check); ok {
 		return i, true
 	}
 	if len(c.appIndex.suffix) == 0 {
@@ -826,7 +866,7 @@ func (c *Compiled) privateAppIndex(name string, port uint16, checkPort bool) (in
 	}
 	for i := 0; i < len(n); i++ {
 		if i == 0 || n[i-1] == '.' {
-			if j, ok := c.pickApp(c.appIndex.suffix[string(n[i:])], port, checkPort); ok {
+			if j, ok := c.pickApp(c.appIndex.suffix[string(n[i:])], port, check); ok {
 				return j, true
 			}
 		}
@@ -834,12 +874,16 @@ func (c *Compiled) privateAppIndex(name string, port uint16, checkPort bool) (in
 	return 0, false
 }
 
-func (c *Compiled) pickApp(cands []int32, port uint16, checkPort bool) (int32, bool) {
+func (c *Compiled) pickApp(cands []int32, port uint16, check portCheck) (int32, bool) {
 	for _, i := range cands {
-		if !checkPort {
+		ports := c.privateApps[i].app.Ports
+		switch check {
+		case portAny:
 			return i, true
+		case portUDP:
+			ports = c.privateApps[i].app.UDPPorts
 		}
-		for _, p := range c.privateApps[i].app.Ports {
+		for _, p := range ports {
 			if port >= p.From && port <= p.To {
 				return i, true
 			}

@@ -166,9 +166,10 @@ type WebHeader struct {
 type PrivateApp struct {
 	ID             string      `json:"id"`
 	Name           string      `json:"name"`
-	Domains        []string    `json:"domains"`        // same syntax as Match.Domains
-	Ports          []PortRange `json:"ports"`          // TCP only; empty = no access
-	ConnectorGroup string      `json:"connectorGroup"` // connectors of the tenant with this group serve the app
+	Domains        []string    `json:"domains"`            // same syntax as Match.Domains
+	Ports          []PortRange `json:"ports"`              // TCP only; empty = no TCP access
+	UDPPorts       []PortRange `json:"udpPorts,omitempty"` // UDP (ADR-0049); empty = no UDP access
+	ConnectorGroup string      `json:"connectorGroup"`     // connectors of the tenant with this group serve the app
 }
 
 // SyntheticPrefix is the Edge-local pool of addresses handed out for PrivateApp names.
@@ -185,8 +186,8 @@ const SyntheticPrefix6 = "fd7a:5a5e:5::/96"
 //  1. Rules with Source=tenant, ordered by Priority ascending, first match wins.
 //  2. If AllowUserRules: rules with Source=user, same ordering.
 //  3. Apps[package] for the current NetworkType (if Lockdown, missing apps are blocked).
-//  4. Snapshot.PrivateApps: TCP flow whose Domain and DstPort match an entitled app ->
-//     allow, Layer "ztna", RuleID "ztna:<appId>" (ADR-0013).
+//  4. Snapshot.PrivateApps: TCP (UDP) flow whose Domain and DstPort match an entitled app's
+//     Ports (UDPPorts) -> allow, Layer "ztna", RuleID "ztna:<appId>" (ADR-0013, ADR-0049).
 //  5. DefaultAction.
 type FirewallPolicy struct {
 	DefaultAction  Action               `json:"defaultAction"`
@@ -353,6 +354,7 @@ type Envelope struct {
 //	func (c *Compiled) EvaluateDNS(name string) (blocked bool, listID string)
 //	func (c *Compiled) GeoSets() (countries []string, asns []uint32) // ADR-0044
 //	func (c *Compiled) PrivateApp(name string) (PrivateApp, bool)          // name match only
-//	func (c *Compiled) PrivateAppAccess(name string, port uint16) (PrivateApp, bool) // name + port
+//	func (c *Compiled) PrivateAppAccess(name string, port uint16) (PrivateApp, bool) // name + TCP port
+//	func (c *Compiled) PrivateAppAccessUDP(name string, port uint16) (PrivateApp, bool) // name + UDP port (ADR-0049)
 //	func Sign(s *Snapshot, keyID string, priv ed25519.PrivateKey) (*Envelope, error)
 //	func Verify(e *Envelope, pub map[string]ed25519.PublicKey) (*Snapshot, error)

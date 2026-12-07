@@ -1,6 +1,6 @@
 # ADR-0046: Intrusion prevention on the Edge
 
-Status: Proposed (2026-12-07). Tracks issue #105. Contract changes need the lead's approval
+Status: Accepted (2026-12-07). Tracks issue #105. Contract changes approved by the lead
 (`pkg/policy/types.go`, `pkg/api/types.go`).
 
 ## Context

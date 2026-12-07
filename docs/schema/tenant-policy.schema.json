@@ -359,6 +359,25 @@
               "additionalProperties": false
             }
           },
+          "udpPorts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                },
+                "to": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535
+                }
+              },
+              "additionalProperties": false
+            }
+          },
           "connectorGroup": {
             "type": "string"
           },

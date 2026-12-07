@@ -1,6 +1,6 @@
 # ADR-0049: UDP applications through the Connector
 
-Status: Proposed (2026-12-07). Tracks issue #108. Contract changes need the lead's approval
+Status: Accepted (2026-12-07). Tracks issue #108. Contract changes approved by the lead
 (`pkg/policy/types.go`, `pkg/api/types.go`).
 
 ## Context

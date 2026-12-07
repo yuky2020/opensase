@@ -1,7 +1,7 @@
 # ADR-0041: Branch sites, connector HA and per-host policy
 
-Status: Proposed (2026-12-06). Builds on ADR-0015 (gateway mode) and ADR-0040 (Branch
-Connector packaging). Needs the lead's approval for the contract changes below.
+Status: Accepted (2026-12-07). Builds on ADR-0015 (gateway mode) and ADR-0040 (Branch
+Connector packaging). Contract changes below approved by the lead; HA uses VRRP.
 
 ## Context
 
@@ -17,7 +17,7 @@ deployments:
    them in `Flow.SrcIP`, so per-host visibility exists. But `policy.Match` has no source
    condition, so every host of the branch gets the same policy (the service user's).
 
-## Decision (proposed)
+## Decision
 
 ### 1. Site object
 

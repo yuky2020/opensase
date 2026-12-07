@@ -12,7 +12,7 @@ func ztnaSnapshot() *Snapshot {
 		{ID: "t-block-wiki", Source: SourceTenant, Priority: 1, Action: ActionBlock, Match: Match{Domains: []string{"wiki.acme.internal"}}},
 	}
 	s.PrivateApps = []PrivateApp{
-		{ID: "intranet", Name: "Intranet", Domains: []string{"*.acme.internal"}, Ports: []PortRange{{From: 443}, {From: 8000, To: 8080}}, ConnectorGroup: "dc1"},
+		{ID: "intranet", Name: "Intranet", Domains: []string{"*.acme.internal"}, Ports: []PortRange{{From: 443}, {From: 8000, To: 8080}}, UDPPorts: []PortRange{{From: 53}, {From: 5060, To: 5061}}, ConnectorGroup: "dc1"},
 		{ID: "db", Name: "DB", Domains: []string{"DB.Acme.Internal."}, Ports: []PortRange{{From: 5432}}, ConnectorGroup: "dc2"},
 		{ID: "noports", Name: "No ports", Domains: []string{"closed.example"}, ConnectorGroup: "dc1"},
 	}
@@ -55,6 +55,23 @@ func TestPrivateAppLookup(t *testing.T) {
 			}
 		})
 	}
+	udp := []struct {
+		host string
+		port uint16
+		want string
+	}{
+		{"dns.acme.internal", 53, "intranet"},
+		{"sip.acme.internal", 5061, "intranet"},
+		{"portal.acme.internal", 443, ""},
+		{"db.acme.internal", 53, "intranet"},
+		{"closed.example", 53, ""},
+	}
+	for _, tt := range udp {
+		a, ok := c.PrivateAppAccessUDP(tt.host, tt.port)
+		if got := id(a, ok); got != tt.want {
+			t.Errorf("PrivateAppAccessUDP(%s, %d) = %q, want %q", tt.host, tt.port, got, tt.want)
+		}
+	}
 	if a, _ := c.PrivateApp("db.acme.internal"); a.ConnectorGroup != "dc2" || a.Name != "DB" || len(a.Ports) != 1 || a.Ports[0].To != 5432 {
 		t.Fatalf("returned app %+v (ports must be normalized)", a)
 	}
@@ -85,7 +102,9 @@ func TestEvaluateZTNA(t *testing.T) {
 		{"exact app", nil, tcp("db.acme.internal", 5432), false, ActionAllow, "ztna:db", LayerZTNA},
 		{"wrong port falls through to default", nil, tcp("portal.acme.internal", 22), false, ActionBlock, "", LayerDefault},
 		{"no domain", nil, tcp("", 443), false, ActionBlock, "", LayerDefault},
-		{"udp is not ztna", nil, Flow{Protocol: "udp", DstIP: "100.96.0.5", DstPort: 443, Domain: "portal.acme.internal"}, false, ActionBlock, "", LayerDefault},
+		{"udp needs udpPorts", nil, Flow{Protocol: "udp", DstIP: "100.96.0.5", DstPort: 443, Domain: "portal.acme.internal"}, false, ActionBlock, "", LayerDefault},
+		{"udp app", nil, Flow{Protocol: "udp", DstIP: "100.96.0.5", DstPort: 53, Domain: "dns.acme.internal"}, true, ActionAllow, "ztna:intranet", LayerZTNA},
+		{"udp port not tcp", nil, tcp("dns.acme.internal", 53), true, ActionBlock, "", LayerDefault},
 		{"protocol case-insensitive", nil, Flow{Protocol: "TCP", DstIP: "100.96.0.5", DstPort: 443, Domain: "portal.acme.internal"}, true, ActionAllow, "ztna:intranet", LayerZTNA},
 		{"empty ports no access", nil, tcp("closed.example", 443), false, ActionBlock, "", LayerDefault},
 		{"tenant block beats ztna", nil, tcp("wiki.acme.internal", 443), false, ActionBlock, "t-block-wiki", LayerTenant},
@@ -139,6 +158,7 @@ func TestCompilePrivateAppsValidation(t *testing.T) {
 		{"bad domain", func(s *Snapshot) { s.PrivateApps[0].Domains = []string{"bad domain"} }, "privateApps[0].domains[0]"},
 		{"bare wildcard", func(s *Snapshot) { s.PrivateApps[2].Domains = []string{"*."} }, "privateApps[2].domains[0]"},
 		{"bad port range", func(s *Snapshot) { s.PrivateApps[0].Ports = []PortRange{{From: 9, To: 1}} }, "privateApps[0].ports[0]"},
+		{"bad udp port range", func(s *Snapshot) { s.PrivateApps[0].UDPPorts = []PortRange{{From: 9, To: 1}} }, "privateApps[0].udpPorts[0]"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

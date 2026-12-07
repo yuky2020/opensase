@@ -126,6 +126,12 @@
 //
 // with a streaming body (client->app bytes); the connector answers 200 and streams app->client
 // bytes, 403 if the target is not in one of its ConnectorConfig.Apps (name AND port), 502 if the dial fails.
+// For each brokered UDP flow (ADR-0049) the Edge sends
+//
+//	POST /v1/dial-udp   same headers; the target port must be in the app's UDPPorts
+//
+// and both bodies carry datagrams framed as a 2-byte big-endian length followed by the
+// payload, at most BrokerMaxDatagram bytes each. Same status codes as /v1/dial.
 //
 // Edge endpoints (session-setup channel, ADR-0002), mTLS with device cert:
 //
@@ -725,6 +731,7 @@ const (
 	BrokerHeaderTarget = "X-Opensase-Target" // "name:port", name is the PrivateApp domain the client resolved
 	BrokerHeaderApp    = "X-Opensase-App"    // PrivateApp.ID
 	BrokerHeaderDevice = "X-Opensase-Device" // device ID, for connector logs
+	BrokerMaxDatagram  = 8192                // largest UDP payload carried by POST /v1/dial-udp (ADR-0049)
 )
 
 // ConnectorEnrollRequest is the body of POST /v1/connector/enroll.

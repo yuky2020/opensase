@@ -1,6 +1,6 @@
 # ADR-0048: Step-up authentication for sensitive apps
 
-Status: Proposed (2026-12-07). Tracks issue #107. Contract changes need the lead's approval
+Status: Accepted (2026-12-07). Tracks issue #107. Contract changes approved by the lead
 (`pkg/policy/types.go`, `pkg/api/types.go`, `mobile/api.go`).
 
 ## Context

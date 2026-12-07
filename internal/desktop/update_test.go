@@ -272,8 +272,8 @@ func TestUpdateInstallErrors(t *testing.T) {
 }
 
 func TestInUpdateWindow(t *testing.T) {
-	at := func(hour, min int) time.Time {
-		return time.Date(2026, 12, 7, hour, min, 0, 0, time.Local)
+	at := func(hour, minute int) time.Time {
+		return time.Date(2026, 12, 7, hour, minute, 0, 0, time.Local)
 	}
 
 	tests := []struct {

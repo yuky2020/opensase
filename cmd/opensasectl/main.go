@@ -31,6 +31,10 @@
 //	oidc delete      remove tenant OIDC configuration
 //	retention get    print tenant data retention settings
 //	retention set    configure tenant data retention (0 = Control Plane default)
+//	export list      list log export destinations of a tenant (ADR-0042)
+//	export add       add a log export destination (syslog or webhook)
+//	export rm        remove a log export destination
+//	export test      send a test event to a log export destination
 //	pq-check         TLS handshake check: prints the negotiated key exchange
 //
 // Global flags default to $OPENSASE_URL, $OPENSASE_CA and $OPENSASE_ADMIN_TOKEN. Secrets
@@ -157,6 +161,10 @@ commands:
   oidc delete -tenant ID
   retention get -tenant ID [-json]
   retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
+  export list -tenant ID [-json]
+  export add -tenant ID -name N -kind syslog|webhook -streams flows,audit [-address host:port] [-ca-file PEM] [-url URL] [-authorization-file F] [-signing-secret-file F] [-disabled]
+  export rm -tenant ID -id ID
+  export test -tenant ID -id ID
   categories [-json]                      (web category list loaded by the Control Plane, ADR-0022)
   inspection-ca -tenant ID [-o FILE]      (web inspection root to install on devices, ADR-0018)
   pq-check [-edge-id ID]
@@ -238,6 +246,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return oidcCmd(ctx, g, rest)
 	case "retention":
 		return retentionCmd(ctx, g, rest)
+	case "export":
+		return exportCmd(ctx, g, rest)
 	case "info":
 		var info api.AdminInfo
 		if err := g.do(ctx, http.MethodGet, "/v1/admin/info", nil, &info); err != nil {
@@ -1409,6 +1419,150 @@ func printRetention(r api.TenantRetention) {
 	fmt.Printf("Flow records: %s\n", formatRetentionDays(r.FlowDays, r.DefaultFlowDays))
 	fmt.Printf("Experience samples: %s\n", formatRetentionDays(r.ExperienceDays, r.DefaultFlowDays))
 	fmt.Printf("Admin audit: %d days (global)\n", r.AuditDays)
+}
+
+// exportCmd manages per-tenant log export destinations (ADR-0042).
+func exportCmd(ctx context.Context, g *globals, args []string) error {
+	if len(args) == 0 {
+		return errors.New("export list|add|rm|test")
+	}
+	sub, args := args[0], args[1:]
+	fs := flag.NewFlagSet("export "+sub, flag.ExitOnError)
+	tenant := tenantFlag(fs)
+	switch sub {
+	case "list":
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/exports"
+		var ds []api.ExportDestination
+		if err := g.do(ctx, http.MethodGet, path, nil, &ds); err != nil {
+			return err
+		}
+		if *asJSON {
+			if ds == nil {
+				ds = []api.ExportDestination{}
+			}
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(ds) //nolint:gosec // G117: responses never include secrets (HasAuthorization/HasSigningSecret only)
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+		fmt.Fprintln(tw, "ID\tNAME\tKIND\tSTREAMS\tENABLED\tLAST SUCCESS\tLAST ERROR\tLAG")
+		for _, d := range ds {
+			lastSuccess := "-"
+			lastErr := "-"
+			var lag int64
+			if d.Status != nil {
+				if !d.Status.LastSuccess.IsZero() {
+					lastSuccess = d.Status.LastSuccess.Local().Format(time.DateTime)
+				}
+				if d.Status.LastError != "" {
+					lastErr = d.Status.LastError
+				}
+				lag = d.Status.Lag
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%t\t%s\t%s\t%d\n",
+				d.ID, d.Name, d.Kind, strings.Join(d.Streams, ","), d.Enabled, lastSuccess, lastErr, lag)
+		}
+		return tw.Flush()
+
+	case "add":
+		name := fs.String("name", "", "destination name (1-64 characters)")
+		kind := fs.String("kind", "", "syslog | webhook")
+		streams := fs.String("streams", "flows,audit", "comma-separated streams: flows, audit")
+		address := fs.String("address", "", "syslog host:port (kind=syslog)")
+		caFile := fs.String("ca-file", "", "optional CA PEM file (kind=syslog)")
+		targetURL := fs.String("url", "", "webhook https:// URL (kind=webhook)")
+		authFile := fs.String("authorization-file", "", "file holding the Authorization header value (mode 0600, kind=webhook)")
+		secretFile := fs.String("signing-secret-file", "", "file holding the HMAC signing secret (mode 0600, kind=webhook)")
+		disabled := fs.Bool("disabled", false, "create the destination disabled")
+		_ = fs.Parse(args)
+		if *name == "" || *kind == "" {
+			return errors.New("-name and -kind (syslog|webhook) are required")
+		}
+		var streamList []string
+		for _, s := range strings.Split(*streams, ",") {
+			if s = strings.TrimSpace(s); s != "" {
+				streamList = append(streamList, s)
+			}
+		}
+		if len(streamList) == 0 {
+			return errors.New("-streams must list at least one stream (flows, audit)")
+		}
+		var caPEM string
+		if *caFile != "" {
+			b, err := os.ReadFile(*caFile) //nolint:gosec // G304: operator-supplied CA file path
+			if err != nil {
+				return err
+			}
+			caPEM = string(b)
+		}
+		var authHeader string
+		if *authFile != "" {
+			v, err := readSecretFile(*authFile)
+			if err != nil {
+				return err
+			}
+			authHeader = v
+		}
+		var signingSecret string
+		if *secretFile != "" {
+			v, err := readSecretFile(*secretFile)
+			if err != nil {
+				return err
+			}
+			signingSecret = v
+		}
+		req := api.ExportDestination{
+			Name:          *name,
+			Kind:          *kind,
+			Streams:       streamList,
+			Enabled:       !*disabled,
+			Address:       *address,
+			CAPEM:         caPEM,
+			URL:           *targetURL,
+			Authorization: authHeader,
+			SigningSecret: signingSecret,
+		}
+		var created api.ExportDestination
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/exports"
+		if err := g.do(ctx, http.MethodPost, path, req, &created); err != nil {
+			return err
+		}
+		fmt.Printf("export destination %s (%s, %s) created\n", created.ID, created.Name, created.Kind)
+		return nil
+
+	case "rm":
+		id := fs.String("id", "", "export destination ID")
+		_ = fs.Parse(args)
+		if *id == "" {
+			return errors.New("-id is required")
+		}
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/exports/" + url.PathEscape(*id)
+		if err := g.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "export destination %s removed\n", *id)
+		return nil
+
+	case "test":
+		id := fs.String("id", "", "export destination ID")
+		_ = fs.Parse(args)
+		if *id == "" {
+			return errors.New("-id is required")
+		}
+		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/exports/" + url.PathEscape(*id) + "/test"
+		var res api.ExportTestResult
+		if err := g.do(ctx, http.MethodPost, path, nil, &res); err != nil {
+			return err
+		}
+		if !res.OK {
+			return fmt.Errorf("test failed: %s", res.Error)
+		}
+		fmt.Printf("export destination %s: OK\n", *id)
+		return nil
+	}
+	return fmt.Errorf("unknown export command %q", sub)
 }
 
 // storeMigrate copies a SQLite Control Plane database into an empty PostgreSQL database

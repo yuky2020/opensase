@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -87,6 +88,7 @@ type Config struct {
 	ServerCertNotAfter time.Time        // expiry of the serving certificate, for metrics (issue #73)
 	OIDCClient         *http.Client     // optional; default timeout 10s (issue #17)
 	ListClient         *http.Client     // downloads blocklists (issue #63); default: public addresses only
+	ExportAllowPrivate bool             // allow log export to private/CGNAT addresses (ADR-0042)
 	Logger             *slog.Logger     // default slog.Default()
 	Now                func() time.Time // default time.Now
 }
@@ -120,6 +122,10 @@ type Server struct {
 	oidcMu        sync.Mutex
 	oidcProviders map[string]*oidcProviderEntry // key: tenant ID
 	oidcClient    *http.Client
+
+	exportShip    *exportShipper         // log export backoff and dropped-counter state (ADR-0042)
+	exportGuard   func(netip.Addr) error // test override for destination address guard
+	exportRootCAs *x509.CertPool         // test override for webhook system roots
 }
 
 // New validates cfg and returns a Server.
@@ -166,6 +172,7 @@ func New(cfg Config) (*Server, error) {
 		decide:        map[string]*decideEntry{},
 		polls:         newPollLimiter(maxLongPollsPerDev),
 		oidcProviders: make(map[string]*oidcProviderEntry),
+		exportShip:    newExportShipper(),
 	}
 	if cfg.OIDCClient != nil {
 		s.oidcClient = cfg.OIDCClient
@@ -301,6 +308,12 @@ func (s *Server) Handler() http.Handler {
 			r.Delete("/oidc", s.handleDeleteTenantOIDC)
 			r.Get("/retention", s.handleGetTenantRetention)
 			r.Put("/retention", s.handlePutTenantRetention)
+			r.Get("/exports", s.handleListExports)
+			r.Post("/exports", s.handleCreateExport)
+			r.Get("/exports/{id}", s.handleGetExport)
+			r.Put("/exports/{id}", s.handleUpdateExport)
+			r.Delete("/exports/{id}", s.handleDeleteExport)
+			r.Post("/exports/{id}/test", s.handleTestExport)
 		})
 	})
 	if s.cfg.PortalDir != "" {
@@ -360,6 +373,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.cfg.Store.Subscribe(ctx, s.notify.notify, s.notify.notifyAll)
 	go s.categoriesLoop(ctx)
 	go s.listsLoop(ctx)
+	go s.exportLoop(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(netutil.LimitListener(ln, s.cfg.MaxConns), "", "") }()
 	s.log.Info("control plane listening", "addr", ln.Addr().String(), "kex", "X25519MLKEM768", "maxConns", s.cfg.MaxConns)

@@ -272,6 +272,15 @@ func (s *Store) DeleteAuditBefore(ctx context.Context, t time.Time) (int64, erro
 	if err != nil {
 		return 0, err
 	}
+	// Count audit rows removed by retention before any export destination sent them.
+	if _, err := tx.ExecContext(ctx, `UPDATE export_cursors
+		SET dropped = dropped + (
+			SELECT COUNT(*) FROM admin_audit a, export_destinations d
+			WHERE d.id = export_cursors.dest_id AND a.tenant_id = d.tenant_id AND a.id <= ? AND a.id > export_cursors.last_id
+		)
+		WHERE stream = 'audit'`, lastID); err != nil {
+		return 0, err
+	}
 	// Only a prefix of the chain may go: entries up to the newest one older than t.
 	res, err := tx.ExecContext(ctx, `DELETE FROM admin_audit WHERE id <= ?`, lastID)
 	if err != nil {

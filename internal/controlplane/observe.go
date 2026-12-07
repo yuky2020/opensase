@@ -18,19 +18,21 @@ import (
 const edgeReportWindow = 5 * time.Minute
 
 type observer struct {
-	reg         *metrics.Registry
-	requests    *metrics.Counter
-	enrollFails *metrics.Counter
-	compileFail *metrics.Counter
+	reg          *metrics.Registry
+	requests     *metrics.Counter
+	enrollFails  *metrics.Counter
+	compileFail  *metrics.Counter
+	exportEvents *metrics.Counter
 }
 
 func (s *Server) initMetrics() {
 	r := metrics.New()
 	s.obs = &observer{
-		reg:         r,
-		requests:    r.NewCounter("opensase_cp_http_requests_total", "HTTP requests by status class.", "class"),
-		enrollFails: r.NewCounter("opensase_cp_enroll_failures_total", "Failed device and Connector enrolments."),
-		compileFail: r.NewCounter("opensase_cp_snapshot_failures_total", "Policy snapshots that could not be compiled or signed."),
+		reg:          r,
+		requests:     r.NewCounter("opensase_cp_http_requests_total", "HTTP requests by status class.", "class"),
+		enrollFails:  r.NewCounter("opensase_cp_enroll_failures_total", "Failed device and Connector enrolments."),
+		compileFail:  r.NewCounter("opensase_cp_snapshot_failures_total", "Policy snapshots that could not be compiled or signed."),
+		exportEvents: r.NewCounter("opensase_cp_export_events_total", "Log export events by destination kind and result.", "kind", "result"),
 	}
 	r.NewGaugeValue("opensase_cp_leader", "1 if this replica runs the singleton jobs (ADR-0033).", func() float64 {
 		if s.cfg.Store.IsLeader() {
@@ -77,6 +79,25 @@ func (s *Server) initMetrics() {
 		}
 		out = append(out, metrics.Sample{Labels: map[string]string{"cert": "root"}, Value: s.cfg.Authority.Root.Cert.NotAfter.Sub(s.now()).Seconds()})
 		return out
+	})
+	r.NewGaugeValue("opensase_cp_export_lag", "Largest number of unsent rows across all enabled log export destinations.", func() float64 {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		dests, err := s.cfg.Store.ListEnabledExportDestinations(ctx)
+		if err != nil {
+			return -1
+		}
+		var maxLag int64
+		for _, d := range dests {
+			lag, err := s.cfg.Store.ExportLag(ctx, d.TenantID, d.ID)
+			if err != nil {
+				return -1
+			}
+			if lag > maxLag {
+				maxLag = lag
+			}
+		}
+		return float64(maxLag)
 	})
 }
 

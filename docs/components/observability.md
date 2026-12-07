@@ -82,3 +82,69 @@ The OpenSASE Observability component provides end-to-end telemetry collection, p
 - Managing backpressure and buffer memory in the Edge data plane so telemetry collection never impairs network packet forwarding performance.
 - Achieving fine-grained, performant multi-tenant query isolation in shared ClickHouse clusters without maintenance overhead for thousands of tenants.
 - Handling out-of-order log arrival and clock drift across globally distributed edge nodes and client endpoints.
+
+## Log export
+
+Each tenant can stream its security and administrative events continuously from the Control Plane to external SIEMs and webhooks (ADR-0042). Destinations are managed through the Admin API (`/v1/admin/tenants/{t}/exports`), the Admin Portal, and `opensasectl export list|add|rm|test`. Reading destinations is open to all tenant roles; creating, updating, deleting and testing destinations require the tenant `admin` role and are recorded in the admin audit log.
+
+### What is sent
+
+A destination subscribes to one or both streams:
+
+- `flows`: stored `api.FlowRecord` entries for the tenant (including firewall, DNS, web category, SaaS, DLP and malware decisions).
+- `audit`: stored `api.AuditEntry` entries for the tenant (actor, method, path, HTTP status).
+
+A background shipper runs on the leader Control Plane replica every 5 seconds, reads unsent rows in ascending ID order per destination and stream (up to 500 per batch), and advances the database cursor only after a batch is accepted. A newly created destination (or a newly enabled stream on an existing destination) starts at the current end of the table with no backfill.
+
+### Destination kinds
+
+- **`syslog`**: RFC 5424 messages over TLS 1.2+ with RFC 5425 octet-counting framing (`<byte-length> <message>`) to `host:port`. Plain-text UDP/TCP syslog is not supported. Certificates are verified against the system root CAs or an optional custom PEM bundle (`caPem`) that replaces system roots. Standard Go TLS client defaults are used (not `pqsession.Harden`), since destinations are third-party servers.
+  - Facility is `local0` (16); severity is `warning` (4, PRI `<132>`) for blocked flows (`decision.action == "block"`) and failed audit requests (`status >= 400`), and `informational` (6, PRI `<134>`) otherwise.
+  - `APP-NAME` is `opensase`, `MSGID` is `flow`, `audit`, or `test`, `TIMESTAMP` is RFC 3339 UTC with milliseconds, and `MSG` is the JSON `ExportEvent`.
+- **`webhook`**: HTTPS `POST` of NDJSON batches (`Content-Type: application/x-ndjson`, `User-Agent: OpenSASE-Export/1`), one JSON `ExportEvent` per line terminated by `\n`. Redirects are not followed (any non-2xx response counts as a delivery failure).
+  - Optional write-only `Authorization` header (for example `Bearer <token>` or `Splunk <hec-token>`).
+  - Every request includes `X-OpenSASE-Timestamp` (Unix seconds) and, when a write-only `signingSecret` is configured, `X-OpenSASE-Signature: sha256=<hex>`.
+
+### Event format
+
+Both kinds carry the same JSON envelope (`api.ExportEvent`):
+
+```json
+{"type":"flow","tenant":"acme","id":42,"at":"2026-12-07T15:00:00Z","event":{"start":"2026-12-07T15:00:00Z","flow":{"protocol":"tcp","dstIp":"203.0.113.10","dstPort":443,"domain":"bad.example"},"decision":{"action":"block","ruleId":"dns:malware","layer":"dns","log":true},"bytesOut":0,"bytesIn":0,"where":"edge","deviceId":"dev-1"}}
+{"type":"audit","tenant":"acme","id":17,"at":"2026-12-07T15:01:02Z","event":{"id":17,"at":"2026-12-07T15:01:02Z","actor":"token:adm-1","tenantId":"acme","method":"PUT","path":"/v1/admin/tenants/acme/policy","status":204}}
+{"type":"test","tenant":"acme","id":0,"at":"2026-12-07T15:02:00Z","event":{"message":"OpenSASE log export test"}}
+```
+
+### Verifying webhook signatures
+
+`X-OpenSASE-Signature` is the hex-encoded HMAC-SHA256 of `<timestamp>.<raw request body>` keyed by `signingSecret`:
+
+```python
+import hashlib, hmac
+
+def verify(secret: bytes, timestamp: str, raw_body: bytes, sig_header: str) -> bool:
+    mac = hmac.new(secret, f"{timestamp}.".encode() + raw_body, hashlib.sha256)
+    return hmac.compare_digest(f"sha256={mac.hexdigest()}", sig_header)
+```
+
+Reject requests whose `X-OpenSASE-Timestamp` is outside an acceptable replay window (for example 5 minutes).
+
+### Delivery guarantees, backoff and deduplication
+
+Delivery is **at least once**: if the Control Plane crashes or loses leadership after a destination accepts a batch and before the cursor update commits, the next tick resends the batch. Receivers should deduplicate events on the tuple `(tenant, type, id)` (row IDs are strictly increasing per stream).
+
+When delivery fails, the cursor does not move, a short sanitised error message (never containing credentials, headers or response bodies) is recorded in destination status, and that destination backs off exponentially from 5 seconds up to 5 minutes until a delivery succeeds. If retention deletes rows before a slow or unreachable destination ships them, those rows are skipped and counted in `status.dropped` and the `opensase_cp_export_events_total` metric.
+
+### Network safety and `-export-allow-private`
+
+Because the Control Plane dials tenant-configured addresses, every resolved IP is checked at connect time (after DNS resolution) and no HTTP proxy is used:
+
+- Loopback (`127.0.0.0/8`, `::1`), link-local (including `169.254.169.254` and `fe80::/10`), AWS IPv6 IMDS (`fd00:ec2::254`), unspecified and multicast addresses are **always refused**.
+- Private ranges (RFC 1918, RFC 4193 ULA and CGNAT `100.64.0.0/10`) are refused by default. Self-hosted deployments exporting to an internal SIEM can start `controlplane` with `-export-allow-private` to permit private and CGNAT destinations while still blocking loopback, link-local, multicast and cloud metadata addresses.
+
+### Limits and metrics
+
+- At most **4** export destinations per tenant.
+- Up to **500** events per delivery batch, **15 seconds** timeout per batch/test send, **5 seconds** shipping interval.
+- Field bounds: `name` 1–64 characters; `url` `https://` without credentials, max 2048 characters; `caPem` max 65536 bytes; `authorization` max 4096 bytes (no CR/LF); `signingSecret` 16–256 bytes. Secrets are write-only and never returned by the API or logged; `opensasectl export add` reads them only from mode `0600` files.
+- Prometheus metrics on `-ops-listen`: `opensase_cp_export_events_total{kind,result}` (`sent`, `failed`, `dropped`) and `opensase_cp_export_lag` (largest unsent row count across all enabled destinations).

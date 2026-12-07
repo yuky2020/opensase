@@ -35,6 +35,12 @@ func (s *Store) DeleteExpiredFlows(ctx context.Context, now time.Time, def time.
 	return s.deleteExpiredByTenant(ctx,
 		`SELECT id, flow_retention_days FROM tenants`,
 		`DELETE FROM flows WHERE tenant_id = ? AND start < ?`,
+		func(ctx context.Context, tx *txh, tenantID string, cutoff int64) error {
+			_, err := tx.ExecContext(ctx,
+				`UPDATE export_cursors SET dropped = dropped + (SELECT COUNT(*) FROM flows WHERE tenant_id = ? AND start < ? AND id > export_cursors.last_id) WHERE stream = 'flows' AND dest_id IN (SELECT id FROM export_destinations WHERE tenant_id = ?)`,
+				tenantID, cutoff, tenantID)
+			return err
+		},
 		now, def)
 }
 
@@ -43,6 +49,7 @@ func (s *Store) DeleteExpiredExperience(ctx context.Context, now time.Time, def 
 	return s.deleteExpiredByTenant(ctx,
 		`SELECT id, experience_retention_days FROM tenants`,
 		`DELETE FROM experience_samples WHERE tenant_id = ? AND at < ?`,
+		nil,
 		now, def)
 }
 
@@ -51,7 +58,7 @@ type tenantRetentionRow struct {
 	days int
 }
 
-func (s *Store) deleteExpiredByTenant(ctx context.Context, selectQ, deleteQ string, now time.Time, def time.Duration) (int64, error) {
+func (s *Store) deleteExpiredByTenant(ctx context.Context, selectQ, deleteQ string, preDelete func(context.Context, *txh, string, int64) error, now time.Time, def time.Duration) (int64, error) {
 	rows, err := s.db.QueryContext(ctx, selectQ)
 	if err != nil {
 		return 0, mapErr(err)
@@ -84,13 +91,30 @@ func (s *Store) deleteExpiredByTenant(ctx context.Context, selectQ, deleteQ stri
 			keep = time.Duration(t.days) * 24 * time.Hour
 		}
 		cutoff := now.Add(-keep).Unix()
-		res, err := s.db.ExecContext(ctx, deleteQ, t.id, cutoff)
-		if err != nil {
-			return total, mapErr(err)
-		}
-		n, err := res.RowsAffected()
-		if err != nil {
-			return total, err
+		var n int64
+		if preDelete != nil {
+			if err := s.tx(ctx, func(tx *txh) error {
+				if err := preDelete(ctx, tx, t.id, cutoff); err != nil {
+					return err
+				}
+				res, err := tx.ExecContext(ctx, deleteQ, t.id, cutoff)
+				if err != nil {
+					return err
+				}
+				n, err = res.RowsAffected()
+				return err
+			}); err != nil {
+				return total, mapErr(err)
+			}
+		} else {
+			res, err := s.db.ExecContext(ctx, deleteQ, t.id, cutoff)
+			if err != nil {
+				return total, mapErr(err)
+			}
+			n, err = res.RowsAffected()
+			if err != nil {
+				return total, err
+			}
 		}
 		total += n
 	}

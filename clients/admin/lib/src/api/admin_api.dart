@@ -323,4 +323,24 @@ class AdminApi {
     );
     return TenantRetention.fromJson(obj(v, 'retention'));
   }
+
+  // --- Log export (ADR-0042) ---
+
+  Future<List<ExportDestination>> listExports(String tenant) async =>
+      _list(await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/exports'), ExportDestination.fromJson);
+
+  Future<ExportDestination> createExport(String tenant, ExportDestination d) async => ExportDestination.fromJson(
+    obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/exports', body: d.toJson()), 'export'),
+  );
+
+  Future<ExportDestination> updateExport(String tenant, ExportDestination d) async => ExportDestination.fromJson(
+    obj(await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/exports/${_seg(d.id)}', body: d.toJson()), 'export'),
+  );
+
+  Future<void> deleteExport(String tenant, String id) async =>
+      _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/exports/${_seg(id)}');
+
+  Future<ExportTestResult> testExport(String tenant, String id) async => ExportTestResult.fromJson(
+    obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/exports/${_seg(id)}/test'), 'exportTest'),
+  );
 }

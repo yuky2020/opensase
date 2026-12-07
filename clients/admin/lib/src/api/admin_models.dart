@@ -47,11 +47,8 @@ class UserErased {
   int flows;
   int experience;
 
-  factory UserErased.fromJson(Json j) => UserErased(
-    devices: strList(j, 'devices'),
-    flows: integer(j, 'flows'),
-    experience: integer(j, 'experience'),
-  );
+  factory UserErased.fromJson(Json j) =>
+      UserErased(devices: strList(j, 'devices'), flows: integer(j, 'flows'), experience: integer(j, 'experience'));
 
   Json toJson() => {'devices': devices, 'flows': flows, 'experience': experience};
 }
@@ -1370,12 +1367,7 @@ class ExperienceSummary {
 
 /// api.TenantRetention: per-tenant data retention settings (ADR-0039).
 class TenantRetention {
-  TenantRetention({
-    this.flowDays = 0,
-    this.experienceDays = 0,
-    this.defaultFlowDays = 0,
-    this.auditDays = 0,
-  });
+  TenantRetention({this.flowDays = 0, this.experienceDays = 0, this.defaultFlowDays = 0, this.auditDays = 0});
 
   /// 0 means the Control Plane default ([defaultFlowDays]).
   int flowDays;
@@ -1397,4 +1389,164 @@ class TenantRetention {
   );
 
   Json toJson() => {'flowDays': flowDays, 'experienceDays': experienceDays};
+}
+
+/// api.ExportStatus: delivery state of a log export destination (ADR-0042).
+class ExportStatus {
+  ExportStatus({
+    this.lastSuccess,
+    this.lastError = '',
+    this.lastErrorAt,
+    this.sent = 0,
+    this.dropped = 0,
+    this.lag = 0,
+  });
+
+  DateTime? lastSuccess;
+  String lastError;
+  DateTime? lastErrorAt;
+  int sent;
+  int dropped;
+  int lag;
+
+  factory ExportStatus.fromJson(Json j) => ExportStatus(
+    lastSuccess: time(j, 'lastSuccess'),
+    lastError: str(j, 'lastError'),
+    lastErrorAt: time(j, 'lastErrorAt'),
+    sent: integer(j, 'sent'),
+    dropped: integer(j, 'dropped'),
+    lag: integer(j, 'lag'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{'sent': sent, 'dropped': dropped, 'lag': lag};
+    if (lastSuccess != null) j['lastSuccess'] = goTime(lastSuccess);
+    putOmit(j, 'lastError', lastError);
+    if (lastErrorAt != null) j['lastErrorAt'] = goTime(lastErrorAt);
+    return j;
+  }
+}
+
+/// api.ExportDestination: one log export destination of a tenant (ADR-0042).
+///
+/// [authorization] and [signingSecret] are write-only and omitted from JSON when empty;
+/// [clearAuthorization] and [clearSigningSecret] are omitted when false.
+class ExportDestination {
+  ExportDestination({
+    this.id = '',
+    required this.name,
+    required this.kind,
+    List<String>? streams,
+    this.enabled = true,
+    this.address = '',
+    this.caPem = '',
+    this.url = '',
+    this.authorization = '',
+    this.signingSecret = '',
+    this.clearAuthorization = false,
+    this.clearSigningSecret = false,
+    this.hasAuthorization = false,
+    this.hasSigningSecret = false,
+    this.status,
+  }) : streams = streams ?? [];
+
+  static const kindSyslog = 'syslog';
+  static const kindWebhook = 'webhook';
+  static const streamFlows = 'flows';
+  static const streamAudit = 'audit';
+  static const maxDestinations = 4;
+
+  String id;
+  String name;
+  String kind;
+  List<String> streams;
+  bool enabled;
+
+  /// Syslog host:port.
+  String address;
+
+  /// Optional custom CA bundle (PEM) for syslog TLS verification.
+  String caPem;
+
+  /// Webhook HTTPS URL.
+  String url;
+
+  /// Write-only Authorization header value for webhooks.
+  String authorization;
+
+  /// Write-only HMAC-SHA256 signing secret for webhooks.
+  String signingSecret;
+
+  /// Write-only (PUT): remove the stored Authorization header.
+  bool clearAuthorization;
+
+  /// Write-only (PUT): remove the stored signing secret.
+  bool clearSigningSecret;
+
+  /// Read-only: whether an Authorization header is stored.
+  bool hasAuthorization;
+
+  /// Read-only: whether a signing secret is stored.
+  bool hasSigningSecret;
+
+  /// Read-only delivery state.
+  ExportStatus? status;
+
+  factory ExportDestination.fromJson(Json j) => ExportDestination(
+    id: str(j, 'id'),
+    name: str(j, 'name'),
+    kind: str(j, 'kind'),
+    streams: strList(j, 'streams'),
+    enabled: boolean(j, 'enabled'),
+    address: str(j, 'address'),
+    caPem: str(j, 'caPem'),
+    url: str(j, 'url'),
+    hasAuthorization: boolean(j, 'hasAuthorization'),
+    hasSigningSecret: boolean(j, 'hasSigningSecret'),
+    status: j['status'] == null ? null : ExportStatus.fromJson(obj(j['status'], 'status')),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{'name': name, 'kind': kind, 'streams': streams, 'enabled': enabled};
+    putOmit(j, 'id', id);
+    putOmit(j, 'address', address);
+    putOmit(j, 'caPem', caPem);
+    putOmit(j, 'url', url);
+    putOmit(j, 'authorization', authorization);
+    putOmit(j, 'signingSecret', signingSecret);
+    putOmit(j, 'clearAuthorization', clearAuthorization);
+    putOmit(j, 'clearSigningSecret', clearSigningSecret);
+    return j;
+  }
+
+  /// Returns a copy with [enabled] updated and write-only secret fields left empty.
+  ExportDestination withEnabled(bool enabled) => ExportDestination(
+    id: id,
+    name: name,
+    kind: kind,
+    streams: List<String>.of(streams),
+    enabled: enabled,
+    address: address,
+    caPem: caPem,
+    url: url,
+    hasAuthorization: hasAuthorization,
+    hasSigningSecret: hasSigningSecret,
+    status: status,
+  );
+}
+
+/// api.ExportTestResult: reply to POST /v1/admin/tenants/{t}/exports/{id}/test (ADR-0042).
+class ExportTestResult {
+  ExportTestResult({this.ok = false, this.error = ''});
+
+  bool ok;
+  String error;
+
+  factory ExportTestResult.fromJson(Json j) => ExportTestResult(ok: boolean(j, 'ok'), error: str(j, 'error'));
+
+  Json toJson() {
+    final j = <String, dynamic>{'ok': ok};
+    putOmit(j, 'error', error);
+    return j;
+  }
 }

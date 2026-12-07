@@ -8,6 +8,7 @@ import '../data/providers.dart';
 import '../data/session.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
+import 'log_export_section.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -88,6 +89,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           if (tenant != null) ...[
             const SizedBox(height: 16),
             _RetentionSection(key: ValueKey('retention-$tenant'), tenant: tenant),
+            const SizedBox(height: 16),
+            LogExportSection(key: ValueKey('log-export-$tenant'), tenant: tenant),
           ],
           const SizedBox(height: 16),
         ],
@@ -266,10 +269,7 @@ class _RetentionSectionState extends ConsumerState<_RetentionSection> {
           ),
           if (showAdminOnly) ...[
             const SizedBox(height: 8),
-            Text(
-              l.retentionAdminOnly,
-              style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
-            ),
+            Text(l.retentionAdminOnly, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
           ],
           const SizedBox(height: 12),
           Wrap(

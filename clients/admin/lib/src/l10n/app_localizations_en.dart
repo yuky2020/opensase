@@ -1706,4 +1706,181 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get retentionSaved => 'Data retention saved';
+
+  @override
+  String get logExportTitle => 'Log export';
+
+  @override
+  String get logExportHelp => 'Stream flow records and admin audit events continuously to external SIEMs and webhooks.';
+
+  @override
+  String get logExportEmpty => 'No export destinations configured yet.';
+
+  @override
+  String get logExportAdd => 'Add destination';
+
+  @override
+  String get logExportAddTitle => 'Add export destination';
+
+  @override
+  String get logExportEditTitle => 'Edit export destination';
+
+  @override
+  String get logExportKind => 'Kind';
+
+  @override
+  String get logExportKindSyslog => 'Syslog (TLS)';
+
+  @override
+  String get logExportKindWebhook => 'Webhook (HTTPS)';
+
+  @override
+  String get logExportStreams => 'Streams';
+
+  @override
+  String get logExportStreamFlows => 'Flow records';
+
+  @override
+  String get logExportStreamAudit => 'Admin audit';
+
+  @override
+  String get logExportEnabled => 'Enabled';
+
+  @override
+  String get logExportDisabled => 'Disabled';
+
+  @override
+  String get logExportAddress => 'Address (host:port)';
+
+  @override
+  String get logExportAddressHint => 'siem.example.com:6514';
+
+  @override
+  String get logExportCaPem => 'CA certificate (optional, PEM)';
+
+  @override
+  String get logExportCaPemHelp => 'Replaces the system root certificates when verifying the syslog server.';
+
+  @override
+  String get logExportUrl => 'Webhook URL';
+
+  @override
+  String get logExportUrlHint => 'https://siem.example.com/events';
+
+  @override
+  String get logExportAuthorization => 'Authorization header (optional)';
+
+  @override
+  String get logExportAuthorizationKeepHelp => 'Leave empty to keep the stored Authorization header.';
+
+  @override
+  String get logExportAuthorizationRemove => 'Remove stored Authorization header';
+
+  @override
+  String get logExportSigningSecret => 'Signing secret (optional)';
+
+  @override
+  String get logExportSigningSecretHelp =>
+      '16 to 256 characters. Signs requests with X-OpenSASE-Signature (HMAC-SHA256).';
+
+  @override
+  String get logExportSigningSecretKeepHelp => 'Leave empty to keep the stored signing secret. 16 to 256 characters.';
+
+  @override
+  String get logExportSigningSecretRemove => 'Remove stored signing secret';
+
+  @override
+  String get logExportSendTest => 'Send test event';
+
+  @override
+  String get logExportTestOk => 'Test event delivered';
+
+  @override
+  String logExportTestFailed(String error) {
+    return 'Test failed: $error';
+  }
+
+  @override
+  String logExportLastDelivery(String when) {
+    return 'Last delivery $when';
+  }
+
+  @override
+  String get logExportNeverDelivered => 'Never delivered';
+
+  @override
+  String get logExportTimeJustNow => 'just now';
+
+  @override
+  String logExportTimeMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count minutes ago', one: '1 minute ago');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportTimeHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count hours ago', one: '1 hour ago');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportTimeDaysAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count days ago', one: '1 day ago');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportLag(int count) {
+    return 'Lag: $count';
+  }
+
+  @override
+  String logExportDropped(int count) {
+    return 'Dropped: $count';
+  }
+
+  @override
+  String get logExportSaved => 'Export destination saved';
+
+  @override
+  String get logExportDeleted => 'Export destination deleted';
+
+  @override
+  String logExportDeleteConfirmTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get logExportDeleteConfirmBody =>
+      'Events will no longer be exported to this destination. This cannot be undone.';
+
+  @override
+  String get logExportErrorName => 'Name must be 1 to 64 characters';
+
+  @override
+  String get logExportErrorStreams => 'Select at least one stream';
+
+  @override
+  String get logExportErrorAddress => 'Address must be host:port';
+
+  @override
+  String get logExportErrorPort => 'Port must be between 1 and 65535';
+
+  @override
+  String get logExportErrorCaPemTooLarge => 'CA certificate must be at most 65536 bytes';
+
+  @override
+  String get logExportErrorCaPemInvalid => 'Must contain at least one PEM certificate';
+
+  @override
+  String get logExportErrorUrl => 'URL must start with https:// with a host and no credentials (max 2048 characters)';
+
+  @override
+  String get logExportErrorAuthTooLong => 'Authorization header must be at most 4096 bytes';
+
+  @override
+  String get logExportErrorAuthNewline => 'Authorization header must not contain line breaks';
+
+  @override
+  String get logExportErrorSigningSecret => 'Signing secret must be 16 to 256 characters';
 }

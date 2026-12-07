@@ -780,5 +780,253 @@
     }
   },
   "retentionAdminOnly": "Only tenant admins can change data retention.",
-  "retentionSaved": "Data retention saved"
+  "retentionSaved": "Data retention saved",
+  "logExportTitle": "Log export",
+  "@logExportTitle": {
+    "description": "Title of the log export settings card"
+  },
+  "logExportHelp": "Stream flow records and admin audit events continuously to external SIEMs and webhooks.",
+  "@logExportHelp": {
+    "description": "Subtitle explaining the log export settings card"
+  },
+  "logExportEmpty": "No export destinations configured yet.",
+  "@logExportEmpty": {
+    "description": "Hint shown when a tenant has no log export destinations"
+  },
+  "logExportAdd": "Add destination",
+  "@logExportAdd": {
+    "description": "Button label to add a new log export destination"
+  },
+  "logExportAddTitle": "Add export destination",
+  "@logExportAddTitle": {
+    "description": "Dialog title when creating a log export destination"
+  },
+  "logExportEditTitle": "Edit export destination",
+  "@logExportEditTitle": {
+    "description": "Dialog title when editing an existing log export destination"
+  },
+  "logExportKind": "Kind",
+  "@logExportKind": {
+    "description": "Field label for export destination kind"
+  },
+  "logExportKindSyslog": "Syslog (TLS)",
+  "@logExportKindSyslog": {
+    "description": "Display label for the syslog export destination kind"
+  },
+  "logExportKindWebhook": "Webhook (HTTPS)",
+  "@logExportKindWebhook": {
+    "description": "Display label for the webhook export destination kind"
+  },
+  "logExportStreams": "Streams",
+  "@logExportStreams": {
+    "description": "Section label for selecting exported event streams"
+  },
+  "logExportStreamFlows": "Flow records",
+  "@logExportStreamFlows": {
+    "description": "Display label for the flows export stream"
+  },
+  "logExportStreamAudit": "Admin audit",
+  "@logExportStreamAudit": {
+    "description": "Display label for the audit export stream"
+  },
+  "logExportEnabled": "Enabled",
+  "@logExportEnabled": {
+    "description": "Label indicating a log export destination is enabled"
+  },
+  "logExportDisabled": "Disabled",
+  "@logExportDisabled": {
+    "description": "Label indicating a log export destination is disabled"
+  },
+  "logExportAddress": "Address (host:port)",
+  "@logExportAddress": {
+    "description": "Field label for syslog destination host and port"
+  },
+  "logExportAddressHint": "siem.example.com:6514",
+  "@logExportAddressHint": {
+    "description": "Hint text for syslog destination address"
+  },
+  "logExportCaPem": "CA certificate (optional, PEM)",
+  "@logExportCaPem": {
+    "description": "Field label for optional custom PEM CA certificate bundle"
+  },
+  "logExportCaPemHelp": "Replaces the system root certificates when verifying the syslog server.",
+  "@logExportCaPemHelp": {
+    "description": "Helper text for the optional syslog CA certificate field"
+  },
+  "logExportUrl": "Webhook URL",
+  "@logExportUrl": {
+    "description": "Field label for webhook destination HTTPS URL"
+  },
+  "logExportUrlHint": "https://siem.example.com/events",
+  "@logExportUrlHint": {
+    "description": "Hint text for webhook destination HTTPS URL"
+  },
+  "logExportAuthorization": "Authorization header (optional)",
+  "@logExportAuthorization": {
+    "description": "Field label for write-only webhook Authorization header value"
+  },
+  "logExportAuthorizationKeepHelp": "Leave empty to keep the stored Authorization header.",
+  "@logExportAuthorizationKeepHelp": {
+    "description": "Helper text shown when editing a webhook that already has an Authorization header"
+  },
+  "logExportAuthorizationRemove": "Remove stored Authorization header",
+  "@logExportAuthorizationRemove": {
+    "description": "Checkbox label to clear an existing stored Authorization header"
+  },
+  "logExportSigningSecret": "Signing secret (optional)",
+  "@logExportSigningSecret": {
+    "description": "Field label for write-only webhook HMAC signing secret"
+  },
+  "logExportSigningSecretHelp": "16 to 256 characters. Signs requests with X-OpenSASE-Signature (HMAC-SHA256).",
+  "@logExportSigningSecretHelp": {
+    "description": "Helper text explaining the webhook signing secret"
+  },
+  "logExportSigningSecretKeepHelp": "Leave empty to keep the stored signing secret. 16 to 256 characters.",
+  "@logExportSigningSecretKeepHelp": {
+    "description": "Helper text shown when editing a webhook that already has a signing secret"
+  },
+  "logExportSigningSecretRemove": "Remove stored signing secret",
+  "@logExportSigningSecretRemove": {
+    "description": "Checkbox label to clear an existing stored signing secret"
+  },
+  "logExportSendTest": "Send test event",
+  "@logExportSendTest": {
+    "description": "Menu item label to send a synthetic test event to an export destination"
+  },
+  "logExportTestOk": "Test event delivered",
+  "@logExportTestOk": {
+    "description": "Snackbar message shown when a test event delivery succeeds"
+  },
+  "logExportTestFailed": "Test failed: {error}",
+  "@logExportTestFailed": {
+    "description": "Snackbar message shown when a test event delivery fails",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "logExportLastDelivery": "Last delivery {when}",
+  "@logExportLastDelivery": {
+    "description": "Status text showing when the last successful delivery happened",
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "logExportNeverDelivered": "Never delivered",
+  "@logExportNeverDelivered": {
+    "description": "Status text shown when a destination has no successful delivery yet"
+  },
+  "logExportTimeJustNow": "just now",
+  "@logExportTimeJustNow": {
+    "description": "Relative time text for events less than a minute ago"
+  },
+  "logExportTimeMinutesAgo": "{count, plural, =1{1 minute ago} other{{count} minutes ago}}",
+  "@logExportTimeMinutesAgo": {
+    "description": "Relative time text in minutes",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logExportTimeHoursAgo": "{count, plural, =1{1 hour ago} other{{count} hours ago}}",
+  "@logExportTimeHoursAgo": {
+    "description": "Relative time text in hours",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logExportTimeDaysAgo": "{count, plural, =1{1 day ago} other{{count} days ago}}",
+  "@logExportTimeDaysAgo": {
+    "description": "Relative time text in days",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logExportLag": "Lag: {count}",
+  "@logExportLag": {
+    "description": "Status count of unsent rows for an export destination",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logExportDropped": "Dropped: {count}",
+  "@logExportDropped": {
+    "description": "Status count of rows dropped by retention before export",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "logExportSaved": "Export destination saved",
+  "@logExportSaved": {
+    "description": "Snackbar message shown after creating or updating an export destination"
+  },
+  "logExportDeleted": "Export destination deleted",
+  "@logExportDeleted": {
+    "description": "Snackbar message shown after deleting an export destination"
+  },
+  "logExportDeleteConfirmTitle": "Delete {name}?",
+  "@logExportDeleteConfirmTitle": {
+    "description": "Confirmation dialog title when deleting an export destination",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "logExportDeleteConfirmBody": "Events will no longer be exported to this destination. This cannot be undone.",
+  "@logExportDeleteConfirmBody": {
+    "description": "Confirmation dialog body when deleting an export destination"
+  },
+  "logExportErrorName": "Name must be 1 to 64 characters",
+  "@logExportErrorName": {
+    "description": "Validation error when destination name length is invalid"
+  },
+  "logExportErrorStreams": "Select at least one stream",
+  "@logExportErrorStreams": {
+    "description": "Validation error when no export stream is selected"
+  },
+  "logExportErrorAddress": "Address must be host:port",
+  "@logExportErrorAddress": {
+    "description": "Validation error when syslog address is not host:port"
+  },
+  "logExportErrorPort": "Port must be between 1 and 65535",
+  "@logExportErrorPort": {
+    "description": "Validation error when port is outside 1..65535"
+  },
+  "logExportErrorCaPemTooLarge": "CA certificate must be at most 65536 bytes",
+  "@logExportErrorCaPemTooLarge": {
+    "description": "Validation error when CA PEM exceeds 65536 bytes"
+  },
+  "logExportErrorCaPemInvalid": "Must contain at least one PEM certificate",
+  "@logExportErrorCaPemInvalid": {
+    "description": "Validation error when CA PEM does not contain a PEM certificate"
+  },
+  "logExportErrorUrl": "URL must start with https:// with a host and no credentials (max 2048 characters)",
+  "@logExportErrorUrl": {
+    "description": "Validation error when webhook URL is invalid"
+  },
+  "logExportErrorAuthTooLong": "Authorization header must be at most 4096 bytes",
+  "@logExportErrorAuthTooLong": {
+    "description": "Validation error when Authorization header exceeds 4096 bytes"
+  },
+  "logExportErrorAuthNewline": "Authorization header must not contain line breaks",
+  "@logExportErrorAuthNewline": {
+    "description": "Validation error when Authorization header contains CR or LF"
+  },
+  "logExportErrorSigningSecret": "Signing secret must be 16 to 256 characters",
+  "@logExportErrorSigningSecret": {
+    "description": "Validation error when signing secret length is outside 16..256 bytes"
+  }
 }

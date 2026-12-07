@@ -1717,4 +1717,184 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get retentionSaved => 'Conservazione dati salvata';
+
+  @override
+  String get logExportTitle => 'Esportazione log';
+
+  @override
+  String get logExportHelp =>
+      'Invia continuamente i record di flusso e gli eventi di audit admin a SIEM esterni e webhook.';
+
+  @override
+  String get logExportEmpty => 'Nessuna destinazione di esportazione configurata.';
+
+  @override
+  String get logExportAdd => 'Aggiungi destinazione';
+
+  @override
+  String get logExportAddTitle => 'Aggiungi destinazione di esportazione';
+
+  @override
+  String get logExportEditTitle => 'Modifica destinazione di esportazione';
+
+  @override
+  String get logExportKind => 'Tipo';
+
+  @override
+  String get logExportKindSyslog => 'Syslog (TLS)';
+
+  @override
+  String get logExportKindWebhook => 'Webhook (HTTPS)';
+
+  @override
+  String get logExportStreams => 'Flussi di eventi';
+
+  @override
+  String get logExportStreamFlows => 'Record di flusso';
+
+  @override
+  String get logExportStreamAudit => 'Audit admin';
+
+  @override
+  String get logExportEnabled => 'Abilitata';
+
+  @override
+  String get logExportDisabled => 'Disabilitata';
+
+  @override
+  String get logExportAddress => 'Indirizzo (host:porta)';
+
+  @override
+  String get logExportAddressHint => 'siem.example.com:6514';
+
+  @override
+  String get logExportCaPem => 'Certificato CA (facoltativo, PEM)';
+
+  @override
+  String get logExportCaPemHelp => 'Sostituisce i certificati root di sistema nella verifica del server syslog.';
+
+  @override
+  String get logExportUrl => 'URL webhook';
+
+  @override
+  String get logExportUrlHint => 'https://siem.example.com/events';
+
+  @override
+  String get logExportAuthorization => 'Header Authorization (facoltativo)';
+
+  @override
+  String get logExportAuthorizationKeepHelp => 'Lascia vuoto per mantenere l\'header Authorization salvato.';
+
+  @override
+  String get logExportAuthorizationRemove => 'Rimuovi l\'header Authorization salvato';
+
+  @override
+  String get logExportSigningSecret => 'Segreto di firma (facoltativo)';
+
+  @override
+  String get logExportSigningSecretHelp =>
+      'Da 16 a 256 caratteri. Firma le richieste con X-OpenSASE-Signature (HMAC-SHA256).';
+
+  @override
+  String get logExportSigningSecretKeepHelp =>
+      'Lascia vuoto per mantenere il segreto di firma salvato. Da 16 a 256 caratteri.';
+
+  @override
+  String get logExportSigningSecretRemove => 'Rimuovi il segreto di firma salvato';
+
+  @override
+  String get logExportSendTest => 'Invia evento di test';
+
+  @override
+  String get logExportTestOk => 'Evento di test consegnato';
+
+  @override
+  String logExportTestFailed(String error) {
+    return 'Test non riuscito: $error';
+  }
+
+  @override
+  String logExportLastDelivery(String when) {
+    return 'Ultima consegna $when';
+  }
+
+  @override
+  String get logExportNeverDelivered => 'Mai consegnato';
+
+  @override
+  String get logExportTimeJustNow => 'poco fa';
+
+  @override
+  String logExportTimeMinutesAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count minuti fa', one: '1 minuto fa');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportTimeHoursAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count ore fa', one: '1 ora fa');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportTimeDaysAgo(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count giorni fa', one: '1 giorno fa');
+    return '$_temp0';
+  }
+
+  @override
+  String logExportLag(int count) {
+    return 'Coda: $count';
+  }
+
+  @override
+  String logExportDropped(int count) {
+    return 'Scartati: $count';
+  }
+
+  @override
+  String get logExportSaved => 'Destinazione di esportazione salvata';
+
+  @override
+  String get logExportDeleted => 'Destinazione di esportazione eliminata';
+
+  @override
+  String logExportDeleteConfirmTitle(String name) {
+    return 'Eliminare $name?';
+  }
+
+  @override
+  String get logExportDeleteConfirmBody =>
+      'Gli eventi non saranno più esportati verso questa destinazione. L\'operazione non può essere annullata.';
+
+  @override
+  String get logExportErrorName => 'Il nome deve avere da 1 a 64 caratteri';
+
+  @override
+  String get logExportErrorStreams => 'Seleziona almeno un flusso di eventi';
+
+  @override
+  String get logExportErrorAddress => 'L\'indirizzo deve essere nel formato host:porta';
+
+  @override
+  String get logExportErrorPort => 'La porta deve essere compresa tra 1 e 65535';
+
+  @override
+  String get logExportErrorCaPemTooLarge => 'Il certificato CA non può superare 65536 byte';
+
+  @override
+  String get logExportErrorCaPemInvalid => 'Deve contenere almeno un certificato PEM';
+
+  @override
+  String get logExportErrorUrl =>
+      'L\'URL deve iniziare con https://, includere un host e nessuna credenziale (max 2048 caratteri)';
+
+  @override
+  String get logExportErrorAuthTooLong => 'L\'header Authorization non può superare 4096 byte';
+
+  @override
+  String get logExportErrorAuthNewline => 'L\'header Authorization non può contenere interruzioni di riga';
+
+  @override
+  String get logExportErrorSigningSecret => 'Il segreto di firma deve avere da 16 a 256 caratteri';
 }

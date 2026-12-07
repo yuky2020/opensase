@@ -3265,6 +3265,318 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Data retention saved'**
   String get retentionSaved;
+
+  /// Title of the log export settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Log export'**
+  String get logExportTitle;
+
+  /// Subtitle explaining the log export settings card
+  ///
+  /// In en, this message translates to:
+  /// **'Stream flow records and admin audit events continuously to external SIEMs and webhooks.'**
+  String get logExportHelp;
+
+  /// Hint shown when a tenant has no log export destinations
+  ///
+  /// In en, this message translates to:
+  /// **'No export destinations configured yet.'**
+  String get logExportEmpty;
+
+  /// Button label to add a new log export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Add destination'**
+  String get logExportAdd;
+
+  /// Dialog title when creating a log export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Add export destination'**
+  String get logExportAddTitle;
+
+  /// Dialog title when editing an existing log export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Edit export destination'**
+  String get logExportEditTitle;
+
+  /// Field label for export destination kind
+  ///
+  /// In en, this message translates to:
+  /// **'Kind'**
+  String get logExportKind;
+
+  /// Display label for the syslog export destination kind
+  ///
+  /// In en, this message translates to:
+  /// **'Syslog (TLS)'**
+  String get logExportKindSyslog;
+
+  /// Display label for the webhook export destination kind
+  ///
+  /// In en, this message translates to:
+  /// **'Webhook (HTTPS)'**
+  String get logExportKindWebhook;
+
+  /// Section label for selecting exported event streams
+  ///
+  /// In en, this message translates to:
+  /// **'Streams'**
+  String get logExportStreams;
+
+  /// Display label for the flows export stream
+  ///
+  /// In en, this message translates to:
+  /// **'Flow records'**
+  String get logExportStreamFlows;
+
+  /// Display label for the audit export stream
+  ///
+  /// In en, this message translates to:
+  /// **'Admin audit'**
+  String get logExportStreamAudit;
+
+  /// Label indicating a log export destination is enabled
+  ///
+  /// In en, this message translates to:
+  /// **'Enabled'**
+  String get logExportEnabled;
+
+  /// Label indicating a log export destination is disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get logExportDisabled;
+
+  /// Field label for syslog destination host and port
+  ///
+  /// In en, this message translates to:
+  /// **'Address (host:port)'**
+  String get logExportAddress;
+
+  /// Hint text for syslog destination address
+  ///
+  /// In en, this message translates to:
+  /// **'siem.example.com:6514'**
+  String get logExportAddressHint;
+
+  /// Field label for optional custom PEM CA certificate bundle
+  ///
+  /// In en, this message translates to:
+  /// **'CA certificate (optional, PEM)'**
+  String get logExportCaPem;
+
+  /// Helper text for the optional syslog CA certificate field
+  ///
+  /// In en, this message translates to:
+  /// **'Replaces the system root certificates when verifying the syslog server.'**
+  String get logExportCaPemHelp;
+
+  /// Field label for webhook destination HTTPS URL
+  ///
+  /// In en, this message translates to:
+  /// **'Webhook URL'**
+  String get logExportUrl;
+
+  /// Hint text for webhook destination HTTPS URL
+  ///
+  /// In en, this message translates to:
+  /// **'https://siem.example.com/events'**
+  String get logExportUrlHint;
+
+  /// Field label for write-only webhook Authorization header value
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization header (optional)'**
+  String get logExportAuthorization;
+
+  /// Helper text shown when editing a webhook that already has an Authorization header
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to keep the stored Authorization header.'**
+  String get logExportAuthorizationKeepHelp;
+
+  /// Checkbox label to clear an existing stored Authorization header
+  ///
+  /// In en, this message translates to:
+  /// **'Remove stored Authorization header'**
+  String get logExportAuthorizationRemove;
+
+  /// Field label for write-only webhook HMAC signing secret
+  ///
+  /// In en, this message translates to:
+  /// **'Signing secret (optional)'**
+  String get logExportSigningSecret;
+
+  /// Helper text explaining the webhook signing secret
+  ///
+  /// In en, this message translates to:
+  /// **'16 to 256 characters. Signs requests with X-OpenSASE-Signature (HMAC-SHA256).'**
+  String get logExportSigningSecretHelp;
+
+  /// Helper text shown when editing a webhook that already has a signing secret
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to keep the stored signing secret. 16 to 256 characters.'**
+  String get logExportSigningSecretKeepHelp;
+
+  /// Checkbox label to clear an existing stored signing secret
+  ///
+  /// In en, this message translates to:
+  /// **'Remove stored signing secret'**
+  String get logExportSigningSecretRemove;
+
+  /// Menu item label to send a synthetic test event to an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Send test event'**
+  String get logExportSendTest;
+
+  /// Snackbar message shown when a test event delivery succeeds
+  ///
+  /// In en, this message translates to:
+  /// **'Test event delivered'**
+  String get logExportTestOk;
+
+  /// Snackbar message shown when a test event delivery fails
+  ///
+  /// In en, this message translates to:
+  /// **'Test failed: {error}'**
+  String logExportTestFailed(String error);
+
+  /// Status text showing when the last successful delivery happened
+  ///
+  /// In en, this message translates to:
+  /// **'Last delivery {when}'**
+  String logExportLastDelivery(String when);
+
+  /// Status text shown when a destination has no successful delivery yet
+  ///
+  /// In en, this message translates to:
+  /// **'Never delivered'**
+  String get logExportNeverDelivered;
+
+  /// Relative time text for events less than a minute ago
+  ///
+  /// In en, this message translates to:
+  /// **'just now'**
+  String get logExportTimeJustNow;
+
+  /// Relative time text in minutes
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 minute ago} other{{count} minutes ago}}'**
+  String logExportTimeMinutesAgo(int count);
+
+  /// Relative time text in hours
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 hour ago} other{{count} hours ago}}'**
+  String logExportTimeHoursAgo(int count);
+
+  /// Relative time text in days
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day ago} other{{count} days ago}}'**
+  String logExportTimeDaysAgo(int count);
+
+  /// Status count of unsent rows for an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Lag: {count}'**
+  String logExportLag(int count);
+
+  /// Status count of rows dropped by retention before export
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped: {count}'**
+  String logExportDropped(int count);
+
+  /// Snackbar message shown after creating or updating an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Export destination saved'**
+  String get logExportSaved;
+
+  /// Snackbar message shown after deleting an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Export destination deleted'**
+  String get logExportDeleted;
+
+  /// Confirmation dialog title when deleting an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String logExportDeleteConfirmTitle(String name);
+
+  /// Confirmation dialog body when deleting an export destination
+  ///
+  /// In en, this message translates to:
+  /// **'Events will no longer be exported to this destination. This cannot be undone.'**
+  String get logExportDeleteConfirmBody;
+
+  /// Validation error when destination name length is invalid
+  ///
+  /// In en, this message translates to:
+  /// **'Name must be 1 to 64 characters'**
+  String get logExportErrorName;
+
+  /// Validation error when no export stream is selected
+  ///
+  /// In en, this message translates to:
+  /// **'Select at least one stream'**
+  String get logExportErrorStreams;
+
+  /// Validation error when syslog address is not host:port
+  ///
+  /// In en, this message translates to:
+  /// **'Address must be host:port'**
+  String get logExportErrorAddress;
+
+  /// Validation error when port is outside 1..65535
+  ///
+  /// In en, this message translates to:
+  /// **'Port must be between 1 and 65535'**
+  String get logExportErrorPort;
+
+  /// Validation error when CA PEM exceeds 65536 bytes
+  ///
+  /// In en, this message translates to:
+  /// **'CA certificate must be at most 65536 bytes'**
+  String get logExportErrorCaPemTooLarge;
+
+  /// Validation error when CA PEM does not contain a PEM certificate
+  ///
+  /// In en, this message translates to:
+  /// **'Must contain at least one PEM certificate'**
+  String get logExportErrorCaPemInvalid;
+
+  /// Validation error when webhook URL is invalid
+  ///
+  /// In en, this message translates to:
+  /// **'URL must start with https:// with a host and no credentials (max 2048 characters)'**
+  String get logExportErrorUrl;
+
+  /// Validation error when Authorization header exceeds 4096 bytes
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization header must be at most 4096 bytes'**
+  String get logExportErrorAuthTooLong;
+
+  /// Validation error when Authorization header contains CR or LF
+  ///
+  /// In en, this message translates to:
+  /// **'Authorization header must not contain line breaks'**
+  String get logExportErrorAuthNewline;
+
+  /// Validation error when signing secret length is outside 16..256 bytes
+  ///
+  /// In en, this message translates to:
+  /// **'Signing secret must be 16 to 256 characters'**
+  String get logExportErrorSigningSecret;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

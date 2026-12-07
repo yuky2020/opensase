@@ -285,8 +285,11 @@ func TestEndToEndAPI(t *testing.T) {
 	}()
 	time.Sleep(200 * time.Millisecond)
 	ur := api.UserRules{
-		Rules: []policy.Rule{{ID: "u-block", Source: policy.SourceTenant, Priority: 1, Action: policy.ActionBlock, Match: policy.Match{CIDRs: []string{"198.51.100.0/24"}}}},
-		Apps:  map[string]policy.AppPolicy{"com.example": {Cellular: policy.ActionBlock}},
+		Rules: []policy.Rule{
+			{ID: "u-block", Source: policy.SourceTenant, Priority: 1, Action: policy.ActionBlock, Match: policy.Match{CIDRs: []string{"198.51.100.0/24"}}},
+			{ID: "u-hr", Source: policy.SourceUser, Priority: 2, Action: policy.ActionAllow, Match: policy.Match{CIDRs: []string{"192.0.2.0/24"}, AuthMaxAge: 3600}},
+		},
+		Apps: map[string]policy.AppPolicy{"com.example": {Cellular: policy.ActionBlock}},
 	}
 	resp, body = e.do(dev, "PUT", "/v1/self/rules", ur, nil)
 	if resp.StatusCode != 200 {
@@ -297,7 +300,7 @@ func TestEndToEndAPI(t *testing.T) {
 	if err != nil || snap2.Version <= snap.Version {
 		t.Fatalf("new snapshot %v %v", snap2, err)
 	}
-	if r := snap2.Firewall.Rules[len(snap2.Firewall.Rules)-1]; r.ID != "u-block" || r.Source != policy.SourceUser {
+	if r := snap2.Firewall.Rules[len(snap2.Firewall.Rules)-2]; r.ID != "u-block" || r.Source != policy.SourceUser {
 		t.Fatalf("user rule not forced to user source: %+v", r)
 	}
 	select {
@@ -323,12 +326,17 @@ func TestEndToEndAPI(t *testing.T) {
 		{"ask domain blocked", policy.Flow{Protocol: "tcp", DstIP: "203.0.113.5", DstPort: 443, Domain: "bad.example"}, policy.ActionBlock, "decide:domain", "cloud"},
 		{"ask default", policy.Flow{Protocol: "tcp", DstIP: "203.0.113.5", DstPort: 443}, policy.ActionAllow, "decide:default", "cloud"},
 		{"default allow", policy.Flow{Protocol: "udp", DstIP: "8.8.8.8", DstPort: 53}, policy.ActionAllow, "", "default"},
+		{"step-up blocks briefly", policy.Flow{Protocol: "tcp", DstIP: "192.0.2.7", DstPort: 443}, policy.ActionBlock, "stepup:u-hr", "user"},
 	}
 	for _, tc := range tests {
 		resp, body := e.do(dev, "POST", "/v1/decide", api.DecideRequest{Flow: tc.flow}, nil)
 		var dr api.DecideResponse
 		_ = json.Unmarshal(body, &dr)
-		if resp.StatusCode != 200 || dr.Decision.Action != tc.action || dr.Decision.RuleID != tc.rule || dr.Decision.Layer != tc.layer || dr.TTL != DecideTTL {
+		wantTTL := DecideTTL
+		if strings.HasPrefix(tc.rule, policy.StepUpPrefix) {
+			wantTTL = stepUpDecideTTL
+		}
+		if resp.StatusCode != 200 || dr.Decision.Action != tc.action || dr.Decision.RuleID != tc.rule || dr.Decision.Layer != tc.layer || dr.TTL != wantTTL {
 			t.Errorf("%s: %d %+v", tc.name, resp.StatusCode, dr)
 		}
 	}

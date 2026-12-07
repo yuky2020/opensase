@@ -317,6 +317,12 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	s.fillGeo(&req.Flow)
 	d := c.Evaluate(req.Flow, edgeMode)
+	ttl := DecideTTL
+	if d.StepUp() {
+		// The owner must sign in again (ADR-0048): block until a snapshot with a newer AuthAt
+		// arrives, and keep the verdict short so the device asks again soon after.
+		d.Action, ttl = policy.ActionBlock, stepUpDecideTTL
+	}
 	if d.Action == policy.ActionAsk {
 		de, err := s.decideFor(r.Context(), dev.TenantID)
 		if err != nil {
@@ -337,8 +343,11 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 			s.log.WarnContext(r.Context(), "record decision", "err", err)
 		}
 	}
-	writeJSON(w, http.StatusOK, api.DecideResponse{Decision: d, TTL: DecideTTL})
+	writeJSON(w, http.StatusOK, api.DecideResponse{Decision: d, TTL: ttl})
 }
+
+// stepUpDecideTTL is the cache lifetime in seconds of a step-up block from /v1/decide.
+const stepUpDecideTTL = 30
 
 // handleFlows stores flow records. Devices may only report their own flows; Edges report
 // flows of any device they serve (the tenant is taken from the device).

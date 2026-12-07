@@ -127,7 +127,12 @@ type compiledRule struct {
 	prefixes   []netip.Prefix
 	ports      []PortRange // normalized: To >= From
 	domainIDs  []int32     // sorted pattern IDs; nil = any domain
+	countries  []string    // sorted ISO 3166-1 alpha-2 codes (ADR-0044)
+	asns       []uint32    // sorted
 }
+
+// geo reports whether the rule has destination country or ASN conditions (ADR-0044).
+func (r *compiledRule) geo() bool { return len(r.countries) > 0 || len(r.asns) > 0 }
 
 type compiledApp struct {
 	wifi, cellular, roaming Action
@@ -453,8 +458,42 @@ func (c *Compiled) compileRule(r *Rule, field string) (compiledRule, error) {
 		cr.domainIDs = slices.Compact(cr.domainIDs)
 		c.hasDomainRules = true
 	}
+	if len(m.Countries) > maxRuleCountries {
+		return compiledRule{}, verr(field+".match.countries", "more than %d countries", maxRuleCountries)
+	}
+	for i, cc := range m.Countries {
+		if !countryCode.MatchString(cc) {
+			return compiledRule{}, verr(fmt.Sprintf("%s.match.countries[%d]", field, i), "invalid country code %q (ISO 3166-1 alpha-2, upper case)", cc)
+		}
+	}
+	if len(m.Countries) > 0 {
+		cr.countries = slices.Clone(m.Countries)
+		slices.Sort(cr.countries)
+		cr.countries = slices.Compact(cr.countries)
+	}
+	if len(m.ASNs) > maxRuleASNs {
+		return compiledRule{}, verr(field+".match.asns", "more than %d ASNs", maxRuleASNs)
+	}
+	for i, a := range m.ASNs {
+		if a == 0 {
+			return compiledRule{}, verr(fmt.Sprintf("%s.match.asns[%d]", field, i), "ASN 0 is reserved")
+		}
+	}
+	if len(m.ASNs) > 0 {
+		cr.asns = slices.Clone(m.ASNs)
+		slices.Sort(cr.asns)
+		cr.asns = slices.Compact(cr.asns)
+	}
 	return cr, nil
 }
+
+// Limits and syntax of the destination country and ASN conditions (ADR-0044).
+const (
+	maxRuleCountries = 300
+	maxRuleASNs      = 1000
+)
+
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 
 func (ix *domainIndex) id(name string, wildcard bool) int32 {
 	m := ix.exact
@@ -826,6 +865,11 @@ func matchRules(rules []compiledRule, fc *flowCtx, edgeMode bool, layer string) 
 			continue
 		}
 		if r.matches(fc) {
+			if r.geo() && !fc.f.GeoKnown {
+				// Destination country and ASN data live on the Edge and the Control Plane
+				// (ADR-0044): the device asks the Control Plane, which knows them.
+				return Decision{Action: ActionAsk, RuleID: r.id, Layer: layer, Log: r.log}, true
+			}
 			return Decision{Action: r.action, RuleID: r.id, Layer: layer, Log: r.log}, true
 		}
 	}
@@ -883,6 +927,21 @@ func (r *compiledRule) matches(fc *flowCtx) bool {
 		}
 		if !ok {
 			return false
+		}
+	}
+	// Country and ASN conditions (ADR-0044) are checked last. Without geo data (GeoKnown
+	// false) the other conditions decide whether the rule applies, and matchRules turns the
+	// match into "ask".
+	if r.geo() && f.GeoKnown {
+		if len(r.countries) > 0 {
+			if _, found := slices.BinarySearch(r.countries, f.DstCountry); f.DstCountry == "" || !found {
+				return false
+			}
+		}
+		if len(r.asns) > 0 {
+			if _, found := slices.BinarySearch(r.asns, f.DstASN); f.DstASN == 0 || !found {
+				return false
+			}
 		}
 	}
 	return true

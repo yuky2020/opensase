@@ -313,6 +313,9 @@ type FlowRecord struct {
 	// Categories are the web categories (ADR-0022) of Flow.Domain, set by the Control Plane
 	// like SaaSApp (issue #27).
 	Categories []string `json:"categories,omitempty"`
+	// Country is the destination country (ISO 3166-1 alpha-2, ADR-0044), set by the Control
+	// Plane like SaaSApp from its own data; values sent by devices and Edges are ignored.
+	Country string `json:"country,omitempty"`
 }
 
 // FlowBatch is the body of POST /v1/flows and the reply to the admin flows query.

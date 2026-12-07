@@ -250,6 +250,11 @@ type Match struct {
 	CIDRs     []string      `json:"cidrs,omitempty"`     // destination prefixes, v4 or v6
 	Ports     []PortRange   `json:"ports,omitempty"`     // destination ports
 	Domains   []string      `json:"domains,omitempty"`   // "example.com" exact, "*.example.com" suffix incl. apex
+	// Countries (ISO 3166-1 alpha-2, upper case) and ASNs match the destination address
+	// (ADR-0044). Only the Edge and the Control Plane have the data: a device answers "ask"
+	// for a rule whose other conditions match, and the Control Plane decides.
+	Countries []string `json:"countries,omitempty"`
+	ASNs      []uint32 `json:"asns,omitempty"`
 }
 
 // PortRange is an inclusive destination port range.
@@ -312,6 +317,15 @@ type Flow struct {
 	DstIP   string `json:"dstIp"`
 	DstPort uint16 `json:"dstPort"`
 	Domain  string `json:"domain,omitempty"` // from DNS snooping, lowercase, no trailing dot
+	// DstCountry and DstASN are the destination's country and autonomous system (ADR-0044),
+	// filled in by the Edge and the Control Plane before evaluation; "" / 0 when unknown.
+	DstCountry string `json:"dstCountry,omitempty"`
+	DstASN     uint32 `json:"dstAsn,omitempty"`
+	// GeoKnown is set by the component that looked DstIP up in its country and ASN data (or
+	// has no data: rules then do not match, fail open). It is never serialized, so values
+	// sent by devices are not trusted. When false, a rule with Countries or ASNs whose other
+	// conditions match evaluates to "ask".
+	GeoKnown bool `json:"-"`
 }
 
 // Decision is the result of evaluation.

@@ -107,6 +107,25 @@
                 "items": {
                   "type": "string"
                 }
+              },
+              "countries": {
+                "description": "Destination countries, ISO 3166-1 alpha-2 upper case (ADR-0044). Evaluated by the Edge and the Control Plane.",
+                "type": "array",
+                "maxItems": 300,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                }
+              },
+              "asns": {
+                "description": "Destination autonomous system numbers (ADR-0044).",
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                }
               }
             },
             "additionalProperties": false

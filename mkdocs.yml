@@ -171,6 +171,7 @@ nav:
       - "0043 Client updates (proposed)": adr/0043-client-updates.md
       - "0044 Country and ASN rules (proposed)": adr/0044-geo-asn-criteria.md
       - "0045 Dedicated egress IP per tenant (proposed)": adr/0045-tenant-egress-ip.md
+      - "0050 iOS client (proposed)": adr/0050-ios-client.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

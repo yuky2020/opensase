@@ -26,6 +26,12 @@
 //	GET  /v1/self/rules                 -> UserRules (the stored user layer, unmerged) (mTLS)
 //	PUT  /v1/self/rules                 UserRules -> policy.Envelope (new snapshot) ; 403 if tenant disallows user rules (mTLS)
 //	POST /v1/posture                    Posture -> 204 (mTLS device; ADR-0035; a changed result issues a new snapshot)
+//	POST /v1/device/reauth              ReauthRequest -> ReauthResponse (mTLS device; ADR-0048 step-up: identity
+//	                                    provider URL with forced sign-in; 409 if the tenant has no OIDC/SAML or the
+//	                                    device has no owning user)
+//	GET  /v1/device/reauth/callback     IdP return (OIDC; SAML returns to /v1/auth/saml/{tenant}/acs): checks the
+//	                                    signed-in user is the device owner, records the sign-in time (Snapshot.AuthAt),
+//	                                    issues a new snapshot and redirects to ReturnTo?result=ok|denied (no auth)
 //	POST /v1/decide                     DecideRequest -> DecideResponse (mTLS device cert, or edge cert with ?device=<id>, evaluated in edge mode)
 //	POST /v1/flows                      FlowBatch -> 202 (mTLS device or edge cert; with an edge cert the tenant comes from each record's DeviceID)
 //	GET  /v1/edges                      -> DeviceEdges; for devices, mTLS (issue #71)
@@ -286,6 +292,19 @@ type TenantPrivateApp struct {
 	Users []string `json:"users,omitempty"`
 	// Posture limits the app to compliant (or noncompliant) devices (ADR-0035).
 	Posture policy.PostureCondition `json:"posture,omitempty"`
+}
+
+// ReauthRequest is the body of POST /v1/device/reauth (ADR-0048). ReturnTo is a loopback
+// http URL or opensase://reauth, validated like the SSO enrollment return URL.
+type ReauthRequest struct {
+	ReturnTo string `json:"returnTo"`
+}
+
+// ReauthResponse carries the identity provider URL to open (OIDC with prompt=login and
+// max_age=0, or SAML with ForceAuthn); it is valid until ExpiresAt (10 minutes).
+type ReauthResponse struct {
+	URL       string    `json:"url"`
+	ExpiresAt time.Time `json:"expiresAt"`
 }
 
 // DecideRequest is the body of POST /v1/decide.

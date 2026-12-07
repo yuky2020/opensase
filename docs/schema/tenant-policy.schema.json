@@ -126,6 +126,12 @@
                   "minimum": 1,
                   "maximum": 4294967295
                 }
+              },
+              "authMaxAge": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2592000,
+                "description": "Seconds since the last identity provider sign-in (ADR-0048); 0 = no condition, otherwise at least 300; allow rules only"
               }
             },
             "additionalProperties": false

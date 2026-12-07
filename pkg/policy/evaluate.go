@@ -77,6 +77,7 @@ type Compiled struct {
 	blockResponse  string
 	defaultAction  Action
 	lockdown       bool
+	authAt         time.Time // Snapshot.AuthAt (ADR-0048)
 	tenantRules    []compiledRule
 	userRules      []compiledRule // empty when !AllowUserRules
 	apps           map[string]compiledApp
@@ -125,10 +126,12 @@ type compiledRule struct {
 	apps       []string
 	networks   []NetworkType
 	prefixes   []netip.Prefix
-	ports      []PortRange // normalized: To >= From
-	domainIDs  []int32     // sorted pattern IDs; nil = any domain
-	countries  []string    // sorted ISO 3166-1 alpha-2 codes (ADR-0044)
-	asns       []uint32    // sorted
+	ports      []PortRange   // normalized: To >= From
+	domainIDs  []int32       // sorted pattern IDs; nil = any domain
+	countries  []string      // sorted ISO 3166-1 alpha-2 codes (ADR-0044)
+	asns       []uint32      // sorted
+	authMaxAge time.Duration // ADR-0048; 0 = no condition
+	stepUpID   string        // StepUpPrefix + id, precomputed so Evaluate does not allocate
 }
 
 // geo reports whether the rule has destination country or ASN conditions (ADR-0044).
@@ -208,6 +211,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 		version:       s.Version,
 		defaultAction: fw.DefaultAction,
 		lockdown:      fw.Lockdown,
+		authAt:        s.AuthAt,
 		apps:          make(map[string]compiledApp, len(fw.Apps)),
 		ruleDomains:   domainIndex{exact: map[string]int32{}, suffix: map[string]int32{}},
 	}
@@ -513,8 +517,24 @@ func (c *Compiled) compileRule(r *Rule, field string) (compiledRule, error) {
 		slices.Sort(cr.asns)
 		cr.asns = slices.Compact(cr.asns)
 	}
+	if m.AuthMaxAge != 0 {
+		if m.AuthMaxAge < minAuthMaxAge || m.AuthMaxAge > maxAuthMaxAge {
+			return compiledRule{}, verr(field+".match.authMaxAge", "must be between %d and %d seconds", minAuthMaxAge, maxAuthMaxAge)
+		}
+		if r.Action != ActionAllow {
+			return compiledRule{}, verr(field+".match.authMaxAge", "only allowed on allow rules")
+		}
+		cr.authMaxAge = time.Duration(m.AuthMaxAge) * time.Second
+		cr.stepUpID = StepUpPrefix + r.ID
+	}
 	return cr, nil
 }
+
+// Bounds of Match.AuthMaxAge in seconds (ADR-0048): 5 minutes to 30 days.
+const (
+	minAuthMaxAge = 300
+	maxAuthMaxAge = 30 * 24 * 3600
+)
 
 // Limits and syntax of the destination country and ASN conditions (ADR-0044).
 const (
@@ -761,10 +781,10 @@ func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision {
 		c.matchDomains(&fc)
 	}
 
-	if d, ok := matchRules(c.tenantRules, &fc, edgeMode, LayerTenant); ok {
+	if d, ok := c.matchRules(c.tenantRules, &fc, edgeMode, LayerTenant); ok {
 		return d
 	}
-	if d, ok := matchRules(c.userRules, &fc, edgeMode, LayerUser); ok {
+	if d, ok := c.matchRules(c.userRules, &fc, edgeMode, LayerUser); ok {
 		return d
 	}
 	if !edgeMode {
@@ -916,7 +936,7 @@ func (c *Compiled) matchDomains(fc *flowCtx) {
 	}
 }
 
-func matchRules(rules []compiledRule, fc *flowCtx, edgeMode bool, layer string) (Decision, bool) {
+func (c *Compiled) matchRules(rules []compiledRule, fc *flowCtx, edgeMode bool, layer string) (Decision, bool) {
 	for i := range rules {
 		r := &rules[i]
 		if edgeMode && r.deviceOnly {
@@ -928,10 +948,26 @@ func matchRules(rules []compiledRule, fc *flowCtx, edgeMode bool, layer string) 
 				// (ADR-0044): the device asks the Control Plane, which knows them.
 				return Decision{Action: ActionAsk, RuleID: r.id, Layer: layer, Log: r.log}, true
 			}
+			if r.authMaxAge > 0 && !c.authFresh(fc.f.Now, r.authMaxAge) {
+				// The owner must sign in again at the identity provider (ADR-0048).
+				return Decision{Action: ActionAsk, RuleID: r.stepUpID, Layer: layer, Log: true}, true
+			}
 			return Decision{Action: r.action, RuleID: r.id, Layer: layer, Log: r.log}, true
 		}
 	}
 	return Decision{}, false
+}
+
+// authFresh reports whether the owner's last sign-in (Snapshot.AuthAt) is at most maxAge
+// before now (zero now: the current time). An unknown sign-in time is never fresh.
+func (c *Compiled) authFresh(now time.Time, maxAge time.Duration) bool {
+	if c.authAt.IsZero() {
+		return false
+	}
+	if now.IsZero() {
+		now = time.Now()
+	}
+	return now.Sub(c.authAt) <= maxAge
 }
 
 func (r *compiledRule) matches(fc *flowCtx) bool {

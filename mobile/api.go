@@ -19,7 +19,9 @@ type Platform interface {
 	// Protect excludes a socket fd from the VPN (VpnService.protect). Needed for sockets the
 	// core opens itself, even though the app is also excluded via addDisallowedApplication.
 	Protect(fd int) bool
-	// OnEvent delivers asynchronous events. kind: "state","flow","stats","snapshot","error","log".
+	// OnEvent delivers asynchronous events. kind: "state","flow","stats","snapshot","error","log",
+	// "stepup" ({"ruleId":"stepup:<id>","domain":..,"app":..}: a flow needs a fresh identity
+	// provider sign-in, ADR-0048; at most one per rule every 60 s).
 	// payload is JSON (see docs/mobile-client.md, "Events").
 	OnEvent(kind string, payload string)
 }
@@ -50,6 +52,10 @@ type Platform interface {
 //	    core sends it with enrolment, with POST /v1/posture at connect, every 15 minutes and
 //	    after a change.
 //	func (e *Engine) PostureFailing() string                // JSON []string from the current snapshot
+//	func (e *Engine) StartReauth(returnTo string) (string, error)
+//	    ADR-0048: POST /v1/device/reauth; returns the identity provider URL to open in the
+//	    browser. returnTo is a loopback http URL or opensase://reauth; after sign-in the Control
+//	    Plane redirects there with ?result=ok|denied and pushes a snapshot with a new AuthAt.
 //
 //	func (e *Engine) TunnelConfig() (string, error)
 //	    JSON {"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":["100.64.0.1"],"mtu":1280}

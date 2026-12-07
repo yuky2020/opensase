@@ -78,6 +78,10 @@ type Snapshot struct {
 	// restricts failing devices, the snapshot is the restricted one: Firewall allows only
 	// DNS, the Control Plane and the remediation domains.
 	PostureFailing []string `json:"postureFailing,omitempty"`
+	// AuthAt is the time of the device owner's last identity provider sign-in (OIDC
+	// auth_time or SAML AuthnInstant), zero when unknown (ADR-0048). Rules with
+	// Match.AuthMaxAge compare against it.
+	AuthAt time.Time `json:"authAt,omitzero"`
 }
 
 // MeshGrant allows flows from matching devices of the same tenant (ADR-0034).
@@ -256,6 +260,11 @@ type Match struct {
 	// for a rule whose other conditions match, and the Control Plane decides.
 	Countries []string `json:"countries,omitempty"`
 	ASNs      []uint32 `json:"asns,omitempty"`
+	// AuthMaxAge (seconds, at least 300; 0 = no condition) requires a recent identity
+	// provider sign-in for an allow rule (ADR-0048): when the flow matches and
+	// Snapshot.AuthAt is older than AuthMaxAge, or unknown, the rule answers "ask" with
+	// RuleID "stepup:<rule id>" instead of allowing. Client and Edge evaluate it the same way.
+	AuthMaxAge int64 `json:"authMaxAge,omitempty"`
 }
 
 // PortRange is an inclusive destination port range.
@@ -327,7 +336,14 @@ type Flow struct {
 	// sent by devices are not trusted. When false, a rule with Countries or ASNs whose other
 	// conditions match evaluates to "ask".
 	GeoKnown bool `json:"-"`
+	// Now is the evaluation time for Match.AuthMaxAge (ADR-0048); zero means time.Now().
+	// Never serialized.
+	Now time.Time `json:"-"`
 }
+
+// StepUpPrefix starts Decision.RuleID when a rule answers "ask" because the owner's
+// identity provider sign-in is too old (ADR-0048): "stepup:<rule id>".
+const StepUpPrefix = "stepup:"
 
 // Decision is the result of evaluation.
 type Decision struct {

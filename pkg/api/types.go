@@ -102,6 +102,8 @@
 //	PUT  /v1/admin/tenants/{t}/exports/{id} ExportDestination -> ExportDestination (tenant admin role; audited)
 //	DELETE /v1/admin/tenants/{t}/exports/{id} -> 204 | 404 (tenant admin role; audited)
 //	POST /v1/admin/tenants/{t}/exports/{id}/test -> ExportTestResult (tenant admin role; audited)
+//	GET  /v1/admin/tenants/{t}/client-updates -> TenantClientUpdates (every tenant role; ADR-0043)
+//	PUT  /v1/admin/tenants/{t}/client-updates TenantClientUpdates -> TenantClientUpdates (tenant admin role; audited)
 //
 // Admin portal: the Control Plane serves the static Flutter web build at /admin/ (flag -portal-dir).
 //
@@ -216,6 +218,28 @@ type EdgeInfo struct {
 // priority (issue #71). Clients refresh it, so Edges added after enrolment are used too.
 type DeviceEdges struct {
 	Edges []EdgeInfo `json:"edges"`
+	// Update is the client release the tenant recommends (ADR-0043); nil when the Control
+	// Plane has no release version to recommend (development builds).
+	Update *ClientUpdate `json:"update,omitempty"`
+}
+
+// ClientUpdate tells a device which client release to run (ADR-0043). Apps compare Version
+// with their own version and show a notice when it is newer; the Windows service can
+// install it (AutoUpdate).
+type ClientUpdate struct {
+	Version    string `json:"version"`              // semver without "v", e.g. "1.1.0"
+	ReleaseURL string `json:"releaseUrl"`           // base URL of the release files, ends with "/"
+	AutoUpdate string `json:"autoUpdate,omitempty"` // "" or "off" | "HH:MM-HH:MM" (device local time)
+}
+
+// TenantClientUpdates is the body of GET and PUT /v1/admin/tenants/{t}/client-updates
+// (ADR-0043). RecommendedVersion "" means the Control Plane's own version.
+// EffectiveVersion and ReleaseURL are filled in by GET and ignored by PUT.
+type TenantClientUpdates struct {
+	RecommendedVersion string `json:"recommendedVersion"`
+	AutoUpdate         string `json:"autoUpdate"` // "off" (default) or "HH:MM-HH:MM"
+	EffectiveVersion   string `json:"effectiveVersion,omitempty"`
+	ReleaseURL         string `json:"releaseUrl,omitempty"`
 }
 
 // SigningKey is a public key that verifies policy snapshot signatures.

@@ -1,0 +1,54 @@
+package mobile
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"strings"
+
+	"github.com/yuky2020/opensase/pkg/api"
+)
+
+// Branch sites and the active/standby connector pair (ADR-0041). These methods are Go-only:
+// their parameter types (func, context.Context) keep them out of the gomobile binding, so
+// the contract in api.go is unchanged. cmd/opensase-client uses them in gateway mode.
+
+// SetEnrollRequestHook sets a function that edits the enrolment request just before Enroll
+// sends it, e.g. to set api.EnrollRequest.Site. nil clears it. Go-only.
+func (e *Engine) SetEnrollRequestHook(fn func(*api.EnrollRequest)) {
+	if fn == nil {
+		e.enrollHook.Store(nil)
+		return
+	}
+	e.enrollHook.Store(&fn)
+}
+
+// ClaimSiteActive tells the Control Plane that this Branch Connector became the VRRP master
+// of site (ID or name) and must hold the site's routes (POST /v1/site/active, mTLS). It
+// returns the site's state after the claim. When the Control Plane kept another connector
+// active (anti-flap window), it returns that state with an error. An error from a non-2xx
+// answer implements HTTPStatus() int. Go-only.
+func (e *Engine) ClaimSiteActive(ctx context.Context, site string) (api.SiteActiveResponse, error) {
+	id := e.en.Load()
+	if id == nil {
+		return api.SiteActiveResponse{}, errors.New("mobile: not enrolled")
+	}
+	site = strings.TrimSpace(site)
+	if site == "" {
+		return api.SiteActiveResponse{}, errors.New("mobile: claim site: site is required")
+	}
+	var resp api.SiteActiveResponse
+	if _, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/site/active"), nil,
+		&api.SiteActiveRequest{SiteID: site}, &resp); err != nil {
+		return api.SiteActiveResponse{}, fmt.Errorf("mobile: claim site: %w", err)
+	}
+	if resp.Active != id.resp.DeviceID {
+		return resp, fmt.Errorf("mobile: claim site: refused, the active connector is still %q", resp.Active)
+	}
+	return resp, nil
+}
+
+// HTTPStatus returns the status code of the non-2xx answer, so callers outside the package
+// can tell permanent (4xx) from temporary failures with errors.As.
+func (e *httpError) HTTPStatus() int { return e.Status }

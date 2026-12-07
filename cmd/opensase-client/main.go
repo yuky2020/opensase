@@ -8,6 +8,13 @@
 // from -key (deprecated: visible in ps and docker inspect).
 //
 // Without -routes it only prints the ip commands needed to route traffic into the tunnel.
+//
+// A Branch Connector joins a site at enrolment with -site NAME (ADR-0041). With -site-claim
+// it records the site in the state directory, and keepalived's notify_master script runs
+//
+//	opensase-client site-active -state /var/lib/opensase-client
+//
+// to claim the site's routes for this connector when it becomes the VRRP master.
 package main
 
 import (
@@ -29,6 +36,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/mobile"
+	"github.com/yuky2020/opensase/pkg/api"
 )
 
 // envProvisioningKey holds the provisioning key; it is removed from the environment after
@@ -39,15 +47,28 @@ type options struct {
 	state, control, key, keyFile, name, ca, network, tunName string
 	gateway                                                  string
 	geneveListen, geneveCIDRs, healthListen                  string
+	site                                                     string
 	enroll, routes, verbose, renewNow                        bool
 	gatewayRouted                                            bool
 	killSwitch                                               bool
+	siteClaim                                                bool
 	statusEvery                                              time.Duration
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == siteActiveCmd {
+		log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+		if err := runSiteActive(os.Args[2:], os.Stdout, log); err != nil {
+			if errors.Is(err, flag.ErrHelp) {
+				os.Exit(2)
+			}
+			log.Error("opensase-client site-active failed", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	var o options
-	flag.StringVar(&o.state, "state", "/var/lib/opensase-client", "state directory (keys, certificate, cached snapshot)")
+	flag.StringVar(&o.state, "state", defaultStateDir, "state directory (keys, certificate, cached snapshot)")
 	flag.StringVar(&o.control, "control", "", "Control Plane URL, e.g. https://cp:8443 (optionally #sha256=<CA fingerprint>)")
 	flag.StringVar(&o.key, "key", "", "provisioning key (deprecated: visible in ps; use -key-file or $"+envProvisioningKey+")")
 	flag.StringVar(&o.keyFile, "key-file", "", "file containing the provisioning key (used with -enroll)")
@@ -64,6 +85,8 @@ func main() {
 	flag.StringVar(&o.geneveListen, "geneve-listen", "", "GENEVE ingress listen address, e.g. :6081 (requires -gateway)")
 	flag.StringVar(&o.geneveCIDRs, "geneve-cidrs", "", "GENEVE ingress subnets, comma-separated IPv4 prefixes (requires -geneve-listen; must be within -gateway)")
 	flag.StringVar(&o.healthListen, "health-listen", "", "HTTP health check listen address, e.g. :8080 (requires -gateway)")
+	flag.StringVar(&o.site, "site", "", "Branch Connector site (ID or name) joined at enrolment (ADR-0041; requires -gateway)")
+	flag.BoolVar(&o.siteClaim, "site-claim", false, "record -site so that 'opensase-client "+siteActiveCmd+"' (keepalived notify_master) can claim the site's routes (requires -site)")
 	flag.BoolVar(&o.verbose, "v", false, "debug logging")
 	flag.DurationVar(&o.statusEvery, "status-every", 30*time.Second, "print status JSON at this interval (0 = never)")
 	flag.Parse()
@@ -122,11 +145,17 @@ func (p stubPlatform) OnEvent(kind, payload string) {
 }
 
 func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Prefix, err error) {
-	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.geneveCIDRs != "" || o.healthListen != "") {
-		return nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed) is only supported on Linux")
+	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.geneveCIDRs != "" || o.healthListen != "" || o.site != "" || o.siteClaim) {
+		return nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed, -site) is only supported on Linux")
 	}
 	if o.gatewayRouted && o.gateway == "" {
 		return nil, nil, errors.New("-gateway-routed requires -gateway")
+	}
+	if o.site != "" && o.gateway == "" {
+		return nil, nil, errors.New("-site requires -gateway")
+	}
+	if o.siteClaim && o.site == "" {
+		return nil, nil, errors.New("-site-claim requires -site")
 	}
 	if o.geneveListen != "" && o.gateway == "" {
 		return nil, nil, errors.New("-geneve-listen requires -gateway")
@@ -164,7 +193,7 @@ func run(o options, log *slog.Logger) error {
 	if o.gateway != "" {
 		o.routes = true
 		if o.gatewayRouted {
-			log.Warn("routed mode active: Control Plane must authorise the CIDRs (opensasectl device-routes) or the Edge drops the traffic")
+			log.Warn("routed mode active: Control Plane must authorise the CIDRs (a routed site, or opensasectl device-routes) or the Edge drops the traffic")
 		}
 	}
 	if err := os.MkdirAll(o.state, 0o700); err != nil {
@@ -190,6 +219,16 @@ func run(o options, log *slog.Logger) error {
 		return err
 	}
 	eng.SetLogHandler(log.Handler())
+	if o.site != "" {
+		site := strings.TrimSpace(o.site)
+		eng.SetEnrollRequestHook(func(r *api.EnrollRequest) { r.Site = site })
+		if eng.IsEnrolled() {
+			log.Info("already enrolled: -site is used only at enrolment; change site connectors with opensasectl site set", "site", site)
+		}
+	}
+	if err := writeSiteClaim(o.state, siteClaimValue(o)); err != nil {
+		return fmt.Errorf("site claim: %w", err)
+	}
 
 	if !eng.IsEnrolled() {
 		key, src, err := provisioningKey(o, os.Getenv, os.ReadFile)

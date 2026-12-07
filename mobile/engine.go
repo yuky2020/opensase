@@ -113,6 +113,9 @@ type Engine struct {
 	localAddrs atomic.Pointer[[]netip.Addr]
 	socketMark atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
 
+	// enrollHook edits the enrolment request before it is sent (SetEnrollRequestHook).
+	enrollHook atomic.Pointer[func(*api.EnrollRequest)]
+
 	// Options for tests and the headless Linux client.
 	flowInterval           time.Duration
 	pollWait               int // seconds
@@ -288,6 +291,9 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 		Platform:        platformName(),
 		CSRPEM:          string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})),
 		Posture:         e.getPosture(),
+	}
+	if h := e.enrollHook.Load(); h != nil {
+		(*h)(&req)
 	}
 	client := &http.Client{Transport: pqTransport(tlsCfg, e.protect, e.hosts, false), Timeout: 30 * time.Second}
 	defer client.CloseIdleConnections()

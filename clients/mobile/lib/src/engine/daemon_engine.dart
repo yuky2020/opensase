@@ -189,6 +189,30 @@ class DaemonEngine implements Engine {
   Future<String?> takeEnrollLink() async => null;
 
   @override
+  Future<String> startReauth(String returnTo) async {
+    final resp = await transport.request('POST', '/v1/reauth', body: jsonEncode({'returnTo': returnTo}));
+    if (resp.statusCode != 200) {
+      String msg = 'Re-authentication failed (HTTP ${resp.statusCode})';
+      try {
+        final errMap = jsonDecode(resp.body) as Map<String, dynamic>;
+        if (errMap['error'] is String && (errMap['error'] as String).isNotEmpty) {
+          msg = errMap['error'] as String;
+        }
+      } catch (_) {}
+      throw EngineException(msg);
+    }
+    final map = jsonDecode(resp.body) as Map<String, dynamic>;
+    final url = map['url'] as String? ?? '';
+    if (url.isEmpty) {
+      throw const EngineException('Re-authentication returned an empty URL');
+    }
+    return url;
+  }
+
+  @override
+  Future<String?> takeReauthLink() async => null;
+
+  @override
   Future<void> setConnectOnBoot(bool enabled) async {}
 
   @override

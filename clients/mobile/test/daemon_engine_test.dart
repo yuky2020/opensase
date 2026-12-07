@@ -235,5 +235,27 @@ void main() {
         throwsA(isA<EngineException>().having((e) => e.message, 'message', 'Could not open the browser')),
       );
     }, skip: !Platform.isLinux);
+
+    test('startReauth calls POST /v1/reauth and maps errors', () async {
+      final transport = FakeTransport();
+      transport.responses['POST /v1/reauth'] = const DaemonResponse(
+        200,
+        '{"url":"https://cp.example.com/v1/device/reauth/start?id=abc"}',
+      );
+      final engine = DaemonEngine(transport);
+
+      final url = await engine.startReauth('http://127.0.0.1:53111/callback');
+      expect(url, 'https://cp.example.com/v1/device/reauth/start?id=abc');
+      final call = transport.calls.single;
+      expect(call.method, 'POST');
+      expect(call.path, '/v1/reauth');
+      expect(call.body, '{"returnTo":"http://127.0.0.1:53111/callback"}');
+
+      transport.responses['POST /v1/reauth'] = const DaemonResponse(409, '{"error":"no identity provider"}');
+      await expectLater(
+        () => engine.startReauth('http://127.0.0.1:53111/callback'),
+        throwsA(isA<EngineException>().having((e) => e.message, 'message', 'no identity provider')),
+      );
+    });
   });
 }

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -159,8 +160,23 @@ type AuthRequest struct {
 	Verifier string
 }
 
+// AuthOptions carries optional OpenID Connect authorization request parameters (ADR-0048).
+type AuthOptions struct {
+	Prompt string // e.g. "login" to force interactive re-authentication
+	MaxAge *int   // nil = omitted; non-nil sends max_age=<seconds> (0 forces fresh auth)
+}
+
 // AuthCodeURL constructs the authorization code flow URL with PKCE (S256).
 func (p *Provider) AuthCodeURL() (AuthRequest, error) {
+	return p.AuthCodeURLWithOptions(AuthOptions{})
+}
+
+// AuthCodeURLWithOptions constructs the authorization code flow URL with PKCE (S256)
+// and optional OIDC parameters such as prompt and max_age.
+func (p *Provider) AuthCodeURLWithOptions(opts AuthOptions) (AuthRequest, error) {
+	if opts.MaxAge != nil && *opts.MaxAge < 0 {
+		return AuthRequest{}, errors.New("max_age must not be negative")
+	}
 	genRandom := func() (string, error) {
 		b := make([]byte, 32)
 		if _, err := io.ReadFull(rand.Reader, b); err != nil {
@@ -212,6 +228,12 @@ func (p *Provider) AuthCodeURL() (AuthRequest, error) {
 	q.Set("nonce", nonce)
 	q.Set("code_challenge", codeChallenge)
 	q.Set("code_challenge_method", "S256")
+	if opts.Prompt != "" {
+		q.Set("prompt", opts.Prompt)
+	}
+	if opts.MaxAge != nil {
+		q.Set("max_age", strconv.Itoa(*opts.MaxAge))
+	}
 	u.RawQuery = q.Encode()
 
 	return AuthRequest{
@@ -224,12 +246,14 @@ func (p *Provider) AuthCodeURL() (AuthRequest, error) {
 
 // Claims represents claims parsed and verified from an ID token.
 type Claims struct {
-	Subject string
-	Email   string
-	Name    string
-	Groups  []string
-	Expiry  time.Time
-	Raw     map[string]any
+	Subject  string
+	Email    string
+	Name     string
+	Groups   []string
+	IssuedAt time.Time
+	AuthTime time.Time // zero when the ID token omitted auth_time (ADR-0048)
+	Expiry   time.Time
+	Raw      map[string]any
 }
 
 // Exchange exchanges an authorization code and PKCE verifier for an ID token and verifies it.

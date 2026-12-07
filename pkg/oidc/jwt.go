@@ -338,6 +338,18 @@ func (p *Provider) VerifyIDToken(ctx context.Context, raw, nonce string) (*Claim
 		return nil, errors.New("iat is too far in the future")
 	}
 
+	var authTime time.Time
+	if rawAuthTime, present := rawClaims["auth_time"]; present && rawAuthTime != nil {
+		at, ok := getNumericDate(rawAuthTime)
+		if !ok {
+			return nil, errors.New("invalid auth_time claim")
+		}
+		if at.After(now.Add(5*time.Minute + clockSkew)) {
+			return nil, errors.New("auth_time is too far in the future")
+		}
+		authTime = at.UTC()
+	}
+
 	// The nonce is mandatory: this relying party always sends one, so an empty expected
 	// nonce is a caller bug and must not turn the replay check off.
 	if nonce == "" {
@@ -362,11 +374,13 @@ func (p *Provider) VerifyIDToken(ctx context.Context, raw, nonce string) (*Claim
 	name, _ := rawClaims["name"].(string)
 
 	return &Claims{
-		Subject: sub,
-		Email:   email,
-		Name:    name,
-		Groups:  groups,
-		Expiry:  expTime,
-		Raw:     rawClaims,
+		Subject:  sub,
+		Email:    email,
+		Name:     name,
+		Groups:   groups,
+		IssuedAt: iatTime.UTC(),
+		AuthTime: authTime,
+		Expiry:   expTime,
+		Raw:      rawClaims,
 	}, nil
 }

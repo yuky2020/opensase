@@ -51,6 +51,10 @@ type fakeEngine struct {
 	postureCalls int
 	lastPosture  string
 	postureErr   error
+	reauthCalls  int
+	lastReturnTo string
+	reauthURL    string
+	reauthErr    error
 }
 
 func (f *fakeEngine) IsEnrolled() bool {
@@ -135,6 +139,20 @@ func (f *fakeEngine) SetPosture(postureJSON string) error {
 }
 
 func (f *fakeEngine) SetSocketMark(uint32) {}
+
+func (f *fakeEngine) StartReauth(returnTo string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.reauthCalls++
+	f.lastReturnTo = returnTo
+	if f.reauthErr != nil {
+		return "", f.reauthErr
+	}
+	if f.reauthURL != "" {
+		return f.reauthURL, nil
+	}
+	return "https://cp.example.com/v1/device/reauth/start?id=req-1", nil
+}
 
 type fakeNetManager struct {
 	mu          sync.Mutex
@@ -648,5 +666,109 @@ func TestDaemonPosture(t *testing.T) {
 	}
 	if eng.postureCalls <= callsAfterEnroll {
 		t.Fatalf("expected SetPosture call before Start, got %d calls total", eng.postureCalls)
+	}
+}
+
+func TestDaemonReauth(t *testing.T) {
+	tests := []struct {
+		name         string
+		host         string
+		allowAdmin   bool
+		body         string
+		reauthURL    string
+		reauthErr    error
+		wantStatus   int
+		wantURL      string
+		wantReturnTo string
+	}{
+		{
+			name:         "success for non-admin local user",
+			host:         "localhost",
+			allowAdmin:   false,
+			body:         `{"returnTo":"http://127.0.0.1:53111/callback"}`,
+			reauthURL:    "https://cp.example.com/v1/device/reauth/start?id=abc",
+			wantStatus:   http.StatusOK,
+			wantURL:      "https://cp.example.com/v1/device/reauth/start?id=abc",
+			wantReturnTo: "http://127.0.0.1:53111/callback",
+		},
+		{
+			name:       "empty returnTo rejected",
+			host:       "localhost",
+			body:       `{"returnTo":""}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "unknown field rejected",
+			host:       "localhost",
+			body:       `{"returnTo":"http://127.0.0.1:53111/cb","extra":1}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "bad host header rejected",
+			host:       "evil.example",
+			body:       `{"returnTo":"http://127.0.0.1:53111/cb"}`,
+			wantStatus: http.StatusForbidden,
+		},
+		{
+			name:       "oversized body rejected",
+			host:       "localhost",
+			body:       `{"returnTo":"` + strings.Repeat("a", maxRequestBodySize+10) + `"}`,
+			wantStatus: http.StatusRequestEntityTooLarge,
+		},
+		{
+			name:       "not enrolled maps to 400",
+			host:       "localhost",
+			body:       `{"returnTo":"http://127.0.0.1:53111/cb"}`,
+			reauthErr:  fmt.Errorf("mobile: not enrolled"),
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "409 conflict propagated",
+			host:       "localhost",
+			body:       `{"returnTo":"http://127.0.0.1:53111/cb"}`,
+			reauthErr:  fmt.Errorf("mobile: start reauth: http 409: no idp"),
+			wantStatus: http.StatusConflict,
+		},
+		{
+			name:       "429 rate limit propagated",
+			host:       "localhost",
+			body:       `{"returnTo":"http://127.0.0.1:53111/cb"}`,
+			reauthErr:  fmt.Errorf("mobile: start reauth: http 429: rate limit"),
+			wantStatus: http.StatusTooManyRequests,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			eng := &fakeEngine{
+				enrolled:  true,
+				reauthURL: tc.reauthURL,
+				reauthErr: tc.reauthErr,
+			}
+			d := setupTestDaemon(t, eng, nil)
+			req := httptest.NewRequest(http.MethodPost, "http://localhost/v1/reauth", strings.NewReader(tc.body))
+			req.Host = tc.host
+			req = req.WithContext(withAdminOpAllowed(req.Context(), tc.allowAdmin))
+			w := httptest.NewRecorder()
+			d.Handler().ServeHTTP(w, req)
+
+			if w.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body: %s", w.Code, tc.wantStatus, w.Body.String())
+			}
+			if tc.wantStatus == http.StatusOK {
+				var resp struct {
+					URL string `json:"url"`
+				}
+				if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+					t.Fatalf("decode response: %v", err)
+				}
+				if resp.URL != tc.wantURL {
+					t.Fatalf("url = %q, want %q", resp.URL, tc.wantURL)
+				}
+				if eng.lastReturnTo != tc.wantReturnTo {
+					t.Fatalf("engine returnTo = %q, want %q", eng.lastReturnTo, tc.wantReturnTo)
+				}
+			}
+		})
 	}
 }

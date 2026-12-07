@@ -679,4 +679,91 @@ func TestOIDC(t *testing.T) {
 			t.Errorf("subject mismatch: %s", claims.Subject)
 		}
 	})
+
+	t.Run("AuthCodeURLWithOptions prompt and max_age", func(t *testing.T) {
+		zero := 0
+		neg := -1
+		tests := []struct {
+			name       string
+			opts       AuthOptions
+			wantPrompt string
+			wantMaxAge string
+			wantErr    bool
+		}{
+			{name: "empty options", opts: AuthOptions{}},
+			{name: "forced login max_age 0", opts: AuthOptions{Prompt: "login", MaxAge: &zero}, wantPrompt: "login", wantMaxAge: "0"},
+			{name: "negative max_age rejected", opts: AuthOptions{MaxAge: &neg}, wantErr: true},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				req, err := provider.AuthCodeURLWithOptions(tc.opts)
+				if tc.wantErr {
+					if err == nil {
+						t.Fatalf("expected error, got nil")
+					}
+					return
+				}
+				if err != nil {
+					t.Fatalf("AuthCodeURLWithOptions: %v", err)
+				}
+				u, err := url.Parse(req.URL)
+				if err != nil {
+					t.Fatalf("parse URL: %v", err)
+				}
+				q := u.Query()
+				if got := q.Get("prompt"); got != tc.wantPrompt {
+					t.Errorf("prompt = %q, want %q", got, tc.wantPrompt)
+				}
+				if got := q.Get("max_age"); got != tc.wantMaxAge {
+					t.Errorf("max_age = %q, want %q", got, tc.wantMaxAge)
+				}
+			})
+		}
+	})
+
+	t.Run("auth_time and iat claims", func(t *testing.T) {
+		now := time.Now().UTC().Truncate(time.Second)
+		authAt := now.Add(-2 * time.Minute)
+
+		c := baseValidClaims(now, "nonce-auth-time")
+		c["auth_time"] = authAt.Unix()
+		tok := signRS256(t, rsaKey, rsaKid, c)
+		claims, err := provider.VerifyIDToken(ctx, tok, "nonce-auth-time")
+		if err != nil {
+			t.Fatalf("VerifyIDToken with auth_time: %v", err)
+		}
+		if !claims.AuthTime.Equal(authAt) {
+			t.Errorf("AuthTime = %v, want %v", claims.AuthTime, authAt)
+		}
+		if !claims.IssuedAt.Equal(now) {
+			t.Errorf("IssuedAt = %v, want %v", claims.IssuedAt, now)
+		}
+
+		// Missing auth_time leaves AuthTime zero while IssuedAt is populated.
+		cNoAuth := baseValidClaims(now, "nonce-no-auth-time")
+		tokNoAuth := signRS256(t, rsaKey, rsaKid, cNoAuth)
+		claimsNoAuth, err := provider.VerifyIDToken(ctx, tokNoAuth, "nonce-no-auth-time")
+		if err != nil {
+			t.Fatalf("VerifyIDToken without auth_time: %v", err)
+		}
+		if !claimsNoAuth.AuthTime.IsZero() {
+			t.Errorf("AuthTime = %v, want zero", claimsNoAuth.AuthTime)
+		}
+		if !claimsNoAuth.IssuedAt.Equal(now) {
+			t.Errorf("IssuedAt = %v, want %v", claimsNoAuth.IssuedAt, now)
+		}
+
+		// Invalid type and future auth_time are rejected.
+		cBadType := baseValidClaims(now, "nonce-bad-auth-type")
+		cBadType["auth_time"] = "not-a-number"
+		if _, err := provider.VerifyIDToken(ctx, signRS256(t, rsaKey, rsaKid, cBadType), "nonce-bad-auth-type"); err == nil {
+			t.Errorf("expected error for string auth_time")
+		}
+
+		cFuture := baseValidClaims(now, "nonce-future-auth-time")
+		cFuture["auth_time"] = now.Add(15 * time.Minute).Unix()
+		if _, err := provider.VerifyIDToken(ctx, signRS256(t, rsaKey, rsaKid, cFuture), "nonce-future-auth-time"); err == nil {
+			t.Errorf("expected error for future auth_time")
+		}
+	})
 }

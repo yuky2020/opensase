@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../contracts/engine_types.dart';
 import '../data/core_state.dart';
+import '../data/desktop_sso.dart';
 import '../data/update_notice.dart';
 import '../engine/engine.dart';
 import '../platform_info.dart';
@@ -22,6 +23,13 @@ class HomeScreen extends ConsumerWidget {
     final currentVersion = ref.watch(appVersionProvider);
     final update = s.vpn.update;
     final l = context.l10n;
+    ref.listen(coreProvider.select((state) => state.reauthNotice), (prev, next) {
+      if (next == null || prev?.seq == next.seq) return;
+      final msg = next.result == 'ok' ? l.stepUpSignedIn : l.stepUpDenied;
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(msg)));
+    });
     final topBlocked = ([
       ...s.stats.where((a) => a.blocked > 0),
     ]..sort((a, b) => b.blocked.compareTo(a.blocked))).take(5).toList();
@@ -30,6 +38,7 @@ class HomeScreen extends ConsumerWidget {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          for (final prompt in s.stepUpPrompts) _StepUpCard(key: ValueKey('stepup_${prompt.ruleId}'), prompt: prompt),
           if (update != null && updateAvailable(currentVersion, update.version)) _UpdateNoticeCard(update: update),
           _ConnectToggle(state: s),
           const SizedBox(height: 16),
@@ -460,6 +469,112 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
                       onPressed: downloadUrl.isEmpty ? null : () => _openDownload(downloadUrl),
                       child: Text(l.updateDownload),
                     ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StepUpCard extends ConsumerStatefulWidget {
+  const _StepUpCard({super.key, required this.prompt});
+  final StepUpPrompt prompt;
+
+  @override
+  ConsumerState<_StepUpCard> createState() => _StepUpCardState();
+}
+
+class _StepUpCardState extends ConsumerState<_StepUpCard> {
+  bool _busy = false;
+  Completer<void>? _cancelDesktopReauth;
+
+  @override
+  void dispose() {
+    if (_cancelDesktopReauth != null && !_cancelDesktopReauth!.isCompleted) {
+      _cancelDesktopReauth!.complete();
+    }
+    super.dispose();
+  }
+
+  Future<void> _signIn() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final engine = ref.read(engineProvider);
+    try {
+      if (isDesktop) {
+        final cancel = Completer<void>();
+        _cancelDesktopReauth = cancel;
+        final result = await desktopReauth(
+          startReauth: engine.startReauth,
+          openUrl: engine.openBrowser,
+          cancel: cancel.future,
+        );
+        if (mounted && result != null) {
+          ref.read(coreProvider.notifier).handleReauthResult(result);
+        }
+      } else {
+        final url = await engine.startReauth('opensase://reauth');
+        await engine.openBrowser(url);
+      }
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(context.l10n.msgError('$e'))));
+      }
+    } finally {
+      _cancelDesktopReauth = null;
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final target = widget.prompt.domain.isNotEmpty
+        ? widget.prompt.domain
+        : (widget.prompt.app.isNotEmpty ? appLabel(ref, context, widget.prompt.app) : l.stepUpDefaultTarget);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        color: scheme.tertiaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.lock_clock, color: scheme.onTertiaryContainer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l.stepUpPrompt(target),
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onTertiaryContainer),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    key: Key('stepup_dismiss_${widget.prompt.ruleId}'),
+                    onPressed: () => ref.read(coreProvider.notifier).dismissStepUp(widget.prompt.ruleId),
+                    child: Text(l.updateDismiss),
+                  ),
+                  FilledButton(
+                    key: Key('stepup_sign_in_${widget.prompt.ruleId}'),
+                    onPressed: _busy ? null : _signIn,
+                    child: Text(l.stepUpSignIn),
+                  ),
                 ],
               ),
             ],

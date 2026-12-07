@@ -135,6 +135,8 @@ class EngineChannel(
             }
             "saveFile" -> activity.saveFile(call.arg("fileName")!!, call.arg("content")!!)
             "takeEnrollLink" -> activity.takeEnrollLink()
+            "startReauth" -> io { e.startReauth(call.arg<String>("returnTo")!!) }
+            "takeReauthLink" -> activity.takeReauthLink()
             "setConnectOnBoot" -> {
                 graph.prefs.connectOnBoot = call.arg<Boolean>("enabled") ?: true
                 null
@@ -157,6 +159,9 @@ class EngineChannel(
             },
             scope.launch {
                 activity.enrollLinks.collect { link -> sink.success(mapOf("kind" to "enrollLink", "payload" to link)) }
+            },
+            scope.launch {
+                activity.reauthLinks.collect { link -> sink.success(mapOf("kind" to "reauthLink", "payload" to link)) }
             },
             scope.launch {
                 graph.vpnState.collect { st -> sink.success(mapOf("kind" to "vpn", "payload" to vpnJson(st))) }

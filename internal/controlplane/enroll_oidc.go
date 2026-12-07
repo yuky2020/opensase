@@ -29,6 +29,9 @@ import (
 const (
 	enrollGrantTTL = 5 * time.Minute
 	appReturnURL   = "opensase://enroll" // Android app link
+	// enrollOIDCMaxAge requests auth_time from OIDC providers during enrolment (OIDC Core
+	// §3.1.2.1) without forcing an unnecessary login prompt for active sessions.
+	enrollOIDCMaxAge = 30 * 24 * 3600
 )
 
 // validReturnTo accepts http://127.0.0.1:PORT/..., http://[::1]:PORT/..., http://localhost:PORT/...
@@ -37,6 +40,12 @@ func validReturnTo(s string) bool {
 	if s == appReturnURL || strings.HasPrefix(s, appReturnURL+"?") {
 		return true
 	}
+	return validLoopbackReturnTo(s)
+}
+
+// validLoopbackReturnTo accepts an RFC 8252 loopback HTTP URL with an explicit port and no
+// credentials, query or fragment.
+func validLoopbackReturnTo(s string) bool {
 	u, err := url.Parse(s)
 	if err != nil || u.Scheme != "http" || u.User != nil || u.Port() == "" || u.RawQuery != "" || u.Fragment != "" {
 		return false
@@ -84,7 +93,8 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 		writeOIDCErrorPage(w, http.StatusBadGateway, "Sign-in Error", "Failed to connect to the identity provider.")
 		return
 	}
-	authReq, err := prov.AuthCodeURL()
+	maxAge := enrollOIDCMaxAge
+	authReq, err := prov.AuthCodeURLWithOptions(oidc.AuthOptions{MaxAge: &maxAge})
 	if err != nil {
 		s.internalErr(w, r, "oidc auth code url", err)
 		return
@@ -107,13 +117,18 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 
 // finishEnrollOIDC handles the identity provider callback of a device enrolment.
 func (s *Server) finishEnrollOIDC(w http.ResponseWriter, r *http.Request, pending store.OIDCPending, claims *oidc.Claims) {
-	s.finishEnrollSSO(w, r, pending.TenantID, pending.ReturnTo, pending.ClientState, "oidc.enroll", claims.Subject, claims.Email, claims.Name, claims.Groups, "")
+	authAt := claims.AuthTime
+	if authAt.IsZero() {
+		authAt = claims.IssuedAt
+	}
+	s.finishEnrollSSO(w, r, pending.TenantID, pending.ReturnTo, pending.ClientState, "oidc.enroll", claims.Subject, claims.Email, claims.Name, claims.Groups, authAt, "")
 }
 
 // finishEnrollSSO completes an IdP-authenticated device enrolment (OIDC or SAML): upserts
 // the user, updates their groups, mints a single-use provisioning key valid for
-// enrollGrantTTL, records the audit entry, and redirects to returnTo.
-func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantID, returnTo, clientState, method, subject, rawEmail, name string, rawGroups []string, auditExtra string) {
+// enrollGrantTTL (carrying the IdP sign-in time authAt for ADR-0048), records the audit
+// entry, and redirects to returnTo.
+func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantID, returnTo, clientState, method, subject, rawEmail, name string, rawGroups []string, authAt time.Time, auditExtra string) {
 	ctx := r.Context()
 	email := strings.TrimSpace(rawEmail)
 	if email == "" {
@@ -150,8 +165,17 @@ func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantI
 	key := provisioningKeyPrefix + base64.RawURLEncoding.EncodeToString(raw)
 	clear(raw)
 	hash := sha256.Sum256([]byte(key))
-	if err := s.cfg.Store.CreateProvisioningKey(ctx, store.ProvisioningKey{Hash: hash[:], TenantID: tenantID, UserID: u.ID, MaxUses: 1,
-		ExpiresAt: s.now().Add(enrollGrantTTL).UTC().Truncate(time.Second)}); err != nil {
+	if !authAt.IsZero() {
+		authAt = authAt.UTC().Truncate(time.Second)
+	}
+	if err := s.cfg.Store.CreateProvisioningKey(ctx, store.ProvisioningKey{
+		Hash:      hash[:],
+		TenantID:  tenantID,
+		UserID:    u.ID,
+		MaxUses:   1,
+		ExpiresAt: s.now().Add(enrollGrantTTL).UTC().Truncate(time.Second),
+		AuthAt:    authAt,
+	}); err != nil {
 		s.internalErr(w, r, "enrolment key", err)
 		return
 	}

@@ -13,6 +13,10 @@ class PolicyIssue {
   String toString() => '$field: $message';
 }
 
+/// Bounds of Match.authMaxAge in seconds (ADR-0048): 5 minutes to 30 days.
+const minAuthMaxAge = 300;
+const maxAuthMaxAge = 30 * 24 * 3600;
+
 /// Client-side mirror of the Control Plane's validateTenantPolicy plus the PrivateApp rules of
 /// ADR-0013. The server stays authoritative; this only catches mistakes before the PUT.
 List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
@@ -71,6 +75,14 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
     for (var j = 0; j < m.asns.length; j++) {
       final e = asnError(m.asns[j]);
       if (e != null) add('$f.match.asns[$j]', e);
+    }
+    if (m.authMaxAge != 0) {
+      if (m.authMaxAge < minAuthMaxAge || m.authMaxAge > maxAuthMaxAge) {
+        add('$f.match.authMaxAge', 'must be between $minAuthMaxAge and $maxAuthMaxAge seconds');
+      }
+      if (r.action != Verdicts.allow) {
+        add('$f.match.authMaxAge', 'only allowed on allow rules');
+      }
     }
   }
 

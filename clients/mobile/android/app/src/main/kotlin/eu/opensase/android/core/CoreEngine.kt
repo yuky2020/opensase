@@ -24,6 +24,9 @@ interface CoreEngine {
     fun setPosture(json: String)
     fun postureFailing(): String
 
+    /** Step-up re-authentication (ADR-0048): POST /v1/device/reauth; returns URL to open. */
+    fun startReauth(returnTo: String): String
+
     /** JSON [Snapshot] or "". */
     fun snapshot(): String
 
@@ -71,5 +74,6 @@ data class CoreEvent(val kind: String, val payload: String) {
         const val SNAPSHOT = "snapshot"
         const val ERROR = "error"
         const val LOG = "log"
+        const val STEPUP = "stepup"
     }
 }

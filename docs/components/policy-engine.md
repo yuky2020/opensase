@@ -46,6 +46,14 @@ The Policy Engine defines, compiles, and evaluates all security policies across 
 - Cryptographic immutability of compiled snapshots preventing runtime tampering on compromised host file systems.
 - Sanitization of user-provided regular expressions and string matching predicates before compiler execution.
 
+## Step-up authentication
+Allow rules can require proof that the device owner signed in recently at the tenant's identity provider (ADR-0048):
+
+- **Rule condition (`Match.AuthMaxAge`):** Optional freshness window in seconds on `allow` rules, bounded between 5 minutes (`300`) and 30 days (`2592000`). Setting `AuthMaxAge` on non-`allow` rules is rejected at compilation.
+- **Recorded sign-in time (`Snapshot.AuthAt`):** The Control Plane stores per device the timestamp of the owner's last identity provider authentication (`auth_time` from OIDC ID tokens, falling back to `iat` at SSO enrollment if omitted; `AuthnInstant` from SAML assertions) and embeds it in the signed Policy Snapshot as `Snapshot.AuthAt`. Devices enrolled with static provisioning keys start with a zero `AuthAt`.
+- **Unified evaluation:** When a flow matches an `allow` rule with `AuthMaxAge > 0` and `Snapshot.AuthAt` is zero or older than `AuthMaxAge`, `Evaluate` returns `ActionAsk` with `RuleID` set to `"stepup:<rule id>"` (logged unconditionally). Both the Client and the Edge evaluate this locally against the signed snapshot without an extra round trip; neither resolves step-up asks via `/v1/decide` and both block the flow until the user re-authenticates.
+- **Re-authentication:** On the Client, a blocked step-up flow emits a rate-limited `stepup` event to prompt the user. Calling `POST /v1/device/reauth` (device mTLS, rate-limited to 6 requests per device per hour) creates a short-lived, single-use re-authentication request and returns a Control Plane start URL (`/v1/device/reauth/start?id=...`) that redirects the browser to the tenant's IdP with forced authentication (OIDC `prompt=login` and `max_age=0`, or SAML `ForceAuthn="true"`). On callback, the Control Plane verifies that the signed-in user matches the device's active owner and that the sign-in timestamp (`auth_time` / `AuthnInstant`) is within the last 10 minutes, updates `devices.auth_at`, compiles and pushes a new Policy Snapshot for that device (waking `/v1/snapshot` long-polls and Edge peer sync), audits `device.reauth`, and redirects to `ReturnTo?result=ok|denied`.
+
 ## Failure modes & HA
 - **Snapshot compilation failure**: Compiler rejects invalid policy revisions, preserves the existing active snapshot, and returns syntax and validation errors to the administrator.
 - **Corrupted or unsigned snapshot received by Edge**: Edge fails verification, drops the corrupt snapshot, continues running the last verified snapshot, and raises an alert.

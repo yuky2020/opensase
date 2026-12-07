@@ -21,13 +21,15 @@ import (
 )
 
 type fakeIDP struct {
-	server       *httptest.Server
-	privKey      *ecdsa.PrivateKey
-	mu           sync.Mutex
-	codes        map[string]fakeAuthSession
-	tamperNonce  bool
-	customGroups []string
-	customEmail  string
+	server        *httptest.Server
+	privKey       *ecdsa.PrivateKey
+	mu            sync.Mutex
+	codes         map[string]fakeAuthSession
+	tamperNonce   bool
+	customGroups  []string
+	customEmail   string
+	authTime      *int64
+	lastAuthQuery url.Values
 }
 
 type fakeAuthSession struct {
@@ -101,10 +103,21 @@ func (f *fakeIDP) handleAuth(w http.ResponseWriter, r *http.Request) {
 	code := "code-" + state
 	f.mu.Lock()
 	f.codes[code] = fakeAuthSession{challenge: challenge, nonce: nonce}
+	f.lastAuthQuery = q
 	f.mu.Unlock()
 
 	target := redirectURI + "?code=" + url.QueryEscape(code) + "&state=" + url.QueryEscape(state)
 	http.Redirect(w, r, target, http.StatusFound)
+}
+
+func (f *fakeIDP) authQuery() url.Values {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(url.Values, len(f.lastAuthQuery))
+	for k, v := range f.lastAuthQuery {
+		out[k] = append([]string(nil), v...)
+	}
+	return out
 }
 
 func (f *fakeIDP) handleToken(w http.ResponseWriter, r *http.Request) {
@@ -120,6 +133,11 @@ func (f *fakeIDP) handleToken(w http.ResponseWriter, r *http.Request) {
 	tamperNonce := f.tamperNonce
 	groups := f.customGroups
 	email := f.customEmail
+	var authTimePtr *int64
+	if f.authTime != nil {
+		v := *f.authTime
+		authTimePtr = &v
+	}
 	f.mu.Unlock()
 
 	if !ok {
@@ -155,6 +173,9 @@ func (f *fakeIDP) handleToken(w http.ResponseWriter, r *http.Request) {
 		"nonce":  nonce,
 		"email":  email,
 		"groups": groups,
+	}
+	if authTimePtr != nil {
+		claims["auth_time"] = *authTimePtr
 	}
 
 	headerJSON := []byte(`{"alg":"ES256","typ":"JWT","kid":"fake-key-1"}`)

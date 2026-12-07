@@ -766,4 +766,21 @@ class AppLocalizationsIt extends AppLocalizations {
   String updatePhaseFailed(String error) {
     return 'Aggiornamento non riuscito: $error';
   }
+
+  @override
+  String stepUpPrompt(String target) {
+    return 'Accedi di nuovo per aprire $target';
+  }
+
+  @override
+  String get stepUpSignIn => 'Accedi';
+
+  @override
+  String get stepUpSignedIn => 'Accesso effettuato';
+
+  @override
+  String get stepUpDenied => 'L\'accesso non corrisponde all\'utente di questo dispositivo';
+
+  @override
+  String get stepUpDefaultTarget => 'questa app';
 }

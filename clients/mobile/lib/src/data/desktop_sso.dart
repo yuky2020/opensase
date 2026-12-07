@@ -66,3 +66,88 @@ Future<String> desktopSsoKey({
     await server.close(force: true);
   }
 }
+
+/// Parses the `result` query parameter (`"ok"` or `"denied"`) from an `opensase://reauth`
+/// callback URI. Returns null for unrelated or malformed URIs.
+String? parseReauthResult(String raw) {
+  final uri = Uri.tryParse(raw.trim());
+  if (uri == null || uri.scheme != 'opensase' || uri.host != 'reauth') return null;
+  final res = uri.queryParameters['result'];
+  return (res == 'ok' || res == 'denied') ? res : null;
+}
+
+/// Runs the desktop step-up re-authentication flow (ADR-0048): listens on a loopback port,
+/// calls [startReauth] with `http://127.0.0.1:<port>/callback`, opens the returned URL in the
+/// browser, and resolves to `"ok"` or `"denied"` when the Control Plane redirects back (or
+/// `null` if [cancel] completes first).
+Future<String?> desktopReauth({
+  required Future<String> Function(String returnTo) startReauth,
+  required Future<void> Function(String url) openUrl,
+  Duration timeout = const Duration(minutes: 5),
+  Future<void>? cancel,
+}) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final completer = Completer<String?>();
+  StreamSubscription<HttpRequest>? sub;
+  Timer? timer;
+  try {
+    final returnTo = 'http://127.0.0.1:${server.port}/callback';
+    final startUrl = await startReauth(returnTo);
+
+    sub = server.listen((request) async {
+      try {
+        final result = request.uri.queryParameters['result'] ?? '';
+        if (request.method != 'GET' || request.uri.path != '/callback' || (result != 'ok' && result != 'denied')) {
+          request.response
+            ..statusCode = HttpStatus.badRequest
+            ..headers.contentType = ContentType.text
+            ..persistentConnection = false
+            ..write('unexpected request');
+          await request.response.close();
+          return;
+        }
+        final body = result == 'ok'
+            ? '<!doctype html><title>OpenSASE</title>'
+                  '<p>Signed in. You can close this window and return to OpenSASE.</p>'
+            : '<!doctype html><title>OpenSASE</title>'
+                  '<p>Sign-in did not match this device\'s user. You can close this window.</p>';
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.html
+          ..persistentConnection = false
+          ..write(body);
+        await request.response.close();
+        if (!completer.isCompleted) {
+          completer.complete(result);
+        }
+      } catch (_) {
+        // Ignore broken client connections; keep waiting for a valid callback.
+      }
+    });
+
+    try {
+      await openUrl(startUrl);
+    } catch (e) {
+      throw EngineException('Could not open the browser: $e');
+    }
+
+    timer = Timer(timeout, () {
+      if (!completer.isCompleted) {
+        completer.completeError(const EngineException('Sign-in not completed in time'));
+      }
+    });
+    if (cancel != null) {
+      unawaited(
+        cancel.then((_) {
+          if (!completer.isCompleted) completer.complete(null);
+        }),
+      );
+    }
+
+    return await completer.future;
+  } finally {
+    timer?.cancel();
+    await sub?.cancel();
+    await server.close(force: true);
+  }
+}

@@ -639,5 +639,14 @@
   "samlSaved": "Configurazione SAML salvata",
   "samlDeleted": "Configurazione SAML rimossa",
   "samlDeleteConfirmTitle": "Rimuovere la configurazione SAML?",
-  "samlDeleteConfirmBody": "Gli utenti non potranno più accedere o registrare dispositivi tramite SAML."
+  "samlDeleteConfirmBody": "Gli utenti non potranno più accedere o registrare dispositivi tramite SAML.",
+  "ruleAuthMaxAge": "Richiedi accesso entro",
+  "ruleAuthMaxAgeHint": "Opzionale (min 5 min)",
+  "ruleAuthMaxAgeHelp": "Lascia vuoto per non richiedere un accesso recente; minimo 5 minuti, massimo 30 giorni.",
+  "ruleAuthMaxAgeUnit": "Unità",
+  "unitMinutes": "Minuti",
+  "unitHours": "Ore",
+  "ruleAuthMaxAgeInvalid": "Inserisci un valore tra 5 minuti e 30 giorni",
+  "ruleAuthMaxAgeChipMinutes": "Accesso ≤ {n}m",
+  "ruleAuthMaxAgeChipHours": "Accesso ≤ {n}h"
 }

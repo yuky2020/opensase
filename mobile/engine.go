@@ -804,6 +804,28 @@ func (e *Engine) PostureFailing() string {
 	return string(b)
 }
 
+// StartReauth asks the Control Plane for a step-up re-authentication URL
+// (POST /v1/device/reauth, ADR-0048). returnTo is a loopback http URL or opensase://reauth.
+func (e *Engine) StartReauth(returnTo string) (string, error) {
+	id := e.en.Load()
+	if id == nil {
+		return "", errors.New("mobile: not enrolled")
+	}
+	if strings.TrimSpace(returnTo) == "" {
+		return "", errors.New("mobile: start reauth: returnTo is required")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var resp api.ReauthResponse
+	if _, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/device/reauth"), nil, &api.ReauthRequest{ReturnTo: returnTo}, &resp); err != nil {
+		return "", fmt.Errorf("mobile: start reauth: %w", err)
+	}
+	if resp.URL == "" {
+		return "", errors.New("mobile: start reauth: empty url in response")
+	}
+	return resp.URL, nil
+}
+
 // SetUserRules replaces the user's policy layer (api.UserRules JSON) via PUT /v1/self/rules.
 func (e *Engine) SetUserRules(js string) error {
 	var ur api.UserRules

@@ -61,6 +61,7 @@ class Match {
     List<String>? domains,
     List<String>? countries,
     List<int>? asns,
+    this.authMaxAge = 0,
   }) : apps = apps ?? [],
        networks = networks ?? [],
        protocols = protocols ?? [],
@@ -79,6 +80,9 @@ class Match {
   List<String> countries;
   List<int> asns;
 
+  /// Seconds (min 300, max 30 days; 0 = unset). Only valid on allow rules (ADR-0048).
+  int authMaxAge;
+
   bool get isEmpty =>
       apps.isEmpty &&
       networks.isEmpty &&
@@ -87,7 +91,8 @@ class Match {
       ports.isEmpty &&
       domains.isEmpty &&
       countries.isEmpty &&
-      asns.isEmpty;
+      asns.isEmpty &&
+      authMaxAge == 0;
 
   factory Match.fromJson(Json j) => Match(
     apps: strList(j, 'apps'),
@@ -98,6 +103,7 @@ class Match {
     domains: strList(j, 'domains'),
     countries: strList(j, 'countries'),
     asns: intList(j, 'asns'),
+    authMaxAge: integer(j, 'authMaxAge'),
   );
 
   Json toJson() {
@@ -110,6 +116,7 @@ class Match {
     putOmit(j, 'domains', domains);
     putOmit(j, 'countries', countries);
     putOmit(j, 'asns', asns);
+    putOmit(j, 'authMaxAge', authMaxAge);
     return j;
   }
 }

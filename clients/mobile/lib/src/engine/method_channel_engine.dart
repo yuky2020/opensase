@@ -93,6 +93,12 @@ class MethodChannelEngine implements Engine {
   Future<String?> takeEnrollLink() => _call<String?>('takeEnrollLink');
 
   @override
+  Future<String> startReauth(String returnTo) => _call<String>('startReauth', {'returnTo': returnTo});
+
+  @override
+  Future<String?> takeReauthLink() => _call<String?>('takeReauthLink');
+
+  @override
   Future<void> setConnectOnBoot(bool enabled) => _call<void>('setConnectOnBoot', {'enabled': enabled});
 
   @override

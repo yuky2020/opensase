@@ -1271,5 +1271,51 @@
   "samlDeleteConfirmBody": "Users will no longer be able to sign in or enroll with SAML.",
   "@samlDeleteConfirmBody": {
     "description": "Confirmation dialog body when deleting SAML configuration"
+  },
+  "ruleAuthMaxAge": "Require sign-in within",
+  "@ruleAuthMaxAge": {
+    "description": "Field label on allow rules for step-up authentication freshness window"
+  },
+  "ruleAuthMaxAgeHint": "Optional (min 5 min)",
+  "@ruleAuthMaxAgeHint": {
+    "description": "Hint text for the Require sign-in within input"
+  },
+  "ruleAuthMaxAgeHelp": "Leave empty to allow without recent sign-in; minimum 5 minutes, maximum 30 days.",
+  "@ruleAuthMaxAgeHelp": {
+    "description": "Helper text explaining Require sign-in within bounds"
+  },
+  "ruleAuthMaxAgeUnit": "Unit",
+  "@ruleAuthMaxAgeUnit": {
+    "description": "Dropdown label for selecting minutes or hours on Require sign-in within"
+  },
+  "unitMinutes": "Minutes",
+  "@unitMinutes": {
+    "description": "Time unit label for minutes"
+  },
+  "unitHours": "Hours",
+  "@unitHours": {
+    "description": "Time unit label for hours"
+  },
+  "ruleAuthMaxAgeInvalid": "Enter between 5 minutes and 30 days",
+  "@ruleAuthMaxAgeInvalid": {
+    "description": "Validation error for Require sign-in within field"
+  },
+  "ruleAuthMaxAgeChipMinutes": "Sign-in ≤ {n}m",
+  "@ruleAuthMaxAgeChipMinutes": {
+    "description": "Chip label in rule list showing sign-in freshness requirement in minutes",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "ruleAuthMaxAgeChipHours": "Sign-in ≤ {n}h",
+  "@ruleAuthMaxAgeChipHours": {
+    "description": "Chip label in rule list showing sign-in freshness requirement in hours",
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
   }
 }

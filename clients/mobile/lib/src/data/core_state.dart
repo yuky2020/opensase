@@ -8,6 +8,7 @@ import '../contracts/engine_types.dart';
 import '../contracts/policy.dart';
 import '../engine/engine.dart';
 import '../platform_info.dart';
+import 'desktop_sso.dart';
 import 'parsers.dart';
 import 'policy_logic.dart';
 import 'user_layer_store.dart';
@@ -72,6 +73,31 @@ class PolicyState {
       a != null && a.wifi == b.wifi && a.cellular == b.cellular && a.roaming == b.roaming;
 }
 
+/// Pending step-up re-authentication prompt emitted by the core (`stepup` event, ADR-0048).
+class StepUpPrompt {
+  const StepUpPrompt({required this.ruleId, this.domain = '', this.app = ''});
+
+  final String ruleId;
+  final String domain;
+  final String app;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is StepUpPrompt && ruleId == other.ruleId && domain == other.domain && app == other.app;
+
+  @override
+  int get hashCode => Object.hash(ruleId, domain, app);
+}
+
+/// Result of a completed step-up re-authentication attempt (`"ok"` or `"denied"`).
+class ReauthNotice {
+  const ReauthNotice({required this.seq, required this.result});
+
+  final int seq;
+  final String result;
+}
+
 class CoreState {
   const CoreState({
     this.enrolled,
@@ -82,6 +108,8 @@ class CoreState {
     this.stats = const [],
     this.lastError = '',
     this.daemonConnected = true,
+    this.stepUpPrompts = const [],
+    this.reauthNotice,
   });
 
   /// null while still checking.
@@ -100,6 +128,12 @@ class CoreState {
   /// Whether the desktop daemon is currently connected and reachable.
   final bool daemonConnected;
 
+  /// Active step-up re-authentication prompts, deduplicated per rule ID while shown.
+  final List<StepUpPrompt> stepUpPrompts;
+
+  /// Most recent completed re-authentication result, for user feedback.
+  final ReauthNotice? reauthNotice;
+
   TrafficCounters get counters => Parsers.counters(stats);
 
   /// The quantum-safe badge is shown only when the core reports pq=true on a live tunnel.
@@ -114,6 +148,8 @@ class CoreState {
     List<AppStat>? stats,
     String? lastError,
     bool? daemonConnected,
+    List<StepUpPrompt>? stepUpPrompts,
+    ReauthNotice? reauthNotice,
   }) => CoreState(
     enrolled: enrolled ?? this.enrolled,
     status: status ?? this.status,
@@ -123,6 +159,8 @@ class CoreState {
     stats: stats ?? this.stats,
     lastError: lastError ?? this.lastError,
     daemonConnected: daemonConnected ?? this.daemonConnected,
+    stepUpPrompts: stepUpPrompts ?? this.stepUpPrompts,
+    reauthNotice: reauthNotice ?? this.reauthNotice,
   );
 }
 
@@ -156,6 +194,7 @@ class CoreNotifier extends Notifier<CoreState> {
   StreamSubscription<EngineEvent>? _sub;
   Timer? _poll;
   Future<void>? _saving;
+  int _reauthSeq = 0;
 
   @override
   CoreState build() {
@@ -176,6 +215,9 @@ class CoreNotifier extends Notifier<CoreState> {
       _poll?.cancel();
     });
     Future.microtask(refreshAll);
+    _engine.takeReauthLink().then((link) {
+      if (link != null && ref.mounted) handleReauthLink(link);
+    }, onError: (_) {});
     return const CoreState();
   }
 
@@ -241,6 +283,33 @@ class CoreNotifier extends Notifier<CoreState> {
   }
 
   Future<void> disconnect() => _engine.disconnect();
+
+  /// Hides the step-up prompt for [ruleId].
+  void dismissStepUp(String ruleId) {
+    state = state.copyWith(stepUpPrompts: state.stepUpPrompts.where((p) => p.ruleId != ruleId).toList());
+  }
+
+  /// Processes an `opensase://reauth?result=...` deep link from Android.
+  void handleReauthLink(String uri) {
+    final result = parseReauthResult(uri);
+    if (result != null) handleReauthResult(result);
+  }
+
+  /// Applies a completed step-up re-authentication outcome (`"ok"` or `"denied"`).
+  void handleReauthResult(String result) {
+    if (result == 'ok') {
+      state = state.copyWith(
+        stepUpPrompts: const [],
+        reauthNotice: ReauthNotice(seq: ++_reauthSeq, result: 'ok'),
+      );
+      unawaited(refreshSnapshot());
+      unawaited(refreshStatus());
+    } else if (result == 'denied') {
+      state = state.copyWith(
+        reauthNotice: ReauthNotice(seq: ++_reauthSeq, result: 'denied'),
+      );
+    }
+  }
 
   /// Applies [transform] to the user layer and sends the whole layer to the cloud.
   /// Saves are serialized so concurrent toggles do not overwrite each other.
@@ -327,6 +396,21 @@ class CoreNotifier extends Notifier<CoreState> {
         refreshStatus();
       case EngineEvent.error:
         state = state.copyWith(lastError: ev.payload);
+      case EngineEvent.stepup:
+        try {
+          final m = Parsers.decodeMap(ev.payload);
+          final domain = (m['domain'] as String?)?.trim() ?? '';
+          final app = (m['app'] as String?)?.trim() ?? '';
+          final rawRuleId = (m['ruleId'] as String?)?.trim() ?? '';
+          final ruleId = rawRuleId.isNotEmpty ? rawRuleId : (domain.isNotEmpty ? domain : app);
+          if (ruleId.isEmpty) return;
+          if (state.stepUpPrompts.any((p) => p.ruleId == ruleId)) return;
+          state = state.copyWith(
+            stepUpPrompts: [...state.stepUpPrompts, StepUpPrompt(ruleId: ruleId, domain: domain, app: app)],
+          );
+        } catch (_) {}
+      case EngineEvent.reauthLink:
+        handleReauthLink(ev.payload);
     }
   }
 }

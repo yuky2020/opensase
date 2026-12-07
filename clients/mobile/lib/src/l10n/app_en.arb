@@ -423,5 +423,30 @@
         "type": "String"
       }
     }
+  },
+  "stepUpPrompt": "Sign in again to open {target}",
+  "@stepUpPrompt": {
+    "description": "Banner shown when an allow rule requires a more recent identity provider sign-in",
+    "placeholders": {
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "stepUpSignIn": "Sign in",
+  "@stepUpSignIn": {
+    "description": "Action button on the step-up authentication banner"
+  },
+  "stepUpSignedIn": "Signed in",
+  "@stepUpSignedIn": {
+    "description": "Confirmation message after step-up re-authentication succeeds"
+  },
+  "stepUpDenied": "Sign-in did not match this device's user",
+  "@stepUpDenied": {
+    "description": "Error message when step-up re-authentication fails or signs in as another user"
+  },
+  "stepUpDefaultTarget": "this app",
+  "@stepUpDefaultTarget": {
+    "description": "Fallback target label when a step-up event has neither domain nor app"
   }
 }

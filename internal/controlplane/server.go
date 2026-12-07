@@ -121,6 +121,7 @@ type Server struct {
 	flowLimit   *rateLimiter
 	meshLimit   *rateLimiter
 	enrollLimit *rateLimiter // failed enroll attempts per source IP (ST-05)
+	reauthLimit *rateLimiter // step-up reauth requests per device per hour (ADR-0048)
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
 	edgeCats   atomic.Pointer[catState] // cats plus downloaded blocklists, served to Edges (issue #63)
@@ -197,6 +198,7 @@ func New(cfg Config) (*Server, error) {
 	s.flowLimit = newRateLimiter(cfg.FlowRate, time.Minute, cfg.Now)
 	s.meshLimit = newRateLimiter(30, time.Minute, cfg.Now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollRate, time.Minute, cfg.Now)
+	s.reauthLimit = newRateLimiter(reauthRateLimit, reauthRateWindow, cfg.Now)
 	s.pool.Store(cfg.Authority.ClientCAPool())
 	s.auditOK.Store(-1)
 	s.lists = newListState()
@@ -237,6 +239,8 @@ func (s *Server) Handler() http.Handler {
 	r.Get("/v1/auth/oidc/{tenant}/login", s.handleOIDCLogin)
 	r.Get("/v1/auth/oidc/callback", s.handleOIDCCallback)
 	r.With(s.limitEnroll).Get("/v1/enroll/oidc/{tenant}/start", s.handleEnrollOIDCStart)
+	r.With(s.limitEnroll).Get("/v1/device/reauth/start", s.handleDeviceReauthStart)
+	r.Get("/v1/device/reauth/callback", s.handleDeviceReauthCallback)
 	r.Get("/v1/auth/saml/{tenant}/metadata", s.handleSAMLMetadata)
 	r.With(s.limitEnroll).Get("/v1/auth/saml/{tenant}/login", s.handleSAMLLogin)
 	r.With(s.limitEnroll).Post("/v1/auth/saml/{tenant}/acs", s.handleSAMLACS)
@@ -251,6 +255,7 @@ func (s *Server) Handler() http.Handler {
 		r.Put("/v1/self/rules", s.handleSelfRules)
 		r.Post("/v1/mesh/candidates", s.handleMeshCandidates)
 		r.Get("/v1/mesh/peers", s.handleMeshPeers)
+		r.With(short).Post("/v1/device/reauth", s.handleDeviceReauth)
 	})
 	// The superseded certificate of the last renewal is accepted here only (lost response).
 	r.With(short, s.requireRole(roleDevice|roleRenewal)).Post("/v1/renew", s.handleRenew)
@@ -450,6 +455,7 @@ func (s *Server) maintain(ctx context.Context) {
 		s.flowLimit.prune()
 		s.meshLimit.prune()
 		s.enrollLimit.prune()
+		s.reauthLimit.prune()
 		select {
 		case <-ctx.Done():
 			return
@@ -484,6 +490,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredSAMLRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("saml request retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteExpiredReauthRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
+		s.log.Warn("reauth request retention failed", "err", err)
 	}
 	s.logAuditHead(ctx)
 }

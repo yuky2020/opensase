@@ -2084,4 +2084,36 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get samlDeleteConfirmBody => 'Gli utenti non potranno più accedere o registrare dispositivi tramite SAML.';
+
+  @override
+  String get ruleAuthMaxAge => 'Richiedi accesso entro';
+
+  @override
+  String get ruleAuthMaxAgeHint => 'Opzionale (min 5 min)';
+
+  @override
+  String get ruleAuthMaxAgeHelp =>
+      'Lascia vuoto per non richiedere un accesso recente; minimo 5 minuti, massimo 30 giorni.';
+
+  @override
+  String get ruleAuthMaxAgeUnit => 'Unità';
+
+  @override
+  String get unitMinutes => 'Minuti';
+
+  @override
+  String get unitHours => 'Ore';
+
+  @override
+  String get ruleAuthMaxAgeInvalid => 'Inserisci un valore tra 5 minuti e 30 giorni';
+
+  @override
+  String ruleAuthMaxAgeChipMinutes(int n) {
+    return 'Accesso ≤ ${n}m';
+  }
+
+  @override
+  String ruleAuthMaxAgeChipHours(int n) {
+    return 'Accesso ≤ ${n}h';
+  }
 }

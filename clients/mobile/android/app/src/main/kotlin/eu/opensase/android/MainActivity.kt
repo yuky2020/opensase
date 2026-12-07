@@ -23,16 +23,30 @@ class MainActivity : FlutterActivity() {
     /** Deep links received while running. */
     val enrollLinks: SharedFlow<String> = _enrollLinks
 
+    /** Step-up re-auth callback link that launched the activity, until Dart takes it. */
+    private var pendingReauthLink: String? = null
+    private val _reauthLinks = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    /** Step-up re-auth callback links received while running. */
+    val reauthLinks: SharedFlow<String> = _reauthLinks
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         pendingEnrollLink = enrollLinkOf(intent)
+        pendingReauthLink = reauthLinkOf(intent)
         super.onCreate(savedInstanceState)
     }
 
     fun takeEnrollLink(): String? = pendingEnrollLink.also { pendingEnrollLink = null }
 
+    fun takeReauthLink(): String? = pendingReauthLink.also { pendingReauthLink = null }
+
     private fun enrollLinkOf(i: Intent?): String? {
         val uri = i?.data ?: return null
         return if (i.action == Intent.ACTION_VIEW && uri.scheme == "opensase" && uri.host == "enroll") uri.toString() else null
+    }
+
+    private fun reauthLinkOf(i: Intent?): String? {
+        val uri = i?.data ?: return null
+        return if (i.action == Intent.ACTION_VIEW && uri.scheme == "opensase" && uri.host == "reauth") uri.toString() else null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -110,6 +124,10 @@ class MainActivity : FlutterActivity() {
         enrollLinkOf(intent)?.let { link ->
             pendingEnrollLink = link
             _enrollLinks.tryEmit(link)
+        }
+        reauthLinkOf(intent)?.let { link ->
+            pendingReauthLink = link
+            _reauthLinks.tryEmit(link)
         }
     }
 

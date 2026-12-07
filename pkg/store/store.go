@@ -300,6 +300,23 @@ type ProvisioningKey struct {
 	UserID    string
 	MaxUses   int
 	ExpiresAt time.Time
+	// AuthAt is the user's identity provider sign-in time from SSO enrolment (ADR-0048);
+	// zero for static provisioning keys.
+	AuthAt time.Time
+}
+
+func unixOrZero(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
+func timeFromUnix(sec int64) time.Time {
+	if sec <= 0 {
+		return time.Time{}
+	}
+	return time.Unix(sec, 0).UTC()
 }
 
 // CreateProvisioningKey stores the hash of a new key. MaxUses < 1 means single use.
@@ -310,9 +327,9 @@ func (s *Store) CreateProvisioningKey(ctx context.Context, k ProvisioningKey) er
 	if k.MaxUses < 1 {
 		k.MaxUses = 1
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO provisioning_keys(key_hash, tenant_id, user_id, max_uses, expires_at, created_at)
-		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ?)`,
-		k.Hash, k.TenantID, k.UserID, k.MaxUses, k.ExpiresAt.Unix(), time.Now().Unix(), k.UserID, k.TenantID)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO provisioning_keys(key_hash, tenant_id, user_id, max_uses, expires_at, created_at, auth_at)
+		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ? AND tenant_id = ?)`,
+		k.Hash, k.TenantID, k.UserID, k.MaxUses, k.ExpiresAt.Unix(), time.Now().Unix(), unixOrZero(k.AuthAt), k.UserID, k.TenantID)
 	return affected(res, err)
 }
 
@@ -341,6 +358,9 @@ type Device struct {
 	// TunnelOffset is the device's host offset in the tunnel prefixes (pkg/tunneladdr),
 	// the same on every Edge (issue #70).
 	TunnelOffset uint32
+	// AuthAt is the device owner's last identity provider sign-in time (ADR-0048); zero
+	// when unknown (for example, enrolled with a static provisioning key).
+	AuthAt time.Time
 }
 
 // nextTunnelOffset returns the next unassigned tunnel offset. Offsets only grow, so a
@@ -396,10 +416,11 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 	var d Device
 	err := s.tx(ctx, func(tx *txh) error {
 		var e Enrollment
+		var authAt int64
 		err := tx.QueryRowContext(ctx, `UPDATE provisioning_keys SET uses = uses + 1
 			WHERE key_hash = ? AND uses < max_uses AND expires_at > ?
-			AND user_id IN (SELECT id FROM users WHERE active = 1) RETURNING tenant_id, user_id`, hash, now.Unix()).
-			Scan(&e.TenantID, &e.UserID)
+			AND user_id IN (SELECT id FROM users WHERE active = 1) RETURNING tenant_id, user_id, auth_at`, hash, now.Unix()).
+			Scan(&e.TenantID, &e.UserID, &authAt)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrKeyInvalid
 		}
@@ -425,9 +446,9 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 		if d.TunnelOffset, err = nextTunnelOffset(ctx, tx); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO devices(id, tenant_id, user_id, name, platform, cert_serial, created_at, tunnel_offset) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			d.ID, e.TenantID, e.UserID, d.Name, d.Platform, d.CertSerial, now.Unix(), d.TunnelOffset)
-		d.TenantID, d.UserID, d.CreatedAt = e.TenantID, e.UserID, now
+		_, err = tx.ExecContext(ctx, `INSERT INTO devices(id, tenant_id, user_id, name, platform, cert_serial, created_at, tunnel_offset, auth_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			d.ID, e.TenantID, e.UserID, d.Name, d.Platform, d.CertSerial, now.Unix(), d.TunnelOffset, authAt)
+		d.TenantID, d.UserID, d.CreatedAt, d.AuthAt = e.TenantID, e.UserID, now, timeFromUnix(authAt)
 		return err
 	})
 	if errors.Is(err, ErrKeyInvalid) {
@@ -436,13 +457,14 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 	return d, mapErr(err)
 }
 
-const deviceCols = `id, tenant_id, user_id, name, platform, cert_serial, prev_cert_serial, revoked, created_at, tunnel_offset`
+const deviceCols = `id, tenant_id, user_id, name, platform, cert_serial, prev_cert_serial, revoked, created_at, tunnel_offset, auth_at`
 
 func scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
-	var ts int64
-	err := sc.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.PrevCertSerial, &d.Revoked, &ts, &d.TunnelOffset)
+	var ts, authAt int64
+	err := sc.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.PrevCertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt)
 	d.CreatedAt = time.Unix(ts, 0)
+	d.AuthAt = timeFromUnix(authAt)
 	return d, err
 }
 
@@ -488,6 +510,13 @@ func (s *Store) RevokeDevice(ctx context.Context, tenantID, deviceID string) err
 		return ErrNotFound
 	}
 	return nil
+}
+
+// SetDeviceAuthAt records the device owner's last identity provider sign-in time
+// (ADR-0048). ErrNotFound if the device does not exist.
+func (s *Store) SetDeviceAuthAt(ctx context.Context, deviceID string, authAt time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE devices SET auth_at = ? WHERE id = ?`, unixOrZero(authAt), deviceID)
+	return affected(res, err)
 }
 
 // GetTenantPolicy returns the tenant layer. ErrNotFound if none was set.
@@ -649,7 +678,7 @@ func (s *Store) ActiveSnapshotsForTenant(ctx context.Context, tenantID string) (
 // activeSnapshots runs the ActiveSnapshots query with the given WHERE/ORDER BY tail
 // (a constant; values go through args).
 func (s *Store) activeSnapshots(ctx context.Context, tail string, args ...any) ([]ActiveSnapshot, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.tenant_id, d.user_id, d.name, d.platform, d.cert_serial, d.revoked, d.created_at, d.tunnel_offset,
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.tenant_id, d.user_id, d.name, d.platform, d.cert_serial, d.revoked, d.created_at, d.tunnel_offset, d.auth_at,
 			sv.version, sv.envelope, sv.issued_at, sv.expires_at
 		FROM devices d JOIN snapshot_versions sv ON sv.version =
 			(SELECT MAX(version) FROM snapshot_versions WHERE device_id = d.id AND envelope IS NOT NULL)
@@ -661,13 +690,14 @@ func (s *Store) activeSnapshots(ctx context.Context, tail string, args ...any) (
 	var out []ActiveSnapshot
 	for rows.Next() {
 		var a ActiveSnapshot
-		var ts, iss, exp int64
+		var ts, authAt, iss, exp int64
 		d := &a.Device
-		if err := rows.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.Revoked, &ts, &d.TunnelOffset,
+		if err := rows.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt,
 			&a.Snapshot.Version, &a.Snapshot.Envelope, &iss, &exp); err != nil {
 			return nil, err
 		}
 		d.CreatedAt = time.Unix(ts, 0)
+		d.AuthAt = timeFromUnix(authAt)
 		a.Snapshot.DeviceID = d.ID
 		a.Snapshot.IssuedAt, a.Snapshot.ExpiresAt = time.Unix(iss, 0), time.Unix(exp, 0)
 		out = append(out, a)

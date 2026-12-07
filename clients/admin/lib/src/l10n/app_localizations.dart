@@ -3931,6 +3931,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Users will no longer be able to sign in or enroll with SAML.'**
   String get samlDeleteConfirmBody;
+
+  /// Field label on allow rules for step-up authentication freshness window
+  ///
+  /// In en, this message translates to:
+  /// **'Require sign-in within'**
+  String get ruleAuthMaxAge;
+
+  /// Hint text for the Require sign-in within input
+  ///
+  /// In en, this message translates to:
+  /// **'Optional (min 5 min)'**
+  String get ruleAuthMaxAgeHint;
+
+  /// Helper text explaining Require sign-in within bounds
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to allow without recent sign-in; minimum 5 minutes, maximum 30 days.'**
+  String get ruleAuthMaxAgeHelp;
+
+  /// Dropdown label for selecting minutes or hours on Require sign-in within
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get ruleAuthMaxAgeUnit;
+
+  /// Time unit label for minutes
+  ///
+  /// In en, this message translates to:
+  /// **'Minutes'**
+  String get unitMinutes;
+
+  /// Time unit label for hours
+  ///
+  /// In en, this message translates to:
+  /// **'Hours'**
+  String get unitHours;
+
+  /// Validation error for Require sign-in within field
+  ///
+  /// In en, this message translates to:
+  /// **'Enter between 5 minutes and 30 days'**
+  String get ruleAuthMaxAgeInvalid;
+
+  /// Chip label in rule list showing sign-in freshness requirement in minutes
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in ≤ {n}m'**
+  String ruleAuthMaxAgeChipMinutes(int n);
+
+  /// Chip label in rule list showing sign-in freshness requirement in hours
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in ≤ {n}h'**
+  String ruleAuthMaxAgeChipHours(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

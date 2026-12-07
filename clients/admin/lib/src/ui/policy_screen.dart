@@ -342,6 +342,12 @@ class PolicyForm extends StatelessWidget {
     return parts.isEmpty ? context.l10n.ruleMatchAny : parts.join(' · ');
   }
 
+  String _formatAuthMaxAge(BuildContext context, int seconds) {
+    final l = context.l10n;
+    if (seconds % 3600 == 0) return l.ruleAuthMaxAgeChipHours(seconds ~/ 3600);
+    return l.ruleAuthMaxAgeChipMinutes((seconds / 60).round());
+  }
+
   Widget _rules(BuildContext context) {
     final l = context.l10n;
     return SectionCard(
@@ -375,7 +381,20 @@ class PolicyForm extends StatelessWidget {
                       DataCell(Text('${r.priority}')),
                       DataCell(Text(r.description.isEmpty ? r.id : '${r.id}\n${r.description}')),
                       DataCell(
-                        StatusChip(label: actionLabel(context, r.action), color: verdictColor(context, r.action)),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            StatusChip(label: actionLabel(context, r.action), color: verdictColor(context, r.action)),
+                            if (r.match.authMaxAge > 0)
+                              StatusChip(
+                                key: Key('rule_stepup_chip_${r.id}'),
+                                label: _formatAuthMaxAge(context, r.match.authMaxAge),
+                                color: Theme.of(context).colorScheme.tertiary,
+                              ),
+                          ],
+                        ),
                       ),
                       DataCell(
                         ConstrainedBox(

@@ -45,6 +45,7 @@ type Engine interface {
 	KillSwitch() bool
 	SetPosture(postureJSON string) error
 	SetSocketMark(mark uint32)
+	StartReauth(returnTo string) (string, error)
 }
 
 // NetworkManager abstracts TUN creation and network/route configuration.
@@ -355,6 +356,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/disconnect", d.handleDisconnect)
 	mux.HandleFunc("POST /v1/enroll", d.handleEnroll)
 	mux.HandleFunc("POST /v1/unenroll", d.handleUnenroll)
+	mux.HandleFunc("POST /v1/reauth", d.handleReauth)
 	mux.HandleFunc("GET /v1/flows", d.handleFlows)
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
 	mux.HandleFunc("GET /v1/update", d.handleUpdateStatus)
@@ -494,6 +496,48 @@ func (d *Daemon) handleUnenroll(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"enrolled": false})
+}
+
+type reauthRequest struct {
+	ReturnTo string `json:"returnTo"`
+}
+
+func (d *Daemon) handleReauth(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+
+	var req reauthRequest
+	if err := dec.Decode(&req); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
+			return
+		}
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if strings.TrimSpace(req.ReturnTo) == "" {
+		writeJSONError(w, http.StatusBadRequest, "returnTo is required")
+		return
+	}
+
+	u, err := d.eng.StartReauth(req.ReturnTo)
+	if err != nil {
+		code := http.StatusBadGateway
+		msg := err.Error()
+		switch {
+		case strings.Contains(msg, "not enrolled"), strings.Contains(msg, "http 400:"):
+			code = http.StatusBadRequest
+		case strings.Contains(msg, "http 409:"):
+			code = http.StatusConflict
+		case strings.Contains(msg, "http 429:"):
+			code = http.StatusTooManyRequests
+		}
+		writeJSONError(w, code, msg)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": u})
 }
 
 func (d *Daemon) handleFlows(w http.ResponseWriter, r *http.Request) {

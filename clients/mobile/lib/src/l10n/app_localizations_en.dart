@@ -764,4 +764,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String updatePhaseFailed(String error) {
     return 'Update failed: $error';
   }
+
+  @override
+  String stepUpPrompt(String target) {
+    return 'Sign in again to open $target';
+  }
+
+  @override
+  String get stepUpSignIn => 'Sign in';
+
+  @override
+  String get stepUpSignedIn => 'Signed in';
+
+  @override
+  String get stepUpDenied => 'Sign-in did not match this device\'s user';
+
+  @override
+  String get stepUpDefaultTarget => 'this app';
 }

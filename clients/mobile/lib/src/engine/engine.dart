@@ -55,6 +55,15 @@ abstract class Engine {
   /// Links received while running arrive as [EngineEvent.enrollLink] events.
   Future<String?> takeEnrollLink();
 
+  /// Starts step-up re-authentication (`POST /v1/device/reauth`, ADR-0048) and returns the
+  /// Control Plane URL to open in the browser. [returnTo] is `opensase://reauth` on Android
+  /// or a loopback HTTP URL on desktop.
+  Future<String> startReauth(String returnTo);
+
+  /// Takes the pending `opensase://reauth?...` deep link that opened the app, if any.
+  /// Links received while running arrive as [EngineEvent.reauthLink] events.
+  Future<String?> takeReauthLink();
+
   /// Reconnect after boot (only used when always-on VPN is off).
   Future<void> setConnectOnBoot(bool enabled);
 
@@ -81,11 +90,18 @@ class EngineEvent {
   static const error = 'error';
   static const log = 'log';
 
+  /// Emitted by the Go core when a flow needs a fresh identity provider sign-in (ADR-0048):
+  /// payload is `{"ruleId":"stepup:<id>","domain":..,"app":..}`.
+  static const stepup = 'stepup';
+
   /// Emitted by the native VpnService (not by the Go core): payload is VpnStatus JSON.
   static const vpn = 'vpn';
 
   /// An `opensase://enroll` deep link (payload: the URI). Emitted by the native side.
   static const enrollLink = 'enrollLink';
+
+  /// An `opensase://reauth` deep link (payload: the URI). Emitted by the native side.
+  static const reauthLink = 'reauthLink';
 
   /// Emitted on desktop to report daemon reachability: payload is {"connected": bool}.
   static const daemon = 'daemon';

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/admin_models.dart';
 import '../api/policy_models.dart';
 import '../data/parsers.dart';
+import '../data/validation.dart';
 import 'common.dart';
 
 InputDecoration _dec(String label, {String? hint, String? helper}) => InputDecoration(
@@ -132,10 +133,27 @@ class _RuleDialogState extends State<RuleDialog> {
   late final _domains = TextEditingController(text: _r.match.domains.join('\n'));
   late final _countries = TextEditingController(text: _r.match.countries.join(', '));
   late final _asns = TextEditingController(text: _r.match.asns.join(', '));
+  late String _authMaxAgeUnit = _r.match.authMaxAge > 0 && _r.match.authMaxAge % 3600 == 0 ? 'hours' : 'minutes';
+  late final _authMaxAge = TextEditingController(text: _initialAuthMaxAgeText());
+
+  String _initialAuthMaxAgeText() {
+    final sec = _r.match.authMaxAge;
+    if (sec <= 0) return '';
+    if (sec % 3600 == 0) return '${sec ~/ 3600}';
+    return '${(sec / 60).round()}';
+  }
+
+  int _authMaxAgeSeconds() {
+    if (_r.action != Verdicts.allow) return 0;
+    final raw = _authMaxAge.text.trim();
+    if (raw.isEmpty) return 0;
+    final n = int.parse(raw);
+    return n * (_authMaxAgeUnit == 'hours' ? 3600 : 60);
+  }
 
   @override
   void dispose() {
-    for (final c in [_id, _priority, _desc, _apps, _cidrs, _ports, _domains, _countries, _asns]) {
+    for (final c in [_id, _priority, _desc, _apps, _cidrs, _ports, _domains, _countries, _asns, _authMaxAge]) {
       c.dispose();
     }
     super.dispose();
@@ -153,7 +171,8 @@ class _RuleDialogState extends State<RuleDialog> {
       ..match.ports = parsePorts(_ports.text)
       ..match.domains = parseList(_domains.text)
       ..match.countries = parseCountries(_countries.text)
-      ..match.asns = parseAsns(_asns.text);
+      ..match.asns = parseAsns(_asns.text)
+      ..match.authMaxAge = _authMaxAgeSeconds();
     Navigator.pop(context, _r);
   }
 
@@ -213,8 +232,49 @@ class _RuleDialogState extends State<RuleDialog> {
           key: const Key('rule_action'),
           label: l.ruleAction,
           value: _r.action,
-          onChanged: (v) => _r.action = v,
+          onChanged: (v) => setState(() => _r.action = v),
         ),
+        if (_r.action == Verdicts.allow)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 2,
+                child: TextFormField(
+                  key: const Key('rule_auth_max_age'),
+                  controller: _authMaxAge,
+                  decoration: _dec(l.ruleAuthMaxAge, hint: l.ruleAuthMaxAgeHint, helper: l.ruleAuthMaxAgeHelp),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  validator: (s) {
+                    final raw = (s ?? '').trim();
+                    if (raw.isEmpty) return null;
+                    final n = int.tryParse(raw);
+                    if (n == null || n <= 0) return l.ruleAuthMaxAgeInvalid;
+                    final sec = n * (_authMaxAgeUnit == 'hours' ? 3600 : 60);
+                    if (sec < minAuthMaxAge || sec > maxAuthMaxAge) return l.ruleAuthMaxAgeInvalid;
+                    return null;
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: DropdownButtonFormField<String>(
+                  key: const Key('rule_auth_max_age_unit'),
+                  isExpanded: true,
+                  initialValue: _authMaxAgeUnit,
+                  decoration: _dec(l.ruleAuthMaxAgeUnit),
+                  items: [
+                    DropdownMenuItem(value: 'minutes', child: Text(l.unitMinutes)),
+                    DropdownMenuItem(value: 'hours', child: Text(l.unitHours)),
+                  ],
+                  onChanged: (v) {
+                    if (v != null) setState(() => _authMaxAgeUnit = v);
+                  },
+                ),
+              ),
+            ],
+          ),
         _postureDropdown(
           context,
           key: const ValueKey('rule_posture'),

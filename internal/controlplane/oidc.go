@@ -44,9 +44,10 @@ func (s *Server) oidcCallbackURL(r *http.Request) string {
 }
 
 func (s *Server) getOIDCProvider(ctx context.Context, tenantID string, cfg store.TenantOIDC, redirectURL string) (*oidc.Provider, error) {
-	cacheKey := cfg.Issuer + "|" + cfg.ClientID
+	mapKey := tenantID + "\x00" + redirectURL
+	cacheKey := cfg.Issuer + "|" + cfg.ClientID + "|" + redirectURL
 	s.oidcMu.Lock()
-	entry := s.oidcProviders[tenantID]
+	entry := s.oidcProviders[mapKey]
 	if entry != nil && entry.key == cacheKey && s.now().Sub(entry.fetchedAt) < 10*time.Minute {
 		prov := entry.provider
 		s.oidcMu.Unlock()
@@ -68,13 +69,24 @@ func (s *Server) getOIDCProvider(ctx context.Context, tenantID string, cfg store
 	}
 
 	s.oidcMu.Lock()
-	s.oidcProviders[tenantID] = &oidcProviderEntry{
+	s.oidcProviders[mapKey] = &oidcProviderEntry{
 		key:       cacheKey,
 		provider:  prov,
 		fetchedAt: s.now(),
 	}
 	s.oidcMu.Unlock()
 	return prov, nil
+}
+
+func (s *Server) evictOIDCProvider(tenantID string) {
+	prefix := tenantID + "\x00"
+	s.oidcMu.Lock()
+	for k := range s.oidcProviders {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.oidcProviders, k)
+		}
+	}
+	s.oidcMu.Unlock()
 }
 
 func writeOIDCErrorPage(w http.ResponseWriter, code int, title, message string) {
@@ -181,9 +193,7 @@ func (s *Server) handlePutTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.oidcMu.Lock()
-	delete(s.oidcProviders, t)
-	s.oidcMu.Unlock()
+	s.evictOIDCProvider(t)
 
 	resp := api.TenantOIDC{
 		Issuer:      row.Issuer,
@@ -207,9 +217,7 @@ func (s *Server) handleDeleteTenantOIDC(w http.ResponseWriter, r *http.Request) 
 	case err != nil:
 		s.internalErr(w, r, "delete tenant oidc", err)
 	default:
-		s.oidcMu.Lock()
-		delete(s.oidcProviders, t)
-		s.oidcMu.Unlock()
+		s.evictOIDCProvider(t)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -288,6 +296,11 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.log.ErrorContext(r.Context(), "oidc take pending sign-in failed", "err", err)
 		writeOIDCErrorPage(w, http.StatusInternalServerError, "Sign-in Error", "Failed to load the sign-in request.")
+		return
+	}
+	if pending.Purpose == "reauth" {
+		// Step-up re-authentication (ADR-0048) shares the registered redirect URI.
+		s.completeOIDCReauth(w, r, pending, code, r.URL.Query().Get("error"))
 		return
 	}
 	if code == "" {

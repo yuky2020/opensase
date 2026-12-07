@@ -52,6 +52,7 @@ gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.ope
 | `Engine` | `status(): String` | Returns engine runtime status JSON. |
 | `Engine` | `setPosture(String postureJson)` | Sets host-collected `api.Posture` JSON; throws `Exception`. |
 | `Engine` | `postureFailing(): String` | Returns JSON array of failed posture checks from active snapshot, or `"[]"`. |
+| `Engine` | `startReauth(String returnTo): String` | Requests a step-up re-authentication URL via `POST /v1/device/reauth` (ADR-0048); throws `Exception`. |
 | `Platform` | `long connectionOwnerUID(long protocol, String srcIp, long srcPort, String dstIp, long dstPort)` | Callback returning Linux UID for connection tuple, or -1. |
 | `Platform` | `String packagesForUID(long uid)` | Callback returning comma-separated package names for UID. |
 | `Platform` | `boolean protect(long fd)` | Callback to bypass VPN routing via `VpnService.protect(fd)`. |
@@ -68,7 +69,7 @@ gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.ope
 6. `stop()` uploads remaining flow records (3 s budget), wipes the session keys and closes the TUN.
 
 - The session from `tunnelConfig()` is valid for 2 minutes; after that `start` performs a new session setup itself.
-- All methods are thread-safe. `tunnelConfig`, `enroll`, `start`, `setUserRules`, `setAppPolicy` do network I/O: call them off the main thread.
+- All methods are thread-safe. `tunnelConfig`, `enroll`, `start`, `setUserRules`, `setAppPolicy`, `startReauth` do network I/O: call them off the main thread.
 
 ## Platform callbacks
 - `connectionOwnerUID`: called once per new TCP/UDP flow (result cached 1 minute per connection), from the packet goroutine: must return within a few ms. Use `ConnectivityManager.getConnectionOwnerUid(protocol, InetSocketAddress(src), InetSocketAddress(dst))`; return -1 if unknown.
@@ -146,6 +147,7 @@ The `payload` parameter is always a JSON document:
   ```
   Rules get `source:"user"`; a rule with another source is rejected. Returns after the Control Plane accepted it and the new snapshot is installed. Fails with HTTP 403 if the tenant does not allow user rules.
 - `setAppPolicy(pkg, wifi, cellular, roaming)`: each value `"allow"`, `"block"`, `"ask"` or `""` (unset); all empty removes the app. Convenience over setUserRules using the last user layer sent from this device.
+- `startReauth(returnTo)`: calls `POST /v1/device/reauth` over the device mTLS client (ADR-0048) with `returnTo` (`opensase://reauth` on Android or a loopback `http://127.0.0.1:<port>/...` URL on desktop) and returns the Control Plane start URL to open in the system browser. After the user completes forced IdP sign-in, the Control Plane redirects to `returnTo?result=ok|denied` and pushes a fresh Policy Snapshot with the updated `AuthAt`.
 
 ## Security
 - Server identity: every TLS connection checks the server leaf's SPIFFE URI SAN after chain verification (`pki.ExpectServer`): the Control Plane must be `spiffe://opensase/controlplane` (also on the enrollment bootstrap, CA file or `#sha256=` pin), an Edge session URL must be `spiffe://opensase/edge/<EdgeInfo.ID>`. Snapshot signing keys are refreshed from `GET /v1/pki/ca` only over a connection that proved the Control Plane identity.

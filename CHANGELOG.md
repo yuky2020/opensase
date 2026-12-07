@@ -25,6 +25,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   exclusion, automatic redirect from OIDC login/enroll start), `opensasectl saml get|set|delete`,
   and a SAML tab on the Admin Portal Single sign-on screen.
 - UDP private applications through the Connector (ADR-0049, #108): Edge Linux TPROXY UDP broker (`-ztna-udp-listen`, default `0.0.0.0:15002`), length-prefixed datagram framing (`internal/udpframe`), Connector `POST /v1/dial-udp` relay, Admin Portal UDP ports column and editor field (`udpPorts`), Prometheus counters (`opensase_edge_ztna_udp_flows_total`, `opensase_edge_ztna_udp_dropped_total`), and dev e2e coverage.
+- Step-up authentication for sensitive apps (ADR-0048, #107): Control Plane sign-in timestamp storage (migration `0027`: `devices.auth_at`, `provisioning_keys.auth_at`, `reauth_requests`), OIDC `auth_time` and SAML `AuthnInstant` propagation into `Snapshot.AuthAt`, `POST /v1/device/reauth` (rate-limited 6/h) with `/v1/device/reauth/start`, OIDC `/v1/device/reauth/callback` (`prompt=login&max_age=0`) and SAML `ForceAuthn` re-authentication pushing a new device snapshot and `device.reauth` audit entry, Client core `StartReauth` and desktop daemon `POST /v1/reauth`, mobile/desktop app step-up prompt banner with Android `opensase://reauth` deep link and desktop loopback flow, and Admin Portal allow-rule "Require sign-in within" editor and rule list chip.
 
 ## [1.0.3] - 2026-12-06
 

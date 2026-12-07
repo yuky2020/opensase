@@ -236,5 +236,10 @@
   "updatePhaseDownloading": "Download in corso…",
   "updatePhaseVerifying": "Verifica in corso…",
   "updatePhaseInstalling": "Installazione in corso… OpenSASE verrà riavviato",
-  "updatePhaseFailed": "Aggiornamento non riuscito: {error}"
+  "updatePhaseFailed": "Aggiornamento non riuscito: {error}",
+  "stepUpPrompt": "Accedi di nuovo per aprire {target}",
+  "stepUpSignIn": "Accedi",
+  "stepUpSignedIn": "Accesso effettuato",
+  "stepUpDenied": "L'accesso non corrisponde all'utente di questo dispositivo",
+  "stepUpDefaultTarget": "questa app"
 }

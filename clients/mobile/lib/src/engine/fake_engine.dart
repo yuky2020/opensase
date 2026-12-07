@@ -216,6 +216,33 @@ class FakeEngine implements Engine {
   /// Simulates a deep link arriving while the app runs.
   void deliverEnrollLink(String uri) => _emit(EngineEvent.enrollLink, uri);
 
+  String reauthUrl = 'https://cp.example.com/v1/device/reauth/start?id=fake-reauth';
+  String? lastReauthReturnTo;
+  EngineException? reauthError;
+  String? pendingReauthLink;
+
+  @override
+  Future<String> startReauth(String returnTo) async {
+    calls.add('startReauth');
+    lastReauthReturnTo = returnTo;
+    if (reauthError != null) throw reauthError!;
+    return reauthUrl;
+  }
+
+  @override
+  Future<String?> takeReauthLink() async {
+    final l = pendingReauthLink;
+    pendingReauthLink = null;
+    return l;
+  }
+
+  /// Simulates a step-up authentication event from the core (ADR-0048).
+  void deliverStepUp({required String ruleId, String domain = '', String app = ''}) =>
+      _emit(EngineEvent.stepup, jsonEncode({'ruleId': ruleId, 'domain': domain, 'app': app}));
+
+  /// Simulates an `opensase://reauth?...` deep link arriving while the app runs.
+  void deliverReauthLink(String uri) => _emit(EngineEvent.reauthLink, uri);
+
   @override
   Future<void> setConnectOnBoot(bool enabled) async => calls.add('setConnectOnBoot:$enabled');
 

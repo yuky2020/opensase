@@ -1510,6 +1510,36 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Update failed: {error}'**
   String updatePhaseFailed(String error);
+
+  /// Banner shown when an allow rule requires a more recent identity provider sign-in
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in again to open {target}'**
+  String stepUpPrompt(String target);
+
+  /// Action button on the step-up authentication banner
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get stepUpSignIn;
+
+  /// Confirmation message after step-up re-authentication succeeds
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in'**
+  String get stepUpSignedIn;
+
+  /// Error message when step-up re-authentication fails or signs in as another user
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in did not match this device\'s user'**
+  String get stepUpDenied;
+
+  /// Fallback target label when a step-up event has neither domain nor app
+  ///
+  /// In en, this message translates to:
+  /// **'this app'**
+  String get stepUpDefaultTarget;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

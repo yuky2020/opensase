@@ -2068,4 +2068,35 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get samlDeleteConfirmBody => 'Users will no longer be able to sign in or enroll with SAML.';
+
+  @override
+  String get ruleAuthMaxAge => 'Require sign-in within';
+
+  @override
+  String get ruleAuthMaxAgeHint => 'Optional (min 5 min)';
+
+  @override
+  String get ruleAuthMaxAgeHelp => 'Leave empty to allow without recent sign-in; minimum 5 minutes, maximum 30 days.';
+
+  @override
+  String get ruleAuthMaxAgeUnit => 'Unit';
+
+  @override
+  String get unitMinutes => 'Minutes';
+
+  @override
+  String get unitHours => 'Hours';
+
+  @override
+  String get ruleAuthMaxAgeInvalid => 'Enter between 5 minutes and 30 days';
+
+  @override
+  String ruleAuthMaxAgeChipMinutes(int n) {
+    return 'Sign-in ≤ ${n}m';
+  }
+
+  @override
+  String ruleAuthMaxAgeChipHours(int n) {
+    return 'Sign-in ≤ ${n}h';
+  }
 }

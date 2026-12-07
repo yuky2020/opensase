@@ -432,11 +432,13 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(raw)
 }
 
-func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, purpose, relay string) {
+func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, purpose, relay string, forceAuthn bool) {
 	cfg, err := s.cfg.Store.GetTenantSAML(r.Context(), tenant)
 	if errors.Is(err, store.ErrNotFound) {
 		if purpose == "enroll" {
 			writeOIDCErrorPage(w, http.StatusNotFound, "Not Available", "Sign-in enrolment is not configured for this organisation. Ask your administrator for a provisioning key.")
+		} else if purpose == "reauth" {
+			writeOIDCErrorPage(w, http.StatusConflict, "Not Available", "No identity provider is configured for this organisation.")
 		} else {
 			writeErr(w, http.StatusNotFound, "SAML is not configured for this tenant")
 		}
@@ -460,6 +462,10 @@ func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, 
 	if err != nil {
 		s.internalErr(w, r, "saml authn request", err)
 		return
+	}
+	if forceAuthn {
+		force := true
+		authnReq.ForceAuthn = &force
 	}
 	err = s.cfg.Store.PutSAMLRequest(r.Context(), store.SAMLRequest{
 		ID:        authnReq.ID,
@@ -491,7 +497,7 @@ func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "tenant required")
 		return
 	}
-	s.startSAMLAuthn(w, r, tenant, "signin", "")
+	s.startSAMLAuthn(w, r, tenant, "signin", "", false)
 }
 
 func (s *Server) handleEnrollSAMLStart(w http.ResponseWriter, r *http.Request) {
@@ -507,7 +513,7 @@ func (s *Server) handleEnrollSAMLStart(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "marshal saml enroll relay", err)
 		return
 	}
-	s.startSAMLAuthn(w, r, tenant, "enroll", string(relayBytes))
+	s.startSAMLAuthn(w, r, tenant, "enroll", string(relayBytes), false)
 }
 
 func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
@@ -615,7 +621,9 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 			writeSAMLForbidden(w)
 			return
 		}
-		s.finishEnrollSSO(w, r, tenant, relay.ReturnTo, relay.State, "saml.enroll", subject, email, displayName, groups, auditExtra)
+		s.finishEnrollSSO(w, r, tenant, relay.ReturnTo, relay.State, "saml.enroll", subject, email, displayName, groups, authnInstant, auditExtra)
+	case "reauth":
+		s.finishReauthSAML(w, r, tenant, samlReq.Relay, subject, email, authnInstant, auditExtra)
 	default:
 		s.log.WarnContext(r.Context(), "saml acs unknown purpose", "tenant", tenant, "purpose", samlReq.Purpose)
 		writeSAMLForbidden(w)

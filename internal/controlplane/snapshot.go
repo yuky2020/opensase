@@ -514,6 +514,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				MeshInbound:     snapMesh,
 				MeshDirectLinks: snapDirect,
 				PostureFailing:  postureFailingList,
+				AuthAt:          d.AuthAt,
 			}
 			env, err := policy.Sign(snap, s.cfg.SigningKeyID, s.cfg.SigningKey)
 			if err != nil {

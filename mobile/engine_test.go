@@ -145,6 +145,7 @@ type fakeCloud struct {
 
 	postures      []api.Posture
 	lastEnrollReq *api.EnrollRequest
+	reauthFn      func(w http.ResponseWriter, req api.ReauthRequest)
 
 	certFrom, certTo time.Duration // device cert validity relative to issue time
 	renewals         int
@@ -187,6 +188,24 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 	cpMux.HandleFunc("GET /v1/snapshot", fc.requireCert(fc.snapshot))
 	cpMux.HandleFunc("POST /v1/flows", fc.requireCert(fc.postFlows))
 	cpMux.HandleFunc("POST /v1/posture", fc.requireCert(fc.postPosture))
+	cpMux.HandleFunc("POST /v1/device/reauth", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
+		var req api.ReauthRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "bad json", http.StatusBadRequest)
+			return
+		}
+		fc.mu.Lock()
+		fn := fc.reauthFn
+		fc.mu.Unlock()
+		if fn != nil {
+			fn(w, req)
+			return
+		}
+		json.NewEncoder(w).Encode(api.ReauthResponse{
+			URL:       fc.cp.URL + "/v1/device/reauth/start?id=req-1",
+			ExpiresAt: time.Now().Add(10 * time.Minute),
+		})
+	}))
 	cpMux.HandleFunc("PUT /v1/self/rules", fc.requireCert(fc.putRules))
 	cpMux.HandleFunc("POST /v1/decide", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(api.DecideResponse{Decision: policy.Decision{Action: policy.ActionAllow}, TTL: 60})
@@ -1073,4 +1092,60 @@ func (b *lockedBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
+}
+
+func TestStartReauth(t *testing.T) {
+	fc := newFakeCloud(t)
+	e, _ := newTestEngine(t, fc)
+
+	// Not enrolled -> error.
+	if _, err := e.StartReauth("opensase://reauth"); err == nil || !strings.Contains(err.Error(), "not enrolled") {
+		t.Fatalf("StartReauth(not enrolled) = %v, want not enrolled error", err)
+	}
+
+	// Enroll over PQ TLS.
+	if err := e.Enroll(fc.cp.URL, "pk-good", "pixel"); err != nil {
+		t.Fatalf("Enroll: %v", err)
+	}
+
+	// Empty returnTo rejected locally.
+	if _, err := e.StartReauth(""); err == nil {
+		t.Fatalf("StartReauth(empty) expected error")
+	}
+
+	// Happy path over device mTLS returns Control Plane URL.
+	var gotReturnTo string
+	fc.mu.Lock()
+	fc.reauthFn = func(w http.ResponseWriter, req api.ReauthRequest) {
+		gotReturnTo = req.ReturnTo
+		_ = json.NewEncoder(w).Encode(api.ReauthResponse{
+			URL:       fc.cp.URL + "/v1/device/reauth/start?id=abc",
+			ExpiresAt: time.Now().Add(10 * time.Minute),
+		})
+	}
+	fc.mu.Unlock()
+
+	u, err := e.StartReauth("opensase://reauth")
+	if err != nil {
+		t.Fatalf("StartReauth: %v", err)
+	}
+	if gotReturnTo != "opensase://reauth" {
+		t.Fatalf("server saw returnTo %q, want opensase://reauth", gotReturnTo)
+	}
+	if u != fc.cp.URL+"/v1/device/reauth/start?id=abc" {
+		t.Fatalf("StartReauth URL = %q", u)
+	}
+
+	// HTTP 409 / 429 mapped like the other calls.
+	for _, code := range []int{http.StatusConflict, http.StatusTooManyRequests} {
+		fc.mu.Lock()
+		fc.reauthFn = func(w http.ResponseWriter, _ api.ReauthRequest) {
+			http.Error(w, `{"error":"nope"}`, code)
+		}
+		fc.mu.Unlock()
+		_, err := e.StartReauth("http://127.0.0.1:42000/cb")
+		if err == nil || !strings.Contains(err.Error(), strconv.Itoa(code)) {
+			t.Fatalf("StartReauth(%d) err = %v, want status %d", code, err, code)
+		}
+	}
 }

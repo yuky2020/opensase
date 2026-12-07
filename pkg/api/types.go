@@ -29,7 +29,8 @@
 //	POST /v1/device/reauth              ReauthRequest -> ReauthResponse (mTLS device; ADR-0048 step-up: identity
 //	                                    provider URL with forced sign-in; 409 if the tenant has no OIDC/SAML or the
 //	                                    device has no owning user)
-//	GET  /v1/device/reauth/callback     IdP return (OIDC; SAML returns to /v1/auth/saml/{tenant}/acs): checks the
+//	GET  /v1/device/reauth/callback     IdP return (OIDC returns to the registered /v1/auth/oidc/callback, this path is
+//	                                    an alias; SAML returns to /v1/auth/saml/{tenant}/acs): checks the
 //	                                    signed-in user is the device owner, records the sign-in time (Snapshot.AuthAt),
 //	                                    issues a new snapshot and redirects to ReturnTo?result=ok|denied (no auth)
 //	POST /v1/site/active                SiteActiveRequest -> SiteActiveResponse (mTLS device that is a connector of

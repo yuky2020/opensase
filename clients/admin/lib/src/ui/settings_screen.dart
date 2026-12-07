@@ -9,6 +9,7 @@ import '../data/session.dart';
 import '../l10n/app_localizations.dart';
 import 'client_updates_section.dart';
 import 'common.dart';
+import 'egress_section.dart';
 import 'log_export_section.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -94,6 +95,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             LogExportSection(key: ValueKey('log-export-$tenant'), tenant: tenant),
             const SizedBox(height: 16),
             ClientUpdatesSection(key: ValueKey('client-updates-$tenant'), tenant: tenant),
+            const SizedBox(height: 16),
+            EgressSection(key: ValueKey('egress-$tenant'), tenant: tenant),
           ],
           const SizedBox(height: 16),
         ],

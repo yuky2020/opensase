@@ -56,6 +56,9 @@ func (e *Edge) scopePeers(p api.EdgePeers) api.EdgePeers {
 			out.Connectors = append(out.Connectors, c)
 		}
 	}
+	if addrs := p.Egress[t]; len(addrs) > 0 {
+		out.Egress = map[string][]string{t: append([]string(nil), addrs...)}
+	}
 	if dropped := len(p.Devices) + len(p.Connectors) - len(out.Devices) - len(out.Connectors); dropped > 0 {
 		e.log.Warn("peer feed holds other tenants; dropped (check -tenant against the edge registration)", "tenant", t, "dropped", dropped)
 	}

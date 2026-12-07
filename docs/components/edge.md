@@ -92,6 +92,52 @@ edge -icap icap://scanner:1344/avscan ...       # or an ICAP engine (RFC 3507, i
 - Without a valid intermediate it refuses inspected connections (fail closed). QUIC and IPv6 web
   traffic of inspecting devices are refused so that browsers use the inspected path.
 
+## Dedicated egress addresses (ADR-0045)
+
+By default, all tenants sharing a public Edge egress through the host's primary address via the
+entrypoint's `MASQUERADE` rule. Operators can give a tenant dedicated source IPv4 and/or IPv6
+addresses per Edge so external SaaS allowlists and firewalls only permit that tenant's traffic:
+
+```
+# 1. Configure the extra address(es) on the Edge host (example on eth0):
+ip addr add 198.51.100.10/32 dev eth0
+ip -6 addr add 2001:db8::10/128 dev eth0
+
+# 2. Assign them to the tenant on that Edge (super-admin):
+opensasectl egress set -edge edge-eu -tenant acme -addresses 198.51.100.10,2001:db8::10
+opensasectl egress get -edge edge-eu
+opensasectl egress rm -edge edge-eu -tenant acme
+
+# 3. Inspect a tenant's addresses across every Edge (any tenant role):
+opensasectl egress tenant -tenant acme
+```
+
+- **Forwarded traffic.** The Edge owns an `OPENSASE-EGRESS` chain in the `nat` table, jumped from
+  position 1 of `POSTROUTING` (`-I POSTROUTING 1 -j OPENSASE-EGRESS`) ahead of the shared
+  `MASQUERADE`. Each device belonging to a tenant with a dedicated address gets one rule
+  (`-s <device-tunnel-ip>/32 -j SNAT --to-source <tenant-address>`). The chain is flushed and
+  rebuilt at most once per peer refresh, only when the computed rule list changes. Devices of
+  tenants without an assignment fall through to `MASQUERADE`. On hosts without `CAP_NET_ADMIN`,
+  NAT commands fail gracefully: the Edge logs once and continues.
+- **Inspected web traffic and DNS.** Outbound TCP dials from the TLS inspection / web proxy
+  (including bypassed spliced connections) bind `net.Dialer.LocalAddr` to the tenant's address of
+  the matching IP family. Upstream UDP and TCP queries made by the Edge DNS resolver on behalf of
+  a tenant's device bind `LocalAddr` the same way. Control Plane and Connector broker connections
+  are unaffected.
+- **IPv6.** Each assignment accepts 1 or 2 global unicast addresses (at most one IPv4 and one
+  IPv6; RFC 1918 private addresses are accepted for Edges behind 1:1 NAT). When IPv6 is enabled
+  on the Edge, it maintains the `ip6tables` `OPENSASE-EGRESS` twin with `/128` SNAT rules and
+  binds IPv6 proxy and DNS sockets to the tenant's IPv6 address.
+- **Failover.** Addresses are assigned per Edge. When a device fails over to another Edge, its
+  outbound source IP becomes that Edge's assignment (or shared address). Tenants should add the
+  addresses of every Edge listed in the Admin Portal (**Settings → Egress addresses**) or
+  `GET /v1/admin/tenants/{t}/egress` to their SaaS allowlists.
+- **Missing-address reporting.** On every peer refresh, the Edge checks assigned addresses
+  against the host's configured interface addresses. Any address absent from the host is not used
+  for SNAT or socket binding and is reported in `EdgeSessions.EgressMissing`, visible in
+  `GET /v1/admin/edges/{edge}/egress` and `opensasectl egress get`. Once the address is added to
+  the host, the next peer refresh activates it and clears the warning.
+
 ## MVP scope vs later
 - **MVP**:
   - Single Go binary supporting both public multi-tenant and private single-tenant modes.

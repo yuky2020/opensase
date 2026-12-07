@@ -1146,5 +1146,21 @@
   "matchGeoAttribution": "IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.",
   "@matchGeoAttribution": {
     "description": "DB-IP licence attribution and enforcement note under country and ASN rule fields"
+  },
+  "egressTitle": "Egress addresses",
+  "@egressTitle": {
+    "description": "Title of the read-only dedicated egress addresses card on the Settings screen"
+  },
+  "egressHelp": "Dedicated source IP addresses for this tenant's Internet traffic. Add the addresses of every Edge to SaaS allowlists so access continues across failover.",
+  "@egressHelp": {
+    "description": "Subtitle explaining dedicated egress addresses and reminding admins to allowlist every Edge"
+  },
+  "egressShared": "Shared address",
+  "@egressShared": {
+    "description": "Label shown for an Edge where the tenant does not have a dedicated egress address"
+  },
+  "egressEmpty": "No Edges are available for this tenant.",
+  "@egressEmpty": {
+    "description": "Empty state shown in the egress addresses card when no Edges are available"
   }
 }

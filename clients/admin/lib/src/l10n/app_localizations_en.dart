@@ -1970,4 +1970,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get matchGeoAttribution => 'IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.';
+
+  @override
+  String get egressTitle => 'Egress addresses';
+
+  @override
+  String get egressHelp =>
+      'Dedicated source IP addresses for this tenant\'s Internet traffic. Add the addresses of every Edge to SaaS allowlists so access continues across failover.';
+
+  @override
+  String get egressShared => 'Shared address';
+
+  @override
+  String get egressEmpty => 'No Edges are available for this tenant.';
 }

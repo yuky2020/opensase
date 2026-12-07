@@ -1589,3 +1589,37 @@ class TenantClientUpdates {
   /// Serializes the writable fields (`recommendedVersion`, `autoUpdate`) for PUT requests.
   Json toJson() => {'recommendedVersion': recommendedVersion, 'autoUpdate': autoUpdate};
 }
+
+/// api.TenantEdgeEgress: one Edge's egress addresses for a tenant (ADR-0045).
+class TenantEdgeEgress {
+  TenantEdgeEgress({required this.edgeId, this.region = '', List<String>? addresses})
+    : addresses = addresses ?? <String>[];
+
+  String edgeId;
+  String region;
+
+  /// Dedicated egress addresses on this Edge; empty means the Edge's shared address.
+  List<String> addresses;
+
+  factory TenantEdgeEgress.fromJson(Json j) =>
+      TenantEdgeEgress(edgeId: str(j, 'edgeId'), region: str(j, 'region'), addresses: strList(j, 'addresses'));
+
+  Json toJson() {
+    final j = <String, dynamic>{'edgeId': edgeId, 'addresses': addresses};
+    putOmit(j, 'region', region);
+    return j;
+  }
+}
+
+/// api.TenantEgress: reply to GET /v1/admin/tenants/{t}/egress (ADR-0045).
+class TenantEgress {
+  TenantEgress({List<TenantEdgeEgress>? edges}) : edges = edges ?? <TenantEdgeEgress>[];
+
+  List<TenantEdgeEgress> edges;
+
+  factory TenantEgress.fromJson(Json j) => TenantEgress(edges: objList(j, 'edges', TenantEdgeEgress.fromJson));
+
+  Json toJson() => {
+    'edges': [for (final e in edges) e.toJson()],
+  };
+}

@@ -107,6 +107,10 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "connector last seen", err)
 		return
 	}
+	if err := s.cfg.Store.SetEdgeEgressMissing(r.Context(), p.id.EdgeID, filterEgressMissing(b.EgressMissing), s.now()); err != nil {
+		s.internalErr(w, r, "edge egress missing", err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

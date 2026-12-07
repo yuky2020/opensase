@@ -165,10 +165,13 @@ type Edge struct {
 	datasets      *datasetCache             // DLP datasets (ADR-0029)
 	kroutes       *kernelRoutes             // kernel routes for routed workload subnets
 	routesChanged bool                      // routes updated in the last peer sync (guarded by syncMu)
+	egress        *egressState              // dedicated egress addresses per tenant (ADR-0045)
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
-	// natCmd runs iptables or ip6tables for ensureRedirect (tests stub it).
+	// natCmd runs iptables or ip6tables for ensureRedirect and egress NAT (tests stub it).
 	natCmd func(ctx context.Context, bin string, args ...string) error
+	// hostAddrsFn reads the host's configured interface addresses (tests stub it).
+	hostAddrsFn func() []netip.Addr
 
 	syncMu   sync.Mutex
 	lastSync atomic.Int64 // unix nanoseconds of the last peer sync attempt
@@ -202,15 +205,17 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 	e := &Edge{
 		cfg: cfg, log: cfg.Logger, ctx: ctx, cp: cp,
 		reg: newRegistry(), ct: newConntrack(), snoop: newSnoop(), flows: &flowLog{},
-		guard:    newGuard(cfg.DenyCIDRs, cfg.LocalAddrs, cfg.AllowPrivate, !cfg.AllowDoH),
-		unknown:  newNegCache(maxUnknown),
-		reportCh: make(chan struct{}, 1),
-		minSync:  minSyncInterval,
-		synth:    newSynthMap(SyntheticPrefix, maxSynthEnts, synthIdle),
-		hub:      newConnectorHub(cfg.Logger),
-		origDst:  originalDst,
-		natCmd:   runNAT,
-		kroutes:  newKernelRoutes("", cfg.Logger),
+		guard:       newGuard(cfg.DenyCIDRs, cfg.LocalAddrs, cfg.AllowPrivate, !cfg.AllowDoH),
+		unknown:     newNegCache(maxUnknown),
+		reportCh:    make(chan struct{}, 1),
+		minSync:     minSyncInterval,
+		synth:       newSynthMap(SyntheticPrefix, maxSynthEnts, synthIdle),
+		hub:         newConnectorHub(cfg.Logger),
+		origDst:     originalDst,
+		natCmd:      runNAT,
+		hostAddrsFn: hostAddrs,
+		egress:      newEgressState(),
+		kroutes:     newKernelRoutes("", cfg.Logger),
 	}
 	e.initMetrics()
 	if cfg.InspectListen != listenOff {
@@ -418,6 +423,7 @@ func (e *Edge) configureInterface(ctx context.Context, name string) error {
 		return err
 	}
 	e.redirectDNS(ctx, name)
+	e.reconcileEgress(ctx)
 	if e.kroutes != nil {
 		e.kroutes.tunName = name
 		e.kroutes.ipv6 = e.ipv6
@@ -632,6 +638,7 @@ func (e *Edge) syncPeers(ctx context.Context) error {
 		e.log.Warn("state cache not written", "err", err)
 	}
 	e.reconcileInspect(ctx)
+	e.reconcileEgress(ctx)
 	if e.routesChanged {
 		e.syncKernelRoutes(ctx)
 		e.routesChanged = false
@@ -651,6 +658,11 @@ func (e *Edge) applyState(b api.PKIBundle, peers api.EdgePeers) error {
 	res := e.reg.sync(peers, t.keys)
 	e.updateWantedGeo()
 	e.hub.setAllowed(peers.Connectors, e.supersededGrace())
+	getHost := e.hostAddrsFn
+	if getHost == nil {
+		getHost = hostAddrs
+	}
+	e.egress.update(peers.Egress, getHost())
 	e.reg.mu.Lock()
 	for _, d := range res.removed {
 		if e.reg.devices[d.id] == nil && e.wg != nil {
@@ -965,9 +977,10 @@ func (e *Edge) reportLoop(ctx context.Context) {
 		}
 		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		err := e.cp.ReportSessions(rctx, api.EdgeSessions{
-			DeviceIDs:    e.liveSessions(),
-			ConnectorIDs: e.hub.liveIDs(),
-			Endpoints:    e.observedEndpoints(),
+			DeviceIDs:     e.liveSessions(),
+			ConnectorIDs:  e.hub.liveIDs(),
+			Endpoints:     e.observedEndpoints(),
+			EgressMissing: e.egress.missing(),
 		})
 		cancel()
 		if err != nil && ctx.Err() == nil {

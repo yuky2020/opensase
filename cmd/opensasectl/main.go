@@ -19,6 +19,10 @@
 //	edge add         register a Edge ID (its certificate is refused until then)
 //	edge list        list registered edges
 //	edge revoke      revoke an edge (permanent)
+//	egress get       print dedicated egress addresses assigned on an Edge (ADR-0045)
+//	egress set       assign dedicated egress address(es) to a tenant on an Edge
+//	egress rm        remove a tenant's dedicated egress assignment on an Edge
+//	egress tenant    list a tenant's egress addresses across every usable Edge
 //	connector add    create a Connector; print its ID and one-time provisioning key
 //	connector list   list Connectors of a tenant
 //	connector revoke revoke a Connector (Edges drop it at the next peer sync)
@@ -144,6 +148,10 @@ commands:
   device-routes get -tenant ID -device ID
   device-routes set -tenant ID -device ID [-cidr C ...]   (empty set clears)
   edge add -id ID [-tenant T] | edge list | edge revoke -id ID
+  egress get -edge ID [-json]
+  egress set -edge ID -tenant T -addresses A[,B]
+  egress rm -edge ID -tenant T
+  egress tenant -tenant T [-json]
   connector add -tenant ID -name N [-group G] [-key-out FILE]
   connector list -tenant ID
   connector revoke -tenant ID -id C
@@ -254,6 +262,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return clientUpdatesCmd(ctx, g, rest)
 	case "export":
 		return exportCmd(ctx, g, rest)
+	case "egress":
+		return egressCmd(ctx, g, rest)
 	case "info":
 		var info api.AdminInfo
 		if err := g.do(ctx, http.MethodGet, "/v1/admin/info", nil, &info); err != nil {
@@ -1734,5 +1744,154 @@ func storeRestore(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Println("restored to", *to, "; the audit chain verifies. Restore the PKI directory from the same backup, then start the Control Plane.")
+	return nil
+}
+
+// egressCmd manages dedicated egress addresses per tenant per Edge (ADR-0045).
+func egressCmd(ctx context.Context, g *globals, args []string) error {
+	if len(args) == 0 {
+		return errors.New("egress get|set|rm|tenant")
+	}
+	sub, args := args[0], args[1:]
+	fs := flag.NewFlagSet("egress "+sub, flag.ExitOnError)
+	switch sub {
+	case "get":
+		edgeID := fs.String("edge", "", "edge ID")
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		if *edgeID == "" {
+			return errors.New("-edge is required")
+		}
+		var out api.EdgeEgress
+		if err := g.do(ctx, http.MethodGet, "/v1/admin/edges/"+url.PathEscape(*edgeID)+"/egress", nil, &out); err != nil {
+			return err
+		}
+		if *asJSON {
+			if out.Assignments == nil {
+				out.Assignments = []api.EgressAssignment{}
+			}
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(out)
+		}
+		return printEdgeEgress(out)
+
+	case "set":
+		edgeID := fs.String("edge", "", "edge ID")
+		tenant := fs.String("tenant", "", "tenant ID")
+		rawAddrs := fs.String("addresses", "", "comma-separated IPv4 and/or IPv6 egress addresses")
+		_ = fs.Parse(args)
+		if *edgeID == "" {
+			return errors.New("-edge is required")
+		}
+		if *tenant == "" {
+			return errors.New("-tenant is required")
+		}
+		var addrs []string
+		for _, part := range strings.Split(*rawAddrs, ",") {
+			if s := strings.TrimSpace(part); s != "" {
+				addrs = append(addrs, s)
+			}
+		}
+		if len(addrs) == 0 {
+			return errors.New("-addresses is required")
+		}
+		path := "/v1/admin/edges/" + url.PathEscape(*edgeID) + "/egress"
+		var cur api.EdgeEgress
+		if err := g.do(ctx, http.MethodGet, path, nil, &cur); err != nil {
+			return err
+		}
+		next := make([]api.EgressAssignment, 0, len(cur.Assignments)+1)
+		replaced := false
+		for _, a := range cur.Assignments {
+			if a.TenantID == *tenant {
+				next = append(next, api.EgressAssignment{TenantID: *tenant, Addresses: addrs})
+				replaced = true
+			} else {
+				next = append(next, a)
+			}
+		}
+		if !replaced {
+			next = append(next, api.EgressAssignment{TenantID: *tenant, Addresses: addrs})
+		}
+		var out api.EdgeEgress
+		if err := g.do(ctx, http.MethodPut, path, api.EdgeEgress{Assignments: next}, &out); err != nil {
+			return err
+		}
+		return printEdgeEgress(out)
+
+	case "rm":
+		edgeID := fs.String("edge", "", "edge ID")
+		tenant := fs.String("tenant", "", "tenant ID")
+		_ = fs.Parse(args)
+		if *edgeID == "" {
+			return errors.New("-edge is required")
+		}
+		if *tenant == "" {
+			return errors.New("-tenant is required")
+		}
+		path := "/v1/admin/edges/" + url.PathEscape(*edgeID) + "/egress"
+		var cur api.EdgeEgress
+		if err := g.do(ctx, http.MethodGet, path, nil, &cur); err != nil {
+			return err
+		}
+		next := make([]api.EgressAssignment, 0, len(cur.Assignments))
+		for _, a := range cur.Assignments {
+			if a.TenantID != *tenant {
+				next = append(next, a)
+			}
+		}
+		if err := g.do(ctx, http.MethodPut, path, api.EdgeEgress{Assignments: next}, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "egress assignment removed for tenant %s on edge %s\n", *tenant, *edgeID)
+		return nil
+
+	case "tenant":
+		tenant := tenantFlag(fs)
+		asJSON := fs.Bool("json", false, "print JSON")
+		_ = fs.Parse(args)
+		var out api.TenantEgress
+		if err := g.do(ctx, http.MethodGet, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/egress", nil, &out); err != nil {
+			return err
+		}
+		if *asJSON {
+			if out.Edges == nil {
+				out.Edges = []api.TenantEdgeEgress{}
+			}
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(out)
+		}
+		tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+		fmt.Fprintln(tw, "EDGE\tREGION\tADDRESSES")
+		for _, e := range out.Edges {
+			region := e.Region
+			if region == "" {
+				region = "-"
+			}
+			addrs := "(shared)"
+			if len(e.Addresses) > 0 {
+				addrs = strings.Join(e.Addresses, ", ")
+			}
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", e.EdgeID, region, addrs)
+		}
+		return tw.Flush()
+	}
+	return fmt.Errorf("unknown egress command %q", sub)
+}
+
+func printEdgeEgress(e api.EdgeEgress) error {
+	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
+	fmt.Fprintln(tw, "TENANT\tADDRESSES")
+	for _, a := range e.Assignments {
+		fmt.Fprintf(tw, "%s\t%s\n", a.TenantID, strings.Join(a.Addresses, ", "))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	if len(e.Missing) > 0 {
+		fmt.Printf("\nMissing on host: %s\n", strings.Join(e.Missing, ", "))
+	}
 	return nil
 }

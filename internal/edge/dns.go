@@ -33,6 +33,52 @@ func newResolver(e *Edge, upstream string) *resolver {
 	}
 }
 
+// clientsFor returns the UDP and TCP upstream DNS clients to use for a query made on behalf
+// of tenant to server, binding LocalAddr to the tenant's dedicated egress address of the
+// matching IP family when one is assigned and present on the host (ADR-0045).
+func (rs *resolver) clientsFor(tenant, server string) (udp, tcp *dns.Client) {
+	if rs.e == nil || rs.e.egress == nil || tenant == "" {
+		return rs.udp, rs.tcp
+	}
+	host, _, err := net.SplitHostPort(server)
+	if err != nil {
+		return rs.udp, rs.tcp
+	}
+	dst, err := netip.ParseAddr(host)
+	if err != nil || !dst.IsValid() {
+		return rs.udp, rs.tcp
+	}
+	// Only Internet resolvers see the dedicated address; the tenant's internal forwarders
+	// (issue #62) on private addresses keep the Edge's normal source address.
+	if d := dst.Unmap(); !d.IsGlobalUnicast() || d.IsPrivate() || d.IsLoopback() {
+		return rs.udp, rs.tcp
+	}
+	src, ok := rs.e.egress.addrFor(tenant, dst.Unmap().Is6())
+	if !ok {
+		return rs.udp, rs.tcp
+	}
+	ip := src.AsSlice()
+	return &dns.Client{
+		Net:     "udp",
+		Timeout: 4 * time.Second,
+		UDPSize: dns.DefaultMsgSize,
+		Dialer:  &net.Dialer{Timeout: 4 * time.Second, LocalAddr: &net.UDPAddr{IP: ip}},
+	}, &dns.Client{
+		Net:     "tcp",
+		Timeout: 4 * time.Second,
+		Dialer:  &net.Dialer{Timeout: 4 * time.Second, LocalAddr: &net.TCPAddr{IP: ip}},
+	}
+}
+
+func (rs *resolver) exchange(ctx context.Context, tenant string, req *dns.Msg, server string) (*dns.Msg, error) {
+	udp, tcp := rs.clientsFor(tenant, server)
+	resp, _, err := udp.ExchangeContext(ctx, req, server)
+	if err == nil && resp != nil && resp.Truncated {
+		resp, _, err = tcp.ExchangeContext(ctx, req, server)
+	}
+	return resp, err
+}
+
 func remoteAddr(a net.Addr) netip.Addr {
 	switch v := a.(type) {
 	case *net.UDPAddr:
@@ -122,10 +168,7 @@ func (rs *resolver) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	var resp *dns.Msg
 	var err error
 	for _, server := range servers {
-		resp, _, err = rs.udp.ExchangeContext(ctx, req, server)
-		if err == nil && resp.Truncated {
-			resp, _, err = rs.tcp.ExchangeContext(ctx, req, server)
-		}
+		resp, err = rs.exchange(ctx, d.tenantID, req, server)
 		if err == nil && resp != nil {
 			break
 		}

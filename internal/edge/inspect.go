@@ -313,7 +313,7 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 		w.scheme = "http"
 		w.serveHTTP(ctx, &prefixConn{Conn: c, head: head})
 	default:
-		e.spliceTo(ctx, c, head, dst)
+		e.spliceTo(ctx, c, head, w.tenant, dst)
 	}
 }
 
@@ -360,9 +360,9 @@ func (p *prefixConn) Read(b []byte) (int, error) {
 }
 
 // spliceTo forwards c to dst unchanged, starting with head.
-func (e *Edge) spliceTo(ctx context.Context, c net.Conn, head []byte, dst netip.AddrPort) {
+func (e *Edge) spliceTo(ctx context.Context, c net.Conn, head []byte, tenant string, dst netip.AddrPort) {
 	defer c.Close()
-	up, err := (&net.Dialer{Timeout: inspectDialTimeout}).DialContext(ctx, "tcp", dst.String())
+	up, err := e.egressTCPDialer(tenant, dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", dst.String())
 	if err != nil {
 		resetClose(c)
 		return
@@ -468,7 +468,7 @@ func (w *webFlow) intercept(ctx context.Context, c net.Conn) {
 func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{Timeout: inspectDialTimeout}).DialContext(ctx, "tcp", w.dst.String())
+			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.dst.String())
 		},
 		TLSClientConfig:     &tls.Config{ServerName: w.host, RootCAs: w.e.insp.roots, MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout: inspectDialTimeout,

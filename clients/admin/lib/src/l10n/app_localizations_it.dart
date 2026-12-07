@@ -1986,4 +1986,17 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get matchGeoAttribution => 'IP geolocation by DB-IP. Le condizioni su paesi e ASN sono applicate dall\'Edge.';
+
+  @override
+  String get egressTitle => 'Indirizzi di uscita';
+
+  @override
+  String get egressHelp =>
+      'Indirizzi IP sorgente dedicati per il traffico Internet di questo tenant. Aggiungi gli indirizzi di ogni Edge alle allowlist dei servizi SaaS affinché l\'accesso resti attivo in caso di failover.';
+
+  @override
+  String get egressShared => 'Indirizzo condiviso';
+
+  @override
+  String get egressEmpty => 'Nessun Edge disponibile per questo tenant.';
 }

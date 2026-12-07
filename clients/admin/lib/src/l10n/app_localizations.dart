@@ -3739,6 +3739,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'IP geolocation by DB-IP. Country and ASN conditions are enforced by the Edge.'**
   String get matchGeoAttribution;
+
+  /// Title of the read-only dedicated egress addresses card on the Settings screen
+  ///
+  /// In en, this message translates to:
+  /// **'Egress addresses'**
+  String get egressTitle;
+
+  /// Subtitle explaining dedicated egress addresses and reminding admins to allowlist every Edge
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated source IP addresses for this tenant\'s Internet traffic. Add the addresses of every Edge to SaaS allowlists so access continues across failover.'**
+  String get egressHelp;
+
+  /// Label shown for an Edge where the tenant does not have a dedicated egress address
+  ///
+  /// In en, this message translates to:
+  /// **'Shared address'**
+  String get egressShared;
+
+  /// Empty state shown in the egress addresses card when no Edges are available
+  ///
+  /// In en, this message translates to:
+  /// **'No Edges are available for this tenant.'**
+  String get egressEmpty;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

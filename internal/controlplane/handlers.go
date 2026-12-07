@@ -477,7 +477,21 @@ func (s *Server) handleEdgePeers(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "all device routes", err)
 		return
 	}
+	egressRows, _, err := s.cfg.Store.GetEdgeEgress(r.Context(), p.id.EdgeID)
+	if err != nil {
+		s.internalErr(w, r, "edge egress", err)
+		return
+	}
 	out := api.EdgePeers{Devices: make([]api.EdgeDevice, 0, len(act)), Connectors: make([]api.EdgeConnector, 0, len(cs))}
+	for _, a := range egressRows {
+		if !scoped(a.TenantID) || len(a.Addresses) == 0 {
+			continue
+		}
+		if out.Egress == nil {
+			out.Egress = make(map[string][]string, len(egressRows))
+		}
+		out.Egress[a.TenantID] = a.Addresses
+	}
 	for _, c := range cs {
 		if !scoped(c.TenantID) {
 			continue

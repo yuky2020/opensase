@@ -361,4 +361,12 @@ class AdminApi {
     );
     return TenantClientUpdates.fromJson(obj(v, 'clientUpdates'));
   }
+
+  // --- Dedicated egress addresses (ADR-0045) ---
+
+  /// Lists the tenant's dedicated egress addresses on every usable Edge.
+  Future<TenantEgress> getTenantEgress(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/egress');
+    return TenantEgress.fromJson(obj(v, 'egress'));
+  }
 }

@@ -807,6 +807,22 @@
         }
       },
       "additionalProperties": false
+    },
+    "ips": {
+      "type": "object",
+      "description": "Intrusion prevention on the Edge (ADR-0046)",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "",
+            "off",
+            "detect",
+            "prevent"
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   },
   "additionalProperties": false

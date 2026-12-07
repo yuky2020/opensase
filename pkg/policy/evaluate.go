@@ -28,6 +28,7 @@ const (
 	LayerZTNA     = "ztna"
 	LayerDefault  = "default"
 	LayerCloud    = "cloud"
+	LayerIPS      = "ips" // Suricata alert records from the Edge (ADR-0046)
 )
 
 // ListIDCustom is the listID EvaluateDNS returns for DNSPolicy.BlockDomains.
@@ -78,6 +79,7 @@ type Compiled struct {
 	defaultAction  Action
 	lockdown       bool
 	authAt         time.Time // Snapshot.AuthAt (ADR-0048)
+	ipsMode        string    // IPSOff, IPSDetect or IPSPrevent (ADR-0046)
 	hasSrcRules    bool      // some rule has SrcCIDRs (ADR-0041)
 	tenantRules    []compiledRule
 	userRules      []compiledRule // empty when !AllowUserRules
@@ -184,6 +186,10 @@ func (c *Compiled) RedirectDNS() bool { return c.redirectDNS }
 // Categories returns the web categories the device's tenant blocks (ADR-0022).
 func (c *Compiled) Categories() []string { return c.categories }
 
+// IPSMode returns the tenant's intrusion prevention mode (ADR-0046): IPSOff, IPSDetect or
+// IPSPrevent.
+func (c *Compiled) IPSMode() string { return c.ipsMode }
+
 // GeoSets returns the sorted, de-duplicated destination countries and ASNs that the tenant
 // and user rules use (ADR-0044), so the Edge fetches only that data.
 func (c *Compiled) GeoSets() (countries []string, asns []uint32) {
@@ -210,7 +216,16 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	if !validAction(fw.DefaultAction) {
 		return nil, verr("firewall.defaultAction", "invalid action %q", fw.DefaultAction)
 	}
+	ipsMode := s.IPS.Mode
+	switch ipsMode {
+	case "":
+		ipsMode = IPSOff
+	case IPSOff, IPSDetect, IPSPrevent:
+	default:
+		return nil, verr("ips.mode", "invalid mode %q (off, detect, prevent)", s.IPS.Mode)
+	}
 	c := &Compiled{
+		ipsMode:       ipsMode,
 		version:       s.Version,
 		defaultAction: fw.DefaultAction,
 		lockdown:      fw.Lockdown,

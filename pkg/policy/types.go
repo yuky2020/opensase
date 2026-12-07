@@ -59,6 +59,9 @@ type Snapshot struct {
 	// Web is the tenant's web inspection policy (ADR-0018). Only the Edge enforces it;
 	// devices validate it and otherwise ignore it.
 	Web WebPolicy `json:"web,omitzero"`
+	// IPS is the tenant's intrusion prevention mode on the Edge (ADR-0046). Only the Edge
+	// enforces it; devices validate it and otherwise ignore it.
+	IPS IPSPolicy `json:"ips,omitzero"`
 	// Categories are the web categories the tenant blocks (ADR-0022), by name in the
 	// category list loaded by the Control Plane. The Edge enforces them on DNS and on the
 	// hostname of every flow.
@@ -83,6 +86,20 @@ type Snapshot struct {
 	// Match.AuthMaxAge compare against it.
 	AuthAt time.Time `json:"authAt,omitzero"`
 }
+
+// IPSPolicy selects the Suricata mode for the tenant's forwarded tunnel traffic (ADR-0046):
+// IPSOff (or ""), IPSDetect (alerts only, NFLOG copy) or IPSPrevent (inline, NFQUEUE). Alerts
+// are flow records with Decision.Layer "ips" and RuleID "ips:<sid>".
+type IPSPolicy struct {
+	Mode string `json:"mode,omitempty"`
+}
+
+// IPS modes (ADR-0046).
+const (
+	IPSOff     = "off"
+	IPSDetect  = "detect"
+	IPSPrevent = "prevent"
+)
 
 // MeshGrant allows flows from matching devices of the same tenant (ADR-0034).
 type MeshGrant struct {
@@ -353,7 +370,7 @@ const StepUpPrefix = "stepup:"
 type Decision struct {
 	Action Action `json:"action"`
 	RuleID string `json:"ruleId,omitempty"` // "" for default, "app:<pkg>" for AppPolicy, "lockdown"
-	Layer  string `json:"layer"`            // "tenant","user","app","lockdown","ztna","default","cloud"
+	Layer  string `json:"layer"`            // "tenant","user","app","lockdown","ztna","default","cloud","ips"
 	Log    bool   `json:"log"`
 }
 
@@ -373,6 +390,7 @@ type Envelope struct {
 //	func (c *Compiled) Evaluate(f Flow, edgeMode bool) Decision
 //	func (c *Compiled) EvaluateDNS(name string) (blocked bool, listID string)
 //	func (c *Compiled) GeoSets() (countries []string, asns []uint32) // ADR-0044
+//	func (c *Compiled) IPSMode() string // IPSOff, IPSDetect or IPSPrevent (ADR-0046)
 //	func (c *Compiled) PrivateApp(name string) (PrivateApp, bool)          // name match only
 //	func (c *Compiled) PrivateAppAccess(name string, port uint16) (PrivateApp, bool) // name + TCP port
 //	func (c *Compiled) PrivateAppAccessUDP(name string, port uint16) (PrivateApp, bool) // name + UDP port (ADR-0049)

@@ -101,3 +101,20 @@ func TestGeoSets(t *testing.T) {
 		t.Fatalf("empty policy GeoSets = %v %v", cc, asns)
 	}
 }
+
+func TestIPSMode(t *testing.T) {
+	for _, tt := range []struct {
+		in, want string
+		ok       bool
+	}{{"", IPSOff, true}, {IPSOff, IPSOff, true}, {IPSDetect, IPSDetect, true}, {IPSPrevent, IPSPrevent, true}, {"block", "", false}} {
+		s := baseSnapshot()
+		s.IPS.Mode = tt.in
+		c, err := Compile(s)
+		if (err == nil) != tt.ok {
+			t.Fatalf("%q: err = %v", tt.in, err)
+		}
+		if tt.ok && c.IPSMode() != tt.want {
+			t.Fatalf("%q: mode %q, want %q", tt.in, c.IPSMode(), tt.want)
+		}
+	}
+}

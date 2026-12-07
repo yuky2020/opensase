@@ -363,6 +363,17 @@ type FlowRecord struct {
 	// Country is the destination country (ISO 3166-1 alpha-2, ADR-0044), set by the Control
 	// Plane like SaaSApp from its own data; values sent by devices and Edges are ignored.
 	Country string `json:"country,omitempty"`
+	// Alert is set on IPS records (Decision.Layer "ips", ADR-0046). The Control Plane keeps it
+	// only on records sent with an edge cert.
+	Alert *FlowAlert `json:"alert,omitempty"`
+}
+
+// FlowAlert is a Suricata alert attached to a flow record (ADR-0046).
+type FlowAlert struct {
+	SID       uint32 `json:"sid"`
+	Signature string `json:"signature"`
+	Category  string `json:"category,omitempty"`
+	Severity  int    `json:"severity"` // Suricata: 1 high, 2 medium, 3 low
 }
 
 // FlowBatch is the body of POST /v1/flows and the reply to the admin flows query.
@@ -725,6 +736,8 @@ type TenantPolicy struct {
 	CustomLists []CustomList `json:"customLists,omitempty"`
 	// Mesh controls device-to-device traffic (ADR-0034); off without rules.
 	Mesh MeshPolicy `json:"mesh,omitzero"`
+	// IPS is the intrusion prevention mode on the Edge (ADR-0046), copied into snapshots.
+	IPS policy.IPSPolicy `json:"ips,omitzero"`
 	// Posture holds the device posture checks (ADR-0035).
 	Posture      PosturePolicy `json:"posture,omitzero"`
 	BuiltinLists []string      `json:"builtinLists,omitempty"`

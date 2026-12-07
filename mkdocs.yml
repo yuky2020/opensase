@@ -171,6 +171,10 @@ nav:
       - "0043 Client updates": adr/0043-client-updates.md
       - "0044 Country and ASN rules": adr/0044-geo-asn-criteria.md
       - "0045 Dedicated egress IP per tenant": adr/0045-tenant-egress-ip.md
+      - "0046 Intrusion prevention on the Edge (proposed)": adr/0046-edge-ips.md
+      - "0047 SAML 2.0 sign-in (proposed)": adr/0047-saml.md
+      - "0048 Step-up authentication (proposed)": adr/0048-step-up-auth.md
+      - "0049 Connector UDP apps (proposed)": adr/0049-connector-udp.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

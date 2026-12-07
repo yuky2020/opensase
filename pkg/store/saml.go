@@ -18,7 +18,7 @@ func init() {
 // tenant (ADR-0047).
 type TenantSAML struct {
 	TenantID       string
-	IdPMetadata    string
+	IDPMetadata    string
 	IDPMetadataURL string
 	GroupAttribute string
 	GroupRoles     map[string]string
@@ -52,7 +52,7 @@ func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
 			sp_key = excluded.sp_key,
 			sp_cert = excluded.sp_cert,
 			updated_at = excluded.updated_at`,
-		cfg.TenantID, cfg.IdPMetadata, cfg.IDPMetadataURL, cfg.GroupAttribute, string(raw),
+		cfg.TenantID, cfg.IDPMetadata, cfg.IDPMetadataURL, cfg.GroupAttribute, string(raw),
 		cfg.SPKey, cfg.SPCert, at.Unix(), cfg.TenantID)
 	return affected(res, err)
 }
@@ -63,7 +63,7 @@ func (s *Store) GetTenantSAML(ctx context.Context, tenantID string) (TenantSAML,
 	var rawRoles string
 	var at int64
 	err := s.db.QueryRowContext(ctx, `SELECT idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at FROM tenant_saml WHERE tenant_id = ?`, tenantID).
-		Scan(&cfg.IdPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at)
+		Scan(&cfg.IDPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at)
 	if err != nil {
 		return TenantSAML{}, mapErr(err)
 	}

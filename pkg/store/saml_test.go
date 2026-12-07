@@ -17,7 +17,7 @@ func TestTenantSAML(t *testing.T) {
 		// Missing tenant is refused.
 		err := s.PutTenantSAML(ctx, TenantSAML{
 			TenantID:       "missing",
-			IdPMetadata:    "<EntityDescriptor/>",
+			IDPMetadata:    "<EntityDescriptor/>",
 			GroupAttribute: "groups",
 			GroupRoles:     map[string]string{"admins": "admin"},
 			SPKey:          []byte{1, 2, 3},
@@ -39,7 +39,7 @@ func TestTenantSAML(t *testing.T) {
 
 		first := TenantSAML{
 			TenantID:       "acme",
-			IdPMetadata:    "<EntityDescriptor entityID=\"https://idp.example.com\"/>",
+			IDPMetadata:    "<EntityDescriptor entityID=\"https://idp.example.com\"/>",
 			IDPMetadataURL: "https://idp.example.com/metadata.xml",
 			GroupAttribute: "groups",
 			GroupRoles:     map[string]string{"sec-admins": "admin", "auditors": "viewer"},
@@ -54,7 +54,7 @@ func TestTenantSAML(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetTenantSAML(first): %v", err)
 		}
-		if got.IdPMetadata != first.IdPMetadata || got.IDPMetadataURL != first.IDPMetadataURL ||
+		if got.IDPMetadata != first.IDPMetadata || got.IDPMetadataURL != first.IDPMetadataURL ||
 			got.GroupAttribute != first.GroupAttribute || !reflect.DeepEqual(got.GroupRoles, first.GroupRoles) ||
 			!bytes.Equal(got.SPKey, first.SPKey) || !bytes.Equal(got.SPCert, first.SPCert) ||
 			!got.UpdatedAt.Equal(first.UpdatedAt) {
@@ -63,7 +63,7 @@ func TestTenantSAML(t *testing.T) {
 
 		// Updating replaces metadata and roles while preserving supplied key/cert bytes.
 		updated := first
-		updated.IdPMetadata = "<EntityDescriptor entityID=\"https://idp2.example.com\"/>"
+		updated.IDPMetadata = "<EntityDescriptor entityID=\"https://idp2.example.com\"/>"
 		updated.IDPMetadataURL = ""
 		updated.GroupAttribute = "memberOf"
 		updated.GroupRoles = map[string]string{"editors": "policy-editor"}
@@ -75,7 +75,7 @@ func TestTenantSAML(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetTenantSAML(updated): %v", err)
 		}
-		if got.IdPMetadata != updated.IdPMetadata || got.IDPMetadataURL != "" ||
+		if got.IDPMetadata != updated.IDPMetadata || got.IDPMetadataURL != "" ||
 			got.GroupAttribute != "memberOf" || !reflect.DeepEqual(got.GroupRoles, updated.GroupRoles) ||
 			!bytes.Equal(got.SPKey, first.SPKey) || !bytes.Equal(got.SPCert, first.SPCert) {
 			t.Fatalf("GetTenantSAML(updated) = %+v, want %+v", got, updated)

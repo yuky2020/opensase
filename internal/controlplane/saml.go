@@ -37,7 +37,7 @@ const (
 	samlSPKeyBits            = 3072
 	samlSPCertValidity       = 10 * 365 * 24 * time.Hour
 
-	samlBearerMethod = "urn:oasis:names:tc:SAML:2.0:cm:bearer"
+	samlBearerMethod = "urn:oasis:names:tc:SAML:2.0:cm:bearer" //nolint:gosec // G101: a SAML URN, not a credential
 )
 
 type samlEnrollRelay struct {
@@ -106,7 +106,7 @@ func certDERToPEM(certDER []byte) string {
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}))
 }
 
-func parseAndValidateIdPMetadata(raw []byte) (*saml.EntityDescriptor, error) {
+func parseAndValidateIDPMetadata(raw []byte) (*saml.EntityDescriptor, error) {
 	if len(raw) == 0 {
 		return nil, errors.New("IdP metadata XML is empty")
 	}
@@ -202,7 +202,7 @@ func (s *Server) fetchSAMLMetadata(ctx context.Context, rawURL string) ([]byte, 
 func (s *Server) tenantSAMLResponse(r *http.Request, tenant string, stored store.TenantSAML) api.TenantSAML {
 	entityID, metadataURL, acsURL := s.samlSPURLs(r, tenant)
 	var idpEntityID string
-	if ed, err := parseAndValidateIdPMetadata([]byte(stored.IdPMetadata)); err == nil {
+	if ed, err := parseAndValidateIDPMetadata([]byte(stored.IDPMetadata)); err == nil {
 		idpEntityID = ed.EntityID
 	}
 	resp := api.TenantSAML{
@@ -216,7 +216,7 @@ func (s *Server) tenantSAMLResponse(r *http.Request, tenant string, stored store
 		SPCertificate:  certDERToPEM(stored.SPCert),
 	}
 	if stored.IDPMetadataURL == "" {
-		resp.IDPMetadataXML = stored.IdPMetadata
+		resp.IDPMetadataXML = stored.IDPMetadata
 	}
 	return resp
 }
@@ -226,7 +226,7 @@ func (s *Server) buildSAMLServiceProvider(r *http.Request, tenant string, cfg st
 	if err != nil {
 		return nil, err
 	}
-	idpMeta, err := parseAndValidateIdPMetadata([]byte(cfg.IdPMetadata))
+	idpMeta, err := parseAndValidateIDPMetadata([]byte(cfg.IDPMetadata))
 	if err != nil {
 		return nil, err
 	}
@@ -342,7 +342,7 @@ func (s *Server) handlePutTenantSAML(w http.ResponseWriter, r *http.Request) {
 	} else {
 		metadataBytes = []byte(req.IDPMetadataXML)
 	}
-	if _, err := parseAndValidateIdPMetadata(metadataBytes); err != nil {
+	if _, err := parseAndValidateIDPMetadata(metadataBytes); err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -365,7 +365,7 @@ func (s *Server) handlePutTenantSAML(w http.ResponseWriter, r *http.Request) {
 
 	row := store.TenantSAML{
 		TenantID:       t,
-		IdPMetadata:    string(metadataBytes),
+		IDPMetadata:    string(metadataBytes),
 		IDPMetadataURL: req.IDPMetadataURL,
 		GroupAttribute: req.GroupAttribute,
 		GroupRoles:     req.GroupRoles,
@@ -429,17 +429,18 @@ func (s *Server) handleSAMLMetadata(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(xml.Header))
-	_, _ = w.Write(raw)
+	_, _ = w.Write(raw) //nolint:gosec // G705: XML we marshalled ourselves, served as SAML metadata
 }
 
 func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, purpose, relay string, forceAuthn bool) {
 	cfg, err := s.cfg.Store.GetTenantSAML(r.Context(), tenant)
 	if errors.Is(err, store.ErrNotFound) {
-		if purpose == "enroll" {
+		switch purpose {
+		case "enroll":
 			writeOIDCErrorPage(w, http.StatusNotFound, "Not Available", "Sign-in enrolment is not configured for this organisation. Ask your administrator for a provisioning key.")
-		} else if purpose == "reauth" {
+		case "reauth":
 			writeOIDCErrorPage(w, http.StatusConflict, "Not Available", "No identity provider is configured for this organisation.")
-		} else {
+		default:
 			writeErr(w, http.StatusNotFound, "SAML is not configured for this tenant")
 		}
 		return
@@ -488,7 +489,7 @@ func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, 
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	http.Redirect(w, r, redirectURL.String(), http.StatusFound)
+	http.Redirect(w, r, redirectURL.String(), http.StatusFound) //nolint:gosec // G710: the IdP SSO URL from the admin-configured metadata
 }
 
 func (s *Server) handleSAMLLogin(w http.ResponseWriter, r *http.Request) {

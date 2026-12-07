@@ -149,6 +149,7 @@ func (ub *udpBroker) serve(ctx context.Context, pc *net.UDPConn) {
 	}()
 	buf := make([]byte, api.BrokerMaxDatagram+1)
 	oob := make([]byte, 128)
+	warnedNoOrigDst := false
 	for {
 		n, src, dst, truncated, err := readTPROXYUDP(pc, buf, oob)
 		if err != nil {
@@ -157,6 +158,10 @@ func (ub *udpBroker) serve(ctx context.Context, pc *net.UDPConn) {
 			}
 			if errors.Is(err, errNoOrigDst) {
 				ub.dropped.Inc("no_orig_dst")
+				if !warnedNoOrigDst {
+					warnedNoOrigDst = true
+					ub.e.log.Warn("ztna udp datagram without its original destination dropped (IP_RECVORIGDSTADDR)", "err", err)
+				}
 				continue
 			}
 			var ne net.Error
@@ -382,7 +387,7 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 			timedOut.Store(true)
 			f.cancel()
 		})
-		r, err := b.roundTrip(req)
+		r, err := b.roundTrip(req) //nolint:bodyclose // kept as resp, closed by the defer below
 		timer.Stop()
 		if err != nil {
 			_ = w.CloseWithError(err)

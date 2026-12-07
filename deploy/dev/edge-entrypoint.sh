@@ -90,7 +90,11 @@ if [ -n "$ZTNA_UDP_PORT" ]; then
   if iptables -t mangle -C PREROUTING -i "$TUN" -d "$SYNTH" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1 2>/dev/null ||
     iptables -t mangle -A PREROUTING -i "$TUN" -d "$SYNTH" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1 2>/dev/null; then
     ip rule show | grep -q 'fwmark 0x1/0x1 lookup 100' || ip rule add fwmark 0x1/0x1 lookup 100
-    ip route replace local 0.0.0.0/0 dev lo table 100
+    ip route replace local "$SYNTH" dev lo table 100
+    # The tunnel route keeps the reverse-path check working when src_valid_mark=1 (WireGuard,
+    # Tailscale on the host): without it the device address looks local through table 100.
+    # The Edge creates $TUN later and adds this route itself, so a failure here is fine.
+    ip route replace "$POOL" dev "$TUN" table 100 2>/dev/null || true
     ZTNA_UDP_ACTIVE=1
   else
     log "iptables TPROXY unavailable; ZTNA UDP skipped"
@@ -233,7 +237,8 @@ if ip6tables -L -n >/dev/null 2>&1; then
     if ip6tables -t mangle -C PREROUTING -i "$TUN" -d "$SYNTH6" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip :: --tproxy-mark 0x1/0x1 2>/dev/null ||
       ip6tables -t mangle -A PREROUTING -i "$TUN" -d "$SYNTH6" -p udp -j TPROXY --on-port "$ZTNA_UDP_PORT" --on-ip :: --tproxy-mark 0x1/0x1 2>/dev/null; then
       ip -6 rule show | grep -q 'fwmark 0x1/0x1 lookup 100' || ip -6 rule add fwmark 0x1/0x1 lookup 100 2>/dev/null || true
-      ip -6 route replace local ::/0 dev lo table 100 2>/dev/null || true
+      ip -6 route replace local "$SYNTH6" dev lo table 100 2>/dev/null || true
+      ip -6 route replace "$POOL6" dev "$TUN" table 100 2>/dev/null || true
       ip6tables -A OSASE_IN6 -d "$SYNTH6" -p udp -m mark --mark 0x1/0x1 -j ACCEPT
     else
       log "ip6tables TPROXY unavailable; IPv6 ZTNA UDP skipped"

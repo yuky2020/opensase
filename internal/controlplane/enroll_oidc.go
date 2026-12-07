@@ -74,7 +74,7 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 				target += "?" + r.URL.RawQuery
 			}
 			w.Header().Set("Cache-Control", "no-store")
-			http.Redirect(w, r, target, http.StatusFound)
+			http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // G710: same-origin path; the escaped tenant and the query are validated by the SAML start handler
 			return
 		} else if !errors.Is(serr, store.ErrNotFound) {
 			s.internalErr(w, r, "get tenant saml", serr)

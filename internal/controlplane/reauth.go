@@ -84,22 +84,22 @@ func (s *Server) handleDeviceReauth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hasIdP := false
+	hasIDP := false
 	if _, err := s.cfg.Store.GetTenantOIDC(r.Context(), p.device.TenantID); err == nil {
-		hasIdP = true
+		hasIDP = true
 	} else if !errors.Is(err, store.ErrNotFound) {
 		s.internalErr(w, r, "get tenant oidc", err)
 		return
 	}
-	if !hasIdP {
+	if !hasIDP {
 		if _, err := s.cfg.Store.GetTenantSAML(r.Context(), p.device.TenantID); err == nil {
-			hasIdP = true
+			hasIDP = true
 		} else if !errors.Is(err, store.ErrNotFound) {
 			s.internalErr(w, r, "get tenant saml", err)
 			return
 		}
 	}
-	if !hasIdP {
+	if !hasIDP {
 		writeErr(w, http.StatusConflict, "identity provider is not configured for this tenant")
 		return
 	}

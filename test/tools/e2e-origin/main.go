@@ -75,11 +75,11 @@ func run(args []string) error {
 		return c.Close()
 	}
 	if *udpEcho != "" {
-		pc, err := net.ListenPacket("udp", *udpEcho)
+		pc, err := (&net.ListenConfig{}).ListenPacket(context.Background(), "udp", *udpEcho)
 		if err != nil {
 			return err
 		}
-		defer pc.Close()
+		defer func() { _ = pc.Close() }()
 		go serveUDPEcho(pc)
 		slog.Info("serving udp echo", "listen", *udpEcho)
 	}

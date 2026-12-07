@@ -153,14 +153,18 @@ edge -ztna-udp-listen 0.0.0.0:15002 ...   # default 0.0.0.0:15002; empty or "off
 iptables -t mangle -A PREROUTING -i wg0 -d 100.96.0.0/12 -p udp \
   -j TPROXY --on-port 15002 --on-ip 0.0.0.0 --tproxy-mark 0x1/0x1
 ip rule add fwmark 0x1/0x1 lookup 100
-ip route add local 0.0.0.0/0 dev lo table 100
+ip route replace local 100.96.0.0/12 dev lo table 100
+ip route replace 100.64.0.0/10 dev wg0 table 100
 
 # IPv6 (when enabled on the Edge):
 ip6tables -t mangle -A PREROUTING -i wg0 -d fd7a:5a5e:5::/96 -p udp \
   -j TPROXY --on-port 15002 --on-ip :: --tproxy-mark 0x1/0x1
 ip -6 rule add fwmark 0x1/0x1 lookup 100
-ip -6 route add local ::/0 dev lo table 100
+ip -6 route replace local fd7a:5a5e:5::/96 dev lo table 100
+ip -6 route replace fd7a:5a5e::/64 dev wg0 table 100
 ```
+
+  Table 100 must also route the tunnel prefix back to the tunnel: on hosts with `net.ipv4.conf.all.src_valid_mark=1` (set by WireGuard and Tailscale) the reverse-path check uses the mark, and with only a local default route the device's address looks local and every datagram is dropped as martian.
 
   If the host runs a restrictive `INPUT` policy (like `OSASE_IN` / `OSASE_IN6`), accept tunnel UDP to the synthetic prefix carrying mark `0x1/0x1`.
 - **Limits and metrics.** Datagrams larger than `8192` bytes (`api.BrokerMaxDatagram`) are dropped; each device is capped at `256` concurrent UDP flows (excess flows are dropped and recorded with rule `ztna:udp-limit`); at most `16` datagrams are queued per flow while its Connector stream is opening; denied keys are rate-limited to one log/flow record per 10 seconds; idle flows expire after `60s` (`30s` for destination port `53`), swept every `5s`. Prometheus counters `opensase_edge_ztna_udp_flows_total{result}` and `opensase_edge_ztna_udp_dropped_total{reason}` are exported on `/metrics`.

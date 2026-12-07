@@ -502,27 +502,34 @@ func (e *Edge) redirectZTNA(ctx context.Context, tunName string) error {
 				"-j", "TPROXY", "--on-port", port, "--on-ip", "::", "--tproxy-mark", tproxyMarkMask,
 			})
 		}
-		e.ensureTPROXYRouting(ctx)
+		e.ensureTPROXYRouting(ctx, tunName)
 	}
 	return nil
 }
 
-// ensureTPROXYRouting tries to add the fwmark policy routing rule and local loopback route
-// required for TPROXY (ADR-0049). Existing entries ("File exists") are ignored and permission
-// failures are logged once so the Edge can continue when an entrypoint installed them.
-func (e *Edge) ensureTPROXYRouting(ctx context.Context) {
+// ensureTPROXYRouting tries to add the fwmark policy routing rule and the routes of table
+// 100 required for TPROXY (ADR-0049): the synthetic prefix is local, and the tunnel prefix
+// goes back out of the tunnel. The second route matters on hosts with
+// net.ipv4.conf.all.src_valid_mark=1 (set by WireGuard and Tailscale): the reverse-path
+// check then uses the mark, and with only a local default route in table 100 the device's
+// source address looks local and the datagram is dropped as martian. Existing entries
+// ("File exists") are ignored and permission failures are logged once so the Edge can
+// continue when an entrypoint installed them.
+func (e *Edge) ensureTPROXYRouting(ctx context.Context, tunName string) {
 	run := e.natCmd
 	if run == nil {
 		run = runNAT
 	}
 	cmds := [][]string{
 		{"rule", "add", "fwmark", tproxyMarkMask, "lookup", tproxyRouteTable},
-		{"route", "add", "local", "0.0.0.0/0", "dev", "lo", "table", tproxyRouteTable},
+		{"route", "replace", "local", SyntheticPrefix.String(), "dev", "lo", "table", tproxyRouteTable},
+		{"route", "replace", TunnelPrefix4.String(), "dev", tunName, "table", tproxyRouteTable},
 	}
 	if e.ipv6 {
 		cmds = append(cmds,
 			[]string{"-6", "rule", "add", "fwmark", tproxyMarkMask, "lookup", tproxyRouteTable},
-			[]string{"-6", "route", "add", "local", "::/0", "dev", "lo", "table", tproxyRouteTable},
+			[]string{"-6", "route", "replace", "local", SyntheticPrefix6.String(), "dev", "lo", "table", tproxyRouteTable},
+			[]string{"-6", "route", "replace", TunnelPrefix6.String(), "dev", tunName, "table", tproxyRouteTable},
 		)
 	}
 	var warned bool

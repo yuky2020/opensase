@@ -150,7 +150,8 @@ func TestRedirectZTNAUDP(t *testing.T) {
 				{"iptables", []string{"-w", "5", "-t", "mangle", "-C", "PREROUTING", "-i", "wg0", "-d", SyntheticPrefix.String(), "-p", "udp", "-j", "TPROXY", "--on-port", "15002", "--on-ip", "0.0.0.0", "--tproxy-mark", "0x1/0x1"}},
 				{"iptables", []string{"-w", "5", "-t", "mangle", "-A", "PREROUTING", "-i", "wg0", "-d", SyntheticPrefix.String(), "-p", "udp", "-j", "TPROXY", "--on-port", "15002", "--on-ip", "0.0.0.0", "--tproxy-mark", "0x1/0x1"}},
 				{"ip", []string{"rule", "add", "fwmark", "0x1/0x1", "lookup", "100"}},
-				{"ip", []string{"route", "add", "local", "0.0.0.0/0", "dev", "lo", "table", "100"}},
+				{"ip", []string{"route", "replace", "local", "100.96.0.0/12", "dev", "lo", "table", "100"}},
+				{"ip", []string{"route", "replace", "100.64.0.0/10", "dev", "wg0", "table", "100"}},
 			},
 		},
 		{
@@ -167,9 +168,11 @@ func TestRedirectZTNAUDP(t *testing.T) {
 				{"ip6tables", []string{"-w", "5", "-t", "mangle", "-C", "PREROUTING", "-i", "wg0", "-d", SyntheticPrefix6.String(), "-p", "udp", "-j", "TPROXY", "--on-port", "15002", "--on-ip", "::", "--tproxy-mark", "0x1/0x1"}},
 				{"ip6tables", []string{"-w", "5", "-t", "mangle", "-A", "PREROUTING", "-i", "wg0", "-d", SyntheticPrefix6.String(), "-p", "udp", "-j", "TPROXY", "--on-port", "15002", "--on-ip", "::", "--tproxy-mark", "0x1/0x1"}},
 				{"ip", []string{"rule", "add", "fwmark", "0x1/0x1", "lookup", "100"}},
-				{"ip", []string{"route", "add", "local", "0.0.0.0/0", "dev", "lo", "table", "100"}},
+				{"ip", []string{"route", "replace", "local", "100.96.0.0/12", "dev", "lo", "table", "100"}},
+				{"ip", []string{"route", "replace", "100.64.0.0/10", "dev", "wg0", "table", "100"}},
 				{"ip", []string{"-6", "rule", "add", "fwmark", "0x1/0x1", "lookup", "100"}},
-				{"ip", []string{"-6", "route", "add", "local", "::/0", "dev", "lo", "table", "100"}},
+				{"ip", []string{"-6", "route", "replace", "local", "fd7a:5a5e:5::/96", "dev", "lo", "table", "100"}},
+				{"ip", []string{"-6", "route", "replace", "fd7a:5a5e::/64", "dev", "wg0", "table", "100"}},
 			},
 		},
 		{

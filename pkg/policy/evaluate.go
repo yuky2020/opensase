@@ -186,6 +186,13 @@ func (c *Compiled) RedirectDNS() bool { return c.redirectDNS }
 // Categories returns the web categories the device's tenant blocks (ADR-0022).
 func (c *Compiled) Categories() []string { return c.categories }
 
+// StepUp reports whether d is a step-up "ask" (ADR-0048): an allow rule whose
+// Match.AuthMaxAge is exceeded. It is never resolved by the cloud decide data: enforcement
+// points block the flow and prompt the owner to sign in again.
+func (d Decision) StepUp() bool {
+	return d.Action == ActionAsk && strings.HasPrefix(d.RuleID, StepUpPrefix)
+}
+
 // IPSMode returns the tenant's intrusion prevention mode (ADR-0046): IPSOff, IPSDetect or
 // IPSPrevent.
 func (c *Compiled) IPSMode() string { return c.ipsMode }

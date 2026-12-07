@@ -124,7 +124,11 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 		flow.DstIP = dst.Unmap().String()
 	}
 	f.e.fillGeo(&flow)
-	if d := c.Evaluate(flow, true); d.Action == policy.ActionBlock {
+	d := c.Evaluate(flow, true)
+	if d.StepUp() {
+		d.Action = policy.ActionBlock // ADR-0048: sign-in too old
+	}
+	if d.Action == policy.ActionBlock {
 		rule := d.Layer
 		if d.RuleID != "" {
 			rule += ":" + d.RuleID

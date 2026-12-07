@@ -67,7 +67,7 @@ type Config struct {
 	// is allow or block). Otherwise, and by default, block (fail-closed).
 	FallbackToDefault bool
 	DeviceID          string
-	OnEvent           func(kind, payload string) // "flow" events; must not block
+	OnEvent           func(kind, payload string) // "flow" and "stepup" events; must not block
 	Logger            *slog.Logger
 	MaxFlows          int
 	FlowLogSize       int
@@ -104,6 +104,7 @@ type FilteringTUN struct {
 	flows     *flowLog
 	stats     appStats
 	events    tokenBucket
+	stepUps   stepUpNotices // ADR-0048: one "stepup" event per rule per stepUpEvery
 	injPool   sync.Pool
 
 	// Counters.
@@ -570,7 +571,15 @@ func (f *FilteringTUN) evaluate(fl policy.Flow, ps *policyState, prev *verdict) 
 	if ps == nil {
 		return policy.Decision{Action: policy.ActionBlock, RuleID: RuleNoSnapshot, Layer: policy.LayerDefault}, true
 	}
+	fl.Now = time.Unix(0, f.clock.Load()) // AuthMaxAge (ADR-0048) uses the firewall clock
 	d := ps.c.Evaluate(fl, false)
+	if d.StepUp() {
+		// Step-up (ADR-0048): block without asking the cloud, and prompt the owner to sign
+		// in again. A snapshot with a newer AuthAt re-evaluates the flow.
+		d.Action = policy.ActionBlock
+		f.notifyStepUp(fl, d.RuleID)
+		return d, true
+	}
 	if d.Action != policy.ActionAsk {
 		return d, true
 	}
@@ -968,6 +977,47 @@ func (f *FilteringTUN) finish(e *entry, now int64) {
 		end = now
 	}
 	f.record(e, v.dec, end, v.dec.Log)
+}
+
+// stepUpEvery is the minimum interval between "stepup" events for the same rule.
+const stepUpEvery = 60 * time.Second
+
+// stepUpNotices rate-limits "stepup" events per rule ID.
+type stepUpNotices struct {
+	mu   sync.Mutex
+	last map[string]time.Time
+}
+
+// due reports whether a notice for ruleID may be sent at now, and records it.
+func (s *stepUpNotices) due(ruleID string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if t, ok := s.last[ruleID]; ok && now.Sub(t) < stepUpEvery {
+		return false
+	}
+	if s.last == nil || len(s.last) >= 1024 {
+		s.last = make(map[string]time.Time) // rule IDs are few; a reset only re-sends a notice
+	}
+	s.last[ruleID] = now
+	return true
+}
+
+// stepUpEvent is the payload of the "stepup" event (mobile/api.go, docs/mobile-client.md).
+type stepUpEvent struct {
+	RuleID string `json:"ruleId"`
+	Domain string `json:"domain,omitempty"`
+	App    string `json:"app,omitempty"`
+}
+
+func (f *FilteringTUN) notifyStepUp(fl policy.Flow, ruleID string) {
+	if f.cfg.OnEvent == nil || !f.stepUps.due(ruleID, time.Unix(0, f.clock.Load())) {
+		return
+	}
+	b, err := json.Marshal(stepUpEvent{RuleID: ruleID, Domain: fl.Domain, App: fl.App})
+	if err != nil {
+		return
+	}
+	f.cfg.OnEvent("stepup", string(b))
 }
 
 func (f *FilteringTUN) emitIfAllowed(rec api.FlowRecord) {

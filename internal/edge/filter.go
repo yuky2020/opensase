@@ -257,6 +257,10 @@ func (f *Filter) outbound(pkt []byte) bool {
 	if !builtin {
 		f.e.fillGeo(&flow)
 		dec = c.Evaluate(flow, true)
+		if dec.StepUp() {
+			// Step-up (ADR-0048): blocked until the owner signs in again; the device prompts.
+			dec.Action = policy.ActionBlock
+		}
 	}
 	if dec.Action == policy.ActionAsk {
 		cached, ok := f.e.dec.lookup(d.id, flow, now)

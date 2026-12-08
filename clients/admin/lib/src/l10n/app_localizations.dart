@@ -3985,6 +3985,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sign-in ≤ {n}h'**
   String ruleAuthMaxAgeChipHours(int n);
+
+  /// Navigation destination label for Branch Connector sites
+  ///
+  /// In en, this message translates to:
+  /// **'Sites'**
+  String get navSites;
+
+  /// Subtitle for the Sites screen
+  ///
+  /// In en, this message translates to:
+  /// **'Branch office sites and their active/standby Branch Connectors.'**
+  String get sitesSubtitle;
+
+  /// Empty state text on the Sites screen
+  ///
+  /// In en, this message translates to:
+  /// **'No sites configured yet.'**
+  String get sitesEmpty;
+
+  /// Button label to create a new branch site
+  ///
+  /// In en, this message translates to:
+  /// **'Add site'**
+  String get sitesAdd;
+
+  /// Dialog title for creating a branch site
+  ///
+  /// In en, this message translates to:
+  /// **'New site'**
+  String get siteNew;
+
+  /// Dialog title for editing a branch site
+  ///
+  /// In en, this message translates to:
+  /// **'Edit site'**
+  String get siteEdit;
+
+  /// Field label for site forwarding mode
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get siteFieldMode;
+
+  /// Site forwarding mode label for NAT
+  ///
+  /// In en, this message translates to:
+  /// **'NAT'**
+  String get siteModeNat;
+
+  /// Site forwarding mode label for routed mode
+  ///
+  /// In en, this message translates to:
+  /// **'Routed'**
+  String get siteModeRouted;
+
+  /// Field label for site LAN subnets
+  ///
+  /// In en, this message translates to:
+  /// **'Subnets'**
+  String get siteFieldSubnets;
+
+  /// Hint text for site LAN subnets
+  ///
+  /// In en, this message translates to:
+  /// **'10.40.0.0/24, 10.41.0.0/24'**
+  String get siteSubnetsHint;
+
+  /// Helper text for site LAN subnets
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated IPv4 or IPv6 CIDRs behind this site (1 to 32).'**
+  String get siteSubnetsHelp;
+
+  /// Validation error when more than 32 subnets are entered
+  ///
+  /// In en, this message translates to:
+  /// **'At most 32 subnets per site'**
+  String get siteSubnetsTooMany;
+
+  /// Validation error for site name
+  ///
+  /// In en, this message translates to:
+  /// **'Name must be 1 to 64 characters'**
+  String get siteErrorName;
+
+  /// Label for the site connectors picker
+  ///
+  /// In en, this message translates to:
+  /// **'Connectors'**
+  String get siteFieldConnectors;
+
+  /// Helper text for the site connectors picker
+  ///
+  /// In en, this message translates to:
+  /// **'Select up to 2 enrolled devices to serve as this site\'s Branch Connectors.'**
+  String get siteConnectorsHelp;
+
+  /// Text shown when a site has no connectors
+  ///
+  /// In en, this message translates to:
+  /// **'No connectors assigned yet.'**
+  String get siteNoConnectors;
+
+  /// Text shown in site dialog when tenant has no active devices
+  ///
+  /// In en, this message translates to:
+  /// **'No enrolled devices available in this tenant.'**
+  String get siteNoDevices;
+
+  /// Table column header for connector name in Sites screen
+  ///
+  /// In en, this message translates to:
+  /// **'Connector'**
+  String get siteColConnector;
+
+  /// Table column header for Edge ID in Sites screen
+  ///
+  /// In en, this message translates to:
+  /// **'Edge'**
+  String get siteColEdge;
+
+  /// Table column header for client version in Sites screen
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get siteColVersion;
+
+  /// Chip label for the active connector of a site
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get siteRoleActive;
+
+  /// Chip label for a standby connector of a site
+  ///
+  /// In en, this message translates to:
+  /// **'Standby'**
+  String get siteRoleStandby;
+
+  /// Snackbar message shown after saving a site
+  ///
+  /// In en, this message translates to:
+  /// **'Site saved'**
+  String get siteSaved;
+
+  /// Snackbar message shown after deleting a site
+  ///
+  /// In en, this message translates to:
+  /// **'Site deleted'**
+  String get siteDeleted;
+
+  /// Confirmation dialog title when deleting a site
+  ///
+  /// In en, this message translates to:
+  /// **'Delete {name}?'**
+  String siteDeleteConfirmTitle(String name);
+
+  /// Confirmation dialog body when deleting a site
+  ///
+  /// In en, this message translates to:
+  /// **'Connectors stay enrolled as devices. In routed mode, the site\'s routes are removed. This cannot be undone.'**
+  String get siteDeleteConfirmBody;
+
+  /// Field label on firewall rules for source CIDR prefixes
+  ///
+  /// In en, this message translates to:
+  /// **'Source subnets'**
+  String get matchSrcCidrs;
+
+  /// Hint text for firewall rule source subnets
+  ///
+  /// In en, this message translates to:
+  /// **'10.40.0.0/24, 10.40.0.10/32'**
+  String get matchSrcCidrsHint;
+
+  /// Helper text explaining source subnets apply at the Edge only
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).'**
+  String get matchSrcCidrsHelp;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

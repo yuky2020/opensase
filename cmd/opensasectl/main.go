@@ -16,6 +16,11 @@
 //	user erase       permanently delete a user and all their data (ADR-0036)
 //	device-routes get print authorized CIDRs for a device
 //	device-routes set authorize CIDRs for a device (empty set clears)
+//	site list        list branch sites of a tenant (ADR-0041)
+//	site add         create a branch site
+//	site get         print a branch site and its connector status
+//	site set         update a branch site's name, subnets, mode or connectors
+//	site rm          delete a branch site (connectors stay enrolled)
 //	edge add         register a Edge ID (its certificate is refused until then)
 //	edge list        list registered edges
 //	edge revoke      revoke an edge (permanent)
@@ -150,6 +155,11 @@ commands:
   user erase -tenant ID -user ID -yes
   device-routes get -tenant ID -device ID
   device-routes set -tenant ID -device ID [-cidr C ...]   (empty set clears)
+  site list -tenant ID [-json]
+  site add -tenant ID -name N -subnets A,B -mode nat|routed [-connectors D1,D2]
+  site get -tenant ID -id ID [-json]
+  site set -tenant ID -id ID [-name N] [-subnets A,B] [-mode nat|routed] [-connectors D1,D2]
+  site rm -tenant ID -id ID
   edge add -id ID [-tenant T] | edge list | edge revoke -id ID
   egress get -edge ID [-json]
   egress set -edge ID -tenant T -addresses A[,B]
@@ -272,6 +282,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return exportCmd(ctx, g, rest)
 	case "egress":
 		return egressCmd(ctx, g, rest)
+	case "site":
+		return siteCmd(ctx, g, rest)
 	case "info":
 		var info api.AdminInfo
 		if err := g.do(ctx, http.MethodGet, "/v1/admin/info", nil, &info); err != nil {

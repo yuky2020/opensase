@@ -20,6 +20,7 @@ import 'ui/categories_screen.dart';
 import 'ui/saas_screen.dart';
 import 'ui/web_screen.dart';
 import 'ui/settings_screen.dart';
+import 'ui/sites_screen.dart';
 import 'ui/admin_tokens_screen.dart';
 import 'ui/sso_screen.dart';
 import 'ui/oidc_signin_screen.dart';
@@ -105,6 +106,14 @@ final _dests = <_Dest>[
     Icons.hub,
     (c) => c.l10n.navConnectors,
     ConnectorsScreen.new,
+    perTenant: true,
+  ),
+  _Dest(
+    '/sites',
+    Icons.location_city_outlined,
+    Icons.location_city,
+    (c) => c.l10n.navSites,
+    SitesScreen.new,
     perTenant: true,
   ),
   _Dest(

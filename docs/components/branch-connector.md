@@ -4,7 +4,34 @@
 
 The Branch Connector connects a branch office, lab, store, or small site to an OpenSASE Edge. It sends traffic from your LAN subnets through the post-quantum tunnel so SWG, FWaaS, DNS filtering, and ZTNA apply to devices that cannot run a client, such as printers, IoT devices, guest networks, and local servers.
 
-It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) ([ADR-0015](../adr/0015-workload-gateway-mvp.md), [ADR-0040](../adr/0040-branch-connector-packaging.md)).
+It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) ([ADR-0015](../adr/0015-workload-gateway-mvp.md), [ADR-0040](../adr/0040-branch-connector-packaging.md), [ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)).
+
+```mermaid
+flowchart LR
+    subgraph LAN["Branch LAN"]
+        H1["Workstations &<br/>servers"]
+        H2["Printers &<br/>IoT hosts"]
+    end
+
+    BC["Branch Connector<br/>NAT or routed mode<br/>fail-closed kill switch"]
+
+    subgraph Edge["OpenSASE Edge"]
+        Policy["Firewall & DNS<br/>per-host srcCidrs rules<br/>(routed mode)"]
+        SWG["SWG / TLS inspection"]
+        Broker["ZTNA broker<br/>TCP & UDP"]
+    end
+
+    CP["Control Plane<br/>enrol · snapshots · routes"]
+    Conn["Connector<br/>outbound PQ mTLS"] -- "TCP & UDP" --> Apps[("Private apps")]
+
+    H1 --> BC
+    H2 --> BC
+    BC -- "PQ WireGuard<br/>(UDP 51820)" --> Policy
+    BC -. "mTLS · snapshots" .-> CP
+    Policy --> SWG --> Net(("Internet / SaaS"))
+    Policy --> Broker
+    Broker <-- "HTTP/2 broker" --> Conn
+```
 
 ## Two ways to run it
 
@@ -104,6 +131,13 @@ Once enrolled, the connector stores its identity in `/var/lib/opensase-branch`. 
 | `OPENSASE_HEALTH_LISTEN` | `127.0.0.1:8080` | `-health-listen` | Address for the HTTP `/healthz` endpoint. |
 | `OPENSASE_KILL_SWITCH` | `true` | `-kill-switch` | Passed as `-kill-switch=<value>`. Keeps blocking LAN egress if the connector stops. |
 | `OPENSASE_STATUS_EVERY` | `30s` | `-status-every` | Interval for periodic status logs. |
+| `OPENSASE_SITE` | *(unset)* | `-site` | Branch site ID or name joined at enrolment. Required when `OPENSASE_VRRP_VIP` is set. |
+| `OPENSASE_VRRP_VIP` | *(unset)* | `-site-claim` + keepalived | VRRP virtual IP in CIDR form on the LAN interface (e.g. `192.168.10.1/24`). Enables keepalived and `-site-claim`. |
+| `OPENSASE_VRRP_INTERFACE` | *(unset)* | keepalived | LAN interface carrying the VRRP VIP (required when `OPENSASE_VRRP_VIP` is set). |
+| `OPENSASE_VRRP_ROUTER_ID` | `51` | keepalived | VRRP virtual router ID (`1`–`255`). Must match on both connectors of the pair. |
+| `OPENSASE_VRRP_PRIORITY` | `100` | keepalived | VRRP priority (`1`–`254`). Use a higher priority on the primary (e.g. `150`) and a lower one on the backup (`100`). |
+| `OPENSASE_VRRP_PEER` | *(unset)* | keepalived | Optional unicast peer LAN IP. When unset, keepalived uses VRRP multicast (`224.0.0.18`). |
+| `OPENSASE_VRRP_PASSWORD_FILE` | *(unset)* | keepalived | Optional file holding the VRRP authentication password (mode `0600`). Never logged. |
 
 The entrypoint always passes `-network ethernet`. Any extra arguments appended after the image name are forwarded verbatim to `opensase-client`.
 
@@ -128,6 +162,54 @@ opensasectl device-routes get -device <device-id>
 
 For IPv6 ULA prefix requirements and Edge settings, see [IPv6 subnets](workload-gateway.md#ipv6-subnets-issue-92).
 
+## Sites
+
+A **site** groups a branch office's LAN subnets, forwarding mode (`nat` or `routed`), and up to two Branch Connectors in the Control Plane ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)):
+
+- Manage sites from the admin portal (**Sites** page; all tenant roles can read, tenant admins can create, edit, and delete) or with `opensasectl`:
+
+```bash
+opensasectl site add -tenant acme -name milan -subnets 10.40.0.0/24,10.41.0.0/24 -mode routed
+opensasectl site list -tenant acme
+opensasectl site get -tenant acme -id <site-id>
+opensasectl site set -tenant acme -id <site-id> -connectors <dev-1>,<dev-2>
+opensasectl site rm -tenant acme -id <site-id>
+```
+
+- A connector joins a site automatically at enrolment when started with `OPENSASE_SITE=<name-or-id>` (or `opensase-client -site <name-or-id>`). The first connector to join a site without an active connector becomes active.
+- For **routed** sites, the Control Plane gives the site's subnets directly to the active connector in the Edge peer feed; you do not need to run `opensasectl device-routes set` by hand. Routed site subnets cannot overlap with another routed site or any device's authorized routes (HTTP 409).
+- Deleting a site removes its route ownership; its connectors remain enrolled as devices.
+
+## High availability (VRRP)
+
+Deploy an active/standby pair of Branch Connectors on **two separate Linux hosts** sharing a single VRRP virtual IP (`OPENSASE_VRRP_VIP`). Configure that virtual IP as the default gateway for LAN clients (via DHCP router option or static routes) so branch hosts always send traffic to one stable next hop.
+
+An example Compose file is provided at `deploy/branch/compose.ha.yaml` (primary priority `150`, backup priority `100`). Run one service per host:
+
+```bash
+# On host A (primary):
+docker compose -f deploy/branch/compose.ha.yaml up -d branch-primary
+
+# On host B (backup):
+docker compose -f deploy/branch/compose.ha.yaml up -d branch-backup
+```
+
+When `OPENSASE_VRRP_VIP` is set, the container image enables `-health-listen` and `-site-claim`, writes `/etc/keepalived/keepalived.conf`, and runs `keepalived` alongside `opensase-client`:
+
+- **Tunnel health tracking:** keepalived runs `/usr/local/bin/branch-vrrp.sh check http://127.0.0.1:<port>/healthz` as a `track_script`. While the tunnel is down (`/healthz` does not return 200), keepalived enters `FAULT` and yields the VIP to the peer.
+- **Route takeover:** when a connector transitions to VRRP `MASTER`, `notify_master` runs `/usr/local/bin/branch-vrrp.sh master <state-dir>`, which invokes `opensase-client site-active` (`POST /v1/site/active` over device mTLS) to move the routed site's routes to the new master.
+- **Unicast vs multicast:** leave `OPENSASE_VRRP_PEER` unset to use standard VRRP multicast (`224.0.0.18`) on a flat LAN. Set `OPENSASE_VRRP_PEER` to the other host's LAN IP to use VRRP unicast on networks where multicast is blocked (such as cloud VPCs or segmented switches).
+- **Failover time and open flows:** VRRP failover takes about **3 seconds** (for NAT sites, new flows succeed immediately after VIP takeover). For routed sites, route propagation adds up to the Edge peer refresh interval (**10 seconds** by default). Open TCP/UDP flows reset on failover and reconnect through the new active connector.
+- **Split brain:** the Control Plane allows only one active connector per site (**last claim wins**, tracked by a monotonic epoch with a 5-second anti-flap window while the current active connector still has a live Edge session). Because the Edge drops traffic from any connector that does not hold the site's routes, a split brain fails closed and cannot leak uninspected traffic.
+- **Direct binary:** when running `opensase-client` directly without the container image, pass `-site <name> -site-claim -health-listen 127.0.0.1:8080` and configure the host's `keepalived` to run `opensase-client site-active -state <state-dir>` from `notify_master`.
+
+## Per-host rules
+
+In **routed** mode, packets keep their real LAN source IP addresses (`Flow.SrcIP`) through the tunnel to the Edge. Firewall rules can match individual hosts or LAN subnets using `match.srcCidrs` (IPv4 or IPv6 prefixes, e.g. `10.40.0.10/32` or `10.40.20.0/24`):
+
+- **Edge-only:** rules with `srcCidrs` are evaluated at the Edge only; devices skip them during local evaluation (just as the Edge skips device-only attributes like `apps` and `networks`).
+- **Admin portal:** in the firewall rule editor, fill in the optional **Source subnets** field (comma-separated CIDRs). The tenant's site subnets appear as suggestion chips.
+
 ## Health and monitoring
 
 - The connector serves `GET /healthz` on `127.0.0.1:8080` (configurable via `OPENSASE_HEALTH_LISTEN`). It responds with HTTP 200 `ok` while the tunnel is up.
@@ -140,11 +222,9 @@ Gateway mode installs dedicated firewall rules so forwarded traffic from `OPENSA
 
 ## Limits today
 
-The following items are tracked for 1.x ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md), proposed):
-
-- One connector per site (no active/passive HA pair yet).
-- All LAN traffic carries the connector's device identity.
-- No site object or per-site view in the admin portal yet.
+- HA failover drops open TCP/UDP flows; clients reconnect through the new active connector.
+- VRRP requires either multicast (`224.0.0.18`) or unicast peer reachability (`OPENSASE_VRRP_PEER`) between the two hosts on the LAN.
+- Per-host rules (`match.srcCidrs`) apply at the Edge only and require routed mode so real LAN source addresses reach the Edge.
 
 ## Troubleshooting
 

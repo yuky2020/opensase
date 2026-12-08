@@ -46,6 +46,23 @@ The Policy Engine defines, compiles, and evaluates all security policies across 
 - Cryptographic immutability of compiled snapshots preventing runtime tampering on compromised host file systems.
 - Sanitization of user-provided regular expressions and string matching predicates before compiler execution.
 
+## Match conditions
+
+All non-empty fields on a firewall rule's `match` object must match (logical AND); multiple entries inside one field are alternatives (logical OR).
+
+| Field | Wire JSON | Scope | Description |
+|---|---|---|---|
+| `Apps` | `apps` | Device only | Application package names; skipped during Edge evaluation. |
+| `Networks` | `networks` | Device only | Network types (`wifi`, `cellular`, `roaming`, `ethernet`, `unknown`); skipped during Edge evaluation. |
+| `Protocols` | `protocols` | Device & Edge | Transport protocols (`tcp`, `udp`, `icmp`, `icmpv6`). |
+| `CIDRs` | `cidrs` | Device & Edge | Destination IPv4 or IPv6 CIDR prefixes. |
+| `SrcCIDRs` | `srcCidrs` | Edge only | Source IPv4 or IPv6 CIDR prefixes matched against `Flow.SrcIP` (LAN hosts behind a routed Branch Connector or Workload Gateway, [ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)); skipped during device evaluation. |
+| `Ports` | `ports` | Device & Edge | Destination port ranges (`from`, `to`). |
+| `Domains` | `domains` | Device & Edge | Exact domains (`example.com`) or suffix wildcards (`*.example.com`, including apex). |
+| `Countries` | `countries` | Edge & Control Plane | Destination ISO 3166-1 alpha-2 country codes ([ADR-0044](../adr/0044-geo-asn-criteria.md)); devices answer `ask`. |
+| `ASNs` | `asns` | Edge & Control Plane | Destination autonomous system numbers ([ADR-0044](../adr/0044-geo-asn-criteria.md)); devices answer `ask`. |
+| `AuthMaxAge` | `authMaxAge` | Device & Edge | Maximum seconds since last IdP sign-in (`Snapshot.AuthAt`) on `allow` rules ([ADR-0048](../adr/0048-step-up-auth.md)). |
+
 ## Step-up authentication
 Allow rules can require proof that the device owner signed in recently at the tenant's identity provider (ADR-0048):
 

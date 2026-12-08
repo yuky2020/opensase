@@ -62,6 +62,7 @@ class Match {
     List<String>? countries,
     List<int>? asns,
     this.authMaxAge = 0,
+    List<String>? srcCidrs,
   }) : apps = apps ?? [],
        networks = networks ?? [],
        protocols = protocols ?? [],
@@ -69,7 +70,8 @@ class Match {
        ports = ports ?? [],
        domains = domains ?? [],
        countries = countries ?? [],
-       asns = asns ?? [];
+       asns = asns ?? [],
+       srcCidrs = srcCidrs ?? [];
 
   List<String> apps;
   List<String> networks;
@@ -83,6 +85,9 @@ class Match {
   /// Seconds (min 300, max 30 days; 0 = unset). Only valid on allow rules (ADR-0048).
   int authMaxAge;
 
+  /// Source prefixes evaluated at the Edge only (routed sites and Workload Gateways, ADR-0041).
+  List<String> srcCidrs;
+
   bool get isEmpty =>
       apps.isEmpty &&
       networks.isEmpty &&
@@ -92,7 +97,8 @@ class Match {
       domains.isEmpty &&
       countries.isEmpty &&
       asns.isEmpty &&
-      authMaxAge == 0;
+      authMaxAge == 0 &&
+      srcCidrs.isEmpty;
 
   factory Match.fromJson(Json j) => Match(
     apps: strList(j, 'apps'),
@@ -104,6 +110,7 @@ class Match {
     countries: strList(j, 'countries'),
     asns: intList(j, 'asns'),
     authMaxAge: integer(j, 'authMaxAge'),
+    srcCidrs: strList(j, 'srcCidrs'),
   );
 
   Json toJson() {
@@ -117,6 +124,7 @@ class Match {
     putOmit(j, 'countries', countries);
     putOmit(j, 'asns', asns);
     putOmit(j, 'authMaxAge', authMaxAge);
+    putOmit(j, 'srcCidrs', srcCidrs);
     return j;
   }
 }

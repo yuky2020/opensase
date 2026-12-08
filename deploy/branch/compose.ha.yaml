@@ -1,0 +1,91 @@
+# Active/standby HA pair of OpenSASE Branch Connectors using VRRP (ADR-0041).
+#
+# Both connectors share one virtual IP (OPENSASE_VRRP_VIP) that serves as the
+# default gateway for the branch LAN (via DHCP router option or static routes).
+#
+# Run one service per Linux host — do NOT run both services on the same host
+# with network_mode: host:
+#   Host A (primary): docker compose -f deploy/branch/compose.ha.yaml up -d branch-primary
+#   Host B (backup):  docker compose -f deploy/branch/compose.ha.yaml up -d branch-backup
+#
+# Prerequisites on each host:
+#   1. Create the site in the Control Plane first (opensasectl site add ... or portal Sites).
+#   2. Create a provisioning key with at least 2 uses and save it at ./provisioning.key (chmod 0600).
+#   3. Enable IP forwarding on each host (Docker refuses net.* sysctls with host networking):
+#        sudo sysctl -w net.ipv4.ip_forward=1
+#      (and net.ipv6.conf.all.forwarding=1 if OPENSASE_SUBNETS includes IPv6 ULA prefixes).
+#   4. Optional: if VRRP multicast (224.0.0.18) is blocked on the LAN, uncomment
+#      OPENSASE_VRRP_PEER and set it to the other host's LAN IP for unicast VRRP.
+#   5. Optional: to authenticate VRRP adverts, place a shared password (up to 8 characters)
+#      in ./vrrp.pass (chmod 0600) and uncomment the vrrp_password secret below.
+
+services:
+  branch-primary:
+    image: ghcr.io/yuky2020/opensase-branch:${OPENSASE_VERSION:-latest}
+    # Host networking lets the host hold the VRRP VIP on the LAN interface and
+    # manage routing and firewall rules directly.
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "/dev/net/tun:/dev/net/tun"
+    restart: unless-stopped
+    volumes:
+      - branch_primary_state:/var/lib/opensase-branch
+    secrets:
+      - provisioning_key
+      # - vrrp_password
+    environment:
+      OPENSASE_CONTROL_URL: "${OPENSASE_CONTROL_URL:?set OPENSASE_CONTROL_URL (e.g. https://control.example.com:9443#sha256=...)}"
+      OPENSASE_SITE: "${OPENSASE_SITE:?set OPENSASE_SITE (site ID or name)}"
+      OPENSASE_NAME: "branch-primary"
+      OPENSASE_SUBNETS: "192.168.10.0/24"
+      OPENSASE_ROUTED: "true"
+      OPENSASE_VRRP_VIP: "192.168.10.1/24"
+      OPENSASE_VRRP_INTERFACE: "eth0"
+      OPENSASE_VRRP_ROUTER_ID: "51"
+      # Primary uses higher priority (1..254) so it holds the VIP when healthy.
+      OPENSASE_VRRP_PRIORITY: "150"
+      # Uncomment to use unicast VRRP instead of multicast (set to backup host LAN IP):
+      # OPENSASE_VRRP_PEER: "192.168.10.3"
+      # Uncomment with the vrrp_password secret above to enable VRRP authentication:
+      # OPENSASE_VRRP_PASSWORD_FILE: "/run/secrets/vrrp_password"
+
+  branch-backup:
+    image: ghcr.io/yuky2020/opensase-branch:${OPENSASE_VERSION:-latest}
+    network_mode: host
+    cap_add:
+      - NET_ADMIN
+    devices:
+      - "/dev/net/tun:/dev/net/tun"
+    restart: unless-stopped
+    volumes:
+      - branch_backup_state:/var/lib/opensase-branch
+    secrets:
+      - provisioning_key
+      # - vrrp_password
+    environment:
+      OPENSASE_CONTROL_URL: "${OPENSASE_CONTROL_URL:?set OPENSASE_CONTROL_URL (e.g. https://control.example.com:9443#sha256=...)}"
+      OPENSASE_SITE: "${OPENSASE_SITE:?set OPENSASE_SITE (site ID or name)}"
+      OPENSASE_NAME: "branch-backup"
+      OPENSASE_SUBNETS: "192.168.10.0/24"
+      OPENSASE_ROUTED: "true"
+      OPENSASE_VRRP_VIP: "192.168.10.1/24"
+      OPENSASE_VRRP_INTERFACE: "eth0"
+      OPENSASE_VRRP_ROUTER_ID: "51"
+      # Backup uses lower priority so it takes over when the primary or its tunnel fails.
+      OPENSASE_VRRP_PRIORITY: "100"
+      # Uncomment to use unicast VRRP instead of multicast (set to primary host LAN IP):
+      # OPENSASE_VRRP_PEER: "192.168.10.2"
+      # Uncomment with the vrrp_password secret above to enable VRRP authentication:
+      # OPENSASE_VRRP_PASSWORD_FILE: "/run/secrets/vrrp_password"
+
+secrets:
+  provisioning_key:
+    file: ./provisioning.key
+  # vrrp_password:
+  #   file: ./vrrp.pass
+
+volumes:
+  branch_primary_state: {}
+  branch_backup_state: {}

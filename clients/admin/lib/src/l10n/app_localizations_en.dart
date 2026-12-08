@@ -2099,4 +2099,98 @@ class AppLocalizationsEn extends AppLocalizations {
   String ruleAuthMaxAgeChipHours(int n) {
     return 'Sign-in ≤ ${n}h';
   }
+
+  @override
+  String get navSites => 'Sites';
+
+  @override
+  String get sitesSubtitle => 'Branch office sites and their active/standby Branch Connectors.';
+
+  @override
+  String get sitesEmpty => 'No sites configured yet.';
+
+  @override
+  String get sitesAdd => 'Add site';
+
+  @override
+  String get siteNew => 'New site';
+
+  @override
+  String get siteEdit => 'Edit site';
+
+  @override
+  String get siteFieldMode => 'Mode';
+
+  @override
+  String get siteModeNat => 'NAT';
+
+  @override
+  String get siteModeRouted => 'Routed';
+
+  @override
+  String get siteFieldSubnets => 'Subnets';
+
+  @override
+  String get siteSubnetsHint => '10.40.0.0/24, 10.41.0.0/24';
+
+  @override
+  String get siteSubnetsHelp => 'Comma-separated IPv4 or IPv6 CIDRs behind this site (1 to 32).';
+
+  @override
+  String get siteSubnetsTooMany => 'At most 32 subnets per site';
+
+  @override
+  String get siteErrorName => 'Name must be 1 to 64 characters';
+
+  @override
+  String get siteFieldConnectors => 'Connectors';
+
+  @override
+  String get siteConnectorsHelp => 'Select up to 2 enrolled devices to serve as this site\'s Branch Connectors.';
+
+  @override
+  String get siteNoConnectors => 'No connectors assigned yet.';
+
+  @override
+  String get siteNoDevices => 'No enrolled devices available in this tenant.';
+
+  @override
+  String get siteColConnector => 'Connector';
+
+  @override
+  String get siteColEdge => 'Edge';
+
+  @override
+  String get siteColVersion => 'Version';
+
+  @override
+  String get siteRoleActive => 'Active';
+
+  @override
+  String get siteRoleStandby => 'Standby';
+
+  @override
+  String get siteSaved => 'Site saved';
+
+  @override
+  String get siteDeleted => 'Site deleted';
+
+  @override
+  String siteDeleteConfirmTitle(String name) {
+    return 'Delete $name?';
+  }
+
+  @override
+  String get siteDeleteConfirmBody =>
+      'Connectors stay enrolled as devices. In routed mode, the site\'s routes are removed. This cannot be undone.';
+
+  @override
+  String get matchSrcCidrs => 'Source subnets';
+
+  @override
+  String get matchSrcCidrsHint => '10.40.0.0/24, 10.40.0.10/32';
+
+  @override
+  String get matchSrcCidrsHelp =>
+      'Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).';
 }

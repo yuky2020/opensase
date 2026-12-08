@@ -1678,3 +1678,97 @@ class TenantSaml {
     return j;
   }
 }
+
+/// api.SiteConnectorStatus: state of one Branch Connector of a Site (ADR-0041).
+class SiteConnectorStatus {
+  SiteConnectorStatus({
+    required this.deviceId,
+    this.name = '',
+    this.online = false,
+    this.active = false,
+    this.edgeId = '',
+    this.lastSeen,
+    this.version = '',
+  });
+
+  String deviceId;
+  String name;
+  bool online;
+  bool active;
+  String edgeId;
+  DateTime? lastSeen;
+  String version;
+
+  factory SiteConnectorStatus.fromJson(Json j) => SiteConnectorStatus(
+    deviceId: str(j, 'deviceId'),
+    name: str(j, 'name'),
+    online: boolean(j, 'online'),
+    active: boolean(j, 'active'),
+    edgeId: str(j, 'edgeId'),
+    lastSeen: time(j, 'lastSeen'),
+    version: str(j, 'version'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{'deviceId': deviceId, 'name': name, 'online': online, 'active': active};
+    putOmit(j, 'edgeId', edgeId);
+    if (lastSeen != null) j['lastSeen'] = goTime(lastSeen);
+    putOmit(j, 'version', version);
+    return j;
+  }
+}
+
+/// api.Site: a branch office site and its active/standby connector pair (ADR-0041).
+class Site {
+  Site({
+    this.id = '',
+    required this.name,
+    List<String>? subnets,
+    this.mode = modeNat,
+    List<String>? connectors,
+    this.active = '',
+    this.epoch = 0,
+    List<SiteConnectorStatus>? status,
+    this.createdAt,
+    this.updatedAt,
+  }) : subnets = subnets ?? <String>[],
+       connectors = connectors ?? <String>[],
+       status = status ?? <SiteConnectorStatus>[];
+
+  static const modeNat = 'nat';
+  static const modeRouted = 'routed';
+  static const maxConnectors = 2;
+  static const maxSubnets = 32;
+
+  String id;
+  String name;
+  List<String> subnets;
+  String mode;
+  List<String> connectors;
+  String active;
+  int epoch;
+  List<SiteConnectorStatus> status;
+  DateTime? createdAt;
+  DateTime? updatedAt;
+
+  factory Site.fromJson(Json j) => Site(
+    id: str(j, 'id'),
+    name: str(j, 'name'),
+    subnets: strList(j, 'subnets'),
+    mode: str(j, 'mode'),
+    connectors: strList(j, 'connectors'),
+    active: str(j, 'active'),
+    epoch: integer(j, 'epoch'),
+    status: objList(j, 'status', SiteConnectorStatus.fromJson),
+    createdAt: time(j, 'createdAt'),
+    updatedAt: time(j, 'updatedAt'),
+  );
+
+  /// Serializes writable fields for POST/PUT requests.
+  Json toJson() {
+    final j = <String, dynamic>{'name': name, 'subnets': subnets, 'mode': mode};
+    putOmit(j, 'id', id);
+    putOmit(j, 'connectors', connectors);
+    return j;
+  }
+}

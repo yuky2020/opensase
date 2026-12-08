@@ -70,6 +70,8 @@ final connectorsProvider = FutureProvider.family<List<AdminConnector>, String>(
   (ref, t) => ref.watch(apiProvider).listConnectors(t),
 );
 
+final sitesProvider = FutureProvider.family<List<Site>, String>((ref, t) => ref.watch(apiProvider).listSites(t));
+
 /// Who is signed in: the super-admin or a tenant admin (ST-03).
 final identityProvider = FutureProvider<AdminIdentity>((ref) => ref.watch(apiProvider).whoami());
 

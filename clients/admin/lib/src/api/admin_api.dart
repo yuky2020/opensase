@@ -389,4 +389,22 @@ class AdminApi {
     final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/egress');
     return TenantEgress.fromJson(obj(v, 'egress'));
   }
+
+  // --- Branch sites (ADR-0041) ---
+
+  Future<List<Site>> listSites(String tenant) async =>
+      _list(await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/sites'), Site.fromJson);
+
+  Future<Site> getSite(String tenant, String id) async =>
+      Site.fromJson(obj(await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/sites/${_seg(id)}'), 'site'));
+
+  Future<Site> createSite(String tenant, Site s) async =>
+      Site.fromJson(obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/sites', body: s.toJson()), 'site'));
+
+  Future<Site> updateSite(String tenant, Site s) async => Site.fromJson(
+    obj(await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/sites/${_seg(s.id)}', body: s.toJson()), 'site'),
+  );
+
+  Future<void> deleteSite(String tenant, String id) async =>
+      _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/sites/${_seg(id)}');
 }

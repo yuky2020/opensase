@@ -111,11 +111,20 @@ Widget _postureDropdown(
 
 /// Edits one tenant firewall rule, all Match fields included.
 class RuleDialog extends StatefulWidget {
-  const RuleDialog({super.key, required this.rule, required this.isNew, required this.existingIds});
+  const RuleDialog({
+    super.key,
+    required this.rule,
+    required this.isNew,
+    required this.existingIds,
+    this.siteSubnets = const [],
+  });
 
   final Rule rule;
   final bool isNew;
   final Set<String> existingIds;
+
+  /// Tenant's branch site subnets offered as suggestion chips for Source subnets (ADR-0041).
+  final List<String> siteSubnets;
 
   @override
   State<RuleDialog> createState() => _RuleDialogState();
@@ -129,6 +138,7 @@ class _RuleDialogState extends State<RuleDialog> {
   late final _desc = TextEditingController(text: _r.description);
   late final _apps = TextEditingController(text: _r.match.apps.join('\n'));
   late final _cidrs = TextEditingController(text: _r.match.cidrs.join('\n'));
+  late final _srcCidrs = TextEditingController(text: _r.match.srcCidrs.join(', '));
   late final _ports = TextEditingController(text: formatPorts(_r.match.ports));
   late final _domains = TextEditingController(text: _r.match.domains.join('\n'));
   late final _countries = TextEditingController(text: _r.match.countries.join(', '));
@@ -153,7 +163,19 @@ class _RuleDialogState extends State<RuleDialog> {
 
   @override
   void dispose() {
-    for (final c in [_id, _priority, _desc, _apps, _cidrs, _ports, _domains, _countries, _asns, _authMaxAge]) {
+    for (final c in [
+      _id,
+      _priority,
+      _desc,
+      _apps,
+      _cidrs,
+      _srcCidrs,
+      _ports,
+      _domains,
+      _countries,
+      _asns,
+      _authMaxAge,
+    ]) {
       c.dispose();
     }
     super.dispose();
@@ -168,6 +190,7 @@ class _RuleDialogState extends State<RuleDialog> {
       ..description = _desc.text.trim()
       ..match.apps = parseList(_apps.text)
       ..match.cidrs = parseList(_cidrs.text)
+      ..match.srcCidrs = parseList(_srcCidrs.text)
       ..match.ports = parsePorts(_ports.text)
       ..match.domains = parseList(_domains.text)
       ..match.countries = parseCountries(_countries.text)
@@ -310,6 +333,35 @@ class _RuleDialogState extends State<RuleDialog> {
           decoration: _dec(l.matchCidrs, hint: '10.0.0.0/8'),
           validator: (s) => _listError(s ?? '', cidrError),
         ),
+        TextFormField(
+          key: const Key('rule_src_cidrs'),
+          controller: _srcCidrs,
+          decoration: _dec(l.matchSrcCidrs, hint: l.matchSrcCidrsHint, helper: l.matchSrcCidrsHelp),
+          validator: (s) => _listError(s ?? '', cidrError),
+          onChanged: (_) => setState(() {}),
+        ),
+        if (widget.siteSubnets.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final cidr in widget.siteSubnets)
+                FilterChip(
+                  key: Key('src_cidr_chip_$cidr'),
+                  label: Text(cidr),
+                  selected: parseList(_srcCidrs.text).contains(cidr),
+                  onSelected: (on) => setState(() {
+                    final cur = parseList(_srcCidrs.text);
+                    if (on) {
+                      if (!cur.contains(cidr)) cur.add(cidr);
+                    } else {
+                      cur.remove(cidr);
+                    }
+                    _srcCidrs.text = cur.join(', ');
+                  }),
+                ),
+            ],
+          ),
         TextFormField(
           key: const Key('rule_countries'),
           controller: _countries,

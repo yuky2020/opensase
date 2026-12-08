@@ -1317,5 +1317,130 @@
         "type": "int"
       }
     }
+  },
+  "navSites": "Sites",
+  "@navSites": {
+    "description": "Navigation destination label for Branch Connector sites"
+  },
+  "sitesSubtitle": "Branch office sites and their active/standby Branch Connectors.",
+  "@sitesSubtitle": {
+    "description": "Subtitle for the Sites screen"
+  },
+  "sitesEmpty": "No sites configured yet.",
+  "@sitesEmpty": {
+    "description": "Empty state text on the Sites screen"
+  },
+  "sitesAdd": "Add site",
+  "@sitesAdd": {
+    "description": "Button label to create a new branch site"
+  },
+  "siteNew": "New site",
+  "@siteNew": {
+    "description": "Dialog title for creating a branch site"
+  },
+  "siteEdit": "Edit site",
+  "@siteEdit": {
+    "description": "Dialog title for editing a branch site"
+  },
+  "siteFieldMode": "Mode",
+  "@siteFieldMode": {
+    "description": "Field label for site forwarding mode"
+  },
+  "siteModeNat": "NAT",
+  "@siteModeNat": {
+    "description": "Site forwarding mode label for NAT"
+  },
+  "siteModeRouted": "Routed",
+  "@siteModeRouted": {
+    "description": "Site forwarding mode label for routed mode"
+  },
+  "siteFieldSubnets": "Subnets",
+  "@siteFieldSubnets": {
+    "description": "Field label for site LAN subnets"
+  },
+  "siteSubnetsHint": "10.40.0.0/24, 10.41.0.0/24",
+  "@siteSubnetsHint": {
+    "description": "Hint text for site LAN subnets"
+  },
+  "siteSubnetsHelp": "Comma-separated IPv4 or IPv6 CIDRs behind this site (1 to 32).",
+  "@siteSubnetsHelp": {
+    "description": "Helper text for site LAN subnets"
+  },
+  "siteSubnetsTooMany": "At most 32 subnets per site",
+  "@siteSubnetsTooMany": {
+    "description": "Validation error when more than 32 subnets are entered"
+  },
+  "siteErrorName": "Name must be 1 to 64 characters",
+  "@siteErrorName": {
+    "description": "Validation error for site name"
+  },
+  "siteFieldConnectors": "Connectors",
+  "@siteFieldConnectors": {
+    "description": "Label for the site connectors picker"
+  },
+  "siteConnectorsHelp": "Select up to 2 enrolled devices to serve as this site's Branch Connectors.",
+  "@siteConnectorsHelp": {
+    "description": "Helper text for the site connectors picker"
+  },
+  "siteNoConnectors": "No connectors assigned yet.",
+  "@siteNoConnectors": {
+    "description": "Text shown when a site has no connectors"
+  },
+  "siteNoDevices": "No enrolled devices available in this tenant.",
+  "@siteNoDevices": {
+    "description": "Text shown in site dialog when tenant has no active devices"
+  },
+  "siteColConnector": "Connector",
+  "@siteColConnector": {
+    "description": "Table column header for connector name in Sites screen"
+  },
+  "siteColEdge": "Edge",
+  "@siteColEdge": {
+    "description": "Table column header for Edge ID in Sites screen"
+  },
+  "siteColVersion": "Version",
+  "@siteColVersion": {
+    "description": "Table column header for client version in Sites screen"
+  },
+  "siteRoleActive": "Active",
+  "@siteRoleActive": {
+    "description": "Chip label for the active connector of a site"
+  },
+  "siteRoleStandby": "Standby",
+  "@siteRoleStandby": {
+    "description": "Chip label for a standby connector of a site"
+  },
+  "siteSaved": "Site saved",
+  "@siteSaved": {
+    "description": "Snackbar message shown after saving a site"
+  },
+  "siteDeleted": "Site deleted",
+  "@siteDeleted": {
+    "description": "Snackbar message shown after deleting a site"
+  },
+  "siteDeleteConfirmTitle": "Delete {name}?",
+  "@siteDeleteConfirmTitle": {
+    "description": "Confirmation dialog title when deleting a site",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "siteDeleteConfirmBody": "Connectors stay enrolled as devices. In routed mode, the site's routes are removed. This cannot be undone.",
+  "@siteDeleteConfirmBody": {
+    "description": "Confirmation dialog body when deleting a site"
+  },
+  "matchSrcCidrs": "Source subnets",
+  "@matchSrcCidrs": {
+    "description": "Field label on firewall rules for source CIDR prefixes"
+  },
+  "matchSrcCidrsHint": "10.40.0.0/24, 10.40.0.10/32",
+  "@matchSrcCidrsHint": {
+    "description": "Hint text for firewall rule source subnets"
+  },
+  "matchSrcCidrsHelp": "Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).",
+  "@matchSrcCidrsHelp": {
+    "description": "Helper text explaining source subnets apply at the Edge only"
   }
 }

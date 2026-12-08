@@ -5,6 +5,7 @@ import '../api/admin_api.dart';
 import '../api/admin_models.dart';
 import '../api/policy_models.dart';
 import '../data/policy_editor.dart';
+import '../data/providers.dart';
 import '../data/session.dart';
 import '../data/validation.dart';
 import 'common.dart';
@@ -89,6 +90,8 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final sites = ref.watch(sitesProvider(widget.tenant)).value ?? const <Site>[];
+    final siteSubnets = <String>{for (final s in sites) ...s.subnets}.toList()..sort();
     return DefaultTabController(
       length: 2,
       child: ListenableBuilder(
@@ -125,7 +128,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    PolicyForm(editor: _editor),
+                    PolicyForm(editor: _editor, siteSubnets: siteSubnets),
                     PolicyJsonTab(editor: _editor),
                   ],
                 ),
@@ -214,9 +217,10 @@ class _PolicyJsonTabState extends State<PolicyJsonTab> {
 
 /// The form view of the draft. Read-only while the JSON tab holds invalid JSON.
 class PolicyForm extends StatelessWidget {
-  const PolicyForm({super.key, required this.editor});
+  const PolicyForm({super.key, required this.editor, this.siteSubnets = const []});
 
   final PolicyEditor editor;
+  final List<String> siteSubnets;
 
   TenantPolicy get p => editor.policy;
 
@@ -314,7 +318,8 @@ class PolicyForm extends StatelessWidget {
     final rule = isNew ? Rule(id: 'rule-${p.rules.length + 1}', priority: maxPrio + 10) : p.rules[index];
     final out = await showDialog<Rule>(
       context: context,
-      builder: (_) => RuleDialog(rule: rule, isNew: isNew, existingIds: {for (final r in p.rules) r.id}),
+      builder: (_) =>
+          RuleDialog(rule: rule, isNew: isNew, existingIds: {for (final r in p.rules) r.id}, siteSubnets: siteSubnets),
     );
     if (out == null) return;
     _set(() {
@@ -330,6 +335,7 @@ class PolicyForm extends StatelessWidget {
 
   String _matchSummary(BuildContext context, Match m) {
     final parts = [
+      if (m.srcCidrs.isNotEmpty) 'src ${m.srcCidrs.join(', ')}',
       if (m.domains.isNotEmpty) m.domains.join(', '),
       if (m.cidrs.isNotEmpty) m.cidrs.join(', '),
       if (m.countries.isNotEmpty) m.countries.join(', '),

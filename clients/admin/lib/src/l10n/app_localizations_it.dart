@@ -2116,4 +2116,98 @@ class AppLocalizationsIt extends AppLocalizations {
   String ruleAuthMaxAgeChipHours(int n) {
     return 'Accesso ≤ ${n}h';
   }
+
+  @override
+  String get navSites => 'Siti';
+
+  @override
+  String get sitesSubtitle => 'Sedi periferiche e relativi Branch Connector in modalità active/standby.';
+
+  @override
+  String get sitesEmpty => 'Nessun sito configurato.';
+
+  @override
+  String get sitesAdd => 'Aggiungi sito';
+
+  @override
+  String get siteNew => 'Nuovo sito';
+
+  @override
+  String get siteEdit => 'Modifica sito';
+
+  @override
+  String get siteFieldMode => 'Modalità';
+
+  @override
+  String get siteModeNat => 'NAT';
+
+  @override
+  String get siteModeRouted => 'Routed';
+
+  @override
+  String get siteFieldSubnets => 'Sottoreti';
+
+  @override
+  String get siteSubnetsHint => '10.40.0.0/24, 10.41.0.0/24';
+
+  @override
+  String get siteSubnetsHelp => 'CIDR IPv4 o IPv6 separati da virgola dietro questo sito (da 1 a 32).';
+
+  @override
+  String get siteSubnetsTooMany => 'Al massimo 32 sottoreti per sito';
+
+  @override
+  String get siteErrorName => 'Il nome deve avere da 1 a 64 caratteri';
+
+  @override
+  String get siteFieldConnectors => 'Connettori';
+
+  @override
+  String get siteConnectorsHelp => 'Seleziona fino a 2 dispositivi registrati come Branch Connector di questo sito.';
+
+  @override
+  String get siteNoConnectors => 'Nessun connettore assegnato.';
+
+  @override
+  String get siteNoDevices => 'Nessun dispositivo registrato disponibile in questo tenant.';
+
+  @override
+  String get siteColConnector => 'Connettore';
+
+  @override
+  String get siteColEdge => 'Edge';
+
+  @override
+  String get siteColVersion => 'Versione';
+
+  @override
+  String get siteRoleActive => 'Attivo';
+
+  @override
+  String get siteRoleStandby => 'Standby';
+
+  @override
+  String get siteSaved => 'Sito salvato';
+
+  @override
+  String get siteDeleted => 'Sito eliminato';
+
+  @override
+  String siteDeleteConfirmTitle(String name) {
+    return 'Eliminare $name?';
+  }
+
+  @override
+  String get siteDeleteConfirmBody =>
+      'I connettori restano registrati come dispositivi. In modalità routed le rotte del sito vengono rimosse. L\'operazione non può essere annullata.';
+
+  @override
+  String get matchSrcCidrs => 'Sottoreti sorgente';
+
+  @override
+  String get matchSrcCidrsHint => '10.40.0.0/24, 10.40.0.10/32';
+
+  @override
+  String get matchSrcCidrsHelp =>
+      'CIDR separati da virgola. Applicato solo sull\'Edge (siti routed e Workload Gateway).';
 }

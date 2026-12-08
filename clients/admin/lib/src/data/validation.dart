@@ -60,6 +60,10 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
       final e = cidrError(m.cidrs[j]);
       if (e != null) add('$f.match.cidrs[$j]', e);
     }
+    for (var j = 0; j < m.srcCidrs.length; j++) {
+      final e = cidrError(m.srcCidrs[j]);
+      if (e != null) add('$f.match.srcCidrs[$j]', e);
+    }
     _ports(m.ports, '$f.match.ports', add);
     _domains(m.domains, '$f.match.domains', add);
     if (m.countries.length > 300) {

@@ -8,8 +8,8 @@ For comprehensive operational details on how posture signals are collected by cl
 ```mermaid
 flowchart LR
     Dev[Client device] -->|POST /v1/posture| CP[Control Plane]
-    Admin[Admin portal] -->|PUT /v1/admin/tenants/{t}/policy| CP
-    Admin -->|GET /v1/admin/tenants/{t}/devices/{d}/posture| CP
+    Admin[Admin portal] -->|"PUT /v1/admin/tenants/{t}/policy"| CP
+    Admin -->|"GET /v1/admin/tenants/{t}/devices/{d}/posture"| CP
     CP -->|Posture chip & report| Admin
     CP -->|Standard or restricted snapshot| Dev
 ```

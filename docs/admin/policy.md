@@ -12,7 +12,7 @@ Control Plane compiles and signs a new Policy Snapshot for every device of the t
 
 ```mermaid
 flowchart TD
-    Admin[Admin portal / CLI] -->|PUT /v1/admin/tenants/{t}/policy| CP[Control Plane]
+    Admin[Admin portal / CLI] -->|"PUT /v1/admin/tenants/{t}/policy"| CP[Control Plane]
     CP -->|Recompile & sign snapshots| DB[(Database)]
     CP -.->|Snapshot long-poll /v1/snapshot| Device[Device core]
     CP -.->|Peer feed /v1/edge/peers| Edge[Edge node]

@@ -361,37 +361,46 @@ exchange. There is no classic fallback.
 
 ## Architecture
 
-Devices (Android, Windows, and Linux) and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while outbound-only Connectors expose private apps without inbound ports. The Control Plane issues tenant certificates and signed policy snapshots, and devices can also form direct mesh links when `mesh.directLinks` is enabled.
+Devices (Android, Windows, and Linux), Branch Connectors, and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while outbound-only Connectors expose TCP and UDP private apps without inbound ports. The Control Plane issues certificates, signed snapshots, DB-IP country/ASN data, and client update notices, integrates with an OIDC or SAML identity provider, and exports logs to SIEM or webhooks; Edges support dedicated per-tenant egress IPs, and Windows clients fetch signed updates from GitHub Releases.
 
 ```mermaid
 flowchart LR
-    subgraph Users
-      A[Android · Windows · Linux clients]
+    subgraph Users["User devices"]
+        A["Android · Windows · Linux clients"]
     end
-    subgraph Site["Workload subnet"]
-      W[Workloads] --> G[Workload Gateway<br/>IPv4 & IPv6 · GENEVE]
+    subgraph Site["Branches & workloads"]
+        L["Branch LAN"] --> B["Branch Connector<br/>NAT or routed"]
+        W["Workloads"] --> G["Workload Gateway<br/>IPv4 & IPv6 · GENEVE"]
     end
     subgraph CP["Control Plane (multi-tenant)"]
-      API[Admin API + portal]
-      PKI[PKI · per-tenant CA]
-      POL[Policy · signed snapshots]
+        API["Admin API · portal · PKI"]
+        POL["Policy · snapshots · geo/ASN"]
     end
-    subgraph Edges
-      E[Public Edge]
-      PE[Private Edge<br/>single tenant]
+    subgraph Edges["Edges"]
+        E["Public Edge<br/>dedicated / shared egress IPs"]
+        PE["Private Edge<br/>single tenant"]
     end
-    C[Connector<br/>outbound only] --> APP[(Private apps)]
+    IdP["Identity Provider<br/>OIDC / SAML"]
+    SIEM["SIEM (syslog TLS)<br/>or webhook"]
+    Geo["DB-IP<br/>country & ASN"]
+    Rel["GitHub Releases"]
+    C["Connector<br/>outbound only"] -- "TCP & UDP" --> APP[("Private apps")]
 
-    A -- PQ WireGuard --> E
-    G -- PQ WireGuard --> PE
-    E -- broker mTLS --- C
-    PE -- broker mTLS --- C
-    E --> NET((Internet))
+    A -- "PQ WireGuard" --> E
+    B -- "PQ WireGuard" --> E
+    G -- "PQ WireGuard" --> PE
+    E <-- "broker mTLS (TCP & UDP)" --> C
+    PE <-- "broker mTLS (TCP & UDP)" --> C
+    E --> NET(("Internet / SaaS"))
     PE --> NET
-    E -. peers · decide · flows .-> CP
-    PE -. peers · decide · flows .-> CP
-    A -. enroll · renew .-> CP
-    C -. enroll · config .-> CP
+    E -. "peers · geo · flows" .-> CP
+    PE -. "peers · geo · flows" .-> CP
+    A -. "enrol · snapshots · updates" .-> CP
+    A -. "signed Windows update" .-> Rel
+    C -. "enrol · config" .-> CP
+    CP -. "portal · SSO · step-up" .-> IdP
+    CP -. "log export" .-> SIEM
+    Geo -. "weekly" .-> CP
 ```
 
 | Component | What it does | Code |

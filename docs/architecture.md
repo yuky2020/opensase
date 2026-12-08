@@ -36,43 +36,49 @@ with these deployable entities:
 
 ## Traffic flows
 
-User devices (Android, Windows, and Linux) and Workload Gateways connect to one or more Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while the Control Plane manages PKI, signed policy snapshots, and the admin portal backed by SQLite or PostgreSQL. Edges enforce firewall, DNS, TLS inspection (SWG, DLP, ClamAV malware scanning, and OCR), and ZTNA brokering to outbound-only Connectors, and device mesh traffic flows either through the Edge or over a direct WireGuard link when `mesh.directLinks` is enabled.
+User devices (Android, Windows, and Linux), Branch Connectors, and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while the Control Plane manages PKI, signed policy snapshots, DB-IP country/ASN tables, client update notices, and the admin portal backed by SQLite or PostgreSQL. Edges enforce firewall, DNS, country/ASN, TLS inspection (SWG, DLP, ClamAV malware scanning, and OCR), dedicated per-tenant egress IPs, and TCP/UDP ZTNA brokering to outbound-only Connectors; the Control Plane integrates with an OIDC or SAML identity provider, exports logs to SIEM or webhooks, and Windows clients fetch signed updates from GitHub Releases.
 
 ```mermaid
 flowchart LR
     subgraph Clients["User devices"]
-        D1["Android · Windows · Linux<br/>clients"]
-        D2["Peer device<br/>(same tenant)"]
+        D1["Android · Windows · Linux"]
+        D2["Peer device (same tenant)"]
     end
-
-    GW["Workload Gateway<br/>IPv4 & IPv6 subnets · GENEVE"]
-
+    subgraph Sites["Sites & workloads"]
+        LAN["Branch LAN"] --> BC["Branch Connector<br/>NAT or routed"]
+        GW["Workload Gateway<br/>IPv4/IPv6 · GENEVE"]
+    end
     subgraph Edge["Edge (Public / Private)"]
-        FW["Firewall · DNS resolver"]
-        SWG["TLS inspection<br/>SWG · DLP · ClamAV · OCR"]
-        ZTNA["ZTNA broker"]
+        FW["Firewall · DNS · Geo/ASN"]
+        SWG["TLS inspection · SWG<br/>DLP · ClamAV · OCR"]
+        ZTNA["ZTNA broker (TCP & UDP)"]
+        Egress["Dedicated / shared egress IPs"]
     end
-
     subgraph CP["Control Plane"]
-        API["API · Admin portal"]
-        PKI["PKI · Signed snapshots"]
+        API["API · Admin portal · PKI<br/>Signed snapshots"]
         DB[("SQLite / PostgreSQL")]
     end
+    IdP["Identity Provider<br/>OIDC / SAML"]
+    SIEM["SIEM (syslog TLS)<br/>or webhook"]
+    Geo["DB-IP country / ASN"]
+    Rel["GitHub Releases"]
+    Conn["Connector<br/>outbound only"] -- "TCP & UDP" --> Apps[("Private apps")]
 
-    Conn["Connector<br/>outbound only"] --> Apps[("Private apps")]
-    SWG --> Net(("Internet / SaaS"))
-
-    D1 -- "PQ WireGuard<br/>(X25519MLKEM768 PSK)" --> FW
+    D1 -- "PQ WireGuard (X25519MLKEM768)" --> FW
     D2 -- "PQ WireGuard" --> FW
-    D1 <-. "Direct mesh link<br/>(mesh.directLinks)" .-> D2
+    D1 <-. "Direct mesh (mesh.directLinks)" .-> D2
+    BC -- "PQ WireGuard" --> FW
     GW -- "PQ WireGuard" --> FW
-    FW --> SWG
+    FW --> SWG --> Egress --> Net(("Internet / SaaS"))
     FW --> ZTNA
-    ZTNA <-- "outbound mTLS" --> Conn
-    Edge -. "mTLS · snapshots · flows" .-> CP
-    Clients -. "enrol · snapshots" .-> CP
+    ZTNA <-- "outbound PQ mTLS (TCP & UDP)" --> Conn
+    Edge -. "mTLS · peers · geo · flows" .-> CP
+    Clients -. "enrol · snapshots · updates" .-> CP
+    D1 -. "signed Windows update" .-> Rel
+    CP -. "portal · SSO · step-up" .-> IdP
+    CP -. "log export" .-> SIEM
+    Geo -. "weekly" .-> CP
     API --- DB
-    PKI --- DB
 ```
 
 - **ZTNA (private apps):** Client → nearest Edge → policy check → Edge stitches the flow onto

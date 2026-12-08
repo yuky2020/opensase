@@ -74,6 +74,7 @@ markdown_extensions:
 nav:
   - Home: index.md
   - Getting started: getting-started.md
+  - Use cases: use-cases.md
   - Admin guide:
       - Overview: admin/index.md
       - Onboarding: admin/onboarding.md
@@ -86,6 +87,79 @@ nav:
       - Device posture: admin/posture.md
       - Activity, events and audit: admin/activity.md
       - Status: admin/status.md
+  - Knowledge base:
+      - Overview: kb/index.md
+      - "Get started (operators)":
+          - "Create a tenant and its first admin": kb/create-a-tenant.md
+          - "Deploy OpenSASE with Docker Compose": kb/deploy-with-docker-compose.md
+          - "Deploy OpenSASE on Kubernetes": kb/deploy-on-kubernetes.md
+          - "Run the Control Plane on PostgreSQL with several replicas": kb/use-postgresql-and-replicas.md
+          - "Add an Edge": kb/add-an-edge.md
+          - "Run a Private Edge for one tenant": kb/run-a-private-edge.md
+          - "Load country and ASN data for geo rules": kb/load-country-and-asn-data.md
+          - "Verify a release download": kb/verify-a-download.md
+      - "Users, sign-in and devices":
+          - "Add users and groups": kb/add-users-and-groups.md
+          - "Set up OpenID Connect sign-in": kb/set-up-oidc-sign-in.md
+          - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
+          - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
+          - "Give someone admin access": kb/give-admin-access.md
+          - "Create a provisioning key": kb/create-a-provisioning-key.md
+          - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
+          - "Revoke a lost or stolen device": kb/revoke-a-device.md
+          - "Manage client updates": kb/manage-client-updates.md
+          - "Check device posture": kb/check-device-posture.md
+      - "Access policy":
+          - "Write firewall rules": kb/write-firewall-rules.md
+          - "Test a policy": kb/test-a-policy.md
+          - "Require a recent sign-in for sensitive apps": kb/require-a-recent-sign-in.md
+          - "Block or allow traffic by country or ASN": kb/block-countries-and-networks.md
+          - "Control apps per network on Android": kb/control-apps-per-network.md
+          - "Let users add their own rules": kb/let-users-add-their-own-rules.md
+          - "Allow device-to-device traffic": kb/allow-device-to-device-traffic.md
+      - "DNS and web security":
+          - "Filter DNS and block web categories": kb/filter-dns-and-web-categories.md
+          - "Enforce SafeSearch and restricted video modes": kb/enforce-safesearch.md
+          - "Add custom or built-in blocklists": kb/add-custom-blocklists.md
+          - "Set up internal DNS": kb/set-up-internal-dns.md
+          - "Turn on TLS inspection": kb/turn-on-tls-inspection.md
+          - "Block URL paths and HTTP methods and inject headers": kb/block-urls-and-uploads.md
+          - "Control SaaS apps and find shadow IT": kb/control-saas-apps.md
+      - "Data protection":
+          - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md
+          - "Protect specific records with exact data match": kb/protect-records-with-exact-data-match.md
+          - "Scan uploads and downloads for malware": kb/scan-files-for-malware.md
+      - "Private apps and networks":
+          - "Publish a private app through a Connector": kb/publish-a-private-app.md
+          - "Publish a UDP app": kb/publish-a-udp-app.md
+          - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
+          - "Connect a branch office": kb/connect-a-branch-office.md
+          - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
+      - "Logs, privacy and monitoring":
+          - "Review activity, security events and the audit log": kb/review-activity-and-audit.md
+          - "Monitor user experience": kb/monitor-user-experience.md
+          - "Export flows and audit logs to a SIEM or webhook": kb/export-logs-to-a-siem.md
+          - "Set how long flows and experience data are kept": kb/set-data-retention.md
+          - "Export or erase a user's data": kb/export-or-erase-user-data.md
+          - "Monitor OpenSASE with Prometheus and Grafana": kb/monitor-with-prometheus.md
+      - "Run and maintain":
+          - "Upgrade OpenSASE": kb/upgrade-opensase.md
+          - "Back up and restore the Control Plane": kb/back-up-and-restore.md
+          - "Renew and rotate certificates": kb/renew-certificates.md
+      - "For users":
+          - "Install and set up the Android app": kb/install-the-android-app.md
+          - "Install the Windows client": kb/install-the-windows-client.md
+          - "Install the Linux client": kb/install-the-linux-client.md
+          - "Enroll with your company account": kb/enroll-with-your-company-account.md
+          - "Enroll with a QR code or a provisioning key": kb/enroll-with-a-qr-code-or-key.md
+          - "Add your own rules and app settings": kb/add-your-own-rules.md
+          - "What to do when the app asks you to sign in again": kb/sign-in-again-to-open-an-app.md
+          - "Update the Windows client": kb/update-the-windows-client.md
+      - "Troubleshooting":
+          - "The client does not connect": kb/troubleshoot-cannot-connect.md
+          - "A website is blocked": kb/troubleshoot-website-blocked.md
+          - "A private app does not open": kb/troubleshoot-private-app-unreachable.md
+          - "Certificate errors in the browser with TLS inspection": kb/troubleshoot-certificate-errors.md
   - User guide:
       - Android: user/android.md
       - Windows: user/windows.md

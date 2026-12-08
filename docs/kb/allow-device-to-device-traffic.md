@@ -1,0 +1,80 @@
+# How to allow device-to-device traffic
+
+Allow enrolled devices in your tenant to connect to each other over the device mesh, and optionally enable direct peer-to-peer WireGuard links.
+
+**Who:** Tenant admin (role: `admin` or `policy-editor`) or Operator (super-admin)
+**Before you start:**
+
+- Collect the user IDs (from **Users**) or device IDs (from **Devices**) you want to connect.
+- Optional: configure an **Internal zone name** on the **DNS** page so devices can reach each other by `<device>.<user>.<zone>` instead of tunnel IP addresses.
+- Note that without mesh rules, all device-to-device traffic is blocked.
+
+## Steps
+
+=== "Portal"
+
+    1. Open **Policy** in the navigation menu and switch to the **JSON** tab.
+    2. Add a `mesh` section with one or more `rules`:
+
+        ```json
+        "mesh": {
+          "directLinks": false,
+          "rules": [
+            {
+              "id": "it-ssh",
+              "from": {"users": ["it-admin"]},
+              "to": {"all": true},
+              "protocol": "tcp",
+              "ports": [{"from": 22, "to": 22}]
+            }
+          ]
+        }
+        ```
+
+    3. Click **Save** at the top of the **Policy** page.
+
+=== "CLI"
+
+    1. Export the current policy:
+
+        ```sh
+        opensasectl policy get -tenant <tenant> > policy.json
+        ```
+
+    2. Add the `mesh` object shown above to `policy.json`.
+    3. Apply the policy:
+
+        ```sh
+        opensasectl policy set -tenant <tenant> -f policy.json
+        ```
+
+### Rule fields and direct links
+
+- **`from` and `to` selectors:** Match `{"all": true}`, `{"users": ["<user-id>"]}`, or `{"devices": ["<device-id>"]}`.
+- **`protocol` and `ports`:** `protocol` is `tcp`, `udp`, `icmp`, `icmpv6`, or empty for any (`icmp` matches both ICMPv4 and ICMPv6). Empty `ports` allows any port.
+- **One-way rules:** A rule from A to B allows replies back to A, but does not let B open new connections to A.
+- **Direct links (`"directLinks": true`):** Off by default. When enabled, devices with a mesh rule between them try a direct post-quantum WireGuard link (default UDP `51821`, TCP `51822` for mTLS handshake) and fall back to the Edge if the handshake does not finish within 5 seconds. Posture-restricted devices never use direct links.
+
+!!! warning "Edge inspection does not apply to direct links"
+    The Edge does not see direct-link traffic. TLS inspection, DLP, malware scanning, and Edge flow logs do not apply to it. Only the mesh rules enforced by the receiving device apply. Leave `directLinks` set to `false` where Edge inspection is required.
+
+## Check that it works
+
+1. Connect both devices and open a connection from the source device to the target's tunnel IP (`100.64.x.y` or `fd7a:5a5e::...`) or internal DNS name `<device>.<user>.<zone>`.
+2. Open **Activity** in the portal and confirm the flow is allowed by your mesh rule:
+    - **Where** `edge` means the flow went through the Edge.
+    - **Where** `device-mesh` means the flow used a direct link (reported by both devices).
+3. On a desktop client, run `opensase -json status` and check `meshDirectPeers` to see active direct-link peers.
+
+## If something goes wrong
+
+- **Edge-relayed mesh traffic fails:** Both devices must be connected to the same Edge, and the rule must match the initiating direction (`from` -> `to`), protocol, and port.
+- **Direct link falls back to the Edge:** Public direct links require NATs that preserve ports; Windows uses LAN candidates only. Both devices also wait up to 60 seconds to discover each other via `GET /v1/mesh/peers`.
+- **Target device refuses traffic after posture failure:** Posture-restricted devices have all mesh grants removed until they become compliant again.
+
+## Related
+
+- [How to write firewall rules](write-firewall-rules.md)
+- [How to check device posture](check-device-posture.md)
+- [Device mesh admin guide](../admin/mesh.md)
+- [Device mesh operations](../operations/mesh.md)

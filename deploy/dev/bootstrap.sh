@@ -159,8 +159,10 @@ ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 
 # ZTNA (ADR-0013). A connector provisioning key is single use: a new one is issued only while
 # the connector has not enrolled yet (no state); the state directory survives re-runs.
-log "publishing private apps (apps.example.json)"
-ctl app set -tenant "$TENANT" -file /work/apps.example.json
+# APPS_FILE (in deploy/dev) lets the upgrade test publish apps an older opensasectl can parse.
+APPS_FILE="${APPS_FILE:-apps.example.json}"
+log "publishing private apps ($APPS_FILE)"
+ctl app set -tenant "$TENANT" -file "/work/$APPS_FILE"
 if [ ! -s connector-state/connector.json ]; then
   log "adding Connector dc1 (group default)"
   rm -f pki/connector.key

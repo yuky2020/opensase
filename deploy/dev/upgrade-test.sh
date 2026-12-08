@@ -41,7 +41,7 @@ restore_state() {
   docker compose --profile e2e stop >/dev/null 2>&1 || true
   docker compose stop >/dev/null 2>&1 || true
   docker volume rm opensase_clientstate >/dev/null 2>&1 || true
-  rm -rf pki data connector-state edge-state .env provisioning.key connector.key
+  rm -rf pki data connector-state edge-state .env provisioning.key connector.key apps.upgrade.json
   if [ -d "$BACKUP_DIR" ]; then
     for item in pki data connector-state edge-state .env provisioning.key connector.key; do
       if [ -e "$BACKUP_DIR/$item" ]; then
@@ -65,7 +65,10 @@ fi
 # 3c. Start controlplane and edge from previous release with docker-compose.upgrade.yml override
 log "bootstrapping previous release ($OPENSASE_PREV_VERSION)"
 export COMPOSE_FILE=docker-compose.yml:docker-compose.upgrade.yml
-OPENSASE_SKIP_BUILD=1 ./bootstrap.sh
+# Releases before 1.1 reject the udpPorts field of private apps: publish a TCP-only copy.
+grep -v '"udpPorts"' apps.example.json >apps.upgrade.json
+APPS_FILE=apps.upgrade.json OPENSASE_SKIP_BUILD=1 ./bootstrap.sh
+rm -f apps.upgrade.json
 docker compose -f docker-compose.yml -f docker-compose.upgrade.yml up -d controlplane edge
 
 # 3d. Build only the current client image, start e2e client, wait for connected status, record IDs/hashes

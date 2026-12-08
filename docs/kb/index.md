@@ -32,6 +32,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to test a policy](test-a-policy.md)
 - [How to require a recent sign-in for sensitive apps](require-a-recent-sign-in.md)
 - [How to block or allow traffic by country or ASN](block-countries-and-networks.md)
+- [How to turn on intrusion prevention](turn-on-intrusion-prevention.md)
 - [How to control apps per network on Android](control-apps-per-network.md)
 - [How to let users add their own rules](let-users-add-their-own-rules.md)
 - [How to allow device-to-device traffic](allow-device-to-device-traffic.md)
@@ -58,6 +59,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to publish a UDP app](publish-a-udp-app.md)
 - [How to connect a server subnet with the Workload Gateway](connect-a-workload-subnet.md)
 - [How to connect a branch office](connect-a-branch-office.md)
+- [How to run a Branch Connector HA pair](run-a-branch-ha-pair.md)
 - [How to use dedicated egress addresses](use-dedicated-egress-addresses.md)
 
 ## Logs, privacy and monitoring

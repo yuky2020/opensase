@@ -114,6 +114,7 @@ nav:
           - "Test a policy": kb/test-a-policy.md
           - "Require a recent sign-in for sensitive apps": kb/require-a-recent-sign-in.md
           - "Block or allow traffic by country or ASN": kb/block-countries-and-networks.md
+          - "Turn on intrusion prevention": kb/turn-on-intrusion-prevention.md
           - "Control apps per network on Android": kb/control-apps-per-network.md
           - "Let users add their own rules": kb/let-users-add-their-own-rules.md
           - "Allow device-to-device traffic": kb/allow-device-to-device-traffic.md
@@ -134,6 +135,7 @@ nav:
           - "Publish a UDP app": kb/publish-a-udp-app.md
           - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
           - "Connect a branch office": kb/connect-a-branch-office.md
+          - "Run a Branch Connector HA pair": kb/run-a-branch-ha-pair.md
           - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
       - "Logs, privacy and monitoring":
           - "Review activity, security events and the audit log": kb/review-activity-and-audit.md

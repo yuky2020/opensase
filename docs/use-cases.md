@@ -118,6 +118,31 @@ flowchart LR
     ZTNA <-- "HTTP/2 broker" --> Conn
 ```
 
+For branch high availability, deploy two Branch Connectors on separate Linux hosts in the same site sharing a VRRP virtual IP (`keepalived`) as the LAN default gateway. Both connectors keep their tunnels up to the Edge; if the active connector or its tunnel fails (`/healthz`), the standby takes over the virtual IP in about 3 seconds and calls `POST /v1/site/active` to move routed site subnets to itself.
+
+```mermaid
+flowchart LR
+    LAN["Branch LAN hosts<br/>default gateway = VRRP VIP"]
+    VIP(("Shared VRRP VIP<br/>e.g. 192.168.10.1/24"))
+
+    subgraph Pair["Active/standby Branch Connectors (two hosts)"]
+        A["Primary connector (Active)<br/>keepalived priority 150<br/>holds VIP & site routes"]
+        B["Backup connector (Standby)<br/>keepalived priority 100<br/>monitors /healthz & peer"]
+    end
+
+    E["OpenSASE Edge"]
+    CP["Control Plane<br/>site routes (last claim wins)"]
+
+    LAN --> VIP
+    VIP -->|"Normal path"| A
+    VIP -.->|"Failover (~3 s) when Active fails"| B
+    A <-->|"VRRP multicast / unicast"| B
+    A -->|"PQ WireGuard (active routes)"| E
+    B -.->|"PQ WireGuard (standby tunnel)"| E
+    B -.->|"POST /v1/site/active on MASTER"| CP
+    CP -.->|"GET /v1/edge/peers (route move)"| E
+```
+
 Read more: [Branch Connector](components/branch-connector.md), [Workload Gateway](components/workload-gateway.md), [ADR-0040](adr/0040-branch-connector-packaging.md), [ADR-0041](adr/0041-branch-sites-ha-per-host-policy.md).
 
 ## 5. Server subnet or cloud VPC
@@ -460,3 +485,26 @@ flowchart LR
 ```
 
 Read more: [Control Plane](components/control-plane.md), [Install on Kubernetes](kubernetes.md), [Upgrading](operations/upgrade.md), [Monitoring](operations/monitoring.md), [ADR-0033](adr/0033-postgresql-and-replicas.md).
+
+## 20. Detect and block network attacks (IPS)
+
+Organisations need signature-based detection and inline blocking for exploits and command-and-control patterns in forwarded tunnel traffic beyond DNS, firewall, and web inspection rules. Operators run optional Suricata sidecars (`suricata-ips` and `suricata-ids`) next to the Edge, and tenant admins select `detect` or `prevent` in `TenantPolicy.IPS.Mode`. The Edge steers forwarded tunnel packets in `mangle/FORWARD` (`OPENSASE-IPS`) to `NFQUEUE` (inline verdict in `prevent` mode, failing open with `--queue-bypass` unless `-ips-fail-closed` is set) or copies them to `NFLOG` (passive inspection in `detect` mode), reads EVE JSON alerts from `/run/suricata/eve.sock`, maps each alert to its device, deduplicates it for 60 seconds, and ships it as a flow record (`layer: "ips"`, `ruleId: "ips:<sid>"`) to the Control Plane and the portal **Activity** page.
+
+```mermaid
+flowchart LR
+    Dev["Client device"] -->|"PQ WireGuard (UDP 51820)"| EdgeIn["Edge (mangle/FORWARD)<br/>OPENSASE-IPS chain"]
+
+    EdgeIn -->|"prevent: NFQUEUE (queue 0)"| SIPS["suricata-ips sidecar<br/>inline ET Open drop rules"]
+    EdgeIn -.->|"detect: NFLOG copy (group 5)"| SIDS["suricata-ids sidecar<br/>passive ET Open alert rules"]
+
+    SIPS -->|"Verdict: drop"| Blk["Packet dropped"]
+    SIPS -->|"Verdict: accept"| Out(("Internet egress"))
+    EdgeIn -->|"detect: forward continues"| Out
+
+    SIPS -.->|"EVE JSON (/run/suricata/eve.sock)"| EVE["Edge EVE reader<br/>maps tunnel IP · dedupe 60 s"]
+    SIDS -.->|"EVE JSON (/run/suricata/eve.sock)"| EVE
+    EVE -->|"POST /v1/flows (layer: ips)"| CP["Control Plane<br/>flows DB & SIEM export"]
+    CP --> Portal["Admin portal<br/>Activity (IPS alerts, ips:sid)"]
+```
+
+Read more: [Edge](components/edge.md#intrusion-prevention-suricata), [Activity, events and audit](admin/activity.md), [How to turn on intrusion prevention](kb/turn-on-intrusion-prevention.md), [ADR-0046](adr/0046-edge-ips.md).

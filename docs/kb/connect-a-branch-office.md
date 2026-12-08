@@ -69,6 +69,7 @@ Configure your branch DHCP server (router option) or static routes so LAN client
 
 ## Related
 
+- [How to run a Branch Connector HA pair](run-a-branch-ha-pair.md)
 - [How to connect a server subnet with the Workload Gateway](connect-a-workload-subnet.md)
 - [Branch Connector](../components/branch-connector.md)
 - [ADR-0040: Branch Connector packaging](../adr/0040-branch-connector-packaging.md)

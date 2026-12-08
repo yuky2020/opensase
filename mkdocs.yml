@@ -251,6 +251,9 @@ nav:
       - "0047 SAML 2.0 sign-in (proposed)": adr/0047-saml.md
       - "0048 Step-up authentication (proposed)": adr/0048-step-up-auth.md
       - "0049 Connector UDP apps (proposed)": adr/0049-connector-udp.md
+      - "0050 Edge backbone": adr/0050-edge-backbone.md
+      - "0051 Site address mapping": adr/0051-site-address-mapping.md
+      - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

@@ -285,82 +285,152 @@ func TestGatewayRules(t *testing.T) {
 	}
 
 	tests := []struct {
-		name          string
-		routed        bool
-		mappings      []gatewayMapping
-		wantMasqCount int
-		wantExactMaps [][]string
+		name     string
+		routed   bool
+		mappings []gatewayMapping
+		want     [][]string
 	}{
-		{"standard nat mode has masquerade", false, nil, 2, nil},
-		{"routed mode omits masquerade", true, nil, 0, nil},
 		{
-			name:          "routed mode with address mapping",
-			routed:        true,
-			mappings:      maps,
-			wantMasqCount: 0,
-			wantExactMaps: [][]string{
+			name:   "standard nat mode has masquerade and blocks tunnel inbound",
+			routed: false,
+			want: [][]string{
+				{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-j", "DROP"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_NAT", "-s", "10.30.0.0/24", "-o", "osase0", "-j", "MASQUERADE"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_NAT", "-s", "192.168.1.0/24", "-o", "osase0", "-j", "MASQUERADE"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"mangle", "OSASE_GW_MSS", "-o", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+				{"mangle", "OSASE_GW_MSS", "-i", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+			},
+		},
+		{
+			name:   "routed mode omits masquerade and accepts tunnel flows to subnets",
+			routed: true,
+			want: [][]string{
+				{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "10.30.0.0/24", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "192.168.1.0/24", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-j", "DROP"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"mangle", "OSASE_GW_MSS", "-o", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+				{"mangle", "OSASE_GW_MSS", "-i", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+			},
+		},
+		{
+			name:     "routed mode with address mapping",
+			routed:   true,
+			mappings: maps,
+			want: [][]string{
+				{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "10.30.0.0/24", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "192.168.1.0/24", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-j", "DROP"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "10.30.0.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "10.30.0.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "192.168.1.0/24", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "192.168.1.0/24", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "100.64.0.1:53"},
 				{"nat", "OSASE_GW_MAP", "-i", "osase0", "-d", "10.201.1.0/24", "-j", "NETMAP", "--to", "192.168.1.0/24"},
 				{"nat", "OSASE_GW_SMAP", "-o", "osase0", "-s", "192.168.1.0/24", "-j", "NETMAP", "--to", "10.201.1.0/24"},
+				{"mangle", "OSASE_GW_MSS", "-o", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+				{"mangle", "OSASE_GW_MSS", "-i", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
 			},
 		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rules := gatewayRules(tun, cidrs, dns, tc.routed, tc.mappings)
-			masqCount := 0
-			hasForwardAccept := false
-			hasForwardDrop := false
-			hasDNAT := false
-			hasMSS := false
-			var gotMaps [][]string
+			got := gatewayRules(tun, cidrs, dns, tc.routed, tc.mappings)
+			if len(got) != len(tc.want) {
+				t.Fatalf("gatewayRules() returned %d rules, want %d:\ngot:  %v\nwant: %v", len(got), len(tc.want), got, tc.want)
+			}
+			for i := range tc.want {
+				if !slices.Equal(got[i], tc.want[i]) {
+					t.Errorf("rule[%d] = %v, want %v", i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
 
-			for _, r := range rules {
-				line := strings.Join(r, " ")
-				if strings.Contains(line, "MASQUERADE") {
-					masqCount++
-				}
-				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "ACCEPT") {
-					hasForwardAccept = true
-				}
-				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "DROP") {
-					hasForwardDrop = true
-				}
-				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "10.201.1.0/24") {
-					t.Errorf("filter rule must use LAN subnet, not mapped subnet: %s", line)
-				}
-				if strings.Contains(line, "OSASE_GW_DNS") && strings.Contains(line, "DNAT") {
-					hasDNAT = true
-				}
-				if strings.Contains(line, "OSASE_GW_MSS") && strings.Contains(line, "TCPMSS") {
-					hasMSS = true
-				}
-				if r[1] == "OSASE_GW_MAP" || r[1] == "OSASE_GW_SMAP" {
-					gotMaps = append(gotMaps, r)
-				}
-			}
+func TestGatewayRules6Exact(t *testing.T) {
+	tun := "osase0"
+	cidrs := []netip.Prefix{netip.MustParsePrefix("fd00:1::/64"), netip.MustParsePrefix("fd00:2::/64")}
+	dns6 := netip.MustParseAddr("fd7a:5a5e::1")
 
-			if masqCount != tc.wantMasqCount {
-				t.Errorf("MASQUERADE count = %d, want %d", masqCount, tc.wantMasqCount)
+	tests := []struct {
+		name   string
+		routed bool
+		want   [][]string
+	}{
+		{
+			name:   "nat mode",
+			routed: false,
+			want: [][]string{
+				{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-j", "DROP"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:1::/64", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:1::/64", "-j", "DROP"},
+				{"nat", "OSASE_GW_NAT", "-s", "fd00:1::/64", "-o", "osase0", "-j", "MASQUERADE"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:1::/64", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:1::/64", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:2::/64", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:2::/64", "-j", "DROP"},
+				{"nat", "OSASE_GW_NAT", "-s", "fd00:2::/64", "-o", "osase0", "-j", "MASQUERADE"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:2::/64", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:2::/64", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"mangle", "OSASE_GW_MSS", "-o", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+				{"mangle", "OSASE_GW_MSS", "-i", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+			},
+		},
+		{
+			name:   "routed mode",
+			routed: true,
+			want: [][]string{
+				{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "fd00:1::/64", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-d", "fd00:2::/64", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-i", "osase0", "-j", "DROP"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:1::/64", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:1::/64", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:1::/64", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:1::/64", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:2::/64", "-o", "osase0", "-j", "ACCEPT"},
+				{"filter", "OSASE_GW_FWD", "-s", "fd00:2::/64", "-j", "DROP"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:2::/64", "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"nat", "OSASE_GW_DNS", "-s", "fd00:2::/64", "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", "[fd7a:5a5e::1]:53"},
+				{"mangle", "OSASE_GW_MSS", "-o", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+				{"mangle", "OSASE_GW_MSS", "-i", "osase0", "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := gatewayRules6(tun, cidrs, dns6, tc.routed, nil)
+			if len(got) != len(tc.want) {
+				t.Fatalf("gatewayRules6() returned %d rules, want %d:\ngot:  %v\nwant: %v", len(got), len(tc.want), got, tc.want)
 			}
-			if !hasForwardAccept {
-				t.Error("missing forward accept rules")
-			}
-			if !hasForwardDrop {
-				t.Error("missing forward drop rules")
-			}
-			if !hasDNAT {
-				t.Error("missing dns dnat rules")
-			}
-			if !hasMSS {
-				t.Error("missing mss clamping rules")
-			}
-			if len(gotMaps) != len(tc.wantExactMaps) {
-				t.Fatalf("NETMAP rules = %v, want %v", gotMaps, tc.wantExactMaps)
-			}
-			for i := range tc.wantExactMaps {
-				if !slices.Equal(gotMaps[i], tc.wantExactMaps[i]) {
-					t.Errorf("NETMAP rule %d = %v, want %v", i, gotMaps[i], tc.wantExactMaps[i])
+			for i := range tc.want {
+				if !slices.Equal(got[i], tc.want[i]) {
+					t.Errorf("rule[%d] = %v, want %v", i, got[i], tc.want[i])
 				}
 			}
 		})
@@ -488,6 +558,10 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 			if !strings.Contains(joined4, "filter OSASE_GW_FWD -s 10.30.0.0/24 -o osase0 -j ACCEPT") {
 				t.Error("missing IPv4 forward accept")
 			}
+			wantIn4 := "filter OSASE_GW_FWD -i osase0 -d 10.30.0.0/24 -j ACCEPT"
+			if got := strings.Contains(joined4, wantIn4); got != tc.routed {
+				t.Errorf("IPv4 tunnel-to-subnet accept present = %v, want %v", got, tc.routed)
+			}
 
 			rules6 := gatewayRules6(tun, mixed, tc.dns6, tc.routed, tc.mappings)
 			var lines6 []string
@@ -551,6 +625,16 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 			// Return traffic must come before dropping unsolicited tunnel traffic.
 			if strings.Index(joined6, "RELATED,ESTABLISHED -j ACCEPT") > strings.Index(joined6, "-i osase0 -j DROP") {
 				t.Error("IPv6 unsolicited DROP before RELATED,ESTABLISHED ACCEPT")
+			}
+			for _, sub := range []string{"fd00:1::/64", "fd00:2::/64"} {
+				rule := "filter OSASE_GW_FWD -i osase0 -d " + sub + " -j ACCEPT"
+				if got := strings.Contains(joined6, rule); got != tc.routed {
+					t.Errorf("IPv6 tunnel-to-subnet accept %s present = %v, want %v", sub, got, tc.routed)
+				}
+				if tc.routed && (strings.Index(joined6, "RELATED,ESTABLISHED -j ACCEPT") > strings.Index(joined6, rule) ||
+					strings.Index(joined6, rule) > strings.Index(joined6, "-i osase0 -j DROP")) {
+					t.Errorf("IPv6 tunnel-to-subnet accept %s out of order", sub)
+				}
 			}
 			// Subnet ACCEPT via tunnel must come before fail-closed DROP.
 			if strings.Index(joined6, "-s fd00:1::/64 -o osase0 -j ACCEPT") > strings.Index(joined6, "-s fd00:1::/64 -j DROP") {

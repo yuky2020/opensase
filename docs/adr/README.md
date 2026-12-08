@@ -52,3 +52,4 @@ Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-
 | 0050 | Edge backbone | **Accepted** (2026-12-08) | Full-mesh userspace WireGuard `osbb0` between Edges with PQ PSK; `EdgePeers.Locations` and `Backbone`; plain IP routing (addresses unique across tenants); re-check on the egress Edge |
 | 0051 | Address mapping for overlapping site subnets | **Accepted** (2026-12-08) | `Site.Mappings` LAN to mapped subnet; Control Plane routes and checks mapped subnets; connector `NETMAP` both directions; no Edge change |
 | 0052 | Two uplinks on the Branch Connector | **Accepted** (2026-12-08) | `-wan` priority list; route table per uplink for the connector's own traffic; TCP health check per uplink with hysteresis; WireGuard roaming keeps flows |
+| 0053 | Reach hosts in a site | **Accepted** (2026-12-08) | `MeshSelector.Sites`; `MeshGrant.Site`; Edge mesh path for routed destinations; connector accepts tunnel flows to routed subnets |

@@ -1539,6 +1539,245 @@ func TestFilterMesh(t *testing.T) {
 	})
 }
 
+// TestFilterSiteMesh covers ADR-0053 on the Edge path: destinations inside a connector's
+// routed subnets take the site mesh path, require a Site grant, support site-to-site flows
+// and replies, and never cross tenant boundaries.
+func TestFilterSiteMesh(t *testing.T) {
+	type peerSpec struct {
+		tenant, user, id string
+		routes           []string
+		grants           []policy.MeshGrant
+	}
+	setupSiteFixture := func(t *testing.T, allowPrivate bool, peers []peerSpec) (*fixture, *fakeTUN, *Filter, reader) {
+		t.Helper()
+		fx := newFixtureCfg(t, func(c *Config) { c.AllowPrivate = allowPrivate })
+		for _, p := range peers {
+			snap := &policy.Snapshot{
+				SchemaVersion: 1, Version: 1, TenantID: p.tenant, UserID: p.user, DeviceID: p.id,
+				IssuedAt: time.Now(), ExpiresAt: time.Now().Add(time.Hour),
+				Firewall:    fx.tenantPolicy(),
+				DNS:         policy.DNSPolicy{BlockResponse: "nxdomain"},
+				MeshInbound: p.grants,
+			}
+			env, err := policy.Sign(snap, fx.kid, fx.sk)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fx.cp.mu.Lock()
+			fx.cp.peers.Devices = append(fx.cp.peers.Devices, api.EdgeDevice{
+				DeviceID: p.id, TenantID: p.tenant, Snapshot: *env, Routes: p.routes,
+			})
+			fx.cp.mu.Unlock()
+		}
+		if err := fx.e.syncPeers(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		r := fx.e.reg
+		r.mu.Lock()
+		for _, p := range peers {
+			d := r.devices[p.id]
+			if err := r.allocateLocked(d); err != nil {
+				r.mu.Unlock()
+				t.Fatal(err)
+			}
+			d.hasPeer = true
+		}
+		r.mu.Unlock()
+		ft := newFakeTUN()
+		f := newFilter(ft, fx.e)
+		t.Cleanup(func() { _ = f.Close() })
+		return fx, ft, f, startReader(f)
+	}
+
+	writePkt := func(t *testing.T, f *Filter, ft *fakeTUN, pkt []byte) bool {
+		t.Helper()
+		before := ft.nWrites()
+		if _, err := f.Write([][]byte{pkt}, 0); err != nil {
+			t.Fatal(err)
+		}
+		return ft.nWrites() > before
+	}
+
+	t.Run("device to site host grant rules", func(t *testing.T) {
+		tests := []struct {
+			name     string
+			grants   []policy.MeshGrant
+			dport    uint16
+			wantPass bool
+			wantRule string
+		}{
+			{
+				name:     "blocked without site grant",
+				grants:   nil,
+				dport:    8081,
+				wantPass: false,
+				wantRule: RuleMeshDenied,
+			},
+			{
+				name:     "blocked with only normal non-site grant",
+				grants:   []policy.MeshGrant{{RuleID: "dev-only", Site: false, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}}},
+				dport:    8081,
+				wantPass: false,
+				wantRule: RuleMeshDenied,
+			},
+			{
+				name:     "allowed with site grant",
+				grants:   []policy.MeshGrant{{RuleID: "to-vpc", Site: true, FromUsers: []string{"u1"}, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}}},
+				dport:    8081,
+				wantPass: true,
+				wantRule: "mesh:to-vpc",
+			},
+			{
+				name:     "blocked on ungranted port with site grant",
+				grants:   []policy.MeshGrant{{RuleID: "to-vpc", Site: true, FromUsers: []string{"u1"}, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}}},
+				dport:    8082,
+				wantPass: false,
+				wantRule: RuleMeshDenied,
+			},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				fx, ft, f, rd := setupSiteFixture(t, false, []peerSpec{
+					{tenant: "acme", user: "u1", id: "d1"},
+					{tenant: "acme", user: "svc", id: "gw1", routes: []string{"10.30.0.0/24"}, grants: tc.grants},
+				})
+				devIP := fx.e.reg.get("d1").ip4.String()
+				syn := ipv4(devIP, "10.30.0.10", packet.ProtoTCP, tcpSeg(44000, tc.dport, packet.FlagSYN))
+
+				got := writePkt(t, f, ft, syn)
+				if got != tc.wantPass {
+					t.Fatalf("outbound pass = %v, want %v", got, tc.wantPass)
+				}
+				if !tc.wantPass {
+					if _, ok := readOne(t, rd); !ok {
+						t.Fatal("expected TCP RST reply for blocked site mesh flow")
+					}
+					fx.e.flows.mu.Lock()
+					var rule string
+					if len(fx.e.flows.recs) > 0 {
+						rule = fx.e.flows.recs[len(fx.e.flows.recs)-1].Decision.RuleID
+					}
+					fx.e.flows.mu.Unlock()
+					if rule != tc.wantRule {
+						t.Fatalf("blocked flow rule = %q, want %q", rule, tc.wantRule)
+					}
+					return
+				}
+
+				// Forward packet handed back by kernel to connector via route passes inbound.
+				ft.in <- syn
+				if _, ok := readOne(t, rd); !ok {
+					t.Fatal("site mesh SYN toward routed destination dropped by inbound")
+				}
+				// Reply from host (via gw1) to device tunnel IP passes outbound and inbound.
+				synAck := ipv4("10.30.0.10", devIP, packet.ProtoTCP, tcpSeg(tc.dport, 44000, packet.FlagSYN|packet.FlagACK))
+				if !writePkt(t, f, ft, synAck) {
+					t.Fatal("reply from site host dropped by outbound")
+				}
+				ft.in <- synAck
+				if _, ok := readOne(t, rd); !ok {
+					t.Fatal("reply from site host toward device dropped by inbound")
+				}
+				// Unsolicited packet toward routed destination without tracked flow is dropped.
+				ft.in <- ipv4("198.51.100.5", "10.30.0.10", packet.ProtoTCP, tcpSeg(55000, tc.dport, packet.FlagSYN))
+				if _, ok := readOne(t, rd); ok {
+					t.Fatal("unsolicited inbound packet to routed host passed")
+				}
+				// Close flow and verify flow record rule and destination.
+				writePkt(t, f, ft, ipv4(devIP, "10.30.0.10", packet.ProtoTCP, tcpSeg(44000, tc.dport, packet.FlagRST)))
+				recs := fx.e.ct.sweep(time.Now().Add(time.Minute), fx.e.owner)
+				var matched bool
+				for _, rec := range recs {
+					if rec.DeviceID == "d1" && rec.Flow.DstIP == "10.30.0.10" && rec.Decision.RuleID == tc.wantRule && rec.Where == "edge" {
+						matched = true
+					}
+				}
+				if !matched {
+					t.Fatalf("expected flow record for %s -> 10.30.0.10, got %+v", tc.wantRule, recs)
+				}
+			})
+		}
+	})
+
+	t.Run("site to site between two connectors", func(t *testing.T) {
+		_, ft, f, rd := setupSiteFixture(t, false, []peerSpec{
+			{tenant: "acme", user: "svc", id: "gw1", routes: []string{"10.30.0.0/24"}},
+			{
+				tenant: "acme", user: "svc", id: "gw2", routes: []string{"10.40.0.0/24"},
+				grants: []policy.MeshGrant{{RuleID: "rome-to-milan", Site: true, FromDevices: []string{"gw1"}, Protocol: "tcp", Ports: []policy.PortRange{{From: 443}}}},
+			},
+		})
+		syn := ipv4("10.30.0.10", "10.40.0.20", packet.ProtoTCP, tcpSeg(50000, 443, packet.FlagSYN))
+		if !writePkt(t, f, ft, syn) {
+			t.Fatal("site-to-site SYN dropped")
+		}
+		ft.in <- syn
+		if _, ok := readOne(t, rd); !ok {
+			t.Fatal("site-to-site SYN dropped by inbound")
+		}
+		// Reply between two sites arrives with a route destination and must match the tracked flow.
+		synAck := ipv4("10.40.0.20", "10.30.0.10", packet.ProtoTCP, tcpSeg(443, 50000, packet.FlagSYN|packet.FlagACK))
+		if !writePkt(t, f, ft, synAck) {
+			t.Fatal("site-to-site SYN-ACK reply dropped")
+		}
+		ft.in <- synAck
+		if _, ok := readOne(t, rd); !ok {
+			t.Fatal("site-to-site SYN-ACK reply dropped by inbound")
+		}
+		// Reverse new connection from gw2 -> gw1 has no site grant and is blocked.
+		revSyn := ipv4("10.40.0.20", "10.30.0.10", packet.ProtoTCP, tcpSeg(50001, 443, packet.FlagSYN))
+		if writePkt(t, f, ft, revSyn) {
+			t.Fatal("reverse site-to-site SYN without grant passed")
+		}
+		if _, ok := readOne(t, rd); !ok {
+			t.Fatal("expected RST for blocked reverse site-to-site SYN")
+		}
+	})
+
+	t.Run("connector of another tenant owning route is not reachable", func(t *testing.T) {
+		fx, ft, f, rd := setupSiteFixture(t, false, []peerSpec{
+			{tenant: "acme", user: "u1", id: "d1"},
+			{
+				tenant: "beta", user: "ub", id: "gw-beta", routes: []string{"10.50.0.0/24"},
+				grants: []policy.MeshGrant{{RuleID: "beta-open", Site: true, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}}},
+			},
+		})
+		devIP := fx.e.reg.get("d1").ip4.String()
+		syn := ipv4(devIP, "10.50.0.10", packet.ProtoTCP, tcpSeg(44100, 8081, packet.FlagSYN))
+		if writePkt(t, f, ft, syn) {
+			t.Fatal("cross-tenant site host SYN passed outbound")
+		}
+		if _, ok := readOne(t, rd); !ok {
+			t.Fatal("expected RST for cross-tenant site host")
+		}
+		fx.e.flows.mu.Lock()
+		var rule string
+		if len(fx.e.flows.recs) > 0 {
+			rule = fx.e.flows.recs[len(fx.e.flows.recs)-1].Decision.RuleID
+		}
+		fx.e.flows.mu.Unlock()
+		if rule != RuleBuiltinDeny {
+			t.Fatalf("cross-tenant flow rule = %q, want %q", rule, RuleBuiltinDeny)
+		}
+
+		// Even with AllowPrivate on, inbound refuses to forward a non-mesh flow to another tenant's connector.
+		fxPriv, ftPriv, fPriv, rdPriv := setupSiteFixture(t, true, []peerSpec{
+			{tenant: "acme", user: "u1", id: "d1"},
+			{
+				tenant: "beta", user: "ub", id: "gw-beta", routes: []string{"10.50.0.0/24"},
+				grants: []policy.MeshGrant{{RuleID: "beta-open", Site: true, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}}},
+			},
+		})
+		devPrivIP := fxPriv.e.reg.get("d1").ip4.String()
+		synPriv := ipv4(devPrivIP, "10.50.0.10", packet.ProtoTCP, tcpSeg(44101, 8081, packet.FlagSYN))
+		_ = writePkt(t, fPriv, ftPriv, synPriv)
+		ftPriv.in <- synPriv
+		if _, ok := readOne(t, rdPriv); ok {
+			t.Fatal("cross-tenant packet reached another tenant's connector via inbound")
+		}
+	})
+}
+
 func TestFilterIPv6(t *testing.T) {
 	fx := newFixture(t)
 	fx.setPeer("d1", 1)

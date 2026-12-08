@@ -28,7 +28,8 @@ var meshSyntheticPrefix = netip.MustParsePrefix(policy.SyntheticPrefix)
 // addresses (policy.SyntheticPrefix6) and the dev network. Never a direct-link candidate.
 var meshReserved6 = netip.MustParsePrefix("fd7a:5a5e::/32")
 
-// meshSelects reports whether sel selects device d (ADR-0034).
+// meshSelects reports whether sel selects device d (ADR-0034). Sites are ignored: site
+// traffic never uses direct links (ADR-0053).
 func meshSelects(sel api.MeshSelector, d store.Device) bool {
 	return sel.All || slices.Contains(sel.Users, d.UserID) || slices.Contains(sel.Devices, d.ID)
 }

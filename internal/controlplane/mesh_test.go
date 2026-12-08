@@ -772,6 +772,20 @@ func TestMeshPairAllowed(t *testing.T) {
 			b:     d3,
 			want:  false,
 		},
+		{
+			name:  "to site rule ignored for direct links",
+			rules: []api.MeshRule{{ID: "to-rome", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"rome"}}}},
+			a:     d1,
+			b:     d2,
+			want:  false,
+		},
+		{
+			name:  "from site rule ignored for direct links",
+			rules: []api.MeshRule{{ID: "from-rome", From: api.MeshSelector{Sites: []string{"rome"}}, To: api.MeshSelector{All: true}}},
+			a:     d1,
+			b:     d2,
+			want:  false,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -780,4 +794,347 @@ func TestMeshPairAllowed(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestMeshInboundSites(t *testing.T) {
+	rome := store.Site{ID: "site-rome", Name: "rome", Mode: api.SiteModeRouted, Connectors: []string{"gw-rome-1", "gw-rome-2"}}
+	milan := store.Site{ID: "site-milan", Name: "milan", Mode: api.SiteModeRouted, Connectors: []string{"gw-milan"}}
+	empty := store.Site{ID: "site-empty", Name: "empty", Mode: api.SiteModeRouted}
+	natSite := store.Site{ID: "site-nat", Name: "nat-branch", Mode: api.SiteModeNAT, Connectors: []string{"gw-nat"}}
+	sites := []store.Site{rome, milan, empty, natSite}
+
+	gwRome := store.Device{ID: "gw-rome-1", UserID: "svc"}
+	gwMilan := store.Device{ID: "gw-milan", UserID: "svc"}
+	normal := store.Device{ID: "dev-1", UserID: "u1"}
+
+	tests := []struct {
+		name   string
+		rules  []api.MeshRule
+		device store.Device
+		want   []policy.MeshGrant
+	}{
+		{
+			name: "to sites gives connector site grant",
+			rules: []api.MeshRule{{
+				ID: "to-rome", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"rome"}},
+				Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}},
+			}},
+			device: gwRome,
+			want: []policy.MeshGrant{{
+				RuleID: "to-rome", Site: true, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}},
+			}},
+		},
+		{
+			name: "to sites by ID gives connector site grant",
+			rules: []api.MeshRule{{
+				ID: "to-rome-id", From: api.MeshSelector{Users: []string{"u1"}}, To: api.MeshSelector{Sites: []string{"site-rome"}},
+			}},
+			device: gwRome,
+			want: []policy.MeshGrant{{
+				RuleID: "to-rome-id", Site: true, FromUsers: []string{"u1"},
+			}},
+		},
+		{
+			name: "to sites gives normal device nothing",
+			rules: []api.MeshRule{{
+				ID: "to-rome", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"rome"}},
+			}},
+			device: normal,
+			want:   nil,
+		},
+		{
+			name: "to all gives connector only non-site grant",
+			rules: []api.MeshRule{{
+				ID: "all-to-all", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true},
+			}},
+			device: gwRome,
+			want: []policy.MeshGrant{{
+				RuleID: "all-to-all", Site: false, FromAll: true,
+			}},
+		},
+		{
+			name: "to all and sites gives connector both non-site and site grants",
+			rules: []api.MeshRule{{
+				ID: "both", From: api.MeshSelector{All: true}, To: api.MeshSelector{All: true, Sites: []string{"rome"}},
+				Protocol: "tcp", Ports: []policy.PortRange{{From: 443}},
+			}},
+			device: gwRome,
+			want: []policy.MeshGrant{
+				{RuleID: "both", Site: false, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 443}}},
+				{RuleID: "both", Site: true, FromAll: true, Protocol: "tcp", Ports: []policy.PortRange{{From: 443}}},
+			},
+		},
+		{
+			name: "from sites expands connector IDs into FromDevices",
+			rules: []api.MeshRule{{
+				ID: "rome-to-milan", From: api.MeshSelector{Sites: []string{"rome"}}, To: api.MeshSelector{Sites: []string{"milan"}},
+				Protocol: "tcp", Ports: []policy.PortRange{{From: 443}},
+			}},
+			device: gwMilan,
+			want: []policy.MeshGrant{{
+				RuleID: "rome-to-milan", Site: true, FromDevices: []string{"gw-rome-1", "gw-rome-2"},
+				Protocol: "tcp", Ports: []policy.PortRange{{From: 443}},
+			}},
+		},
+		{
+			name: "from sites merged with FromDevices without duplicates",
+			rules: []api.MeshRule{{
+				ID:   "mixed-from",
+				From: api.MeshSelector{Devices: []string{"dev-1", "gw-rome-1"}, Sites: []string{"rome"}},
+				To:   api.MeshSelector{Devices: []string{"dev-1"}},
+			}},
+			device: normal,
+			want: []policy.MeshGrant{{
+				RuleID: "mixed-from", Site: false, FromDevices: []string{"dev-1", "gw-rome-1", "gw-rome-2"},
+			}},
+		},
+		{
+			name: "from only sites with no connectors produces no grant",
+			rules: []api.MeshRule{{
+				ID: "empty-from", From: api.MeshSelector{Sites: []string{"empty"}}, To: api.MeshSelector{Sites: []string{"milan"}},
+			}},
+			device: gwMilan,
+			want:   nil,
+		},
+		{
+			name: "nat site produces no grant",
+			rules: []api.MeshRule{{
+				ID: "to-nat", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"nat-branch"}},
+			}},
+			device: store.Device{ID: "gw-nat", UserID: "svc"},
+			want:   nil,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got := meshInbound(api.MeshPolicy{Rules: tc.rules}, tc.device, sites)
+			if len(got) != len(tc.want) {
+				t.Fatalf("meshInbound() = %+v, want %+v", got, tc.want)
+			}
+			for i := range tc.want {
+				g, w := got[i], tc.want[i]
+				if g.RuleID != w.RuleID || g.Site != w.Site || g.FromAll != w.FromAll ||
+					!slices.Equal(g.FromUsers, w.FromUsers) || !slices.Equal(g.FromDevices, w.FromDevices) ||
+					g.Protocol != w.Protocol || !slices.Equal(g.Ports, w.Ports) {
+					t.Errorf("grant[%d] = %+v, want %+v", i, g, w)
+				}
+			}
+		})
+	}
+}
+
+func TestMeshSitePolicyValidationAndSnapshots(t *testing.T) {
+	e := newEnv(t)
+	key := e.setupTenant(10)
+	e.adminDo("POST", "/v1/admin/edges", api.AdminEdge{ID: "edge-1"}, http.StatusCreated)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+
+	// Second tenant with its own routed site: acme must not reference it.
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "beta", Name: "Beta"}, http.StatusCreated)
+	e.adminDo("POST", "/v1/admin/tenants/beta/sites", api.Site{
+		Name: "paris", Mode: api.SiteModeRouted, Subnets: []string{"10.70.0.0/24"},
+	}, http.StatusCreated)
+
+	var rome, milan api.Site
+	if err := json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"},
+	}, http.StatusCreated), &rome); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "milan", Mode: api.SiteModeRouted, Subnets: []string{"10.41.0.0/24"},
+	}, http.StatusCreated), &milan); err != nil {
+		t.Fatal(err)
+	}
+	e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "nat-office", Mode: api.SiteModeNAT, Subnets: []string{"10.42.0.0/24"},
+	}, http.StatusCreated)
+
+	tooManySites := make([]string, maxMeshSelectorSites+1)
+	for i := range tooManySites {
+		tooManySites[i] = "rome"
+	}
+
+	fieldOf := func(b []byte) string {
+		var eb errorBody
+		_ = json.Unmarshal(b, &eb)
+		return eb.Field
+	}
+
+	t.Run("invalid site mesh rules rejected with 400", func(t *testing.T) {
+		tests := []struct {
+			name      string
+			rule      api.MeshRule
+			wantField string
+		}{
+			{
+				name:      "empty from selector",
+				rule:      api.MeshRule{ID: "r1", To: api.MeshSelector{Sites: []string{"rome"}}},
+				wantField: "mesh.rules[0].from",
+			},
+			{
+				name:      "empty to selector",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}},
+				wantField: "mesh.rules[0].to",
+			},
+			{
+				name:      "empty site name in to",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{" "}}},
+				wantField: "mesh.rules[0].to.sites",
+			},
+			{
+				name:      "too many sites in to",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: tooManySites}},
+				wantField: "mesh.rules[0].to.sites",
+			},
+			{
+				name:      "unknown site in to",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"ghost"}}},
+				wantField: "mesh.rules[0].to.sites",
+			},
+			{
+				name:      "unknown site in from",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{Sites: []string{"ghost"}}, To: api.MeshSelector{All: true}},
+				wantField: "mesh.rules[0].from.sites",
+			},
+			{
+				name:      "nat site in to",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"nat-office"}}},
+				wantField: "mesh.rules[0].to.sites",
+			},
+			{
+				name:      "nat site in from",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{Sites: []string{"nat-office"}}, To: api.MeshSelector{All: true}},
+				wantField: "mesh.rules[0].from.sites",
+			},
+			{
+				name:      "other tenant site in to",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"paris"}}},
+				wantField: "mesh.rules[0].to.sites",
+			},
+			{
+				name:      "bad protocol on site-only from rule",
+				rule:      api.MeshRule{ID: "r1", From: api.MeshSelector{Sites: []string{"rome"}}, To: api.MeshSelector{Sites: []string{"milan"}}, Protocol: "sctp"},
+				wantField: "meshInbound[0].protocol",
+			},
+		}
+		for _, tc := range tests {
+			t.Run(tc.name, func(t *testing.T) {
+				tp := examplePolicy()
+				tp.Mesh = api.MeshPolicy{Rules: []api.MeshRule{tc.rule}}
+				body := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, http.StatusBadRequest)
+				if got := fieldOf(body); got != tc.wantField {
+					t.Fatalf("field = %q, want %q (%s)", got, tc.wantField, body)
+				}
+			})
+		}
+	})
+
+	// Enroll a normal device and connectors for rome and milan.
+	code, devID, _ := e.enrollSite(key, "")
+	if code != http.StatusOK {
+		t.Fatalf("enroll normal: %d", code)
+	}
+	code, gwRome, _ := e.enrollSite(key, "rome")
+	if code != http.StatusOK {
+		t.Fatalf("enroll rome: %d", code)
+	}
+	code, gwMilan, _ := e.enrollSite(key, milan.ID)
+	if code != http.StatusOK {
+		t.Fatalf("enroll milan: %d", code)
+	}
+
+	peerSnap := func(dev string) *policy.Snapshot {
+		t.Helper()
+		for _, d := range e.peers(edge).Devices {
+			if d.DeviceID == dev {
+				snap, err := policy.Verify(&d.Snapshot, e.keys)
+				if err != nil {
+					t.Fatalf("verify snapshot for %s: %v", dev, err)
+				}
+				return snap
+			}
+		}
+		t.Fatalf("device %s not in /v1/edge/peers", dev)
+		return nil
+	}
+
+	// Valid policy naming sites by name and ID compiles grants into connector snapshots.
+	tp := examplePolicy()
+	tp.Mesh = api.MeshPolicy{
+		Rules: []api.MeshRule{
+			{ID: "to-rome", From: api.MeshSelector{All: true}, To: api.MeshSelector{Sites: []string{"rome"}}, Protocol: "tcp", Ports: []policy.PortRange{{From: 8081}}},
+			{ID: "rome-to-milan", From: api.MeshSelector{Sites: []string{rome.ID}}, To: api.MeshSelector{Sites: []string{"milan"}}, Protocol: "tcp", Ports: []policy.PortRange{{From: 443}}},
+		},
+	}
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, http.StatusNoContent)
+
+	if snap := peerSnap(devID); len(snap.MeshInbound) != 0 {
+		t.Fatalf("normal device got site grants: %+v", snap.MeshInbound)
+	}
+	romeSnap := peerSnap(gwRome)
+	if len(romeSnap.MeshInbound) != 1 || romeSnap.MeshInbound[0].RuleID != "to-rome" || !romeSnap.MeshInbound[0].Site || !romeSnap.MeshInbound[0].FromAll {
+		t.Fatalf("rome connector grants = %+v", romeSnap.MeshInbound)
+	}
+	milanSnap := peerSnap(gwMilan)
+	if len(milanSnap.MeshInbound) != 1 || milanSnap.MeshInbound[0].RuleID != "rome-to-milan" || !milanSnap.MeshInbound[0].Site || !slices.Equal(milanSnap.MeshInbound[0].FromDevices, []string{gwRome}) {
+		t.Fatalf("milan connector grants = %+v", milanSnap.MeshInbound)
+	}
+
+	// Snapshot freshness: every site write updates the connector snapshot version in /v1/edge/peers.
+	prevVer := romeSnap.Version
+	assertBumped := func(label string, wantGrant bool) {
+		t.Helper()
+		snap := peerSnap(gwRome)
+		if snap.Version <= prevVer {
+			t.Fatalf("%s: connector snapshot version did not increase (%d <= %d)", label, snap.Version, prevVer)
+		}
+		prevVer = snap.Version
+		hasGrant := len(snap.MeshInbound) == 1 && snap.MeshInbound[0].Site && snap.MeshInbound[0].RuleID == "to-rome"
+		if hasGrant != wantGrant {
+			t.Fatalf("%s: has site grant = %v, want %v (grants=%+v)", label, hasGrant, wantGrant, snap.MeshInbound)
+		}
+	}
+
+	// Update subnets.
+	e.adminDo("PUT", "/v1/admin/tenants/acme/sites/"+rome.ID, api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24", "10.43.0.0/24"}, Connectors: []string{gwRome},
+	}, http.StatusOK)
+	assertBumped("update subnets", true)
+
+	// Update mappings.
+	e.adminDo("PUT", "/v1/admin/tenants/acme/sites/"+rome.ID, api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"},
+		Mappings:   []api.SiteMapping{{Subnet: "10.40.0.0/24", MappedTo: "10.201.40.0/24"}},
+		Connectors: []string{gwRome},
+	}, http.StatusOK)
+	assertBumped("update mappings", true)
+
+	// Remove connector from site.
+	e.adminDo("PUT", "/v1/admin/tenants/acme/sites/"+rome.ID, api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Connectors: []string{},
+	}, http.StatusOK)
+	assertBumped("remove connector", false)
+
+	// Re-add connector and switch site mode to nat (strips site grant).
+	e.adminDo("PUT", "/v1/admin/tenants/acme/sites/"+rome.ID, api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Connectors: []string{gwRome},
+	}, http.StatusOK)
+	assertBumped("re-add connector", true)
+
+	e.adminDo("PUT", "/v1/admin/tenants/acme/sites/"+rome.ID, api.Site{
+		Name: "rome", Mode: api.SiteModeNAT, Subnets: []string{"10.40.0.0/24"}, Connectors: []string{gwRome},
+	}, http.StatusOK)
+	assertBumped("switch mode to nat", false)
+
+	// Delete site and recreate it with the connector: snapshot updates on both delete and create.
+	e.adminDo("DELETE", "/v1/admin/tenants/acme/sites/"+rome.ID, nil, http.StatusNoContent)
+	assertBumped("delete site", false)
+
+	e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "rome", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Connectors: []string{gwRome},
+	}, http.StatusCreated)
+	assertBumped("create site with connector", true)
 }

@@ -33,10 +33,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Edge IPS status on the Admin Portal **Status** page: Edges report Suricata state (`up`/`down`) in `POST /v1/edge/sessions`, the Control Plane persists it (`edge_reports.ips`, migration `0030`) and returns it in `GET /v1/admin/status`, and the portal Edges table displays an **IPS** column (ADR-0046).
 - Site address mapping for overlapping routed branch LAN subnets (ADR-0051): Branch Connector `-gateway-map` / `OPENSASE_MAP` with 1:1 IPv4/IPv6 `NETMAP` rules (`OSASE_GW_MAP`, `OSASE_GW_SMAP`) and `site-active` mapping verification, Admin Portal `SiteMapping` model and per-subnet "Mapped to" fields with `LAN → mapped` display, and documentation.
 - Branch Connector multi-WAN failover with up to 2 IPv4 uplinks (ADR-0052): `-wan` / `OPENSASE_WAN` flag and container variable, per-uplink routing tables (`51830`+) and fwmark probe rules (`0x51830`+ at priority `5190`), `SO_MARK`/`SO_BINDTODEVICE` Edge probes with hysteresis (2 s interval, 3 failures down, 5 successes up), bypass and mesh-table route switching with immediate WireGuard keepalives (`Engine.SendKeepalives` / `Engine.ProbeTarget`), `GET /uplinks` JSON status on the health server, and KB/component documentation.
+- Reach hosts in a routed site with mesh rules (ADR-0053): `MeshSelector.Sites` (`from.sites` / `to.sites`, routed sites only; `all` never selects sites), `MeshGrant.Site` compiled into connector snapshots and evaluated by `Compiled.SiteAllows`, Edge site mesh forwarding for routed destinations, routed-mode connector `OSASE_GW_FWD` accept rules for site subnets, and dev e2e coverage.
 
 ### Changed
 
 - IPS `detect` is the default when a tenant sets no mode; set `off` to disable (ADR-0046).
+
+### Fixed
+
+- Branch Connector documentation claimed hosts in routed sites were reachable from users and other sites; it now documents that routed sites require a mesh rule selecting the site and that NAT sites stay unreachable (ADR-0053).
 
 ## [1.0.3] - 2026-12-06
 

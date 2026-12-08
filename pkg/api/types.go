@@ -1090,11 +1090,13 @@ type MeshRule struct {
 }
 
 // MeshSelector selects devices of the tenant: all of them, those of some users, or some
-// devices.
+// devices. Sites (IDs or names of routed sites, ADR-0053) selects the hosts in those sites'
+// subnets; All never selects sites.
 type MeshSelector struct {
 	All     bool     `json:"all,omitempty"`
 	Users   []string `json:"users,omitempty"`
 	Devices []string `json:"devices,omitempty"`
+	Sites   []string `json:"sites,omitempty"`
 }
 
 // Mesh direct-link candidate kinds and limits (ADR-0034).

@@ -174,9 +174,15 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed bool,
 	r := [][]string{
 		// Return traffic of forwarded connections.
 		{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
-		// Nothing unsolicited from the tunnel into the subnets.
-		{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"},
 	}
+	if routed {
+		// Routed mode lets Edge-approved flows from the tunnel into the subnets (ADR-0053).
+		for _, c := range cidrs4 {
+			r = append(r, []string{"filter", "OSASE_GW_FWD", "-i", tun, "-d", c.String(), "-j", "ACCEPT"})
+		}
+	}
+	// Drop everything else from the tunnel (in NAT mode, nothing unsolicited enters the subnets).
+	r = append(r, []string{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"})
 	for _, c := range cidrs4 {
 		s := c.String()
 		r = append(r,
@@ -226,9 +232,15 @@ func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed bool
 	r := [][]string{
 		// Return traffic of forwarded connections.
 		{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
-		// Nothing unsolicited from the tunnel into the subnets.
-		{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"},
 	}
+	if routed {
+		// Routed mode lets Edge-approved flows from the tunnel into the subnets (ADR-0053).
+		for _, c := range cidrs6 {
+			r = append(r, []string{"filter", "OSASE_GW_FWD", "-i", tun, "-d", c.String(), "-j", "ACCEPT"})
+		}
+	}
+	// Drop everything else from the tunnel (in NAT mode, nothing unsolicited enters the subnets).
+	r = append(r, []string{"filter", "OSASE_GW_FWD", "-i", tun, "-j", "DROP"})
 	for _, c := range cidrs6 {
 		s := c.String()
 		if !hasDNS {

@@ -28,11 +28,14 @@ with plain IP routing; no tenant header is needed.
   stays out of the backbone and behaves as today.
 - The backbone is a second userspace WireGuard device (`osbb0`), wrapped in
   a packet filter like the device tunnel. Each other backbone Edge is one WireGuard peer.
-- Post-quantum PSK, as for device sessions (ADR-0002): the Edge with the lower ID opens
-  TLS 1.3 (X25519MLKEM768 only, `pqsession.Harden`) to the other Edge's session port with
-  its Edge certificate; both sides check that the peer certificate is an Edge in the
-  backbone list and derive the PSK with the session exporter. PSKs rotate on the device
-  session schedule and are wiped after use.
+- Post-quantum PSK, as for device sessions (ADR-0002): each Edge also listens for TLS on
+  the backbone port over TCP (`51821/tcp`). For each pair, the Edge with the lower ID dials
+  the other one with its Edge certificate (TLS 1.3, X25519MLKEM768 only,
+  `pqsession.Harden`). The server requires a client certificate issued by the root with an
+  Edge identity that is in its backbone list; the client checks the server identity with
+  `pki.ExpectServer` for the expected Edge ID. Both sides derive the PSK with
+  `pqsession.DerivePSK` from the TLS exporter and both WireGuard public keys, set it on the
+  peer and wipe it. PSKs rotate every 10 minutes, like device sessions (`RotateAfter`).
 - Private Edges (ADR-0014) join only links with Edges that serve their tenant. A packet is
   never forwarded to a private Edge of another tenant.
 
@@ -65,8 +68,7 @@ with plain IP routing; no tenant header is needed.
   firewall policy for a routed subnet). This keeps the decision correct even if one Edge is
   compromised or has a stale snapshot. The flow is then tracked like a local mesh flow, so
   replies pass and the target's flow records are written.
-- Flow records: both Edges write a record; the egress Edge sets `edge` to itself and the
-  record notes the ingress Edge (`FlowRecord.ViaEdge`, contract change).
+- Flow records: both Edges write a record for the flow, each with its own Edge ID.
 - Inspection, IPS and DLP keep applying on the ingress Edge for flows they apply to today.
 - Internet traffic is never forwarded on the backbone: only destinations in `Locations`
   (tunnel addresses and authorized routes) are routed to `osbb0`.

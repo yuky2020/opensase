@@ -209,8 +209,13 @@ func (f *Filter) outbound(pkt []byte) bool {
 	_, synthetic := synthV4(dst) // ZTNA address, IPv4 or its IPv6 form (issue #92)
 	key := p.FlowKey()
 	now := time.Now()
-	if !local && !synthetic && (TunnelPrefix4.Contains(dst) || TunnelPrefix6.Contains(dst)) {
-		return f.meshOutbound(&p, pkt, d, key, dst, now) // device to device (ADR-0034)
+	if !local && !synthetic {
+		if TunnelPrefix4.Contains(dst) || TunnelPrefix6.Contains(dst) {
+			return f.meshOutbound(&p, pkt, d, key, dst, now, false) // device to device (ADR-0034)
+		}
+		if target := f.e.reg.byTunnelIP(dst); target != nil && target.id != d.id && target.tenantID == d.tenantID && f.inRoute(target, dst) {
+			return f.meshOutbound(&p, pkt, d, key, dst, now, true) // hosts in a routed site (ADR-0053)
+		}
 	}
 	if cn := f.ct.get(key); cn != nil && cn.deviceID == d.id {
 		if cn.blocked.Load() {
@@ -367,10 +372,24 @@ func (f *Filter) inbound(pkt []byte) bool {
 	return true
 }
 
+// inRoute reports whether dst falls inside one of target's routed subnets (not its tunnel
+// address), using the registry's copy-on-write route index without taking reg.mu.
+func (f *Filter) inRoute(target *device, dst netip.Addr) bool {
+	if reList := f.e.reg.routes.Load(); reList != nil {
+		for _, re := range *reList {
+			if re.device == target && re.prefix.Contains(dst) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // meshOutbound decides a packet from device d to another device's tunnel address
-// (ADR-0034): replies of tracked mesh flows pass; a new flow passes if both devices are in
-// one tenant, the target has a session here and its snapshot grants the source.
-func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time) bool {
+// (ADR-0034) or a host in another device's routed subnets (site == true, ADR-0053): replies
+// of tracked mesh flows pass; a new flow passes if both devices are in one tenant, the
+// target has a session here and its snapshot grants the source.
+func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time, site bool) bool {
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
 		if cn.blocked.Load() {
 			return false
@@ -400,7 +419,16 @@ func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		f.e.reg.mu.Unlock()
 		src := d.compiled.Load()
 		if tc := target.compiled.Load(); live && tc != nil && src != nil {
-			if rule, ok := tc.MeshAllows(src.UserID(), d.id, proto, flow.DstPort); ok {
+			var (
+				rule string
+				ok   bool
+			)
+			if site {
+				rule, ok = tc.SiteAllows(src.UserID(), d.id, proto, flow.DstPort)
+			} else {
+				rule, ok = tc.MeshAllows(src.UserID(), d.id, proto, flow.DstPort)
+			}
+			if ok {
 				dec = policy.Decision{Action: policy.ActionAllow, RuleID: rule, Layer: LayerEdge, Log: true}
 			}
 		}

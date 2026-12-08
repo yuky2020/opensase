@@ -17,6 +17,7 @@ func TestCompileMeshValidation(t *testing.T) {
 		{"udp", MeshGrant{RuleID: "dns", FromDevices: []string{"d1"}, Protocol: "udp", Ports: []PortRange{{From: 53}}}, ""},
 		{"icmp", MeshGrant{RuleID: "ping", FromAll: true, Protocol: "icmp"}, ""},
 		{"icmpv6", MeshGrant{RuleID: "ping6", FromAll: true, Protocol: "icmpv6"}, ""},
+		{"site grant", MeshGrant{RuleID: "to-rome", Site: true, FromAll: true, Protocol: "tcp", Ports: []PortRange{{From: 8081}}}, ""},
 		{"bad proto", MeshGrant{RuleID: "bad", FromAll: true, Protocol: "sctp"}, "meshInbound[0].protocol"},
 		{"uppercase proto", MeshGrant{RuleID: "upper", FromAll: true, Protocol: "ICMPv6"}, "meshInbound[0].protocol"},
 		{"no selector", MeshGrant{RuleID: "none", Protocol: "icmpv6"}, "meshInbound[0]"},
@@ -251,6 +252,127 @@ func TestMeshDirectLinks(t *testing.T) {
 			}
 			if got := mustCompile(t, &roundTrip).MeshDirectLinks(); got != tt.want {
 				t.Fatalf("round-trip Compiled.MeshDirectLinks() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSiteAllows(t *testing.T) {
+	tests := []struct {
+		name         string
+		grants       []MeshGrant
+		fromUser     string
+		fromDevice   string
+		proto        string
+		port         uint16
+		wantMeshRule string
+		wantMeshOK   bool
+		wantSiteRule string
+		wantSiteOK   bool
+	}{
+		{
+			name:         "site grant allows SiteAllows and not MeshAllows",
+			grants:       []MeshGrant{{RuleID: "to-rome", Site: true, FromAll: true, Protocol: "tcp", Ports: []PortRange{{From: 8081}}}},
+			fromUser:     "u1",
+			fromDevice:   "d1",
+			proto:        "tcp",
+			port:         8081,
+			wantSiteRule: "mesh:to-rome",
+			wantSiteOK:   true,
+		},
+		{
+			name:         "normal grant allows MeshAllows and not SiteAllows",
+			grants:       []MeshGrant{{RuleID: "ssh", FromAll: true, Protocol: "tcp", Ports: []PortRange{{From: 22}}}},
+			fromUser:     "u1",
+			fromDevice:   "d1",
+			proto:        "tcp",
+			port:         22,
+			wantMeshRule: "mesh:ssh",
+			wantMeshOK:   true,
+		},
+		{
+			name: "mixed grants select matching kind",
+			grants: []MeshGrant{
+				{RuleID: "dev-http", FromUsers: []string{"u1"}, Protocol: "tcp", Ports: []PortRange{{From: 80}}},
+				{RuleID: "site-http", Site: true, FromUsers: []string{"u1"}, Protocol: "tcp", Ports: []PortRange{{From: 80}}},
+			},
+			fromUser:     "u1",
+			fromDevice:   "d1",
+			proto:        "tcp",
+			port:         80,
+			wantMeshRule: "mesh:dev-http",
+			wantMeshOK:   true,
+			wantSiteRule: "mesh:site-http",
+			wantSiteOK:   true,
+		},
+		{
+			name:         "site grant enforces port range allow",
+			grants:       []MeshGrant{{RuleID: "app", Site: true, FromDevices: []string{"gw1"}, Protocol: "tcp", Ports: []PortRange{{From: 8000, To: 8099}}}},
+			fromUser:     "u2",
+			fromDevice:   "gw1",
+			proto:        "tcp",
+			port:         8081,
+			wantSiteRule: "mesh:app",
+			wantSiteOK:   true,
+		},
+		{
+			name:       "site grant enforces port range deny",
+			grants:     []MeshGrant{{RuleID: "app", Site: true, FromDevices: []string{"gw1"}, Protocol: "tcp", Ports: []PortRange{{From: 8000, To: 8099}}}},
+			fromUser:   "u2",
+			fromDevice: "gw1",
+			proto:      "tcp",
+			port:       8100,
+		},
+		{
+			name:       "site grant enforces protocol deny",
+			grants:     []MeshGrant{{RuleID: "app", Site: true, FromAll: true, Protocol: "tcp", Ports: []PortRange{{From: 8081}}}},
+			fromUser:   "u1",
+			fromDevice: "d1",
+			proto:      "udp",
+			port:       8081,
+		},
+		{
+			name:         "site grant icmp matches icmpv6",
+			grants:       []MeshGrant{{RuleID: "ping", Site: true, FromAll: true, Protocol: "icmp"}},
+			fromUser:     "u1",
+			fromDevice:   "d1",
+			proto:        "icmpv6",
+			wantSiteRule: "mesh:ping",
+			wantSiteOK:   true,
+		},
+		{
+			name:         "site grant empty proto and ports allows udp",
+			grants:       []MeshGrant{{RuleID: "any", Site: true, FromUsers: []string{"u1"}}},
+			fromUser:     "u1",
+			fromDevice:   "d1",
+			proto:        "udp",
+			port:         53,
+			wantSiteRule: "mesh:any",
+			wantSiteOK:   true,
+		},
+		{
+			name:       "site grant enforces user and device selectors",
+			grants:     []MeshGrant{{RuleID: "restricted", Site: true, FromUsers: []string{"alice"}, FromDevices: []string{"gw1"}, Protocol: "tcp", Ports: []PortRange{{From: 443}}}},
+			fromUser:   "bob",
+			fromDevice: "d2",
+			proto:      "tcp",
+			port:       443,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := baseSnapshot()
+			s.MeshInbound = tt.grants
+			c := mustCompile(t, s)
+			gotMeshRule, gotMeshOK := c.MeshAllows(tt.fromUser, tt.fromDevice, tt.proto, tt.port)
+			if gotMeshRule != tt.wantMeshRule || gotMeshOK != tt.wantMeshOK {
+				t.Errorf("MeshAllows(%q, %q, %q, %d) = (%q, %v), want (%q, %v)",
+					tt.fromUser, tt.fromDevice, tt.proto, tt.port, gotMeshRule, gotMeshOK, tt.wantMeshRule, tt.wantMeshOK)
+			}
+			gotSiteRule, gotSiteOK := c.SiteAllows(tt.fromUser, tt.fromDevice, tt.proto, tt.port)
+			if gotSiteRule != tt.wantSiteRule || gotSiteOK != tt.wantSiteOK {
+				t.Errorf("SiteAllows(%q, %q, %q, %d) = (%q, %v), want (%q, %v)",
+					tt.fromUser, tt.fromDevice, tt.proto, tt.port, gotSiteRule, gotSiteOK, tt.wantSiteRule, tt.wantSiteOK)
 			}
 		})
 	}

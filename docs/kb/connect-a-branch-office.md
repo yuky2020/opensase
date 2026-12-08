@@ -50,6 +50,8 @@ You can also start it with `deploy/branch/compose.yaml` (`docker compose -f depl
   opensasectl device-routes set -tenant <tenant> -device <device-id> -cidr 192.168.10.0/24
   ```
 
+  To let remote users or other sites reach hosts inside a routed site, add a mesh rule naming the site in `to.sites` (for example `"to": {"sites": ["paris"]}`); see [How to allow device-to-device traffic](allow-device-to-device-traffic.md). NAT sites stay unreachable from outside.
+
 ### 3. Point the branch LAN to the gateway host
 
 Configure your branch DHCP server (router option) or static routes so LAN clients use the Branch Connector host as their default gateway. Port 53 DNS traffic from the LAN is diverted to the Edge resolver automatically.

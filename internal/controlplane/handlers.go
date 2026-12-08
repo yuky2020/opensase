@@ -130,7 +130,12 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := s.compileDevices(r.Context(), dev.TenantID, []store.Device{dev}); err != nil {
+	if strings.TrimSpace(req.Site) != "" {
+		if err := s.recompileTenant(r.Context(), dev.TenantID); err != nil {
+			s.internalErr(w, r, "initial snapshot", err)
+			return
+		}
+	} else if _, err := s.compileDevices(r.Context(), dev.TenantID, []store.Device{dev}); err != nil {
 		s.internalErr(w, r, "initial snapshot", err)
 		return
 	}
@@ -706,6 +711,14 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = validateLists(tp)
 	}
+	if err == nil && hasMeshSites(tp.Mesh) {
+		sites, serr := s.cfg.Store.ListSites(r.Context(), t)
+		if serr != nil {
+			s.internalErr(w, r, "list sites", serr)
+			return
+		}
+		err = validateMeshSites(tp.Mesh, sites)
+	}
 	if err != nil {
 		writeValidationErr(w, err)
 		return
@@ -868,6 +881,11 @@ func (s *Server) handleRevokeDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.wake(r.Context(), d)
+	if tp, err := s.tenantPolicy(r.Context(), t); err == nil && hasMeshSites(tp.Mesh) {
+		if err := s.recompileTenant(r.Context(), t); err != nil {
+			s.log.WarnContext(r.Context(), "recompile after device revoke failed", "tenant", t, "device", d, "err", err)
+		}
+	}
 	s.log.InfoContext(r.Context(), "device revoked", "tenant", t, "device", d)
 	w.WriteHeader(http.StatusNoContent)
 }

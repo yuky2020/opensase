@@ -80,6 +80,8 @@ In a [VRRP HA pair](run-a-branch-ha-pair.md), set the same `OPENSASE_MAP` on bot
 
 Point internal DNS records for site hosts to their **mapped** addresses (for example `nas.rome.corp.internal -> 10.201.1.20` and `nas.milan.corp.internal -> 10.202.1.20`); see [How to set up internal DNS](set-up-internal-dns.md). Per-host firewall rules (`srcCidrs`) and flow records also use the mapped addresses.
 
+Inbound access to hosts in a routed site from remote devices or other sites is denied by default: add a mesh rule with `to: {"sites": ["rome"]}` (and the allowed ports) to permit it — see [How to allow device-to-device traffic](allow-device-to-device-traffic.md).
+
 ## Limits
 
 - **Protocols carrying IP addresses in the payload:** `NETMAP` translates IP headers only. Protocols that embed IP addresses inside application payloads — such as **FTP active mode** and **SIP without an ALG** — carry the real LAN address and may not work across mapped sites. Prefer FTP passive mode or protocols that do not embed client/server IPs.

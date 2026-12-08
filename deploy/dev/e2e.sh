@@ -302,6 +302,48 @@ else
   ko "routed mode: flow records show the workload source 10.30.0.10 (no NAT)"
 fi
 
+# Reach hosts in a routed site (ADR-0053): workload 10.30.0.10:8081 is unreachable without a
+# mesh rule selecting the site, and reachable once a rule allows tcp/8081 to site "vpc".
+if [ -n "$gw_dev" ]; then
+  docker compose --profile e2e exec -d -T workload sh -c 'nc -lk 8081 >/dev/null 2>&1' >/dev/null 2>&1 || true
+  old_vpc="$(ctl site list -tenant "$TENANT" -json 2>/dev/null | jq -r '.[] | select(.name == "vpc") | .id' | head -1 || true)"
+  [ -n "$old_vpc" ] && ctl site rm -tenant "$TENANT" -id "$old_vpc" >/dev/null 2>&1 || true
+  ctl device-routes set -tenant "$TENANT" -device "$gw_dev"
+  if ! ctl site add -tenant "$TENANT" -name vpc -subnets 10.30.0.0/24,10.31.0.0/24 -mode routed -connectors "$gw_dev"; then
+    ko "site mesh: failed to create routed site vpc"
+  else
+    vpc_id="$(ctl site list -tenant "$TENANT" -json 2>/dev/null | jq -r '.[] | select(.name == "vpc") | .id' | head -1 || true)"
+    if ! docker compose --profile e2e exec -T gateway opensase-client site-active -state /var/lib/opensase-client -site vpc >/dev/null; then
+      ko "site mesh: gateway failed to claim site vpc"
+    else
+      if cexec nc -z -w 5 10.30.0.10 8081 >/dev/null 2>&1; then
+        ko "site mesh: 10.30.0.10:8081 reachable without a rule"
+      else
+        ok "site mesh: 10.30.0.10:8081 blocked without a rule"
+      fi
+      jq '.mesh = {rules: [{id: "to-vpc", from: {all: true}, to: {sites: ["vpc"]}, protocol: "tcp", ports: [{from: 8081}]}]}' \
+        policy.example.json >.e2e-policy-site.json
+      ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-site.json
+      i=0
+      until cexec nc -z -w 3 10.30.0.10 8081 >/dev/null 2>&1; do
+        i=$((i + 1))
+        [ "$i" -ge 20 ] && break
+        sleep 2
+      done
+      if [ "$i" -lt 20 ]; then
+        ok "site mesh: client reached 10.30.0.10:8081 via site vpc"
+      else
+        ko "site mesh: client could not reach 10.30.0.10:8081 via site vpc"
+      fi
+      ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+      ctl app set -tenant "$TENANT" -file /work/apps.example.json
+      rm -f .e2e-policy-site.json
+    fi
+    [ -n "$vpc_id" ] && ctl site rm -tenant "$TENANT" -id "$vpc_id" >/dev/null 2>&1 || true
+  fi
+  ctl device-routes set -tenant "$TENANT" -device "$gw_dev" -cidr 10.30.0.0/24 -cidr 10.31.0.0/24
+fi
+
 # IPv6 device mesh (ADR-0034, issue #74): client and gateway are two enrolled devices of
 # $TENANT on the same Edge. Denied without a rule; allowed with protocol "icmpv6".
 gw_ip6="$(docker compose --profile e2e exec -T gateway ip -6 -o addr show "$TUN" 2>/dev/null | awk '{print $4}' | cut -d/ -f1 | grep '^fd7a:5a5e::' | head -1 || true)"

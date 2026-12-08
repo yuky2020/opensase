@@ -7,6 +7,7 @@ import (
 
 type compiledGrant struct {
 	ruleID  string
+	site    bool
 	all     bool
 	users   []string
 	devices []string
@@ -33,15 +34,36 @@ func compileMesh(c *Compiled, grants []MeshGrant) error {
 		if g.RuleID == "" {
 			return verr(field+".ruleId", "rule ID required")
 		}
-		c.mesh = append(c.mesh, compiledGrant{ruleID: "mesh:" + g.RuleID, all: g.FromAll, users: g.FromUsers, devices: g.FromDevices, proto: g.Protocol, ports: g.Ports})
+		c.mesh = append(c.mesh, compiledGrant{
+			ruleID:  "mesh:" + g.RuleID,
+			site:    g.Site,
+			all:     g.FromAll,
+			users:   g.FromUsers,
+			devices: g.FromDevices,
+			proto:   g.Protocol,
+			ports:   g.Ports,
+		})
 	}
 	return nil
 }
 
 // MeshAllows reports whether a flow from device fromDevice of user fromUser (same tenant)
-// may reach this device, and the rule that allows it (ADR-0034).
+// may reach this device, and the rule that allows it (ADR-0034). Site grants are ignored.
 func (c *Compiled) MeshAllows(fromUser, fromDevice, proto string, port uint16) (string, bool) {
+	return c.meshAllows(fromUser, fromDevice, proto, port, false)
+}
+
+// SiteAllows reports whether a flow from device fromDevice of user fromUser (same tenant)
+// may reach a host in this connector's routed subnets, and the rule that allows it (ADR-0053).
+func (c *Compiled) SiteAllows(fromUser, fromDevice, proto string, port uint16) (string, bool) {
+	return c.meshAllows(fromUser, fromDevice, proto, port, true)
+}
+
+func (c *Compiled) meshAllows(fromUser, fromDevice, proto string, port uint16, site bool) (string, bool) {
 	for _, g := range c.mesh {
+		if g.site != site {
+			continue
+		}
 		if !meshProtoMatches(g.proto, proto) {
 			continue
 		}

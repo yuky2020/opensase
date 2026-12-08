@@ -50,13 +50,35 @@ Allow enrolled devices in your tenant to connect to each other over the device m
 
 ### Rule fields and direct links
 
-- **`from` and `to` selectors:** Match `{"all": true}`, `{"users": ["<user-id>"]}`, or `{"devices": ["<device-id>"]}`.
+- **`from` and `to` selectors:** Match `{"all": true}`, `{"users": ["<user-id>"]}`, `{"devices": ["<device-id>"]}`, or `{"sites": ["<site-name-or-id>"]}` (routed sites only). `{"all": true}` selects devices only and never selects sites.
 - **`protocol` and `ports`:** `protocol` is `tcp`, `udp`, `icmp`, `icmpv6`, or empty for any (`icmp` matches both ICMPv4 and ICMPv6). Empty `ports` allows any port.
 - **One-way rules:** A rule from A to B allows replies back to A, but does not let B open new connections to A.
-- **Direct links (`"directLinks": true`):** Off by default. When enabled, devices with a mesh rule between them try a direct post-quantum WireGuard link (default UDP `51821`, TCP `51822` for mTLS handshake) and fall back to the Edge if the handshake does not finish within 5 seconds. Posture-restricted devices never use direct links.
+- **Direct links (`"directLinks": true`):** Off by default. When enabled, devices with a mesh rule between them try a direct post-quantum WireGuard link (default UDP `51821`, TCP `51822` for mTLS handshake) and fall back to the Edge if the handshake does not finish within 5 seconds. Posture-restricted devices never use direct links, and site traffic always goes through the Edge.
 
 !!! warning "Edge inspection does not apply to direct links"
     The Edge does not see direct-link traffic. TLS inspection, DLP, malware scanning, and Edge flow logs do not apply to it. Only the mesh rules enforced by the receiving device apply. Leave `directLinks` set to `false` where Edge inspection is required.
+
+## Reach hosts in a site
+
+To let remote users or other routed sites reach hosts behind a routed [Branch Connector](../components/branch-connector.md) site, add a mesh rule naming the site (by name or ID) in `to.sites` (or `from.sites` for flows started from a site). Only **routed** sites can be selected; NAT sites stay unreachable from outside, and `{"all": true}` never selects sites, so existing `all` to `all` rules never open a LAN.
+
+Edit the `mesh` section the same way as device rules — in the portal under **Policy** → **JSON** (then click **Save**), or with `opensasectl policy get` / `opensasectl policy set`:
+
+```json
+"mesh": {
+  "rules": [
+    {
+      "id": "to-vpc",
+      "from": {"all": true},
+      "to": {"sites": ["vpc"]},
+      "protocol": "tcp",
+      "ports": [{"from": 8081}]
+    }
+  ]
+}
+```
+
+When a site uses [address mapping](connect-sites-with-the-same-subnet.md), reach hosts on their mapped addresses; the connector translates traffic before forwarding into the LAN. Site traffic always flows through the Edge (`Where: edge` in **Activity**) and never uses direct links.
 
 ## Check that it works
 

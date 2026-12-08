@@ -147,8 +147,8 @@ The entrypoint always passes `-network ethernet`. Any extra arguments appended a
 
 Choose between NAT mode and routed mode based on your visibility and reachability needs:
 
-- **NAT mode (`OPENSASE_ROUTED=false`, default)**: the connector masquerades all LAN traffic behind its own tunnel address. No extra Control Plane configuration is needed. Flow logs show the connector's tunnel address as the source.
-- **Routed mode (`OPENSASE_ROUTED=true` / `-gateway-routed`)**: the connector forwards packets with their real LAN source addresses. Use this for per-host flow visibility and when other sites or users need to reach hosts in the branch.
+- **NAT mode (`OPENSASE_ROUTED=false`, default)**: the connector masquerades all LAN traffic behind its own tunnel address. No extra Control Plane configuration is needed. Flow logs show the connector's tunnel address as the source, and hosts on the LAN stay unreachable from outside.
+- **Routed mode (`OPENSASE_ROUTED=true` / `-gateway-routed`)**: the connector forwards packets with their real LAN source addresses. Use this for per-host flow visibility and when other sites or users need to reach hosts in the branch; inbound access is denied by default until a mesh rule selects the site (see [How to allow device-to-device traffic](../kb/allow-device-to-device-traffic.md)).
 
 Routed mode requires authorizing the branch CIDRs on the connector's device record in the Control Plane:
 

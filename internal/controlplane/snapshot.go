@@ -151,11 +151,13 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 	fw, dns := MergeLayers(tp, nil)
 	_, err := policy.Compile(&policy.Snapshot{SchemaVersion: policy.CurrentSchemaVersion, TenantID: "t", DeviceID: "d", Firewall: fw, DNS: dns,
 		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories, IPS: tp.IPS,
-		MeshInbound: meshInbound(api.MeshPolicy{Rules: allTo(tp.Mesh.Rules)}, store.Device{})})
+		MeshInbound: meshInbound(api.MeshPolicy{Rules: allTo(tp.Mesh.Rules)}, store.Device{}, nil)})
 	return remapField(err, 0)
 }
 
-// validateMesh checks the mesh rules (ADR-0034); the compiler checks protocols and ports.
+const maxMeshSelectorSites = 32
+
+// validateMesh checks the mesh rules (ADR-0034, ADR-0053); the compiler checks protocols and ports.
 func validateMesh(m api.MeshPolicy) error {
 	seen := map[string]bool{}
 	for i, r := range m.Rules {
@@ -164,19 +166,80 @@ func validateMesh(m api.MeshPolicy) error {
 			return &policy.ValidationError{Field: f + ".id", Msg: "a unique id is required"}
 		}
 		seen[r.ID] = true
-		for name, sel := range map[string]api.MeshSelector{"from": r.From, "to": r.To} {
-			if !sel.All && len(sel.Users) == 0 && len(sel.Devices) == 0 {
-				return &policy.ValidationError{Field: f + "." + name, Msg: "select all, some users or some devices"}
+		for _, s := range []struct {
+			name string
+			sel  api.MeshSelector
+		}{{"from", r.From}, {"to", r.To}} {
+			sel := s.sel
+			if !sel.All && len(sel.Users) == 0 && len(sel.Devices) == 0 && len(sel.Sites) == 0 {
+				return &policy.ValidationError{Field: f + "." + s.name, Msg: "select all, some users, some devices or some sites"}
+			}
+			if len(sel.Sites) > maxMeshSelectorSites {
+				return &policy.ValidationError{Field: f + "." + s.name + ".sites", Msg: fmt.Sprintf("at most %d sites per selector", maxMeshSelectorSites)}
+			}
+			for _, site := range sel.Sites {
+				if strings.TrimSpace(site) == "" {
+					return &policy.ValidationError{Field: f + "." + s.name + ".sites", Msg: "site entries must be non-empty"}
+				}
 			}
 		}
 	}
 	return nil
 }
 
-// allTo returns the rules with To set to all devices, so validation compiles every rule.
+func hasMeshSites(m api.MeshPolicy) bool {
+	for _, r := range m.Rules {
+		if len(r.From.Sites) > 0 || len(r.To.Sites) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// findSite matches a site by ID first, then by name (mirroring store.findSiteByRefTx).
+func findSite(sites []store.Site, ref string) (store.Site, bool) {
+	for _, st := range sites {
+		if st.ID == ref {
+			return st, true
+		}
+	}
+	for _, st := range sites {
+		if st.Name == ref {
+			return st, true
+		}
+	}
+	return store.Site{}, false
+}
+
+// validateMeshSites checks that every site named in m exists in sites (by ID or name) and
+// is in routed mode (ADR-0053).
+func validateMeshSites(m api.MeshPolicy, sites []store.Site) error {
+	for i, r := range m.Rules {
+		f := fmt.Sprintf("mesh.rules[%d]", i)
+		for _, s := range []struct {
+			name string
+			refs []string
+		}{{"from", r.From.Sites}, {"to", r.To.Sites}} {
+			for _, ref := range s.refs {
+				st, ok := findSite(sites, ref)
+				if !ok {
+					return &policy.ValidationError{Field: f + "." + s.name + ".sites", Msg: fmt.Sprintf("unknown site %q", ref)}
+				}
+				if st.Mode != api.SiteModeRouted {
+					return &policy.ValidationError{Field: f + "." + s.name + ".sites", Msg: fmt.Sprintf("site %q must be in routed mode", ref)}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// allTo returns the rules with From and To set to all devices, so validation compiles every
+// rule's protocol and ports even when a selector names only sites.
 func allTo(rules []api.MeshRule) []api.MeshRule {
 	out := slices.Clone(rules)
 	for i := range out {
+		out[i].From = api.MeshSelector{All: true}
 		out[i].To = api.MeshSelector{All: true}
 	}
 	return out
@@ -323,6 +386,13 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 	if err != nil {
 		return nil, err
 	}
+	var sites []store.Site
+	if len(devs) > 0 && hasMeshSites(tp.Mesh) {
+		sites, err = s.cfg.Store.ListSites(ctx, tenantID)
+		if err != nil {
+			return nil, fmt.Errorf("list sites: %w", err)
+		}
+	}
 	rules := map[string]*api.UserRules{}
 	users := map[string]store.User{} // user ID -> user, for private app entitlement
 	out := make(map[string]store.SnapshotRecord, len(devs))
@@ -403,7 +473,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 
 		snapFW := fw
 		snapApps := apps
-		snapMesh := meshInbound(tp.Mesh, d)
+		snapMesh := meshInbound(tp.Mesh, d, sites)
 		snapDirect := tp.Mesh.DirectLinks
 		var postureFailingList []string
 		if !compliant {
@@ -532,6 +602,32 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 	}
 	s.log.InfoContext(ctx, "snapshots compiled", "tenant", tenantID, "devices", len(devs))
 	return out, nil
+}
+
+// recompileSiteRules rebuilds the tenant's snapshots after a site change, but only when a
+// mesh rule names a site: otherwise no snapshot depends on sites (ADR-0053).
+func (s *Server) recompileSiteRules(ctx context.Context, tenantID string) error {
+	tp, err := s.tenantPolicy(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if !hasMeshSites(tp.Mesh) {
+		return nil
+	}
+	return s.recompileTenant(ctx, tenantID)
+}
+
+// recompileTenant rebuilds snapshots for every non-revoked device of tenantID.
+func (s *Server) recompileTenant(ctx context.Context, tenantID string) error {
+	devs, err := s.cfg.Store.ListDevices(ctx, store.DeviceFilter{TenantID: tenantID})
+	if err != nil {
+		return err
+	}
+	if len(devs) == 0 {
+		return nil
+	}
+	_, err = s.compileDevices(ctx, tenantID, devs)
+	return err
 }
 
 // refreshExpiring re-signs snapshots that pass half their lifetime.
@@ -763,18 +859,59 @@ func (s *Server) invalidateDecide(tenantID string) {
 	s.decideMu.Unlock()
 }
 
-// meshInbound turns the tenant mesh rules whose To selects d into d's grants (ADR-0034).
+// meshInbound turns the tenant mesh rules targeting d (or a routed site d connects, ADR-0053)
+// into d's grants (ADR-0034).
 //
 // CONTRACT-CHANGE-REQUEST: api.MeshRule.Protocol in pkg/api/types.go documents
 // "tcp, udp, icmp; empty: any"; it now also accepts "icmpv6".
-func meshInbound(m api.MeshPolicy, d store.Device) []policy.MeshGrant {
+func meshInbound(m api.MeshPolicy, d store.Device, sites []store.Site) []policy.MeshGrant {
 	var out []policy.MeshGrant
 	for _, r := range m.Rules {
-		if !meshSelects(r.To, d) {
+		toDevice := meshSelects(r.To, d)
+		toSite := false
+		for _, ref := range r.To.Sites {
+			if st, ok := findSite(sites, ref); ok && st.Mode != api.SiteModeNAT && slices.Contains(st.Connectors, d.ID) {
+				toSite = true
+				break
+			}
+		}
+		if !toDevice && !toSite {
 			continue
 		}
-		out = append(out, policy.MeshGrant{RuleID: r.ID, FromAll: r.From.All, FromUsers: r.From.Users,
-			FromDevices: r.From.Devices, Protocol: r.Protocol, Ports: r.Ports})
+		fromDevices := r.From.Devices
+		if len(r.From.Sites) > 0 {
+			fromDevices = slices.Clone(r.From.Devices)
+			for _, ref := range r.From.Sites {
+				st, ok := findSite(sites, ref)
+				if !ok || st.Mode == api.SiteModeNAT {
+					continue
+				}
+				for _, id := range st.Connectors {
+					if !slices.Contains(fromDevices, id) {
+						fromDevices = append(fromDevices, id)
+					}
+				}
+			}
+		}
+		if !r.From.All && len(r.From.Users) == 0 && len(fromDevices) == 0 {
+			continue
+		}
+		g := policy.MeshGrant{
+			RuleID:      r.ID,
+			FromAll:     r.From.All,
+			FromUsers:   r.From.Users,
+			FromDevices: fromDevices,
+			Protocol:    r.Protocol,
+			Ports:       r.Ports,
+		}
+		if toDevice {
+			out = append(out, g)
+		}
+		if toSite {
+			sg := g
+			sg.Site = true
+			out = append(out, sg)
+		}
 	}
 	return out
 }

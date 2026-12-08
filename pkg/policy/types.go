@@ -103,7 +103,10 @@ const (
 
 // MeshGrant allows flows from matching devices of the same tenant (ADR-0034).
 type MeshGrant struct {
-	RuleID      string      `json:"ruleId"`
+	RuleID string `json:"ruleId"`
+	// Site marks a grant for the hosts in this device's routes (a site connector, ADR-0053)
+	// instead of its tunnel addresses. MeshAllows ignores site grants; SiteAllows uses only them.
+	Site        bool        `json:"site,omitempty"`
 	FromAll     bool        `json:"fromAll,omitempty"`
 	FromUsers   []string    `json:"fromUsers,omitempty"`
 	FromDevices []string    `json:"fromDevices,omitempty"`

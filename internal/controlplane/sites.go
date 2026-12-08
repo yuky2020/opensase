@@ -210,6 +210,10 @@ func (s *Server) handleCreateSite(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+		s.internalErr(w, r, "recompile", err)
+		return
+	}
 	v, err := s.siteView(r.Context(), st)
 	if err != nil {
 		s.internalErr(w, r, "site status", err)
@@ -240,6 +244,10 @@ func (s *Server) handlePutSite(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+		s.internalErr(w, r, "recompile", err)
+		return
+	}
 	v, err := s.siteView(r.Context(), st)
 	if err != nil {
 		s.internalErr(w, r, "site status", err)
@@ -257,6 +265,10 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request) {
 		if !writeSiteStoreErr(w, err) {
 			s.internalErr(w, r, "delete site", err)
 		}
+		return
+	}
+	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+		s.internalErr(w, r, "recompile", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

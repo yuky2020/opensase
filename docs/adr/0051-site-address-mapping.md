@@ -20,13 +20,15 @@ must renumber their LAN or stay in `nat` mode, where the LAN cannot be reached f
   - Validation: both prefixes in the accepted private ranges, same prefix length, mapped
     subnets unique like any route; a real subnet may appear in many sites.
   - `subnets` keeps its meaning (the LAN). A subnet without a mapping is routed as is.
-- The connector translates 1:1 with `iptables` `NETMAP` (no connection state needed, both
-  directions):
+- The connector translates 1:1 with `iptables` `NETMAP` (each address maps to exactly one
+  address, so the translation works in both directions):
   - packets from the LAN into the tunnel: source `192.168.1.x` becomes `10.201.1.x`;
   - packets from the tunnel to the LAN: destination `10.201.1.x` becomes `192.168.1.x`.
   - Flag `-gateway-map 192.168.1.0/24=10.201.1.0/24` (repeatable); image variable
-    `OPENSASE_MAP`. The connector also reads the mappings of its site from the Control Plane
-    and refuses to start when the flag and the site disagree.
+    `OPENSASE_MAP`. The gateway writes its mappings next to the site claim file;
+    `opensase-client site-active` sends them in `SiteActiveRequest.Mappings` and the Control
+    Plane refuses the claim (409) when they differ from the site's, so a connector with
+    wrong mappings never holds the site's routes.
   - IPv6: same with `ip6tables` `NETMAP` for ULA prefixes.
 - DNS: internal DNS names for site hosts (`docs/kb/set-up-internal-dns.md`) point at the
   mapped addresses. The portal shows both addresses on the site page and suggests a free mapped

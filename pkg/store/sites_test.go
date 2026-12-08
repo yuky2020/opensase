@@ -89,11 +89,11 @@ func TestSites(t *testing.T) {
 		}
 
 		// Claims: a non-member is refused, the standby takes over, anti-flap keeps it.
-		if _, _, err := s.ClaimSiteActive(ctx, "acme", "s1", "other", now, 5*time.Second, time.Minute); !errors.Is(err, ErrSiteForbidden) {
+		if _, _, err := s.ClaimSiteActive(ctx, "acme", "s1", "other", nil, now, 5*time.Second, time.Minute); !errors.Is(err, ErrSiteForbidden) {
 			t.Fatalf("non-member claim: %v", err)
 		}
 		later := now.Add(10 * time.Second)
-		st, changed, err := s.ClaimSiteActive(ctx, "acme", "s1", "gw2", later, 5*time.Second, time.Minute)
+		st, changed, err := s.ClaimSiteActive(ctx, "acme", "s1", "gw2", nil, later, 5*time.Second, time.Minute)
 		if err != nil || !changed || st.Active != "gw2" || st.Epoch != 2 {
 			t.Fatalf("takeover %+v %v %v", st, changed, err)
 		}
@@ -103,15 +103,15 @@ func TestSites(t *testing.T) {
 		if err := s.ReportEdgeSessions(ctx, "edge-1", []string{"gw2"}, later, time.Minute); err != nil {
 			t.Fatal(err)
 		}
-		st, changed, err = s.ClaimSiteActive(ctx, "acme", "s1", "gw1", later.Add(2*time.Second), 5*time.Second, time.Minute)
+		st, changed, err = s.ClaimSiteActive(ctx, "acme", "s1", "gw1", nil, later.Add(2*time.Second), 5*time.Second, time.Minute)
 		if err != nil || changed || st.Active != "gw2" {
 			t.Fatalf("flap within 5 s with a live active: %+v %v %v", st, changed, err)
 		}
-		st, changed, err = s.ClaimSiteActive(ctx, "acme", "s1", "gw1", later.Add(6*time.Second), 5*time.Second, time.Minute)
+		st, changed, err = s.ClaimSiteActive(ctx, "acme", "s1", "gw1", nil, later.Add(6*time.Second), 5*time.Second, time.Minute)
 		if err != nil || !changed || st.Active != "gw1" || st.Epoch != 3 {
 			t.Fatalf("claim after the anti-flap window %+v %v %v", st, changed, err)
 		}
-		if _, changed, _ := s.ClaimSiteActive(ctx, "acme", "s1", "gw1", later.Add(7*time.Second), 5*time.Second, time.Minute); changed {
+		if _, changed, _ := s.ClaimSiteActive(ctx, "acme", "s1", "gw1", []SiteMapping{}, later.Add(7*time.Second), 5*time.Second, time.Minute); changed {
 			t.Fatal("repeated claim changed the site")
 		}
 
@@ -142,6 +142,203 @@ func TestSites(t *testing.T) {
 		}
 		if list, err := s.ListSites(ctx, "acme"); err != nil || len(list) != 1 || list[0].Name != "paris" {
 			t.Fatalf("list %+v %v", list, err)
+		}
+	})
+}
+
+func TestSiteMappings(t *testing.T) {
+	runOnBothEngines(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		seed(t, s)
+		now := time.Unix(1_800_000_000, 0)
+		p := netip.MustParsePrefix
+		pfx := func(ss ...string) []netip.Prefix {
+			out := make([]netip.Prefix, len(ss))
+			for i, x := range ss {
+				out[i] = p(x)
+			}
+			return out
+		}
+
+		// Create a routed site with a mapping and read it back.
+		m1 := []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.1.0/24")}}
+		created, err := s.CreateSite(ctx, Site{
+			ID: "s1", TenantID: "acme", Name: "branch-a", Mode: api.SiteModeRouted,
+			Subnets: pfx("192.168.1.0/24", "10.50.0.0/24"), Mappings: m1,
+		}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(created.Mappings, m1) {
+			t.Fatalf("created mappings %+v, want %+v", created.Mappings, m1)
+		}
+		if !reflect.DeepEqual(created.Routes(), pfx("10.201.1.0/24", "10.50.0.0/24")) {
+			t.Fatalf("created routes %v", created.Routes())
+		}
+		got, err := s.GetSite(ctx, "acme", "s1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got.Mappings, m1) {
+			t.Fatalf("read back mappings %+v, want %+v", got.Mappings, m1)
+		}
+
+		// Two routed sites with the same LAN subnet and different mappings both succeed.
+		m2 := []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.2.0/24")}}
+		if _, err := s.CreateSite(ctx, Site{
+			ID: "s2", TenantID: "acme", Name: "branch-b", Mode: api.SiteModeRouted,
+			Subnets: pfx("192.168.1.0/24"), Mappings: m2,
+		}, now); err != nil {
+			t.Fatalf("second site with same LAN subnet: %v", err)
+		}
+
+		// Overlapping mapped subnets across sites fail with ErrRouteOverlap.
+		if _, err := s.CreateSite(ctx, Site{
+			ID: "s3", TenantID: "acme", Name: "branch-c", Mode: api.SiteModeRouted,
+			Subnets:  pfx("192.168.1.0/25"),
+			Mappings: []SiteMapping{{Subnet: p("192.168.1.0/25"), MappedTo: p("10.201.2.0/25")}},
+		}, now); !errors.Is(err, ErrRouteOverlap) {
+			t.Fatalf("overlapping mapped subnets: %v", err)
+		}
+
+		// Device routes conflict with mapped routes, not with the mapped-away LAN subnet.
+		createTestDevice(t, s, "acme", "u1", "other")
+		if err := s.SetDeviceRoutes(ctx, "acme", "other", pfx("10.201.1.0/25")); !errors.Is(err, ErrRouteOverlap) {
+			t.Fatalf("device route over mapped site route: %v", err)
+		}
+		if err := s.SetDeviceRoutes(ctx, "acme", "other", pfx("192.168.1.0/24")); err != nil {
+			t.Fatalf("device route on mapped-away LAN subnet: %v", err)
+		}
+
+		// Validation errors.
+		badCases := []struct {
+			name string
+			site Site
+			want error
+		}{
+			{
+				name: "mapping on nat site",
+				site: Site{
+					ID: "bad1", TenantID: "acme", Name: "bad-nat", Mode: api.SiteModeNAT,
+					Subnets: pfx("192.168.1.0/24"), Mappings: m1,
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "different prefix length",
+				site: Site{
+					ID: "bad2", TenantID: "acme", Name: "bad-len", Mode: api.SiteModeRouted,
+					Subnets:  pfx("192.168.1.0/24"),
+					Mappings: []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.3.0/25")}},
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "subnet not in site",
+				site: Site{
+					ID: "bad3", TenantID: "acme", Name: "bad-sub", Mode: api.SiteModeRouted,
+					Subnets:  pfx("192.168.2.0/24"),
+					Mappings: []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.3.0/24")}},
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "different address family",
+				site: Site{
+					ID: "bad4", TenantID: "acme", Name: "bad-fam", Mode: api.SiteModeRouted,
+					Subnets:  pfx("192.168.1.0/24"),
+					Mappings: []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("fd00::/24")}},
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "duplicate mapping for subnet",
+				site: Site{
+					ID: "bad5", TenantID: "acme", Name: "bad-dup", Mode: api.SiteModeRouted,
+					Subnets: pfx("192.168.1.0/24"),
+					Mappings: []SiteMapping{
+						{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.3.0/24")},
+						{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.4.0/24")},
+					},
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "overlapping mapped prefixes in site",
+				site: Site{
+					ID: "bad6", TenantID: "acme", Name: "bad-ov", Mode: api.SiteModeRouted,
+					Subnets: pfx("192.168.1.0/24", "192.168.2.0/24"),
+					Mappings: []SiteMapping{
+						{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.3.0/24")},
+						{Subnet: p("192.168.2.0/24"), MappedTo: p("10.201.3.0/24")},
+					},
+				},
+				want: ErrInvalidSiteMapping,
+			},
+			{
+				name: "mapped prefix collides with unmapped subnet",
+				site: Site{
+					ID: "bad7", TenantID: "acme", Name: "bad-col", Mode: api.SiteModeRouted,
+					Subnets:  pfx("192.168.1.0/24", "10.201.3.0/24"),
+					Mappings: []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.3.0/24")}},
+				},
+				want: ErrRouteOverlap,
+			},
+			{
+				name: "mapped prefix outside private range",
+				site: Site{
+					ID: "bad8", TenantID: "acme", Name: "bad-pub", Mode: api.SiteModeRouted,
+					Subnets:  pfx("192.168.1.0/24"),
+					Mappings: []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("8.8.8.0/24")}},
+				},
+				want: ErrInvalidRoute,
+			},
+		}
+		for _, tc := range badCases {
+			if _, err := s.CreateSite(ctx, tc.site, now); !errors.Is(err, tc.want) {
+				t.Fatalf("%s: got %v, want %v", tc.name, err, tc.want)
+			}
+		}
+
+		// ActiveRoutedSiteRoutes returns the mapped prefix, not the LAN subnet.
+		if err := enrollIntoSite(t, s, "gw1", "s1", now); err != nil {
+			t.Fatal(err)
+		}
+		if err := enrollIntoSite(t, s, "gw2", "s1", now); err != nil {
+			t.Fatal(err)
+		}
+		routes, err := s.ActiveRoutedSiteRoutes(ctx)
+		if err != nil || !reflect.DeepEqual(routes["gw1"], pfx("10.201.1.0/24", "10.50.0.0/24")) {
+			t.Fatalf("ActiveRoutedSiteRoutes = %v, %v", routes, err)
+		}
+
+		// Claim succeeds with matching mappings (even unmasked) and fails with different ones.
+		later := now.Add(10 * time.Second)
+		if _, _, err := s.ClaimSiteActive(ctx, "acme", "s1", "gw2", nil, later, 5*time.Second, time.Minute); !errors.Is(err, ErrSiteMappingMismatch) {
+			t.Fatalf("claim with empty mappings: %v", err)
+		}
+		wrong := []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.9.0/24")}}
+		if _, _, err := s.ClaimSiteActive(ctx, "acme", "s1", "gw2", wrong, later, 5*time.Second, time.Minute); !errors.Is(err, ErrSiteMappingMismatch) {
+			t.Fatalf("claim with wrong mappings: %v", err)
+		}
+		unmasked := []SiteMapping{{Subnet: p("192.168.1.5/24"), MappedTo: p("10.201.1.9/24")}}
+		st, changed, err := s.ClaimSiteActive(ctx, "acme", "s1", "gw2", unmasked, later, 5*time.Second, time.Minute)
+		if err != nil || !changed || st.Active != "gw2" {
+			t.Fatalf("claim with matching mappings: %+v %v %v", st, changed, err)
+		}
+
+		// UpdateSite updates stored mappings and routes.
+		m1New := []SiteMapping{{Subnet: p("192.168.1.0/24"), MappedTo: p("10.201.5.0/24")}}
+		updated, err := s.UpdateSite(ctx, Site{
+			ID: "s1", TenantID: "acme", Name: "branch-a", Mode: api.SiteModeRouted,
+			Subnets: pfx("192.168.1.0/24"), Mappings: m1New, Connectors: []string{"gw1", "gw2"},
+		}, later.Add(time.Second))
+		if err != nil || !reflect.DeepEqual(updated.Mappings, m1New) {
+			t.Fatalf("update mappings: %+v %v", updated, err)
+		}
+		routes, err = s.ActiveRoutedSiteRoutes(ctx)
+		if err != nil || !reflect.DeepEqual(routes["gw2"], pfx("10.201.5.0/24")) {
+			t.Fatalf("routes after update = %v, %v", routes, err)
 		}
 	})
 }

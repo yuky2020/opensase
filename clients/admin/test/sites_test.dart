@@ -199,6 +199,69 @@ void main() {
     );
   });
 
+  testWidgets('sites screen validates and saves routed subnet mappings and renders arrow', (t) async {
+    Object? posted;
+    var sites = <Map<String, Object?>>[];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/devices', []);
+    cp.routes['GET /v1/admin/tenants/acme/sites'] = (_) => _jsonResponse(sites);
+    cp.routes['POST /v1/admin/tenants/acme/sites'] = (r) {
+      posted = jsonDecode(r.body);
+      sites = [
+        {
+          'id': 'site-rome',
+          'name': 'Rome',
+          'mode': 'routed',
+          'subnets': ['192.168.1.0/24'],
+          'mappings': [
+            {'subnet': '192.168.1.0/24', 'mappedTo': '10.201.1.0/24'},
+          ],
+          'connectors': [],
+          'status': [],
+        },
+      ];
+      return _jsonResponse(sites.single, status: 201);
+    };
+
+    await _pump(t, cp, const SitesScreen());
+    await t.tap(find.byKey(const Key('site_add')));
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const Key('site_name')), 'Rome');
+    await t.tap(find.byKey(const Key('site_mode')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Routed').last);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('site_subnets')), '192.168.1.0/24');
+    await t.pump();
+
+    expect(find.byKey(const Key('site_map_0')), findsOneWidget);
+    expect(find.textContaining('the network reaches this subnet on the mapped addresses'), findsOneWidget);
+
+    // Wrong prefix length is rejected before submitting.
+    await t.enterText(find.byKey(const Key('site_map_0')), '10.201.1.0/25');
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pump();
+    expect(find.text('Enter a subnet with the same prefix length'), findsOneWidget);
+    expect(posted, isNull);
+
+    // Matching prefix length saves mappings in the payload and renders the arrow in the list.
+    await t.enterText(find.byKey(const Key('site_map_0')), '10.201.1.0/24');
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+
+    expect(posted, {
+      'name': 'Rome',
+      'subnets': ['192.168.1.0/24'],
+      'mode': 'routed',
+      'mappings': [
+        {'subnet': '192.168.1.0/24', 'mappedTo': '10.201.1.0/24'},
+      ],
+    });
+    expect(find.text('192.168.1.0/24 → 10.201.1.0/24'), findsOneWidget);
+  });
+
   testWidgets('rule editor suggests tenant site subnets and saves srcCidrs', (t) async {
     Object? put;
     final cp = FakeControlPlane()
@@ -272,6 +335,7 @@ void main() {
       ],
     });
     expect(site.name, 'Milan');
+    expect(site.mappings, isEmpty);
     expect(site.status.single.online, isTrue);
     expect(site.toJson(), {
       'id': 's1',
@@ -279,6 +343,28 @@ void main() {
       'subnets': ['10.40.0.0/24'],
       'mode': 'routed',
       'connectors': ['d1'],
+    });
+
+    final mappedSite = Site.fromJson({
+      'id': 's2',
+      'name': 'Rome',
+      'mode': 'routed',
+      'subnets': ['192.168.1.0/24'],
+      'mappings': [
+        {'subnet': '192.168.1.0/24', 'mappedTo': '10.201.1.0/24'},
+      ],
+    });
+    expect(mappedSite.mappings, hasLength(1));
+    expect(mappedSite.mappings.single.subnet, '192.168.1.0/24');
+    expect(mappedSite.mappings.single.mappedTo, '10.201.1.0/24');
+    expect(mappedSite.toJson(), {
+      'id': 's2',
+      'name': 'Rome',
+      'subnets': ['192.168.1.0/24'],
+      'mode': 'routed',
+      'mappings': [
+        {'subnet': '192.168.1.0/24', 'mappedTo': '10.201.1.0/24'},
+      ],
     });
 
     final m = Match.fromJson({

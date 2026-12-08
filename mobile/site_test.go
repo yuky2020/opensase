@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 
 	"github.com/yuky2020/opensase/pkg/api"
@@ -28,23 +29,30 @@ func TestEnrollRequestHookSetsSite(t *testing.T) {
 }
 
 func TestClaimSiteActive(t *testing.T) {
+	sampleMaps := []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}}
 	tests := []struct {
 		name       string
 		status     int
 		active     string
+		mappings   []api.SiteMapping
 		wantErr    bool
 		wantStatus int // HTTPStatus of the error; 0: not an HTTP error
 	}{
 		{name: "claim accepted", status: http.StatusOK, active: testDevice},
+		{name: "claim accepted with mappings", status: http.StatusOK, active: testDevice, mappings: sampleMaps},
 		{name: "anti-flap keeps the peer", status: http.StatusOK, active: "dev-2", wantErr: true},
 		{name: "not a connector", status: http.StatusForbidden, wantErr: true, wantStatus: http.StatusForbidden},
+		{name: "mapping mismatch conflict", status: http.StatusConflict, mappings: sampleMaps, wantErr: true, wantStatus: http.StatusConflict},
 		{name: "server error", status: http.StatusInternalServerError, wantErr: true, wantStatus: http.StatusInternalServerError},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fc := newFakeCloud(t)
 			e, _ := enrolled(t, fc)
-			var gotSite string
+			var (
+				gotSite     string
+				gotMappings []api.SiteMapping
+			)
 			mux := http.NewServeMux()
 			mux.HandleFunc("POST /v1/site/active", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
 				var req api.SiteActiveRequest
@@ -54,6 +62,7 @@ func TestClaimSiteActive(t *testing.T) {
 				}
 				fc.mu.Lock()
 				gotSite = req.SiteID
+				gotMappings = req.Mappings
 				fc.mu.Unlock()
 				if tt.status != http.StatusOK {
 					http.Error(w, "nope", tt.status)
@@ -64,12 +73,16 @@ func TestClaimSiteActive(t *testing.T) {
 			srv := startTLS(t, fc.pki, mux, true, pki.ControlPlaneURI())
 			e.en.Load().resp.ControlURL = srv.URL
 
-			resp, err := e.ClaimSiteActive(context.Background(), " milan ")
+			resp, err := e.ClaimSiteActive(context.Background(), " milan ", tt.mappings...)
 			fc.mu.Lock()
 			sent := gotSite
+			sentMaps := gotMappings
 			fc.mu.Unlock()
 			if sent != "milan" {
 				t.Fatalf("siteId sent = %q, want milan", sent)
+			}
+			if !slices.Equal(sentMaps, tt.mappings) {
+				t.Fatalf("mappings sent = %+v, want %+v", sentMaps, tt.mappings)
 			}
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)

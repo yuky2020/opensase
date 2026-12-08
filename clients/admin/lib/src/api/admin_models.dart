@@ -1763,6 +1763,18 @@ class SiteConnectorStatus {
   }
 }
 
+/// api.SiteMapping: maps one LAN subnet of a routed site to the subnet the network uses (ADR-0051).
+class SiteMapping {
+  SiteMapping({required this.subnet, required this.mappedTo});
+
+  String subnet;
+  String mappedTo;
+
+  factory SiteMapping.fromJson(Json j) => SiteMapping(subnet: str(j, 'subnet'), mappedTo: str(j, 'mappedTo'));
+
+  Json toJson() => {'subnet': subnet, 'mappedTo': mappedTo};
+}
+
 /// api.Site: a branch office site and its active/standby connector pair (ADR-0041).
 class Site {
   Site({
@@ -1771,6 +1783,7 @@ class Site {
     List<String>? subnets,
     this.mode = modeNat,
     List<String>? connectors,
+    List<SiteMapping>? mappings,
     this.active = '',
     this.epoch = 0,
     List<SiteConnectorStatus>? status,
@@ -1778,6 +1791,7 @@ class Site {
     this.updatedAt,
   }) : subnets = subnets ?? <String>[],
        connectors = connectors ?? <String>[],
+       mappings = mappings ?? <SiteMapping>[],
        status = status ?? <SiteConnectorStatus>[];
 
   static const modeNat = 'nat';
@@ -1790,6 +1804,7 @@ class Site {
   List<String> subnets;
   String mode;
   List<String> connectors;
+  List<SiteMapping> mappings;
   String active;
   int epoch;
   List<SiteConnectorStatus> status;
@@ -1802,6 +1817,7 @@ class Site {
     subnets: strList(j, 'subnets'),
     mode: str(j, 'mode'),
     connectors: strList(j, 'connectors'),
+    mappings: objList(j, 'mappings', SiteMapping.fromJson),
     active: str(j, 'active'),
     epoch: integer(j, 'epoch'),
     status: objList(j, 'status', SiteConnectorStatus.fromJson),
@@ -1814,6 +1830,9 @@ class Site {
     final j = <String, dynamic>{'name': name, 'subnets': subnets, 'mode': mode};
     putOmit(j, 'id', id);
     putOmit(j, 'connectors', connectors);
+    if (mappings.isNotEmpty) {
+      j['mappings'] = [for (final m in mappings) m.toJson()];
+    }
     return j;
   }
 }

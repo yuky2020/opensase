@@ -119,6 +119,7 @@ class _SiteCard extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
     final isRouted = site.mode == Site.modeRouted;
+    final mappedBySubnet = {for (final m in site.mappings) m.subnet: m.mappedTo};
     return Card(
       key: Key('site_card_${site.id}'),
       child: Padding(
@@ -159,7 +160,9 @@ class _SiteCard extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: SelectableText(
-                                cidr,
+                                mappedBySubnet[cidr] != null && mappedBySubnet[cidr]!.isNotEmpty
+                                    ? '$cidr → ${mappedBySubnet[cidr]}'
+                                    : cidr,
                                 style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                               ),
                             ),
@@ -242,6 +245,26 @@ class _SiteCard extends StatelessWidget {
   }
 }
 
+/// Parses a CIDR prefix ("192.168.1.0/24", "fd00:1::/64") and returns its address family
+/// and prefix length, or null if not a valid CIDR.
+({bool isV6, int bits})? _parseCidrInfo(String s) {
+  final trimmed = s.trim();
+  final slash = trimmed.indexOf('/');
+  if (slash <= 0) return null;
+  final addr = trimmed.substring(0, slash);
+  final bitsStr = trimmed.substring(slash + 1);
+  if (!RegExp(r'^\d+$').hasMatch(bitsStr)) return null;
+  final isV6 = addr.contains(':');
+  try {
+    isV6 ? Uri.parseIPv6Address(addr) : Uri.parseIPv4Address(addr);
+  } on FormatException {
+    return null;
+  }
+  final bits = int.tryParse(bitsStr);
+  if (bits == null || bits < 1 || bits > (isV6 ? 128 : 32)) return null;
+  return (isV6: isV6, bits: bits);
+}
+
 class _SiteDialog extends ConsumerStatefulWidget {
   const _SiteDialog({required this.tenant, this.existing});
 
@@ -258,24 +281,58 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
   late final _subnets = TextEditingController(text: widget.existing?.subnets.join(', ') ?? '');
   late String _mode = widget.existing?.mode ?? Site.modeNat;
   late final List<String> _connectors = [...?widget.existing?.connectors];
+  final List<TextEditingController> _mapControllers = [];
   bool _saving = false;
 
   @override
+  void initState() {
+    super.initState();
+    final existingMaps = {for (final m in widget.existing?.mappings ?? const <SiteMapping>[]) m.subnet: m.mappedTo};
+    for (final cidr in parseList(_subnets.text)) {
+      _mapControllers.add(TextEditingController(text: existingMaps[cidr] ?? ''));
+    }
+    _subnets.addListener(_onSubnetsChanged);
+  }
+
+  void _onSubnetsChanged() {
+    final count = parseList(_subnets.text).length;
+    while (_mapControllers.length < count) {
+      _mapControllers.add(TextEditingController());
+    }
+    while (_mapControllers.length > count) {
+      _mapControllers.removeLast().dispose();
+    }
+    setState(() {});
+  }
+
+  @override
   void dispose() {
+    _subnets.removeListener(_onSubnetsChanged);
     _name.dispose();
     _subnets.dispose();
+    for (final c in _mapControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_form.currentState!.validate()) return;
     setState(() => _saving = true);
+    final subnets = parseList(_subnets.text);
+    final mappings = <SiteMapping>[
+      if (_mode == Site.modeRouted)
+        for (var i = 0; i < subnets.length && i < _mapControllers.length; i++)
+          if (_mapControllers[i].text.trim().isNotEmpty)
+            SiteMapping(subnet: subnets[i], mappedTo: _mapControllers[i].text.trim()),
+    ];
     final payload = Site(
       id: widget.existing?.id ?? '',
       name: _name.text.trim(),
       mode: _mode,
-      subnets: parseList(_subnets.text),
+      subnets: subnets,
       connectors: [..._connectors],
+      mappings: mappings,
     );
     final saved = await runAction(
       context,
@@ -295,6 +352,7 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
     final tt = Theme.of(context).textTheme;
     final scheme = Theme.of(context).colorScheme;
     final devicesAsync = ref.watch(devicesProvider(widget.tenant));
+    final subnets = parseList(_subnets.text);
 
     return AlertDialog(
       title: Text(widget.existing == null ? l.siteNew : l.siteEdit),
@@ -355,6 +413,54 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
                     return null;
                   },
                 ),
+                if (_mode == Site.modeRouted && subnets.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  for (var i = 0; i < subnets.length && i < _mapControllers.length; i++) ...[
+                    if (i > 0) const SizedBox(height: 8),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 16, right: 8),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 220),
+                            child: Text(
+                              '${subnets[i]} →',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          child: TextFormField(
+                            key: Key('site_map_$i'),
+                            controller: _mapControllers[i],
+                            enabled: !_saving,
+                            decoration: InputDecoration(
+                              labelText: l.siteMapLabel,
+                              helperText: i == subnets.length - 1 ? l.siteMapHelp : null,
+                              helperMaxLines: 3,
+                              border: const OutlineInputBorder(),
+                            ),
+                            validator: (s) {
+                              final v = s?.trim() ?? '';
+                              if (v.isEmpty) return null;
+                              final subInfo = _parseCidrInfo(subnets[i]);
+                              final mapInfo = _parseCidrInfo(v);
+                              if (subInfo == null ||
+                                  mapInfo == null ||
+                                  subInfo.isV6 != mapInfo.isV6 ||
+                                  subInfo.bits != mapInfo.bits) {
+                                return l.siteMapInvalid;
+                              }
+                              return null;
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
                 const SizedBox(height: 16),
                 Text(l.siteFieldConnectors, style: tt.titleSmall),
                 const SizedBox(height: 4),

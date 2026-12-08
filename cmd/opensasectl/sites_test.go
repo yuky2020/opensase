@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,7 +93,7 @@ func TestSiteCmdListAndGet(t *testing.T) {
 			args:       []string{"get", "-tenant", "acme", "-id", "site-1"},
 			wantMethod: http.MethodGet,
 			wantPath:   "/v1/admin/tenants/acme/sites/site-1",
-			wantOut:    []string{"Name:    milan", "Epoch:   3", "gw-primary", "online", "active", "gw-backup", "standby", "edge-1", "1.1.0"},
+			wantOut:    []string{"Name:    milan", "Mappings: -", "Epoch:   3", "gw-primary", "online", "active", "gw-backup", "standby", "edge-1", "1.1.0"},
 		},
 		{
 			name:       "get json",
@@ -128,6 +129,38 @@ func TestSiteCmdListAndGet(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("list and get with mappings", func(t *testing.T) {
+		mapped := api.Site{
+			ID:       "site-2",
+			Name:     "branch-a",
+			Mode:     api.SiteModeRouted,
+			Subnets:  []string{"192.168.1.0/24", "10.50.0.0/24"},
+			Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}},
+		}
+		d := &fakeSiteDoer{
+			handler: func(_, path string, _ any) (any, error) {
+				if path == "/v1/admin/tenants/acme/sites" {
+					return []api.Site{mapped}, nil
+				}
+				return mapped, nil
+			},
+		}
+		var stdout, stderr bytes.Buffer
+		if err := runSiteCmd(context.Background(), d, []string{"list", "-tenant", "acme"}, &stdout, &stderr); err != nil {
+			t.Fatalf("list: %v", err)
+		}
+		if !strings.Contains(stdout.String(), "192.168.1.0/24->10.201.1.0/24,10.50.0.0/24") {
+			t.Fatalf("list output missing mapped subnet:\n%s", stdout.String())
+		}
+		stdout.Reset()
+		if err := runSiteCmd(context.Background(), d, []string{"get", "-tenant", "acme", "-id", "site-2"}, &stdout, &stderr); err != nil {
+			t.Fatalf("get: %v", err)
+		}
+		if !strings.Contains(stdout.String(), "Mappings: 192.168.1.0/24->10.201.1.0/24") {
+			t.Fatalf("get output missing Mappings line:\n%s", stdout.String())
+		}
+	})
 }
 
 func TestSiteCmdAddSetRm(t *testing.T) {
@@ -158,13 +191,40 @@ func TestSiteCmdAddSetRm(t *testing.T) {
 		}
 	})
 
+	t.Run("add with map", func(t *testing.T) {
+		var sent api.Site
+		d := &fakeSiteDoer{
+			handler: func(_, _ string, in any) (any, error) {
+				sent = in.(api.Site)
+				sent.ID = "site-mapped"
+				return sent, nil
+			},
+		}
+		var stdout, stderr bytes.Buffer
+		err := runSiteCmd(context.Background(), d, []string{
+			"add", "-tenant", "acme", "-name", "branch", "-subnets", "192.168.1.0/24,192.168.2.0/24",
+			"-mode", "routed", "-map", "192.168.1.0/24=10.201.1.0/24, 192.168.2.0/24=10.201.2.0/24",
+		}, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("add with map: %v", err)
+		}
+		want := []api.SiteMapping{
+			{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"},
+			{Subnet: "192.168.2.0/24", MappedTo: "10.201.2.0/24"},
+		}
+		if !slices.Equal(sent.Mappings, want) {
+			t.Fatalf("sent mappings = %+v, want %+v", sent.Mappings, want)
+		}
+	})
+
 	t.Run("set partial update", func(t *testing.T) {
 		cur := api.Site{
 			ID:         "site-1",
 			Name:       "milan",
-			Mode:       api.SiteModeNAT,
+			Mode:       api.SiteModeRouted,
 			Subnets:    []string{"10.40.0.0/24"},
 			Connectors: []string{"dev-1"},
+			Mappings:   []api.SiteMapping{{Subnet: "10.40.0.0/24", MappedTo: "10.201.1.0/24"}},
 		}
 		var put api.Site
 		d := &fakeSiteDoer{
@@ -189,6 +249,31 @@ func TestSiteCmdAddSetRm(t *testing.T) {
 		}
 		if put.Name != "milan" || put.Mode != api.SiteModeRouted || len(put.Subnets) != 1 || len(put.Connectors) != 2 {
 			t.Fatalf("put = %+v", put)
+		}
+		if !slices.Equal(put.Mappings, cur.Mappings) {
+			t.Fatalf("set without -map altered mappings: %+v", put.Mappings)
+		}
+
+		// Replace mappings with -map.
+		err = runSiteCmd(context.Background(), d, []string{
+			"set", "-tenant", "acme", "-id", "site-1", "-map", "10.40.0.0/24=10.201.2.0/24",
+		}, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("set -map: %v", err)
+		}
+		if want := []api.SiteMapping{{Subnet: "10.40.0.0/24", MappedTo: "10.201.2.0/24"}}; !slices.Equal(put.Mappings, want) {
+			t.Fatalf("put mappings = %+v, want %+v", put.Mappings, want)
+		}
+
+		// Clear mappings with -map "".
+		err = runSiteCmd(context.Background(), d, []string{
+			"set", "-tenant", "acme", "-id", "site-1", "-map", "",
+		}, &stdout, &stderr)
+		if err != nil {
+			t.Fatalf("set -map clear: %v", err)
+		}
+		if len(put.Mappings) != 0 {
+			t.Fatalf("put mappings not cleared: %+v", put.Mappings)
 		}
 	})
 
@@ -220,10 +305,12 @@ func TestSiteCmdErrors(t *testing.T) {
 		{name: "add missing subnets", args: []string{"add", "-name", "milan", "-mode", "nat"}, wantErr: "-subnets is required"},
 		{name: "add invalid mode", args: []string{"add", "-name", "milan", "-subnets", "10.40.0.0/24", "-mode", "bridge"}, wantErr: "-mode must be nat or routed"},
 		{name: "add too many connectors", args: []string{"add", "-name", "milan", "-subnets", "10.40.0.0/24", "-mode", "nat", "-connectors", "a,b,c"}, wantErr: "at most 2 connectors"},
+		{name: "add bad map", args: []string{"add", "-name", "milan", "-subnets", "10.40.0.0/24", "-mode", "routed", "-map", "10.40.0.0/24"}, wantErr: "invalid -map entry"},
 		{name: "get missing id", args: []string{"get"}, wantErr: "-id is required"},
 		{name: "set missing id", args: []string{"set", "-name", "x"}, wantErr: "-id is required"},
 		{name: "set no fields", args: []string{"set", "-id", "s1"}, wantErr: "at least one of"},
 		{name: "set invalid mode", args: []string{"set", "-id", "s1", "-mode", "bad"}, wantErr: "-mode must be nat or routed"},
+		{name: "set bad map", args: []string{"set", "-id", "s1", "-map", "10.40.0.0/24="}, wantErr: "invalid -map entry"},
 		{name: "rm missing id", args: []string{"rm"}, wantErr: "-id is required"},
 	}
 

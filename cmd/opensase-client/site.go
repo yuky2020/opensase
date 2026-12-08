@@ -49,9 +49,16 @@ func siteClaimValue(o options) string {
 	return strings.TrimSpace(o.site)
 }
 
-// writeSiteClaim records site in stateDir for site-active, or removes a stale record when
-// site is "" so that a connector started without -site-claim never claims routes.
-func writeSiteClaim(stateDir, site string) error {
+// siteClaimRecord is written to <state>/site-claim by a connector started with -site-claim.
+type siteClaimRecord struct {
+	Site     string            `json:"site"`
+	Mappings []api.SiteMapping `json:"mappings,omitempty"`
+}
+
+// writeSiteClaim records site and optional address mappings in stateDir for site-active, or
+// removes a stale record when site is "" so that a connector started without -site-claim
+// never claims routes.
+func writeSiteClaim(stateDir, site string, mappings []api.SiteMapping) error {
 	p := filepath.Join(stateDir, siteClaimFile)
 	if site == "" {
 		if err := os.Remove(p); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -59,36 +66,69 @@ func writeSiteClaim(stateDir, site string) error {
 		}
 		return nil
 	}
-	return os.WriteFile(p, []byte(site+"\n"), 0o600) //nolint:gosec // G703: -state is an operator-supplied flag
+	b, err := json.Marshal(siteClaimRecord{Site: site, Mappings: mappings})
+	if err != nil {
+		return err
+	}
+	b = append(b, '\n')
+	return os.WriteFile(p, b, 0o600) //nolint:gosec // G703: -state is an operator-supplied flag
 }
 
-// siteClaimRef returns the site to claim: flagSite when set, else the site recorded by
-// the connector's -site-claim.
-func siteClaimRef(stateDir, flagSite string, readFile func(string) ([]byte, error)) (string, error) {
-	if s := strings.TrimSpace(flagSite); s != "" {
-		return s, nil
-	}
-	b, err := readFile(filepath.Join(stateDir, siteClaimFile))
-	if errors.Is(err, os.ErrNotExist) {
-		return "", errors.New("site claim is not enabled: start the connector with -site NAME -site-claim, or pass -site")
-	}
-	if err != nil {
-		return "", fmt.Errorf("read site claim: %w", err)
-	}
+// parseSiteClaim reads a site-claim file in JSON format or the legacy plain-text format
+// (site name only, no mappings).
+func parseSiteClaim(b []byte) (siteClaimRecord, error) {
 	s := strings.TrimSpace(string(b))
 	if s == "" {
-		return "", errors.New("site claim file is empty: start the connector with -site NAME -site-claim, or pass -site")
+		return siteClaimRecord{}, errors.New("site claim file is empty: start the connector with -site NAME -site-claim, or pass -site")
 	}
-	return s, nil
+	if strings.HasPrefix(s, "{") {
+		var rec siteClaimRecord
+		if err := json.Unmarshal([]byte(s), &rec); err != nil {
+			return siteClaimRecord{}, fmt.Errorf("parse site claim: %w", err)
+		}
+		rec.Site = strings.TrimSpace(rec.Site)
+		if rec.Site == "" {
+			return siteClaimRecord{}, errors.New("site claim file is empty: start the connector with -site NAME -site-claim, or pass -site")
+		}
+		return rec, nil
+	}
+	return siteClaimRecord{Site: s}, nil
+}
+
+// siteClaimRef returns the site and mappings to claim: flagSite overrides the site name when
+// set, else the site recorded by the connector's -site-claim is used.
+func siteClaimRef(stateDir, flagSite string, readFile func(string) ([]byte, error)) (siteClaimRecord, error) {
+	flagSite = strings.TrimSpace(flagSite)
+	b, err := readFile(filepath.Join(stateDir, siteClaimFile))
+	if err != nil {
+		if flagSite != "" && errors.Is(err, os.ErrNotExist) {
+			return siteClaimRecord{Site: flagSite}, nil
+		}
+		if errors.Is(err, os.ErrNotExist) {
+			return siteClaimRecord{}, errors.New("site claim is not enabled: start the connector with -site NAME -site-claim, or pass -site")
+		}
+		return siteClaimRecord{}, fmt.Errorf("read site claim: %w", err)
+	}
+	rec, err := parseSiteClaim(b)
+	if err != nil {
+		if flagSite != "" {
+			return siteClaimRecord{Site: flagSite}, nil
+		}
+		return siteClaimRecord{}, err
+	}
+	if flagSite != "" {
+		rec.Site = flagSite
+	}
+	return rec, nil
 }
 
 // siteClaimer is the part of mobile.Engine used by claimSite.
 type siteClaimer interface {
-	ClaimSiteActive(ctx context.Context, site string) (api.SiteActiveResponse, error)
+	ClaimSiteActive(ctx context.Context, site string, mappings ...api.SiteMapping) (api.SiteActiveResponse, error)
 }
 
 // permanentClaimError reports whether err is a client error answer (unknown site, not a
-// connector of the site) that a retry cannot fix.
+// connector of the site, 409 mapping mismatch) that a retry cannot fix.
 func permanentClaimError(err error) bool {
 	var hs interface{ HTTPStatus() int }
 	if !errors.As(err, &hs) {
@@ -101,7 +141,7 @@ func permanentClaimError(err error) bool {
 // claimSite claims site for this connector, trying up to attempts times with backoff
 // between attempts. It stops early on a permanent error. It returns the last answer of the
 // Control Plane (also on a refused claim) and the last error.
-func claimSite(ctx context.Context, c siteClaimer, site string, attempts int, backoff time.Duration, log *slog.Logger) (api.SiteActiveResponse, error) {
+func claimSite(ctx context.Context, c siteClaimer, site string, mappings []api.SiteMapping, attempts int, backoff time.Duration, log *slog.Logger) (api.SiteActiveResponse, error) {
 	var (
 		resp api.SiteActiveResponse
 		err  error
@@ -117,7 +157,7 @@ func claimSite(ctx context.Context, c siteClaimer, site string, attempts int, ba
 			}
 		}
 		actx, cancel := context.WithTimeout(ctx, siteClaimTimeout)
-		resp, err = c.ClaimSiteActive(actx, site)
+		resp, err = c.ClaimSiteActive(actx, site, mappings...)
 		cancel()
 		if err == nil || permanentClaimError(err) {
 			return resp, err
@@ -152,7 +192,7 @@ func runSiteActive(args []string, stdout io.Writer, log *slog.Logger) error {
 	if fs.NArg() > 0 {
 		return fmt.Errorf("unexpected argument %q", fs.Arg(0))
 	}
-	ref, err := siteClaimRef(*state, *site, os.ReadFile)
+	rec, err := siteClaimRef(*state, *site, os.ReadFile)
 	if err != nil {
 		return err
 	}
@@ -167,7 +207,7 @@ func runSiteActive(args []string, stdout io.Writer, log *slog.Logger) error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	resp, err := claimSite(ctx, eng, ref, siteClaimAttempts, siteClaimBackoff, log)
+	resp, err := claimSite(ctx, eng, rec.Site, rec.Mappings, siteClaimAttempts, siteClaimBackoff, log)
 	if resp.SiteID != "" {
 		b, jerr := json.Marshal(resp)
 		if jerr != nil {

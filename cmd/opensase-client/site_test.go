@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,15 +22,17 @@ func (e statusErr) HTTPStatus() int { return int(e) }
 
 // fakeClaimer answers the i-th claim with errs[i] (nil: success).
 type fakeClaimer struct {
-	errs  []error
-	calls int
-	sites []string
+	errs     []error
+	calls    int
+	sites    []string
+	mappings [][]api.SiteMapping
 }
 
-func (f *fakeClaimer) ClaimSiteActive(_ context.Context, site string) (api.SiteActiveResponse, error) {
+func (f *fakeClaimer) ClaimSiteActive(_ context.Context, site string, mappings ...api.SiteMapping) (api.SiteActiveResponse, error) {
 	i := f.calls
 	f.calls++
 	f.sites = append(f.sites, site)
+	f.mappings = append(f.mappings, mappings)
 	if i < len(f.errs) && f.errs[i] != nil {
 		return api.SiteActiveResponse{}, f.errs[i]
 	}
@@ -38,22 +41,26 @@ func (f *fakeClaimer) ClaimSiteActive(_ context.Context, site string) (api.SiteA
 
 func TestClaimSite(t *testing.T) {
 	netErr := errors.New("dial tcp: connection refused")
+	sampleMaps := []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}}
 	tests := []struct {
 		name      string
 		errs      []error
+		mappings  []api.SiteMapping
 		wantCalls int
 		wantErr   bool
 	}{
 		{name: "first attempt", wantCalls: 1},
+		{name: "first attempt with mappings", mappings: sampleMaps, wantCalls: 1},
 		{name: "succeeds on the third attempt", errs: []error{netErr, statusErr(http.StatusBadGateway)}, wantCalls: 3},
 		{name: "gives up after three attempts", errs: []error{netErr, netErr, netErr, nil}, wantCalls: 3, wantErr: true},
 		{name: "forbidden is permanent", errs: []error{statusErr(http.StatusForbidden)}, wantCalls: 1, wantErr: true},
+		{name: "conflict is permanent", errs: []error{statusErr(http.StatusConflict)}, mappings: sampleMaps, wantCalls: 1, wantErr: true},
 		{name: "429 is retried", errs: []error{statusErr(http.StatusTooManyRequests)}, wantCalls: 2},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &fakeClaimer{errs: tt.errs}
-			resp, err := claimSite(context.Background(), f, "milan", siteClaimAttempts, 0, slog.New(slog.DiscardHandler))
+			resp, err := claimSite(context.Background(), f, "milan", tt.mappings, siteClaimAttempts, 0, slog.New(slog.DiscardHandler))
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v, wantErr %v", err, tt.wantErr)
 			}
@@ -63,6 +70,11 @@ func TestClaimSite(t *testing.T) {
 			for _, s := range f.sites {
 				if s != "milan" {
 					t.Fatalf("claimed site %q", s)
+				}
+			}
+			for _, m := range f.mappings {
+				if !slices.Equal(m, tt.mappings) {
+					t.Fatalf("claimed mappings = %+v, want %+v", m, tt.mappings)
 				}
 			}
 			if !tt.wantErr && resp.Active != "dev-1" {
@@ -76,7 +88,7 @@ func TestClaimSiteStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	f := &fakeClaimer{errs: []error{errors.New("down"), errors.New("down"), errors.New("down")}}
-	if _, err := claimSite(ctx, f, "milan", siteClaimAttempts, siteClaimBackoff, slog.New(slog.DiscardHandler)); !errors.Is(err, context.Canceled) {
+	if _, err := claimSite(ctx, f, "milan", nil, siteClaimAttempts, siteClaimBackoff, slog.New(slog.DiscardHandler)); !errors.Is(err, context.Canceled) {
 		t.Fatalf("err = %v, want context.Canceled", err)
 	}
 	if f.calls != 1 {
@@ -85,17 +97,24 @@ func TestClaimSiteStopsOnCancel(t *testing.T) {
 }
 
 func TestSiteClaimRecord(t *testing.T) {
+	sampleMaps := []api.SiteMapping{
+		{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"},
+		{Subnet: "fd00:1::/64", MappedTo: "fd00:201::/64"},
+	}
 	tests := []struct {
 		name     string
 		o        options
+		mappings []api.SiteMapping
 		flagSite string
-		want     string
+		want     siteClaimRecord
 		wantErr  string
 	}{
-		{name: "recorded by -site-claim", o: options{site: " milan ", siteClaim: true}, want: "milan"},
-		{name: "flag wins", o: options{site: "milan", siteClaim: true}, flagSite: "rome", want: "rome"},
+		{name: "recorded by -site-claim", o: options{site: " milan ", siteClaim: true}, want: siteClaimRecord{Site: "milan"}},
+		{name: "recorded with mappings", o: options{site: "rome", siteClaim: true}, mappings: sampleMaps, want: siteClaimRecord{Site: "rome", Mappings: sampleMaps}},
+		{name: "flag wins", o: options{site: "milan", siteClaim: true}, flagSite: "rome", want: siteClaimRecord{Site: "rome"}},
+		{name: "flag wins and keeps recorded mappings", o: options{site: "milan", siteClaim: true}, mappings: sampleMaps, flagSite: "rome", want: siteClaimRecord{Site: "rome", Mappings: sampleMaps}},
 		{name: "no -site-claim", o: options{site: "milan"}, wantErr: "not enabled"},
-		{name: "no -site-claim but flag", o: options{site: "milan"}, flagSite: "rome", want: "rome"},
+		{name: "no -site-claim but flag", o: options{site: "milan"}, flagSite: "rome", want: siteClaimRecord{Site: "rome"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -104,7 +123,7 @@ func TestSiteClaimRecord(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(dir, siteClaimFile), []byte("stale\n"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			if err := writeSiteClaim(dir, siteClaimValue(tt.o)); err != nil {
+			if err := writeSiteClaim(dir, siteClaimValue(tt.o), tt.mappings); err != nil {
 				t.Fatal(err)
 			}
 			got, err := siteClaimRef(dir, tt.flagSite, os.ReadFile)
@@ -114,10 +133,24 @@ func TestSiteClaimRecord(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || got != tt.want {
-				t.Fatalf("got %q, %v; want %q", got, err, tt.want)
+			if err != nil || got.Site != tt.want.Site || !slices.Equal(got.Mappings, tt.want.Mappings) {
+				t.Fatalf("got %+v, %v; want %+v", got, err, tt.want)
 			}
 		})
+	}
+}
+
+func TestSiteClaimLegacyFormat(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, siteClaimFile), []byte("milan\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := siteClaimRef(dir, "", os.ReadFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Site != "milan" || len(got.Mappings) != 0 {
+		t.Fatalf("got %+v, want site milan with no mappings", got)
 	}
 }
 
@@ -126,7 +159,7 @@ func TestSiteClaimFileMode(t *testing.T) {
 		t.Skip("POSIX file modes")
 	}
 	dir := t.TempDir()
-	if err := writeSiteClaim(dir, "milan"); err != nil {
+	if err := writeSiteClaim(dir, "milan", nil); err != nil {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(filepath.Join(dir, siteClaimFile))
@@ -138,7 +171,7 @@ func TestSiteClaimFileMode(t *testing.T) {
 	}
 	// Removing twice is fine.
 	for range 2 {
-		if err := writeSiteClaim(dir, ""); err != nil {
+		if err := writeSiteClaim(dir, "", nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -160,7 +193,7 @@ func TestParseGatewayFlagsSite(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, err := parseGatewayFlags(tt.o)
+			_, _, _, err := parseGatewayFlags(tt.o)
 			if tt.wantErr == "" {
 				if err != nil {
 					t.Fatalf("err = %v", err)

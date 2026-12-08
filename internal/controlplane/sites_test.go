@@ -10,6 +10,7 @@ import (
 	"encoding/pem"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/yuky2020/opensase/pkg/api"
@@ -159,4 +160,118 @@ func TestSitesAdminEnrollAndFailover(t *testing.T) {
 	}
 	e.adminDo("DELETE", "/v1/admin/tenants/acme/sites/"+milan.ID, nil, 204)
 	e.adminDo("DELETE", "/v1/admin/tenants/acme/sites/"+milan.ID, nil, 404)
+}
+
+func TestSiteMappings(t *testing.T) {
+	e := newEnv(t)
+	key := e.setupTenant(10)
+	e.adminDo("POST", "/v1/admin/edges", api.AdminEdge{ID: "edge-1"}, 201)
+	edge := e.client(func() *tls.Certificate { c := e.edgeCert(); return &c }())
+
+	// Validation: mapping on nat, bad syntax, mismatched length, unknown subnet and >32 mappings give 400.
+	tooMany := make([]api.SiteMapping, maxSiteSubnets+1)
+	for i := range tooMany {
+		tooMany[i] = api.SiteMapping{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}
+	}
+	badReqs := []struct {
+		name string
+		req  api.Site
+	}{
+		{"mapping on nat", api.Site{Name: "n", Mode: api.SiteModeNAT, Subnets: []string{"192.168.1.0/24"}, Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}}}},
+		{"bad mapping subnet", api.Site{Name: "b1", Mode: api.SiteModeRouted, Subnets: []string{"192.168.1.0/24"}, Mappings: []api.SiteMapping{{Subnet: "not-a-cidr", MappedTo: "10.201.1.0/24"}}}},
+		{"bad mapping target", api.Site{Name: "b2", Mode: api.SiteModeRouted, Subnets: []string{"192.168.1.0/24"}, Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "not-a-cidr"}}}},
+		{"mismatched prefix length", api.Site{Name: "b3", Mode: api.SiteModeRouted, Subnets: []string{"192.168.1.0/24"}, Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/25"}}}},
+		{"subnet not in site", api.Site{Name: "b4", Mode: api.SiteModeRouted, Subnets: []string{"192.168.2.0/24"}, Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}}}},
+		{"too many mappings", api.Site{Name: "b5", Mode: api.SiteModeRouted, Subnets: []string{"192.168.1.0/24"}, Mappings: tooMany}},
+	}
+	for _, tc := range badReqs {
+		t.Run(tc.name, func(t *testing.T) {
+			e.adminDo("POST", "/v1/admin/tenants/acme/sites", tc.req, 400)
+		})
+	}
+
+	// POST with mappings round-trips, and a second site with the same LAN subnet and a different mapping succeeds.
+	wantMappings := []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.1.0/24"}}
+	var branchA api.Site
+	if err := json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "branch-a", Mode: api.SiteModeRouted,
+		Subnets:  []string{"192.168.1.0/24"},
+		Mappings: []api.SiteMapping{{Subnet: "192.168.1.5/24", MappedTo: "10.201.1.9/24"}},
+	}, 201), &branchA); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(branchA.Mappings, wantMappings) {
+		t.Fatalf("POST mappings = %+v, want %+v", branchA.Mappings, wantMappings)
+	}
+	var got api.Site
+	if err := json.Unmarshal(e.adminDo("GET", "/v1/admin/tenants/acme/sites/"+branchA.ID, nil, 200), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Mappings, wantMappings) {
+		t.Fatalf("GET mappings = %+v, want %+v", got.Mappings, wantMappings)
+	}
+
+	e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "branch-b", Mode: api.SiteModeRouted,
+		Subnets:  []string{"192.168.1.0/24"},
+		Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.2.0/24"}},
+	}, 201)
+
+	// Overlap of mapped subnets gives 409.
+	e.adminDo("POST", "/v1/admin/tenants/acme/sites", api.Site{
+		Name: "branch-c", Mode: api.SiteModeRouted,
+		Subnets:  []string{"192.168.1.0/25"},
+		Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/25", MappedTo: "10.201.1.0/25"}},
+	}, 409)
+
+	// Edge peer feed carries the mapped prefix, not the LAN subnet.
+	code, gw1, _ := e.enrollSite(key, branchA.ID)
+	if code != 200 {
+		t.Fatalf("enroll gw1: %d", code)
+	}
+	code, gw2, c2 := e.enrollSite(key, branchA.ID)
+	if code != 200 {
+		t.Fatalf("enroll gw2: %d", code)
+	}
+	routesOf := func(dev string) []string {
+		t.Helper()
+		for _, d := range e.peers(edge).Devices {
+			if d.DeviceID == dev {
+				return d.Routes
+			}
+		}
+		t.Fatalf("device %s not in peers", dev)
+		return nil
+	}
+	if r := routesOf(gw1); !slices.Equal(r, []string{"10.201.1.0/24"}) {
+		t.Fatalf("active routes = %v, want [10.201.1.0/24]", r)
+	}
+
+	// Claim with wrong or missing mappings gives 409; matching mappings gives 200 and moves the mapped route.
+	resp, b := e.do(c2, "POST", "/v1/site/active", api.SiteActiveRequest{SiteID: branchA.ID}, nil)
+	if resp.StatusCode != 409 || !strings.Contains(string(b), "connector mappings differ from the site") {
+		t.Fatalf("claim with empty mappings: %d %s", resp.StatusCode, b)
+	}
+	resp, b = e.do(c2, "POST", "/v1/site/active", api.SiteActiveRequest{
+		SiteID:   branchA.ID,
+		Mappings: []api.SiteMapping{{Subnet: "192.168.1.0/24", MappedTo: "10.201.9.0/24"}},
+	}, nil)
+	if resp.StatusCode != 409 || !strings.Contains(string(b), "connector mappings differ from the site") {
+		t.Fatalf("claim with wrong mappings: %d %s", resp.StatusCode, b)
+	}
+	resp, b = e.do(c2, "POST", "/v1/site/active", api.SiteActiveRequest{
+		SiteID:   branchA.ID,
+		Mappings: wantMappings,
+	}, nil)
+	var sa api.SiteActiveResponse
+	_ = json.Unmarshal(b, &sa)
+	if resp.StatusCode != 200 || sa.Active != gw2 {
+		t.Fatalf("claim with matching mappings: %d %+v", resp.StatusCode, sa)
+	}
+	if r := routesOf(gw2); !slices.Equal(r, []string{"10.201.1.0/24"}) {
+		t.Fatalf("routes after failover = %v, want [10.201.1.0/24]", r)
+	}
+	if r := routesOf(gw1); len(r) != 0 {
+		t.Fatalf("old active still has routes %v", r)
+	}
 }

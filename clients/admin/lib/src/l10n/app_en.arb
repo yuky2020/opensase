@@ -1511,5 +1511,17 @@
   "edgeIpsDown": "Down",
   "@edgeIpsDown": {
     "description": "Edge IPS status chip label when Suricata is down"
+  },
+  "siteMapLabel": "Mapped to (optional)",
+  "@siteMapLabel": {
+    "description": "Field label for optional mapped subnet of a routed site"
+  },
+  "siteMapHelp": "Use when another site has the same LAN subnet: the network reaches this subnet on the mapped addresses.",
+  "@siteMapHelp": {
+    "description": "Helper text explaining when to set a mapped subnet on a routed site"
+  },
+  "siteMapInvalid": "Enter a subnet with the same prefix length",
+  "@siteMapInvalid": {
+    "description": "Validation error when a mapped subnet is invalid or has a different prefix length"
   }
 }

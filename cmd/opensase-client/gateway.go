@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+
+	"github.com/yuky2020/opensase/pkg/api"
 )
 
 // Workload Gateway mode (ADR-0015): forward the traffic of the gateway CIDRs into the tunnel,
@@ -18,10 +20,15 @@ import (
 // clamping, and fail-closed forwarding. All rules live in dedicated chains.
 
 // Gateway chains and the built-in chains that jump to them.
+// installGatewayChains inserts each jump at position 1 (-I <from> 1), so for the same
+// table and hook a later entry runs first: OSASE_GW_SMAP runs before OSASE_GW_NAT
+// (POSTROUTING) and OSASE_GW_MAP runs before OSASE_GW_DNS (PREROUTING).
 var gatewayChains = []struct{ table, chain, from string }{
 	{"filter", "OSASE_GW_FWD", "FORWARD"},
 	{"nat", "OSASE_GW_NAT", "POSTROUTING"},
+	{"nat", "OSASE_GW_SMAP", "POSTROUTING"},
 	{"nat", "OSASE_GW_DNS", "PREROUTING"},
+	{"nat", "OSASE_GW_MAP", "PREROUTING"},
 	{"mangle", "OSASE_GW_MSS", "FORWARD"},
 }
 
@@ -64,15 +71,106 @@ func parseGatewayCIDRs(s string) ([]netip.Prefix, error) {
 	return out, nil
 }
 
+// gatewayMapping translates a LAN subnet to a mapped subnet of the same size (ADR-0051).
+type gatewayMapping struct {
+	subnet   netip.Prefix
+	mappedTo netip.Prefix
+}
+
+// toAPISiteMappings converts gateway mappings to wire api.SiteMapping values.
+func toAPISiteMappings(ms []gatewayMapping) []api.SiteMapping {
+	if len(ms) == 0 {
+		return nil
+	}
+	out := make([]api.SiteMapping, len(ms))
+	for i, m := range ms {
+		out[i] = api.SiteMapping{Subnet: m.subnet.String(), MappedTo: m.mappedTo.String()}
+	}
+	return out
+}
+
+// parseGatewayMap parses the -gateway-map flag: comma-separated LAN=MAPPED prefix pairs.
+// Each LAN prefix must be one of gw, share the address family and prefix length of MAPPED,
+// and appear at most once; mapped prefixes must not overlap each other or any gw prefix.
+func parseGatewayMap(s string, gw []netip.Prefix) ([]gatewayMapping, error) {
+	gwNorm := make([]netip.Prefix, len(gw))
+	gwSet := make(map[netip.Prefix]bool, len(gw))
+	for i, p := range gw {
+		p = p.Masked()
+		gwNorm[i] = p
+		gwSet[p] = true
+	}
+	seenLAN := make(map[netip.Prefix]bool)
+	var out []gatewayMapping
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f == "" {
+			continue
+		}
+		lanStr, mappedStr, ok := strings.Cut(f, "=")
+		if !ok {
+			return nil, fmt.Errorf("-gateway-map: %q must be LAN=MAPPED", f)
+		}
+		lan, err := netip.ParsePrefix(strings.TrimSpace(lanStr))
+		if err != nil {
+			return nil, fmt.Errorf("-gateway-map: %q: %w", f, err)
+		}
+		lan = lan.Masked()
+		if !gwSet[lan] {
+			return nil, fmt.Errorf("-gateway-map: LAN subnet %s is not in -gateway", lan)
+		}
+		if seenLAN[lan] {
+			return nil, fmt.Errorf("-gateway-map: duplicate LAN subnet %s", lan)
+		}
+		mapped, err := netip.ParsePrefix(strings.TrimSpace(mappedStr))
+		if err != nil {
+			return nil, fmt.Errorf("-gateway-map: %q: %w", f, err)
+		}
+		mapped = mapped.Masked()
+		if mapped.Addr().Is4In6() {
+			return nil, fmt.Errorf("-gateway-map: %s: IPv4-mapped IPv6 subnets are not allowed", mapped)
+		}
+		if lan.Addr().Is4() != mapped.Addr().Is4() {
+			return nil, fmt.Errorf("-gateway-map: %s and %s must have the same address family", lan, mapped)
+		}
+		if lan.Bits() != mapped.Bits() {
+			return nil, fmt.Errorf("-gateway-map: %s and %s must have the same prefix length", lan, mapped)
+		}
+		if mapped.Addr().Is6() {
+			if mapped.Overlaps(gwLinkLocal6) {
+				return nil, fmt.Errorf("-gateway-map: %s overlaps IPv6 link-local range (%s)", mapped, gwLinkLocal6)
+			}
+			if mapped.Overlaps(gwReserved6) {
+				return nil, fmt.Errorf("-gateway-map: %s overlaps reserved tunnel range (%s)", mapped, gwReserved6)
+			}
+		}
+		for _, g := range gwNorm {
+			if mapped.Overlaps(g) {
+				return nil, fmt.Errorf("-gateway-map: mapped subnet %s overlaps -gateway subnet %s", mapped, g)
+			}
+		}
+		for _, prev := range out {
+			if mapped.Overlaps(prev.mappedTo) {
+				return nil, fmt.Errorf("-gateway-map: mapped subnet %s overlaps %s", mapped, prev.mappedTo)
+			}
+		}
+		seenLAN[lan] = true
+		out = append(out, gatewayMapping{subnet: lan, mappedTo: mapped})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("-gateway-map: no mapping given")
+	}
+	return out, nil
+}
+
 // gatewayRules returns the iptables rules (table, chain, rule args) for the IPv4 gateway CIDRs.
 // dns is the Edge resolver the workloads' port-53 traffic is sent to.
 // If routed is true, MASQUERADE is omitted so packets retain workload source addresses.
-func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bool) [][]string {
+// mappings adds 1:1 NETMAP rules in OSASE_GW_MAP and OSASE_GW_SMAP (ADR-0051).
+func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed bool, mappings []gatewayMapping) [][]string {
 	cidrs4, _ := splitGatewayCIDRs(cidrs)
 	if len(cidrs4) == 0 {
 		return nil
 	}
-	isRouted := len(routed) > 0 && routed[0]
 	r := [][]string{
 		// Return traffic of forwarded connections.
 		{"filter", "OSASE_GW_FWD", "-m", "conntrack", "--ctstate", "RELATED,ESTABLISHED", "-j", "ACCEPT"},
@@ -86,7 +184,7 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bo
 			// Fail closed: workload traffic never leaves another way.
 			[]string{"filter", "OSASE_GW_FWD", "-s", s, "-j", "DROP"},
 		)
-		if !isRouted {
+		if !routed {
 			r = append(r,
 				[]string{"nat", "OSASE_GW_NAT", "-s", s, "-o", tun, "-j", "MASQUERADE"},
 			)
@@ -94,6 +192,17 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bo
 		r = append(r,
 			[]string{"nat", "OSASE_GW_DNS", "-s", s, "-p", "udp", "--dport", "53", "-j", "DNAT", "--to-destination", dns.String() + ":53"},
 			[]string{"nat", "OSASE_GW_DNS", "-s", s, "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", dns.String() + ":53"},
+		)
+	}
+	for _, m := range mappings {
+		if !m.subnet.Addr().Is4() {
+			continue
+		}
+		lan := m.subnet.String()
+		mapped := m.mappedTo.String()
+		r = append(r,
+			[]string{"nat", "OSASE_GW_MAP", "-i", tun, "-d", mapped, "-j", "NETMAP", "--to", lan},
+			[]string{"nat", "OSASE_GW_SMAP", "-o", tun, "-s", lan, "-j", "NETMAP", "--to", mapped},
 		)
 	}
 	r = append(r,
@@ -107,12 +216,12 @@ func gatewayRules(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bo
 // When dns is a valid IPv6 address, workload port-53 traffic is DNATed to it; otherwise IPv6
 // port-53 traffic from the subnets is dropped before forwarding into the tunnel.
 // If routed is true, MASQUERADE is omitted so packets retain workload source addresses.
-func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...bool) [][]string {
+// mappings adds 1:1 NETMAP rules in OSASE_GW_MAP and OSASE_GW_SMAP (ADR-0051).
+func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed bool, mappings []gatewayMapping) [][]string {
 	_, cidrs6 := splitGatewayCIDRs(cidrs)
 	if len(cidrs6) == 0 {
 		return nil
 	}
-	isRouted := len(routed) > 0 && routed[0]
 	hasDNS := dns.IsValid() && dns.Is6() && !dns.Is4In6()
 	r := [][]string{
 		// Return traffic of forwarded connections.
@@ -133,7 +242,7 @@ func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...b
 			// Fail closed: workload traffic never leaves another way.
 			[]string{"filter", "OSASE_GW_FWD", "-s", s, "-j", "DROP"},
 		)
-		if !isRouted {
+		if !routed {
 			r = append(r,
 				[]string{"nat", "OSASE_GW_NAT", "-s", s, "-o", tun, "-j", "MASQUERADE"},
 			)
@@ -145,6 +254,17 @@ func gatewayRules6(tun string, cidrs []netip.Prefix, dns netip.Addr, routed ...b
 				[]string{"nat", "OSASE_GW_DNS", "-s", s, "-p", "tcp", "--dport", "53", "-j", "DNAT", "--to-destination", dest},
 			)
 		}
+	}
+	for _, m := range mappings {
+		if !m.subnet.Addr().Is6() || m.subnet.Addr().Is4In6() {
+			continue
+		}
+		lan := m.subnet.String()
+		mapped := m.mappedTo.String()
+		r = append(r,
+			[]string{"nat", "OSASE_GW_MAP", "-i", tun, "-d", mapped, "-j", "NETMAP", "--to", lan},
+			[]string{"nat", "OSASE_GW_SMAP", "-o", tun, "-s", lan, "-j", "NETMAP", "--to", mapped},
+		)
 	}
 	r = append(r,
 		[]string{"mangle", "OSASE_GW_MSS", "-o", tun, "-p", "tcp", "--tcp-flags", "SYN,RST", "SYN", "-j", "TCPMSS", "--clamp-mss-to-pmtu"},
@@ -245,7 +365,7 @@ func teardownGatewayChains(ctx context.Context, ipt func(context.Context, ...str
 // rules. It returns a cleanup function that removes them. If geneveDev is supplied and non-empty,
 // routes for the geneveCIDRs are installed via that device so return traffic reaches the GENEVE
 // ingress. Optional dns6 supplies the Edge's IPv6 DNS resolver for IPv6 subnets.
-func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns netip.Addr, log *slog.Logger, routed bool, geneveDev string, geneveCIDRs []netip.Prefix, dns6 ...netip.Addr) (func(), error) {
+func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns netip.Addr, log *slog.Logger, routed bool, mappings []gatewayMapping, geneveDev string, geneveCIDRs []netip.Prefix, dns6 ...netip.Addr) (func(), error) {
 	cidrs4, cidrs6 := splitGatewayCIDRs(cidrs)
 	var dns6Addr netip.Addr
 	if len(dns6) > 0 {
@@ -254,13 +374,13 @@ func setupGateway(ctx context.Context, tun string, cidrs []netip.Prefix, dns net
 	cleanup := func() { teardownGateway(context.WithoutCancel(ctx), cidrs, geneveCIDRs, geneveDev, log) }
 
 	if len(cidrs4) > 0 {
-		if err := installGatewayChains(ctx, iptables, gatewayRules(tun, cidrs4, dns, routed)); err != nil {
+		if err := installGatewayChains(ctx, iptables, gatewayRules(tun, cidrs4, dns, routed, mappings)); err != nil {
 			cleanup()
 			return nil, err
 		}
 	}
 	if len(cidrs6) > 0 {
-		if err := installGatewayChains(ctx, ip6tables, gatewayRules6(tun, cidrs6, dns6Addr, routed)); err != nil {
+		if err := installGatewayChains(ctx, ip6tables, gatewayRules6(tun, cidrs6, dns6Addr, routed, mappings)); err != nil {
 			cleanup()
 			return nil, err
 		}

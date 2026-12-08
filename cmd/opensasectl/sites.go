@@ -58,7 +58,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		fmt.Fprintln(tw, "ID\tNAME\tMODE\tSUBNETS\tACTIVE\tCONNECTORS")
 		for _, st := range sites {
 			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n",
-				st.ID, st.Name, st.Mode, dash(strings.Join(st.Subnets, ",")),
+				st.ID, st.Name, st.Mode, dash(formatSiteSubnets(st)),
 				dash(st.Active), dash(formatSiteConnectors(st)))
 		}
 		return tw.Flush()
@@ -68,6 +68,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		rawSubnets := fs.String("subnets", "", "comma-separated LAN CIDRs (e.g. 10.40.0.0/24,10.41.0.0/24)")
 		mode := fs.String("mode", "", "forwarding mode: nat | routed")
 		rawConnectors := fs.String("connectors", "", "optional comma-separated device IDs (at most 2)")
+		rawMap := fs.String("map", "", "optional comma-separated subnet mappings (subnet=mappedTo)")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
@@ -86,11 +87,16 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		if len(connectors) > api.MaxSiteConnectors {
 			return fmt.Errorf("at most %d connectors are allowed", api.MaxSiteConnectors)
 		}
+		mappings, err := parseSiteMappings(*rawMap)
+		if err != nil {
+			return err
+		}
 		req := api.Site{
 			Name:       trimmedName,
 			Subnets:    subnets,
 			Mode:       *mode,
 			Connectors: connectors,
+			Mappings:   mappings,
 		}
 		var created api.Site
 		if err := g.do(ctx, http.MethodPost, sitesPath(*tenant), req, &created); err != nil {
@@ -125,13 +131,14 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		rawSubnets := fs.String("subnets", "", "comma-separated LAN CIDRs")
 		mode := fs.String("mode", "", "forwarding mode: nat | routed")
 		rawConnectors := fs.String("connectors", "", "comma-separated device IDs (at most 2; empty clears)")
+		rawMap := fs.String("map", "", "comma-separated subnet mappings (subnet=mappedTo; empty clears)")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		if *id == "" {
 			return errors.New("-id is required")
 		}
-		var setName, setSubnets, setMode, setConnectors bool
+		var setName, setSubnets, setMode, setConnectors, setMap bool
 		fs.Visit(func(f *flag.Flag) {
 			switch f.Name {
 			case "name":
@@ -142,10 +149,12 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 				setMode = true
 			case "connectors":
 				setConnectors = true
+			case "map":
+				setMap = true
 			}
 		})
-		if !setName && !setSubnets && !setMode && !setConnectors {
-			return errors.New("at least one of -name, -subnets, -mode or -connectors is required")
+		if !setName && !setSubnets && !setMode && !setConnectors && !setMap {
+			return errors.New("at least one of -name, -subnets, -mode, -connectors or -map is required")
 		}
 		if setName && strings.TrimSpace(*name) == "" {
 			return errors.New("-name cannot be empty")
@@ -167,6 +176,14 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 				return fmt.Errorf("at most %d connectors are allowed", api.MaxSiteConnectors)
 			}
 		}
+		var newMappings []api.SiteMapping
+		if setMap {
+			var err error
+			newMappings, err = parseSiteMappings(*rawMap)
+			if err != nil {
+				return err
+			}
+		}
 
 		path := sitesPath(*tenant) + "/" + url.PathEscape(*id)
 		var cur api.Site
@@ -178,6 +195,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 			Subnets:    cur.Subnets,
 			Mode:       cur.Mode,
 			Connectors: cur.Connectors,
+			Mappings:   cur.Mappings,
 		}
 		if setName {
 			req.Name = strings.TrimSpace(*name)
@@ -190,6 +208,9 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		}
 		if setConnectors {
 			req.Connectors = newConnectors
+		}
+		if setMap {
+			req.Mappings = newMappings
 		}
 		var out api.Site
 		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
@@ -228,6 +249,53 @@ func parseCSV(raw string) []string {
 	return out
 }
 
+func parseSiteMappings(raw string) ([]api.SiteMapping, error) {
+	parts := parseCSV(raw)
+	if len(parts) == 0 {
+		return nil, nil
+	}
+	out := make([]api.SiteMapping, 0, len(parts))
+	for _, p := range parts {
+		lhs, rhs, ok := strings.Cut(p, "=")
+		lhs, rhs = strings.TrimSpace(lhs), strings.TrimSpace(rhs)
+		if !ok || lhs == "" || rhs == "" || strings.Contains(rhs, "=") {
+			return nil, fmt.Errorf("invalid -map entry %q (want subnet=mappedTo)", p)
+		}
+		out = append(out, api.SiteMapping{Subnet: lhs, MappedTo: rhs})
+	}
+	return out, nil
+}
+
+func formatSiteSubnets(st api.Site) string {
+	if len(st.Mappings) == 0 {
+		return strings.Join(st.Subnets, ",")
+	}
+	bySub := make(map[string]string, len(st.Mappings))
+	for _, m := range st.Mappings {
+		bySub[m.Subnet] = m.MappedTo
+	}
+	parts := make([]string, len(st.Subnets))
+	for i, s := range st.Subnets {
+		if dst, ok := bySub[s]; ok {
+			parts[i] = s + "->" + dst
+		} else {
+			parts[i] = s
+		}
+	}
+	return strings.Join(parts, ",")
+}
+
+func formatSiteMappings(ms []api.SiteMapping) string {
+	if len(ms) == 0 {
+		return ""
+	}
+	parts := make([]string, len(ms))
+	for i, m := range ms {
+		parts[i] = m.Subnet + "->" + m.MappedTo
+	}
+	return strings.Join(parts, ", ")
+}
+
 func formatSiteConnectors(st api.Site) string {
 	if len(st.Status) > 0 {
 		parts := make([]string, 0, len(st.Status))
@@ -256,6 +324,7 @@ func printSite(w io.Writer, st api.Site) error {
 	fmt.Fprintf(w, "Name:    %s\n", st.Name)
 	fmt.Fprintf(w, "Mode:    %s\n", st.Mode)
 	fmt.Fprintf(w, "Subnets: %s\n", strings.Join(st.Subnets, ", "))
+	fmt.Fprintf(w, "Mappings: %s\n", dash(formatSiteMappings(st.Mappings)))
 	fmt.Fprintf(w, "Active:  %s\n", dash(st.Active))
 	fmt.Fprintf(w, "Epoch:   %d\n", st.Epoch)
 	if len(st.Status) == 0 {

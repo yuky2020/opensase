@@ -478,16 +478,27 @@ type DeviceRoutes struct {
 // MaxSiteConnectors connectors form an active/standby pair (VRRP on the LAN). Active, Epoch
 // and Status are read-only.
 type Site struct {
-	ID         string                `json:"id,omitempty"`
-	Name       string                `json:"name"`
-	Subnets    []string              `json:"subnets"`
-	Mode       string                `json:"mode"` // SiteModeNAT or SiteModeRouted
-	Connectors []string              `json:"connectors,omitempty"`
-	Active     string                `json:"active,omitempty"` // device ID holding the routes
-	Epoch      uint64                `json:"epoch,omitempty"`  // increases on every active change
-	Status     []SiteConnectorStatus `json:"status,omitempty"`
-	CreatedAt  time.Time             `json:"createdAt,omitzero"`
-	UpdatedAt  time.Time             `json:"updatedAt,omitzero"`
+	ID         string   `json:"id,omitempty"`
+	Name       string   `json:"name"`
+	Subnets    []string `json:"subnets"`
+	Mode       string   `json:"mode"` // SiteModeNAT or SiteModeRouted
+	Connectors []string `json:"connectors,omitempty"`
+	// Mappings translate LAN subnets of a routed site to other subnets of the same size
+	// (ADR-0051), so sites with the same LAN can coexist. The network sees only MappedTo;
+	// the connector translates both directions with NETMAP.
+	Mappings  []SiteMapping         `json:"mappings,omitempty"`
+	Active    string                `json:"active,omitempty"` // device ID holding the routes
+	Epoch     uint64                `json:"epoch,omitempty"`  // increases on every active change
+	Status    []SiteConnectorStatus `json:"status,omitempty"`
+	CreatedAt time.Time             `json:"createdAt,omitzero"`
+	UpdatedAt time.Time             `json:"updatedAt,omitzero"`
+}
+
+// SiteMapping maps one LAN subnet of a site (Subnet, one of Site.Subnets) to the subnet the
+// network uses for it (MappedTo, same prefix length, unique like any route) (ADR-0051).
+type SiteMapping struct {
+	Subnet   string `json:"subnet"`
+	MappedTo string `json:"mappedTo"`
 }
 
 // Site modes and limits (ADR-0041).
@@ -512,6 +523,10 @@ type SiteConnectorStatus struct {
 // VRRP master of the site.
 type SiteActiveRequest struct {
 	SiteID string `json:"siteId"`
+	// Mappings are the connector's -gateway-map translations (ADR-0051). The Control Plane
+	// refuses the claim (409) when they differ from the site's, so a connector with wrong
+	// mappings never holds the site's routes.
+	Mappings []SiteMapping `json:"mappings,omitempty"`
 }
 
 // SiteActiveResponse reports the site's active connector after the claim.

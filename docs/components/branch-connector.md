@@ -127,6 +127,7 @@ Once enrolled, the connector stores its identity in `/var/lib/opensase-branch`. 
 | `OPENSASE_CA_FILE` | *(unset)* | `-ca` | Optional custom root CA bundle file. |
 | `OPENSASE_NAME` | `branch-<hostname>` | `-name` | Device name registered in the Control Plane. |
 | `OPENSASE_ROUTED` | `false` | `-gateway-routed` | Set to `true` to disable gateway NAT. Any value other than `true` or `false` exits with an error. |
+| `OPENSASE_MAP` | *(unset)* | `-gateway-map` | Comma-separated `LAN=MAPPED` CIDRs for 1:1 `NETMAP` translation (e.g. `192.168.1.0/24=10.201.1.0/24`; [ADR-0051](../adr/0051-site-address-mapping.md)). Requires `OPENSASE_ROUTED=true`. |
 | `OPENSASE_STATE` | `/var/lib/opensase-branch` | `-state` | Persistent state directory for device keys and enrollment state. |
 | `OPENSASE_HEALTH_LISTEN` | `127.0.0.1:8080` | `-health-listen` | Address for the HTTP `/healthz` endpoint. |
 | `OPENSASE_KILL_SWITCH` | `true` | `-kill-switch` | Passed as `-kill-switch=<value>`. Keeps blocking LAN egress if the connector stops. |

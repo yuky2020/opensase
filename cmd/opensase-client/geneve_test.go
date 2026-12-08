@@ -505,7 +505,7 @@ func TestValidateGeneveFlags(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := parseGatewayFlags(tc.opts)
+			_, _, _, err := parseGatewayFlags(tc.opts)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("parseGatewayFlags() err = %v, wantErr = %v", err, tc.wantErr)
 			}

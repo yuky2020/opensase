@@ -31,7 +31,17 @@ var (
 	ErrInvalidSiteConnector = errors.New("store: invalid site connector")
 	// ErrSiteForbidden is returned when a device tries to claim active on a site it is not a connector of.
 	ErrSiteForbidden = errors.New("store: device is not a connector of this site")
+	// ErrInvalidSiteMapping is returned when a site subnet mapping is invalid.
+	ErrInvalidSiteMapping = errors.New("store: invalid site mapping")
+	// ErrSiteMappingMismatch is returned when a connector claims a site with mappings that differ from the site's.
+	ErrSiteMappingMismatch = errors.New("store: site mapping mismatch")
 )
+
+// SiteMapping translates one LAN subnet of a routed site to another prefix of the same size (ADR-0051).
+type SiteMapping struct {
+	Subnet   netip.Prefix
+	MappedTo netip.Prefix
+}
 
 // Site is a branch office site and its active/standby connector pair (ADR-0041).
 type Site struct {
@@ -39,6 +49,7 @@ type Site struct {
 	TenantID   string
 	Name       string
 	Subnets    []netip.Prefix
+	Mappings   []SiteMapping
 	Mode       string
 	Connectors []string
 	Active     string
@@ -46,6 +57,30 @@ type Site struct {
 	ActiveAt   time.Time
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+// Routes returns the site's subnets with each mapped subnet replaced by its MappedTo prefix.
+func (s Site) Routes() []netip.Prefix {
+	out := make([]netip.Prefix, len(s.Subnets))
+	if len(s.Mappings) == 0 {
+		for i, p := range s.Subnets {
+			out[i] = p.Masked()
+		}
+		return out
+	}
+	bySub := make(map[netip.Prefix]netip.Prefix, len(s.Mappings))
+	for _, m := range s.Mappings {
+		bySub[m.Subnet.Masked()] = m.MappedTo.Masked()
+	}
+	for i, p := range s.Subnets {
+		p = p.Masked()
+		if dst, ok := bySub[p]; ok {
+			out[i] = dst
+		} else {
+			out[i] = p
+		}
+	}
+	return out
 }
 
 // DeviceSession is the latest Edge session reported for a device.
@@ -73,6 +108,128 @@ func parsePrefixes(raw string) ([]netip.Prefix, error) {
 		out = append(out, p)
 	}
 	return out, nil
+}
+
+func formatMappings(ms []SiteMapping) string {
+	parts := make([]string, len(ms))
+	for i, m := range ms {
+		parts[i] = m.Subnet.String() + "=" + m.MappedTo.String()
+	}
+	return strings.Join(parts, ",")
+}
+
+func parseMappings(raw string) ([]SiteMapping, error) {
+	parts := splitCSV(raw)
+	if len(parts) == 0 {
+		return nil, nil
+	}
+	out := make([]SiteMapping, 0, len(parts))
+	for _, s := range parts {
+		lhs, rhs, ok := strings.Cut(s, "=")
+		if !ok {
+			return nil, fmt.Errorf("store: decode site mapping %q: missing '='", s)
+		}
+		sub, err := netip.ParsePrefix(lhs)
+		if err != nil {
+			return nil, fmt.Errorf("store: decode site mapping %q: %w", s, err)
+		}
+		dst, err := netip.ParsePrefix(rhs)
+		if err != nil {
+			return nil, fmt.Errorf("store: decode site mapping %q: %w", s, err)
+		}
+		out = append(out, SiteMapping{Subnet: sub.Masked(), MappedTo: dst.Masked()})
+	}
+	return out, nil
+}
+
+func validateSiteMappings(mode string, subnets []netip.Prefix, mappings []SiteMapping) ([]SiteMapping, error) {
+	if len(mappings) == 0 {
+		return nil, nil
+	}
+	if mode != api.SiteModeRouted {
+		return nil, fmt.Errorf("%w: only routed sites may have mappings", ErrInvalidSiteMapping)
+	}
+	subnetSet := make(map[netip.Prefix]bool, len(subnets))
+	for _, s := range subnets {
+		subnetSet[s] = true
+	}
+	seenSub := make(map[netip.Prefix]bool, len(mappings))
+	out := make([]SiteMapping, 0, len(mappings))
+	for _, m := range mappings {
+		if !m.Subnet.IsValid() || !m.MappedTo.IsValid() {
+			return nil, fmt.Errorf("%w: invalid prefix", ErrInvalidSiteMapping)
+		}
+		sub := m.Subnet.Masked()
+		dst := m.MappedTo.Masked()
+		if !subnetSet[sub] {
+			return nil, fmt.Errorf("%w: subnet %s is not in the site", ErrInvalidSiteMapping, sub)
+		}
+		if seenSub[sub] {
+			return nil, fmt.Errorf("%w: duplicate mapping for %s", ErrInvalidSiteMapping, sub)
+		}
+		seenSub[sub] = true
+		if sub.Addr().Is4() != dst.Addr().Is4() || dst.Addr().Is4In6() {
+			return nil, fmt.Errorf("%w: %s and %s have different address families", ErrInvalidSiteMapping, sub, dst)
+		}
+		if sub.Bits() != dst.Bits() {
+			return nil, fmt.Errorf("%w: %s and %s must have the same prefix length", ErrInvalidSiteMapping, sub, dst)
+		}
+		out = append(out, SiteMapping{Subnet: sub, MappedTo: dst})
+	}
+	for i := 0; i < len(out); i++ {
+		for j := i + 1; j < len(out); j++ {
+			if routesOverlap(out[i].MappedTo, out[j].MappedTo) {
+				return nil, fmt.Errorf("%w: mapped prefixes %s and %s overlap", ErrInvalidSiteMapping, out[i].MappedTo, out[j].MappedTo)
+			}
+		}
+	}
+	return out, nil
+}
+
+func prepareSite(site Site) ([]netip.Prefix, []SiteMapping, []netip.Prefix, error) {
+	if site.Mode != api.SiteModeNAT && site.Mode != api.SiteModeRouted {
+		return nil, nil, nil, fmt.Errorf("%w: mode must be nat or routed", ErrInvalidRoute)
+	}
+	subnets, err := normalizeAndCheckInternalOverlap(site.Subnets)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	mappings, err := validateSiteMappings(site.Mode, subnets, site.Mappings)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	rawRoutes := Site{Subnets: subnets, Mappings: mappings}.Routes()
+	routes, err := normalizeAndCheckInternalOverlap(rawRoutes)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if len(routes) != len(rawRoutes) {
+		return nil, nil, nil, fmt.Errorf("%w: mapped prefix overlaps another subnet of the site", ErrRouteOverlap)
+	}
+	return subnets, mappings, routes, nil
+}
+
+func mappingsEqual(a, b []SiteMapping) bool {
+	setA := make(map[SiteMapping]struct{}, len(a))
+	for _, m := range a {
+		setA[SiteMapping{Subnet: m.Subnet.Masked(), MappedTo: m.MappedTo.Masked()}] = struct{}{}
+	}
+	setB := make(map[SiteMapping]struct{}, len(b))
+	for _, m := range b {
+		if !m.Subnet.IsValid() || !m.MappedTo.IsValid() {
+			return false
+		}
+		setB[SiteMapping{Subnet: m.Subnet.Masked(), MappedTo: m.MappedTo.Masked()}] = struct{}{}
+	}
+	if len(setA) != len(setB) {
+		return false
+	}
+	for k := range setA {
+		if _, ok := setB[k]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func dedupeSorted(in []string) []string {
@@ -176,24 +333,24 @@ func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string
 		}
 	}
 
-	// Check other routed sites of the tenant.
-	srows, err := tx.QueryContext(ctx, `SELECT id, name, subnets FROM sites WHERE id != ? AND mode = ?`,
+	// Check other routed sites across all tenants.
+	srows, err := tx.QueryContext(ctx, `SELECT id, name, routes FROM sites WHERE id != ? AND mode = ?`,
 		excludeSiteID, api.SiteModeRouted)
 	if err != nil {
 		return mapErr(err)
 	}
 	var otherSites []struct {
-		id      string
-		name    string
-		subnets string
+		id     string
+		name   string
+		routes string
 	}
 	for srows.Next() {
 		var r struct {
-			id      string
-			name    string
-			subnets string
+			id     string
+			name   string
+			routes string
 		}
-		if err := srows.Scan(&r.id, &r.name, &r.subnets); err != nil {
+		if err := srows.Scan(&r.id, &r.name, &r.routes); err != nil {
 			_ = srows.Close()
 			return mapErr(err)
 		}
@@ -206,7 +363,7 @@ func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string
 	_ = srows.Close()
 
 	for _, os := range otherSites {
-		ps, err := parsePrefixes(os.subnets)
+		ps, err := parsePrefixes(os.routes)
 		if err != nil {
 			continue
 		}
@@ -226,10 +383,7 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 	if now.IsZero() {
 		now = time.Now()
 	}
-	if site.Mode != api.SiteModeNAT && site.Mode != api.SiteModeRouted {
-		return Site{}, fmt.Errorf("%w: mode must be nat or routed", ErrInvalidRoute)
-	}
-	norm, err := normalizeAndCheckInternalOverlap(site.Subnets)
+	norm, mappings, routes, err := prepareSite(site)
 	if err != nil {
 		return Site{}, err
 	}
@@ -242,14 +396,14 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 			return err
 		}
 		if site.Mode == api.SiteModeRouted {
-			if err := checkRoutedSiteOverlapTx(ctx, tx, "", conns, norm); err != nil {
+			if err := checkRoutedSiteOverlapTx(ctx, tx, "", conns, routes); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO sites(id, tenant_id, name, subnets, mode, active, epoch, active_at, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, '', 0, 0, ?, ?)`,
-			site.ID, site.TenantID, site.Name, formatPrefixes(norm), site.Mode, ts, ts); err != nil {
+			`INSERT INTO sites(id, tenant_id, name, subnets, mappings, routes, mode, active, epoch, active_at, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 0, ?, ?)`,
+			site.ID, site.TenantID, site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, ts, ts); err != nil {
 			return mapErr(err)
 		}
 		for _, devID := range conns {
@@ -263,6 +417,7 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 		return Site{}, err
 	}
 	site.Subnets = norm
+	site.Mappings = mappings
 	site.Connectors = conns
 	site.Active = ""
 	site.Epoch = 0
@@ -274,16 +429,21 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 
 func scanSiteRow(sc interface{ Scan(...any) error }) (Site, error) {
 	var st Site
-	var rawSubnets string
+	var rawSubnets, rawMappings string
 	var epoch, activeAt, createdAt, updatedAt int64
-	if err := sc.Scan(&st.ID, &st.TenantID, &st.Name, &rawSubnets, &st.Mode, &st.Active, &epoch, &activeAt, &createdAt, &updatedAt); err != nil {
+	if err := sc.Scan(&st.ID, &st.TenantID, &st.Name, &rawSubnets, &rawMappings, &st.Mode, &st.Active, &epoch, &activeAt, &createdAt, &updatedAt); err != nil {
 		return Site{}, err
 	}
 	ps, err := parsePrefixes(rawSubnets)
 	if err != nil {
 		return Site{}, err
 	}
+	ms, err := parseMappings(rawMappings)
+	if err != nil {
+		return Site{}, err
+	}
 	st.Subnets = ps
+	st.Mappings = ms
 	st.Epoch = uint64(epoch) //nolint:gosec // G115: epoch is non-negative
 	st.ActiveAt = timeFromUnix(activeAt)
 	st.CreatedAt = time.Unix(createdAt, 0).UTC()
@@ -291,7 +451,7 @@ func scanSiteRow(sc interface{ Scan(...any) error }) (Site, error) {
 	return st, nil
 }
 
-const siteCols = `id, tenant_id, name, subnets, mode, active, epoch, active_at, created_at, updated_at`
+const siteCols = `id, tenant_id, name, subnets, mappings, mode, active, epoch, active_at, created_at, updated_at`
 
 func (s *Store) siteConnectors(ctx context.Context, siteID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT device_id FROM site_connectors WHERE site_id = ? ORDER BY device_id`, siteID)
@@ -373,16 +533,13 @@ func (s *Store) ListSites(ctx context.Context, tenantID string) ([]Site, error) 
 	return sites, mapErr(crows.Err())
 }
 
-// UpdateSite atomically updates a site's name, subnets, mode and connector list.
+// UpdateSite atomically updates a site's name, subnets, mappings, mode and connector list.
 // If the previously active connector is removed from Connectors, Active is cleared.
 func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	if site.Mode != api.SiteModeNAT && site.Mode != api.SiteModeRouted {
-		return Site{}, fmt.Errorf("%w: mode must be nat or routed", ErrInvalidRoute)
-	}
-	norm, err := normalizeAndCheckInternalOverlap(site.Subnets)
+	norm, mappings, routes, err := prepareSite(site)
 	if err != nil {
 		return Site{}, err
 	}
@@ -399,7 +556,7 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			return err
 		}
 		if site.Mode == api.SiteModeRouted {
-			if err := checkRoutedSiteOverlapTx(ctx, tx, site.ID, conns, norm); err != nil {
+			if err := checkRoutedSiteOverlapTx(ctx, tx, site.ID, conns, routes); err != nil {
 				return err
 			}
 		}
@@ -410,9 +567,9 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			activeAt = 0
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE sites SET name = ?, subnets = ?, mode = ?, active = ?, active_at = ?, updated_at = ?
+			`UPDATE sites SET name = ?, subnets = ?, mappings = ?, routes = ?, mode = ?, active = ?, active_at = ?, updated_at = ?
 			 WHERE tenant_id = ? AND id = ?`,
-			site.Name, formatPrefixes(norm), site.Mode, active, activeAt, ts, site.TenantID, site.ID); err != nil {
+			site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, active, activeAt, ts, site.TenantID, site.ID); err != nil {
 			return mapErr(err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM site_connectors WHERE site_id = ?`, site.ID); err != nil {
@@ -428,6 +585,7 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			TenantID:   site.TenantID,
 			Name:       site.Name,
 			Subnets:    norm,
+			Mappings:   mappings,
 			Mode:       site.Mode,
 			Connectors: conns,
 			Active:     active,
@@ -467,13 +625,14 @@ func findSiteByRefTx(ctx context.Context, tx *txh, tenantID, ref string) (Site, 
 
 // ClaimSiteActive marks deviceID as the active connector of siteRef (matched by ID or name
 // in tenantID). It returns ErrSiteForbidden if the site does not exist in tenantID or
-// deviceID is not one of its connectors.
+// deviceID is not one of its connectors, and ErrSiteMappingMismatch if mappings differ from
+// the site's mappings (ADR-0051).
 //
 // Calling it when deviceID is already active is idempotent (changed = false). Switching away
 // from another active connector within antiFlap of the last change is refused when the
 // current active connector still has a live session in edge_sessions (within sessionTTL),
 // returning the unchanged site with changed = false.
-func (s *Store) ClaimSiteActive(ctx context.Context, tenantID, siteRef, deviceID string, now time.Time, antiFlap, sessionTTL time.Duration) (Site, bool, error) {
+func (s *Store) ClaimSiteActive(ctx context.Context, tenantID, siteRef, deviceID string, mappings []SiteMapping, now time.Time, antiFlap, sessionTTL time.Duration) (Site, bool, error) {
 	if now.IsZero() {
 		now = time.Now()
 	}
@@ -494,6 +653,9 @@ func (s *Store) ClaimSiteActive(ctx context.Context, tenantID, siteRef, deviceID
 		}
 		if err != nil {
 			return mapErr(err)
+		}
+		if !mappingsEqual(st.Mappings, mappings) {
+			return ErrSiteMappingMismatch
 		}
 		if st.Active == deviceID {
 			out = st
@@ -534,10 +696,10 @@ func (s *Store) ClaimSiteActive(ctx context.Context, tenantID, siteRef, deviceID
 	return out, changed, nil
 }
 
-// ActiveRoutedSiteRoutes returns the authorised subnets of every routed site with a
+// ActiveRoutedSiteRoutes returns the authorised routes of every routed site with a
 // non-revoked active connector, grouped by active device ID.
 func (s *Store) ActiveRoutedSiteRoutes(ctx context.Context) (map[string][]netip.Prefix, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.active, s.subnets
+	rows, err := s.db.QueryContext(ctx, `SELECT s.active, s.routes
 		FROM sites s
 		JOIN devices d ON d.id = s.active
 		WHERE s.mode = ? AND s.active != '' AND d.revoked = 0
@@ -590,10 +752,10 @@ func joinSiteTx(ctx context.Context, tx *txh, tenantID, siteRef, deviceID string
 	return mapErr(err)
 }
 
-// routedSiteSubnetsTx returns the subnets of every routed site that deviceID is not a
+// routedSiteSubnetsTx returns the routes of every routed site that deviceID is not a
 // connector of, keyed by site name, for the device route overlap check.
 func routedSiteSubnetsTx(ctx context.Context, tx *txh, deviceID string) (map[string][]netip.Prefix, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT name, subnets FROM sites WHERE mode = ?
+	rows, err := tx.QueryContext(ctx, `SELECT name, routes FROM sites WHERE mode = ?
 		AND id NOT IN (SELECT site_id FROM site_connectors WHERE device_id = ?)`, api.SiteModeRouted, deviceID)
 	if err != nil {
 		return nil, mapErr(err)

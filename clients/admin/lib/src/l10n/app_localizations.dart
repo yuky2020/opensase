@@ -4261,6 +4261,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Down'**
   String get edgeIpsDown;
+
+  /// Field label for optional mapped subnet of a routed site
+  ///
+  /// In en, this message translates to:
+  /// **'Mapped to (optional)'**
+  String get siteMapLabel;
+
+  /// Helper text explaining when to set a mapped subnet on a routed site
+  ///
+  /// In en, this message translates to:
+  /// **'Use when another site has the same LAN subnet: the network reaches this subnet on the mapped addresses.'**
+  String get siteMapHelp;
+
+  /// Validation error when a mapped subnet is invalid or has a different prefix length
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a subnet with the same prefix length'**
+  String get siteMapInvalid;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

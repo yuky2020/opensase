@@ -26,10 +26,12 @@ func (e *Engine) SetEnrollRequestHook(fn func(*api.EnrollRequest)) {
 
 // ClaimSiteActive tells the Control Plane that this Branch Connector became the VRRP master
 // of site (ID or name) and must hold the site's routes (POST /v1/site/active, mTLS). It
+// sends mappings when the connector translates LAN subnets with -gateway-map (ADR-0051);
+// the Control Plane refuses the claim with 409 when they differ from the site's. It
 // returns the site's state after the claim. When the Control Plane kept another connector
 // active (anti-flap window), it returns that state with an error. An error from a non-2xx
 // answer implements HTTPStatus() int. Go-only.
-func (e *Engine) ClaimSiteActive(ctx context.Context, site string) (api.SiteActiveResponse, error) {
+func (e *Engine) ClaimSiteActive(ctx context.Context, site string, mappings ...api.SiteMapping) (api.SiteActiveResponse, error) {
 	id := e.en.Load()
 	if id == nil {
 		return api.SiteActiveResponse{}, errors.New("mobile: not enrolled")
@@ -40,7 +42,7 @@ func (e *Engine) ClaimSiteActive(ctx context.Context, site string) (api.SiteActi
 	}
 	var resp api.SiteActiveResponse
 	if _, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/site/active"), nil,
-		&api.SiteActiveRequest{SiteID: site}, &resp); err != nil {
+		&api.SiteActiveRequest{SiteID: site, Mappings: mappings}, &resp); err != nil {
 		return api.SiteActiveResponse{}, fmt.Errorf("mobile: claim site: %w", err)
 	}
 	if resp.Active != id.resp.DeviceID {

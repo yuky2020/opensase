@@ -2244,4 +2244,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get edgeIpsDown => 'Down';
+
+  @override
+  String get siteMapLabel => 'Mapped to (optional)';
+
+  @override
+  String get siteMapHelp =>
+      'Use when another site has the same LAN subnet: the network reaches this subnet on the mapped addresses.';
+
+  @override
+  String get siteMapInvalid => 'Enter a subnet with the same prefix length';
 }

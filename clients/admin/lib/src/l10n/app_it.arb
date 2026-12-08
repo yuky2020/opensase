@@ -694,5 +694,8 @@
   "ipsSeverityLow": "Bassa",
   "ipsSeverityLevel": "Gravità {level}",
   "edgeIpsUp": "Attivo",
-  "edgeIpsDown": "Non attivo"
+  "edgeIpsDown": "Non attivo",
+  "siteMapLabel": "Mappato su (opzionale)",
+  "siteMapHelp": "Usalo quando un'altra sede ha la stessa subnet LAN: la rete raggiunge questa subnet sugli indirizzi mappati.",
+  "siteMapInvalid": "Inserisci una subnet con la stessa lunghezza di prefisso"
 }

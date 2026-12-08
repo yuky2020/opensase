@@ -22,6 +22,12 @@ case "$routed" in
         ;;
 esac
 
+gateway_map="${OPENSASE_MAP:-}"
+if [ -n "$gateway_map" ] && [ "$routed" != "true" ]; then
+    echo "error: OPENSASE_MAP requires OPENSASE_ROUTED=true" >&2
+    exit 2
+fi
+
 kill_switch="${OPENSASE_KILL_SWITCH:-true}"
 case "$kill_switch" in
     true|false) ;;
@@ -190,11 +196,14 @@ case "$subnets" in
         ;;
 esac
 
-printf 'opensase-branch: control=%s subnets=%s routed=%s name=%s state=%s site=%s vrrp=%s\n' \
-    "$control_url" "$subnets" "$routed" "$name" "$state_dir" "${site:-none}" "${vrrp_vip:-off}"
+printf 'opensase-branch: control=%s subnets=%s routed=%s name=%s state=%s site=%s vrrp=%s map=%s\n' \
+    "$control_url" "$subnets" "$routed" "$name" "$state_dir" "${site:-none}" "${vrrp_vip:-off}" "${gateway_map:-none}"
 
 if [ "$routed" = "true" ]; then
     set -- -gateway-routed "$@"
+fi
+if [ -n "$gateway_map" ]; then
+    set -- -gateway-map "$gateway_map" "$@"
 fi
 if [ -n "$ca_file" ]; then
     set -- -ca "$ca_file" "$@"

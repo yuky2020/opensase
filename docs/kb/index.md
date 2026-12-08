@@ -59,6 +59,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to publish a UDP app](publish-a-udp-app.md)
 - [How to connect a server subnet with the Workload Gateway](connect-a-workload-subnet.md)
 - [How to connect a branch office](connect-a-branch-office.md)
+- [How to connect sites with the same subnet](connect-sites-with-the-same-subnet.md)
 - [How to run a Branch Connector HA pair](run-a-branch-ha-pair.md)
 - [How to use dedicated egress addresses](use-dedicated-egress-addresses.md)
 

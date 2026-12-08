@@ -18,6 +18,7 @@ func gatewaySupported() bool {
 type gatewayConfig struct {
 	name          string
 	gwCIDRs       []netip.Prefix
+	gwMaps        []gatewayMapping
 	gnvCIDRs      []netip.Prefix
 	dns           []string
 	geneveListen  string

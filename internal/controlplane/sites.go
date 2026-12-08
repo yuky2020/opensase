@@ -27,6 +27,28 @@ const (
 	siteAntiFlap = 5 * time.Second
 )
 
+func parseSiteMappings(raw []api.SiteMapping) ([]store.SiteMapping, string) {
+	if len(raw) > maxSiteSubnets {
+		return nil, "mappings must list at most 32 entries"
+	}
+	if len(raw) == 0 {
+		return nil, ""
+	}
+	out := make([]store.SiteMapping, 0, len(raw))
+	for _, m := range raw {
+		sub, err := netip.ParsePrefix(strings.TrimSpace(m.Subnet))
+		if err != nil {
+			return nil, "invalid mapping subnet: " + err.Error()
+		}
+		dst, err := netip.ParsePrefix(strings.TrimSpace(m.MappedTo))
+		if err != nil {
+			return nil, "invalid mapping target: " + err.Error()
+		}
+		out = append(out, store.SiteMapping{Subnet: sub.Masked(), MappedTo: dst.Masked()})
+	}
+	return out, ""
+}
+
 // siteFromRequest validates the writable fields of a site.
 func siteFromRequest(req api.Site) (store.Site, string) {
 	name := strings.TrimSpace(req.Name)
@@ -47,10 +69,14 @@ func siteFromRequest(req api.Site) (store.Site, string) {
 		}
 		subnets = append(subnets, p.Masked())
 	}
+	mappings, msg := parseSiteMappings(req.Mappings)
+	if msg != "" {
+		return store.Site{}, msg
+	}
 	if len(req.Connectors) > api.MaxSiteConnectors {
 		return store.Site{}, "a site has at most 2 connectors"
 	}
-	return store.Site{Name: name, Mode: req.Mode, Subnets: subnets, Connectors: req.Connectors}, ""
+	return store.Site{Name: name, Mode: req.Mode, Subnets: subnets, Mappings: mappings, Connectors: req.Connectors}, ""
 }
 
 // writeSiteStoreErr maps store errors of site writes to HTTP answers; it reports false for
@@ -63,7 +89,9 @@ func writeSiteStoreErr(w http.ResponseWriter, err error) bool {
 		writeErr(w, http.StatusConflict, "a site with this name exists")
 	case errors.Is(err, store.ErrRouteOverlap), errors.Is(err, store.ErrDeviceInOtherSite), errors.Is(err, store.ErrSiteFull):
 		writeErr(w, http.StatusConflict, err.Error())
-	case errors.Is(err, store.ErrInvalidRoute), errors.Is(err, store.ErrInvalidSiteConnector):
+	case errors.Is(err, store.ErrSiteMappingMismatch):
+		writeErr(w, http.StatusConflict, "connector mappings differ from the site")
+	case errors.Is(err, store.ErrInvalidRoute), errors.Is(err, store.ErrInvalidSiteConnector), errors.Is(err, store.ErrInvalidSiteMapping):
 		writeErr(w, http.StatusBadRequest, err.Error())
 	default:
 		return false
@@ -80,6 +108,12 @@ func (s *Server) siteView(ctx context.Context, st store.Site) (api.Site, error) 
 	}
 	for _, p := range st.Subnets {
 		out.Subnets = append(out.Subnets, p.String())
+	}
+	if len(st.Mappings) > 0 {
+		out.Mappings = make([]api.SiteMapping, 0, len(st.Mappings))
+		for _, m := range st.Mappings {
+			out.Mappings = append(out.Mappings, api.SiteMapping{Subnet: m.Subnet.String(), MappedTo: m.MappedTo.String()})
+		}
 	}
 	if len(st.Connectors) == 0 {
 		return out, nil
@@ -240,13 +274,20 @@ func (s *Server) handleSiteActive(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "siteId is required")
 		return
 	}
-	st, changed, err := s.cfg.Store.ClaimSiteActive(r.Context(), p.device.TenantID, req.SiteID, p.device.ID, s.now(), siteAntiFlap, edgeSessionTTL)
+	mappings, msg := parseSiteMappings(req.Mappings)
+	if msg != "" {
+		writeErr(w, http.StatusBadRequest, msg)
+		return
+	}
+	st, changed, err := s.cfg.Store.ClaimSiteActive(r.Context(), p.device.TenantID, req.SiteID, p.device.ID, mappings, s.now(), siteAntiFlap, edgeSessionTTL)
 	if errors.Is(err, store.ErrSiteForbidden) {
 		writeErr(w, http.StatusForbidden, "not a connector of this site")
 		return
 	}
 	if err != nil {
-		s.internalErr(w, r, "claim site", err)
+		if !writeSiteStoreErr(w, err) {
+			s.internalErr(w, r, "claim site", err)
+		}
 		return
 	}
 	if changed {

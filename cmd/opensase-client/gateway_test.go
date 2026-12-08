@@ -51,6 +51,118 @@ func TestParseGatewayCIDRs(t *testing.T) {
 	}
 }
 
+func TestParseGatewayMap(t *testing.T) {
+	gw := []netip.Prefix{
+		netip.MustParsePrefix("192.168.1.0/24"),
+		netip.MustParsePrefix("10.30.0.0/24"),
+		netip.MustParsePrefix("10.31.0.0/16"),
+		netip.MustParsePrefix("fd00:1::/64"),
+		netip.MustParsePrefix("fd00:2::/120"),
+	}
+	tests := []struct {
+		name    string
+		in      string
+		want    []string
+		wantErr bool
+	}{
+		{
+			name: "single ipv4",
+			in:   "192.168.1.0/24=10.201.1.0/24",
+			want: []string{"192.168.1.0/24=10.201.1.0/24"},
+		},
+		{
+			name: "trims spaces and masks host bits",
+			in:   " 192.168.1.7/24 = 10.201.1.9/24 ",
+			want: []string{"192.168.1.0/24=10.201.1.0/24"},
+		},
+		{
+			name: "multiple ipv4 and ipv6",
+			in:   "192.168.1.0/24=10.201.1.0/24, fd00:1::/64=fd00:201::/64",
+			want: []string{"192.168.1.0/24=10.201.1.0/24", "fd00:1::/64=fd00:201::/64"},
+		},
+		{name: "empty", in: "", wantErr: true},
+		{name: "missing equals", in: "192.168.1.0/24", wantErr: true},
+		{name: "bad lan cidr", in: "192.168.1.0=10.201.1.0/24", wantErr: true},
+		{name: "bad mapped cidr", in: "192.168.1.0/24=10.201.1.0", wantErr: true},
+		{name: "lan not in gateway", in: "172.16.0.0/24=10.201.1.0/24", wantErr: true},
+		{name: "lan subset of gateway not exact", in: "192.168.1.0/25=10.201.1.0/25", wantErr: true},
+		{name: "different prefix length", in: "192.168.1.0/24=10.201.1.0/25", wantErr: true},
+		{name: "different family", in: "192.168.1.0/24=fd00:201::/24", wantErr: true},
+		{name: "duplicate lan", in: "192.168.1.0/24=10.201.1.0/24,192.168.1.0/24=10.202.1.0/24", wantErr: true},
+		{name: "mapped equals lan", in: "192.168.1.0/24=192.168.1.0/24", wantErr: true},
+		{name: "mapped overlaps other gateway cidr", in: "192.168.1.0/24=10.30.0.0/24", wantErr: true},
+		{name: "mapped overlaps larger gateway cidr", in: "192.168.1.0/24=10.31.5.0/24", wantErr: true},
+		{name: "duplicate mapped cidr", in: "192.168.1.0/24=10.201.1.0/24,10.30.0.0/24=10.201.1.0/24", wantErr: true},
+		{name: "overlapping mapped cidrs", in: "192.168.1.0/24=10.201.1.0/24,10.31.0.0/16=10.201.0.0/16", wantErr: true},
+		{name: "ipv6 mapped link-local", in: "fd00:1::/64=fe80::/64", wantErr: true},
+		{name: "ipv6 mapped reserved tunnel", in: "fd00:1::/64=fd7a:5a5e::/64", wantErr: true},
+		{name: "ipv4-mapped ipv6", in: "fd00:2::/120=::ffff:10.201.1.0/120", wantErr: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := parseGatewayMap(tc.in, gw)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("%q: err = %v, wantErr %v", tc.in, err, tc.wantErr)
+			}
+			var s []string
+			for _, m := range got {
+				s = append(s, m.subnet.String()+"="+m.mappedTo.String())
+			}
+			if !slices.Equal(s, tc.want) {
+				t.Errorf("%q: got %v, want %v", tc.in, s, tc.want)
+			}
+		})
+	}
+}
+
+func TestParseGatewayFlagsMap(t *testing.T) {
+	if !gatewaySupported() {
+		t.Skip("gateway mode is Linux only")
+	}
+	tests := []struct {
+		name    string
+		o       options
+		wantErr string
+	}{
+		{
+			name: "valid map with routed gateway",
+			o:    options{gateway: "192.168.1.0/24", gatewayRouted: true, gatewayMap: "192.168.1.0/24=10.201.1.0/24"},
+		},
+		{
+			name:    "map without routed",
+			o:       options{gateway: "192.168.1.0/24", gatewayMap: "192.168.1.0/24=10.201.1.0/24"},
+			wantErr: "-gateway-map requires -gateway-routed",
+		},
+		{
+			name:    "map without gateway or routed",
+			o:       options{gatewayMap: "192.168.1.0/24=10.201.1.0/24"},
+			wantErr: "-gateway-map requires -gateway-routed",
+		},
+		{
+			name:    "map lan outside gateway",
+			o:       options{gateway: "10.30.0.0/24", gatewayRouted: true, gatewayMap: "192.168.1.0/24=10.201.1.0/24"},
+			wantErr: "not in -gateway",
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, maps, err := parseGatewayFlags(tc.o)
+			if tc.wantErr == "" {
+				if err != nil {
+					t.Fatalf("err = %v", err)
+				}
+				if len(maps) != 1 || maps[0].subnet.String() != "192.168.1.0/24" || maps[0].mappedTo.String() != "10.201.1.0/24" {
+					t.Fatalf("maps = %+v", maps)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("err = %v, want %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 // fakeIPT records iptables calls; -C (check) fails so jumps are inserted.
 func fakeIPT(t *testing.T, failOn string) *[]string {
 	t.Helper()
@@ -85,7 +197,7 @@ func TestSetupGatewayRulesAndKillSwitch(t *testing.T) {
 	calls := fakeIPT(t, "")
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	cidrs := []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24")}
-	cleanup, err := setupGateway(context.Background(), "osase0", cidrs, netip.MustParseAddr("100.64.0.1"), log, false, "", nil)
+	cleanup, err := setupGateway(context.Background(), "osase0", cidrs, netip.MustParseAddr("100.64.0.1"), log, false, nil, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +248,7 @@ func TestSetupGatewayGeneveRoutes(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	gwCIDRs := []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24"), netip.MustParsePrefix("10.31.0.0/24")}
 	gnvCIDRs := []netip.Prefix{netip.MustParsePrefix("10.31.0.0/24")}
-	cleanup, err := setupGateway(context.Background(), "osase0", gwCIDRs, netip.MustParseAddr("100.64.0.1"), log, false, "osase-gnv", gnvCIDRs)
+	cleanup, err := setupGateway(context.Background(), "osase0", gwCIDRs, netip.MustParseAddr("100.64.0.1"), log, false, nil, "osase-gnv", gnvCIDRs)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +267,7 @@ func TestSetupGatewayGeneveRoutes(t *testing.T) {
 
 func TestSetupGatewayFailureKeepsForwardingOff(t *testing.T) {
 	calls := fakeIPT(t, "MASQUERADE")
-	_, err := setupGateway(context.Background(), "osase0", []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24")}, netip.MustParseAddr("100.64.0.1"), slog.New(slog.NewTextHandler(io.Discard, nil)), false, "", nil)
+	_, err := setupGateway(context.Background(), "osase0", []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24")}, netip.MustParseAddr("100.64.0.1"), slog.New(slog.NewTextHandler(io.Discard, nil)), false, nil, "", nil)
 	if err == nil {
 		t.Fatal("want error")
 	}
@@ -168,24 +280,40 @@ func TestGatewayRules(t *testing.T) {
 	tun := "osase0"
 	cidrs := []netip.Prefix{netip.MustParsePrefix("10.30.0.0/24"), netip.MustParsePrefix("192.168.1.0/24")}
 	dns := netip.MustParseAddr("100.64.0.1")
+	maps := []gatewayMapping{
+		{subnet: netip.MustParsePrefix("192.168.1.0/24"), mappedTo: netip.MustParsePrefix("10.201.1.0/24")},
+	}
 
 	tests := []struct {
 		name          string
 		routed        bool
+		mappings      []gatewayMapping
 		wantMasqCount int
+		wantExactMaps [][]string
 	}{
-		{"standard nat mode has masquerade", false, 2},
-		{"routed mode omits masquerade", true, 0},
+		{"standard nat mode has masquerade", false, nil, 2, nil},
+		{"routed mode omits masquerade", true, nil, 0, nil},
+		{
+			name:          "routed mode with address mapping",
+			routed:        true,
+			mappings:      maps,
+			wantMasqCount: 0,
+			wantExactMaps: [][]string{
+				{"nat", "OSASE_GW_MAP", "-i", "osase0", "-d", "10.201.1.0/24", "-j", "NETMAP", "--to", "192.168.1.0/24"},
+				{"nat", "OSASE_GW_SMAP", "-o", "osase0", "-s", "192.168.1.0/24", "-j", "NETMAP", "--to", "10.201.1.0/24"},
+			},
+		},
 	}
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rules := gatewayRules(tun, cidrs, dns, tc.routed)
+			rules := gatewayRules(tun, cidrs, dns, tc.routed, tc.mappings)
 			masqCount := 0
 			hasForwardAccept := false
 			hasForwardDrop := false
 			hasDNAT := false
 			hasMSS := false
+			var gotMaps [][]string
 
 			for _, r := range rules {
 				line := strings.Join(r, " ")
@@ -198,11 +326,17 @@ func TestGatewayRules(t *testing.T) {
 				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "DROP") {
 					hasForwardDrop = true
 				}
+				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "10.201.1.0/24") {
+					t.Errorf("filter rule must use LAN subnet, not mapped subnet: %s", line)
+				}
 				if strings.Contains(line, "OSASE_GW_DNS") && strings.Contains(line, "DNAT") {
 					hasDNAT = true
 				}
 				if strings.Contains(line, "OSASE_GW_MSS") && strings.Contains(line, "TCPMSS") {
 					hasMSS = true
+				}
+				if r[1] == "OSASE_GW_MAP" || r[1] == "OSASE_GW_SMAP" {
+					gotMaps = append(gotMaps, r)
 				}
 			}
 
@@ -221,6 +355,14 @@ func TestGatewayRules(t *testing.T) {
 			if !hasMSS {
 				t.Error("missing mss clamping rules")
 			}
+			if len(gotMaps) != len(tc.wantExactMaps) {
+				t.Fatalf("NETMAP rules = %v, want %v", gotMaps, tc.wantExactMaps)
+			}
+			for i := range tc.wantExactMaps {
+				if !slices.Equal(gotMaps[i], tc.wantExactMaps[i]) {
+					t.Errorf("NETMAP rule %d = %v, want %v", i, gotMaps[i], tc.wantExactMaps[i])
+				}
+			}
 		})
 	}
 }
@@ -235,15 +377,23 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 	dns4 := netip.MustParseAddr("100.64.0.1")
 	dns6 := netip.MustParseAddr("fd7a:5a5e::1")
 
+	mixedMaps := []gatewayMapping{
+		{subnet: netip.MustParsePrefix("10.30.0.0/24"), mappedTo: netip.MustParsePrefix("10.201.0.0/24")},
+		{subnet: netip.MustParsePrefix("fd00:1::/64"), mappedTo: netip.MustParsePrefix("fd00:201::/64")},
+	}
+
 	tests := []struct {
 		name           string
 		dns6           netip.Addr
 		routed         bool
+		mappings       []gatewayMapping
 		wantMasq4      int
 		wantMasq6      int
 		wantDNS6DNAT   int
 		wantDNS6Drop   int
 		wantDNS6Target string
+		wantMaps4      [][]string
+		wantMaps6      [][]string
 	}{
 		{
 			name:           "nat mode with ipv6 dns",
@@ -264,6 +414,25 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 			wantDNS6DNAT:   4,
 			wantDNS6Drop:   0,
 			wantDNS6Target: "[fd7a:5a5e::1]:53",
+		},
+		{
+			name:           "routed mode with ipv4 and ipv6 mappings",
+			dns6:           dns6,
+			routed:         true,
+			mappings:       mixedMaps,
+			wantMasq4:      0,
+			wantMasq6:      0,
+			wantDNS6DNAT:   4,
+			wantDNS6Drop:   0,
+			wantDNS6Target: "[fd7a:5a5e::1]:53",
+			wantMaps4: [][]string{
+				{"nat", "OSASE_GW_MAP", "-i", "osase0", "-d", "10.201.0.0/24", "-j", "NETMAP", "--to", "10.30.0.0/24"},
+				{"nat", "OSASE_GW_SMAP", "-o", "osase0", "-s", "10.30.0.0/24", "-j", "NETMAP", "--to", "10.201.0.0/24"},
+			},
+			wantMaps6: [][]string{
+				{"nat", "OSASE_GW_MAP", "-i", "osase0", "-d", "fd00:201::/64", "-j", "NETMAP", "--to", "fd00:1::/64"},
+				{"nat", "OSASE_GW_SMAP", "-o", "osase0", "-s", "fd00:1::/64", "-j", "NETMAP", "--to", "fd00:201::/64"},
+			},
 		},
 		{
 			name:         "nat mode without ipv6 dns drops port 53",
@@ -287,8 +456,9 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rules4 := gatewayRules(tun, mixed, dns4, tc.routed)
+			rules4 := gatewayRules(tun, mixed, dns4, tc.routed, tc.mappings)
 			var lines4 []string
+			var gotMaps4 [][]string
 			masq4 := 0
 			for _, r := range rules4 {
 				line := strings.Join(r, " ")
@@ -299,22 +469,34 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 				if strings.Contains(line, "MASQUERADE") {
 					masq4++
 				}
+				if r[1] == "OSASE_GW_MAP" || r[1] == "OSASE_GW_SMAP" {
+					gotMaps4 = append(gotMaps4, r)
+				}
 			}
 			if masq4 != tc.wantMasq4 {
 				t.Errorf("IPv4 MASQUERADE count = %d, want %d", masq4, tc.wantMasq4)
+			}
+			if len(gotMaps4) != len(tc.wantMaps4) {
+				t.Fatalf("IPv4 NETMAP rules = %v, want %v", gotMaps4, tc.wantMaps4)
+			}
+			for i := range tc.wantMaps4 {
+				if !slices.Equal(gotMaps4[i], tc.wantMaps4[i]) {
+					t.Errorf("IPv4 NETMAP rule %d = %v, want %v", i, gotMaps4[i], tc.wantMaps4[i])
+				}
 			}
 			joined4 := strings.Join(lines4, "\n")
 			if !strings.Contains(joined4, "filter OSASE_GW_FWD -s 10.30.0.0/24 -o osase0 -j ACCEPT") {
 				t.Error("missing IPv4 forward accept")
 			}
 
-			rules6 := gatewayRules6(tun, mixed, tc.dns6, tc.routed)
+			rules6 := gatewayRules6(tun, mixed, tc.dns6, tc.routed, tc.mappings)
 			var lines6 []string
+			var gotMaps6 [][]string
 			masq6, dns6DNAT, dns6Drop := 0, 0, 0
 			for _, r := range rules6 {
 				line := strings.Join(r, " ")
 				lines6 = append(lines6, line)
-				if strings.Contains(line, "10.30.") {
+				if strings.Contains(line, "10.30.") || strings.Contains(line, "10.201.") {
 					t.Errorf("IPv6 rules leaked IPv4 subnet: %s", line)
 				}
 				if strings.Contains(line, "MASQUERADE") {
@@ -329,9 +511,20 @@ func TestGatewayRulesMixedIPv4AndIPv6(t *testing.T) {
 				if strings.Contains(line, "OSASE_GW_FWD") && strings.Contains(line, "--dport 53 -j DROP") {
 					dns6Drop++
 				}
+				if r[1] == "OSASE_GW_MAP" || r[1] == "OSASE_GW_SMAP" {
+					gotMaps6 = append(gotMaps6, r)
+				}
 			}
 			if masq6 != tc.wantMasq6 {
 				t.Errorf("IPv6 MASQUERADE count = %d, want %d", masq6, tc.wantMasq6)
+			}
+			if len(gotMaps6) != len(tc.wantMaps6) {
+				t.Fatalf("IPv6 NETMAP rules = %v, want %v", gotMaps6, tc.wantMaps6)
+			}
+			for i := range tc.wantMaps6 {
+				if !slices.Equal(gotMaps6[i], tc.wantMaps6[i]) {
+					t.Errorf("IPv6 NETMAP rule %d = %v, want %v", i, gotMaps6[i], tc.wantMaps6[i])
+				}
 			}
 			if dns6DNAT != tc.wantDNS6DNAT {
 				t.Errorf("IPv6 DNS DNAT count = %d, want %d", dns6DNAT, tc.wantDNS6DNAT)
@@ -430,7 +623,7 @@ func TestSetupGatewayForwardingAndCleanupIPv6(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			calls := fakeIPT(t, "")
 			log := slog.New(slog.NewTextHandler(io.Discard, nil))
-			cleanup, err := setupGateway(context.Background(), "osase0", tc.cidrs, netip.MustParseAddr("100.64.0.1"), log, false, "", nil, tc.dns6...)
+			cleanup, err := setupGateway(context.Background(), "osase0", tc.cidrs, netip.MustParseAddr("100.64.0.1"), log, false, nil, "", nil, tc.dns6...)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -511,7 +704,7 @@ func TestSetupGatewayGeneveRoutesIPv6(t *testing.T) {
 		netip.MustParsePrefix("10.31.0.0/24"),
 		netip.MustParsePrefix("fd00:1::/64"),
 	}
-	cleanup, err := setupGateway(context.Background(), "osase0", gwCIDRs, netip.MustParseAddr("100.64.0.1"), log, true, "osase-gnv", gwCIDRs, netip.MustParseAddr("fd7a:5a5e::1"))
+	cleanup, err := setupGateway(context.Background(), "osase0", gwCIDRs, netip.MustParseAddr("100.64.0.1"), log, true, nil, "osase-gnv", gwCIDRs, netip.MustParseAddr("fd7a:5a5e::1"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -529,5 +722,61 @@ func TestSetupGatewayGeneveRoutesIPv6(t *testing.T) {
 	}
 	if !slices.Equal(route6Calls, []string{"del fd00:1::/64 dev osase-gnv"}) {
 		t.Errorf("IPv6 GENEVE teardown routes = %v", route6Calls)
+	}
+}
+
+func TestSetupGatewayMappingsAndChainOrder(t *testing.T) {
+	calls := fakeIPT(t, "")
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	cidrs := []netip.Prefix{
+		netip.MustParsePrefix("192.168.1.0/24"),
+		netip.MustParsePrefix("fd00:1::/64"),
+	}
+	maps := []gatewayMapping{
+		{subnet: netip.MustParsePrefix("192.168.1.0/24"), mappedTo: netip.MustParsePrefix("10.201.1.0/24")},
+		{subnet: netip.MustParsePrefix("fd00:1::/64"), mappedTo: netip.MustParsePrefix("fd00:201::/64")},
+	}
+	cleanup, err := setupGateway(context.Background(), "osase0", cidrs, netip.MustParseAddr("100.64.0.1"), log, true, maps, "", nil, netip.MustParseAddr("fd7a:5a5e::1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(*calls, "\n")
+	for _, want := range []string{
+		"-t nat -I POSTROUTING 1 -j OSASE_GW_SMAP",
+		"-t nat -I PREROUTING 1 -j OSASE_GW_MAP",
+		"-t nat -A OSASE_GW_MAP -i osase0 -d 10.201.1.0/24 -j NETMAP --to 192.168.1.0/24",
+		"-t nat -A OSASE_GW_SMAP -o osase0 -s 192.168.1.0/24 -j NETMAP --to 10.201.1.0/24",
+		"ip6tables -t nat -I POSTROUTING 1 -j OSASE_GW_SMAP",
+		"ip6tables -t nat -I PREROUTING 1 -j OSASE_GW_MAP",
+		"ip6tables -t nat -A OSASE_GW_MAP -i osase0 -d fd00:201::/64 -j NETMAP --to fd00:1::/64",
+		"ip6tables -t nat -A OSASE_GW_SMAP -o osase0 -s fd00:1::/64 -j NETMAP --to fd00:201::/64",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	// Because installGatewayChains inserts at position 1, OSASE_GW_MAP must be inserted
+	// after OSASE_GW_DNS (and OSASE_GW_SMAP after OSASE_GW_NAT) so the map chains run first.
+	for _, prefix := range []string{"", "ip6tables "} {
+		if strings.Index(all, prefix+"-t nat -I PREROUTING 1 -j OSASE_GW_DNS") > strings.Index(all, prefix+"-t nat -I PREROUTING 1 -j OSASE_GW_MAP") {
+			t.Errorf("%sOSASE_GW_MAP will not run before OSASE_GW_DNS", prefix)
+		}
+		if strings.Index(all, prefix+"-t nat -I POSTROUTING 1 -j OSASE_GW_NAT") > strings.Index(all, prefix+"-t nat -I POSTROUTING 1 -j OSASE_GW_SMAP") {
+			t.Errorf("%sOSASE_GW_SMAP will not run before OSASE_GW_NAT", prefix)
+		}
+	}
+
+	*calls = nil
+	cleanup()
+	all = strings.Join(*calls, "\n")
+	for _, want := range []string{
+		"-t nat -X OSASE_GW_MAP",
+		"-t nat -X OSASE_GW_SMAP",
+		"ip6tables -t nat -X OSASE_GW_MAP",
+		"ip6tables -t nat -X OSASE_GW_SMAP",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("teardown missing %q", want)
+		}
 	}
 }

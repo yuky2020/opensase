@@ -135,6 +135,7 @@ nav:
           - "Publish a UDP app": kb/publish-a-udp-app.md
           - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
           - "Connect a branch office": kb/connect-a-branch-office.md
+          - "Connect sites with the same subnet": kb/connect-sites-with-the-same-subnet.md
           - "Run a Branch Connector HA pair": kb/run-a-branch-ha-pair.md
           - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
       - "Logs, privacy and monitoring":

@@ -45,7 +45,7 @@ const envProvisioningKey = "OPENSASE_PROVISIONING_KEY"
 
 type options struct {
 	state, control, key, keyFile, name, ca, network, tunName string
-	gateway                                                  string
+	gateway, gatewayMap                                      string
 	geneveListen, geneveCIDRs, healthListen                  string
 	site                                                     string
 	enroll, routes, verbose, renewNow                        bool
@@ -82,6 +82,7 @@ func main() {
 	flag.BoolVar(&o.killSwitch, "kill-switch", true, "enable the OS kill switch when permitted by tenant policy (set -kill-switch=false in container environments without nftables)")
 	flag.StringVar(&o.gateway, "gateway", "", "Workload Gateway mode (ADR-0015): comma-separated IPv4 subnets whose traffic is forwarded into the tunnel (implies -routes; needs iptables and the net.ipv4.ip_forward sysctl)")
 	flag.BoolVar(&o.gatewayRouted, "gateway-routed", false, "routed mode (per-workload identity): do not masquerade gateway subnets; requires -gateway")
+	flag.StringVar(&o.gatewayMap, "gateway-map", "", "routed address mapping (ADR-0051): comma-separated LAN=MAPPED CIDRs, e.g. 192.168.1.0/24=10.201.1.0/24 (requires -gateway-routed)")
 	flag.StringVar(&o.geneveListen, "geneve-listen", "", "GENEVE ingress listen address, e.g. :6081 (requires -gateway)")
 	flag.StringVar(&o.geneveCIDRs, "geneve-cidrs", "", "GENEVE ingress subnets, comma-separated IPv4 prefixes (requires -geneve-listen; must be within -gateway)")
 	flag.StringVar(&o.healthListen, "health-listen", "", "HTTP health check listen address, e.g. :8080 (requires -gateway)")
@@ -144,49 +145,57 @@ func (p stubPlatform) OnEvent(kind, payload string) {
 	fmt.Printf("{\"event\":%q,\"payload\":%s}\n", kind, payload)
 }
 
-func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Prefix, err error) {
-	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.geneveCIDRs != "" || o.healthListen != "" || o.site != "" || o.siteClaim) {
-		return nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed, -site) is only supported on Linux")
+func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Prefix, gwMaps []gatewayMapping, err error) {
+	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.gatewayMap != "" || o.geneveCIDRs != "" || o.healthListen != "" || o.site != "" || o.siteClaim) {
+		return nil, nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed, -gateway-map, -site) is only supported on Linux")
 	}
 	if o.gatewayRouted && o.gateway == "" {
-		return nil, nil, errors.New("-gateway-routed requires -gateway")
+		return nil, nil, nil, errors.New("-gateway-routed requires -gateway")
+	}
+	if o.gatewayMap != "" && !o.gatewayRouted {
+		return nil, nil, nil, errors.New("-gateway-map requires -gateway-routed")
 	}
 	if o.site != "" && o.gateway == "" {
-		return nil, nil, errors.New("-site requires -gateway")
+		return nil, nil, nil, errors.New("-site requires -gateway")
 	}
 	if o.siteClaim && o.site == "" {
-		return nil, nil, errors.New("-site-claim requires -site")
+		return nil, nil, nil, errors.New("-site-claim requires -site")
 	}
 	if o.geneveListen != "" && o.gateway == "" {
-		return nil, nil, errors.New("-geneve-listen requires -gateway")
+		return nil, nil, nil, errors.New("-geneve-listen requires -gateway")
 	}
 	if o.healthListen != "" && o.gateway == "" {
-		return nil, nil, errors.New("-health-listen requires -gateway")
+		return nil, nil, nil, errors.New("-health-listen requires -gateway")
 	}
 	if o.geneveListen != "" && o.geneveCIDRs == "" {
-		return nil, nil, errors.New("-geneve-listen requires -geneve-cidrs")
+		return nil, nil, nil, errors.New("-geneve-listen requires -geneve-cidrs")
 	}
 	if o.geneveCIDRs != "" && o.geneveListen == "" {
-		return nil, nil, errors.New("-geneve-cidrs requires -geneve-listen")
+		return nil, nil, nil, errors.New("-geneve-cidrs requires -geneve-listen")
 	}
 	if o.gateway != "" {
 		if gwCIDRs, err = parseGatewayCIDRs(o.gateway); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
+		}
+	}
+	if o.gatewayMap != "" {
+		if gwMaps, err = parseGatewayMap(o.gatewayMap, gwCIDRs); err != nil {
+			return nil, nil, nil, err
 		}
 	}
 	if o.geneveCIDRs != "" {
 		if gnvCIDRs, err = parseGatewayCIDRs(o.geneveCIDRs); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if err := validateGeneveCIDRs(gwCIDRs, gnvCIDRs); err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 	}
-	return gwCIDRs, gnvCIDRs, nil
+	return gwCIDRs, gnvCIDRs, gwMaps, nil
 }
 
 func run(o options, log *slog.Logger) error {
-	gwCIDRs, gnvCIDRs, err := parseGatewayFlags(o)
+	gwCIDRs, gnvCIDRs, gwMaps, err := parseGatewayFlags(o)
 	if err != nil {
 		return err
 	}
@@ -226,7 +235,7 @@ func run(o options, log *slog.Logger) error {
 			log.Info("already enrolled: -site is used only at enrolment; change site connectors with opensasectl site set", "site", site)
 		}
 	}
-	if err := writeSiteClaim(o.state, siteClaimValue(o)); err != nil {
+	if err := writeSiteClaim(o.state, siteClaimValue(o), toAPISiteMappings(gwMaps)); err != nil {
 		return fmt.Errorf("site claim: %w", err)
 	}
 
@@ -319,6 +328,7 @@ func run(o options, log *slog.Logger) error {
 		cleanup, err := setupGatewayPlatform(ctx, gatewayConfig{
 			name:          name,
 			gwCIDRs:       gwCIDRs,
+			gwMaps:        gwMaps,
 			gnvCIDRs:      gnvCIDRs,
 			dns:           tc.DNS,
 			geneveListen:  o.geneveListen,

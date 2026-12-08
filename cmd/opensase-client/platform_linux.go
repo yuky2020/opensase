@@ -18,6 +18,7 @@ func gatewaySupported() bool {
 type gatewayConfig struct {
 	name          string
 	gwCIDRs       []netip.Prefix
+	gwMaps        []gatewayMapping
 	gnvCIDRs      []netip.Prefix
 	dns           []string
 	geneveListen  string
@@ -48,7 +49,7 @@ func setupGatewayPlatform(ctx context.Context, cfg gatewayConfig, log *slog.Logg
 		gnvCloser = func() { _ = gnvIngress.Close() }
 		log.Info("geneve ingress active", "listen", cfg.geneveListen, "tun", geneveTUNName)
 	}
-	cleanup, err := setupGateway(ctx, cfg.name, cfg.gwCIDRs, dns, log, cfg.gatewayRouted, gnvDev, cfg.gnvCIDRs, dns6)
+	cleanup, err := setupGateway(ctx, cfg.name, cfg.gwCIDRs, dns, log, cfg.gatewayRouted, cfg.gwMaps, gnvDev, cfg.gnvCIDRs, dns6)
 	if err != nil {
 		if gnvCloser != nil {
 			gnvCloser()

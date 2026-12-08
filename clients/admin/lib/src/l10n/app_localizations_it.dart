@@ -2263,4 +2263,14 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get edgeIpsDown => 'Non attivo';
+
+  @override
+  String get siteMapLabel => 'Mappato su (opzionale)';
+
+  @override
+  String get siteMapHelp =>
+      'Usalo quando un\'altra sede ha la stessa subnet LAN: la rete raggiunge questa subnet sugli indirizzi mappati.';
+
+  @override
+  String get siteMapInvalid => 'Inserisci una subnet con la stessa lunghezza di prefisso';
 }

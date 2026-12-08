@@ -1153,3 +1153,58 @@ func (e *Engine) BypassHosts() []string {
 	}
 	return out
 }
+
+// SendKeepalives sends an immediate WireGuard keepalive to peers with a current keypair
+// so the Edge learns a new outer address after an uplink switch (ADR-0052). It is a no-op
+// when the tunnel is not running. Go-only (not exported by gomobile).
+func (e *Engine) SendKeepalives() {
+	if rs := e.running.Load(); rs != nil && rs.dev != nil {
+		rs.dev.SendKeepalivesToPeersWithCurrentKeypair()
+	}
+}
+
+// ProbeTarget returns the host:port of the current Edge's session URL for uplink probes
+// (ADR-0052), falling back to the first configured Edge's session URL and then to the
+// Control Plane URL. Go-only (not exported by gomobile).
+func (e *Engine) ProbeTarget() string {
+	if rs := e.running.Load(); rs != nil {
+		rs.sessMu.Lock()
+		var sessionURL string
+		if rs.sess != nil {
+			sessionURL = rs.sess.edge.SessionURL
+		}
+		rs.sessMu.Unlock()
+		if hp := urlHostPort(sessionURL); hp != "" {
+			return hp
+		}
+	}
+	id := e.en.Load()
+	if id == nil {
+		return ""
+	}
+	for _, ed := range id.edgeList() {
+		if hp := urlHostPort(ed.SessionURL); hp != "" {
+			return hp
+		}
+	}
+	return urlHostPort(id.resp.ControlURL)
+}
+
+func urlHostPort(raw string) string {
+	if raw == "" {
+		return ""
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Hostname() == "" {
+		return ""
+	}
+	port := u.Port()
+	if port == "" {
+		if u.Scheme == "http" {
+			port = "80"
+		} else {
+			port = "443"
+		}
+	}
+	return net.JoinHostPort(u.Hostname(), port)
+}

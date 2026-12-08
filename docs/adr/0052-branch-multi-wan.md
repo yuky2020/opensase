@@ -29,9 +29,13 @@ is cut off. Small offices often have a second line (fibre and LTE, or two provid
   WireGuard roams on authenticated packets, so the Edge learns the new outer address without
   a new session; flows inside the tunnel continue. Expected cut: under 10 seconds.
 - Edge choice stays as today (priority, then latency); it runs on the active uplink.
-- Visibility: `/healthz` reports the uplinks and the active one; the site status in the
-  portal (ADR-0041) shows the active uplink of each connector (`SiteConnectorStatus.Uplink`,
-  contract change in `pkg/api/types.go`, approved by the lead); log lines on every switch.
+- Probes: each uplink has its own routing table (default route through that uplink) and its
+  own socket mark, so the check of the standby uplink really leaves on it while the
+  connector's traffic uses the active one.
+- Visibility: `/healthz` is unchanged (the VRRP check uses it); a new `GET /uplinks` on the
+  health server answers JSON with the uplinks, their state and the active one; a log line on
+  every switch. Showing the active
+  uplink in the portal site status is a later step (it needs a report from the connector).
 - Not in this ADR: load balancing over both uplinks, choosing the uplink per application,
   more than 2 uplinks. Each needs more than one tunnel and is a later decision.
 

@@ -137,6 +137,7 @@ nav:
           - "Connect a branch office": kb/connect-a-branch-office.md
           - "Connect sites with the same subnet": kb/connect-sites-with-the-same-subnet.md
           - "Run a Branch Connector HA pair": kb/run-a-branch-ha-pair.md
+          - "Use two Internet lines at a branch": kb/use-two-internet-lines-at-a-branch.md
           - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
       - "Logs, privacy and monitoring":
           - "Review activity, security events and the audit log": kb/review-activity-and-audit.md

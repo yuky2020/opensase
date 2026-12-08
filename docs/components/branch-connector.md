@@ -4,7 +4,7 @@
 
 The Branch Connector connects a branch office, lab, store, or small site to an OpenSASE Edge. It sends traffic from your LAN subnets through the post-quantum tunnel so SWG, FWaaS, DNS filtering, and ZTNA apply to devices that cannot run a client, such as printers, IoT devices, guest networks, and local servers.
 
-It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) ([ADR-0015](../adr/0015-workload-gateway-mvp.md), [ADR-0040](../adr/0040-branch-connector-packaging.md), [ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)).
+It runs the same gateway engine as the [Workload Gateway](workload-gateway.md) ([ADR-0015](../adr/0015-workload-gateway-mvp.md), [ADR-0040](../adr/0040-branch-connector-packaging.md), [ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md), [ADR-0052](../adr/0052-branch-multi-wan.md)).
 
 ```mermaid
 flowchart LR
@@ -128,8 +128,9 @@ Once enrolled, the connector stores its identity in `/var/lib/opensase-branch`. 
 | `OPENSASE_NAME` | `branch-<hostname>` | `-name` | Device name registered in the Control Plane. |
 | `OPENSASE_ROUTED` | `false` | `-gateway-routed` | Set to `true` to disable gateway NAT. Any value other than `true` or `false` exits with an error. |
 | `OPENSASE_MAP` | *(unset)* | `-gateway-map` | Comma-separated `LAN=MAPPED` CIDRs for 1:1 `NETMAP` translation (e.g. `192.168.1.0/24=10.201.1.0/24`; [ADR-0051](../adr/0051-site-address-mapping.md)). Requires `OPENSASE_ROUTED=true`. |
+| `OPENSASE_WAN` | *(unset)* | `-wan` | Up to 2 uplinks in priority order (`iface[=ipv4-gw]`, e.g. `eth0=192.0.2.1,wwan0=198.51.100.1`; omit `=gw` for point-to-point links). IPv4 only ([ADR-0052](../adr/0052-branch-multi-wan.md)). |
 | `OPENSASE_STATE` | `/var/lib/opensase-branch` | `-state` | Persistent state directory for device keys and enrollment state. |
-| `OPENSASE_HEALTH_LISTEN` | `127.0.0.1:8080` | `-health-listen` | Address for the HTTP `/healthz` endpoint. |
+| `OPENSASE_HEALTH_LISTEN` | `127.0.0.1:8080` | `-health-listen` | Address for the HTTP `/healthz` and `/uplinks` endpoints. |
 | `OPENSASE_KILL_SWITCH` | `true` | `-kill-switch` | Passed as `-kill-switch=<value>`. Keeps blocking LAN egress if the connector stops. |
 | `OPENSASE_STATUS_EVERY` | `30s` | `-status-every` | Interval for periodic status logs. |
 | `OPENSASE_SITE` | *(unset)* | `-site` | Branch site ID or name joined at enrolment. Required when `OPENSASE_VRRP_VIP` is set. |
@@ -214,6 +215,7 @@ In **routed** mode, packets keep their real LAN source IP addresses (`Flow.SrcIP
 ## Health and monitoring
 
 - The connector serves `GET /healthz` on `127.0.0.1:8080` (configurable via `OPENSASE_HEALTH_LISTEN`). It responds with HTTP 200 `ok` while the tunnel is up.
+- When multi-WAN is configured (`OPENSASE_WAN` / `-wan`, [ADR-0052](../adr/0052-branch-multi-wan.md)), the health server also serves `GET /uplinks` returning JSON with the active interface and each uplink's health (`{"active":"eth0","uplinks":[{"dev":"eth0","up":true},{"dev":"wwan0","up":false}]}`), and returns `404` when `-wan` is not set. Uplinks are probed every 2 seconds (1-second TCP connect to the active Edge session port); 3 failures mark an uplink down, 5 successes bring it back, and switches send an immediate WireGuard keepalive so flows continue. See [How to use two Internet lines at a branch](../kb/use-two-internet-lines-at-a-branch.md).
 - The container image includes a built-in `HEALTHCHECK` that probes `http://127.0.0.1:8080/healthz` every 30 seconds.
 - Once enrolled, the connector appears in the admin portal under **Devices** like any other enrolled device.
 
@@ -225,6 +227,7 @@ Gateway mode installs dedicated firewall rules so forwarded traffic from `OPENSA
 
 - HA failover drops open TCP/UDP flows; clients reconnect through the new active connector.
 - VRRP requires either multicast (`224.0.0.18`) or unicast peer reachability (`OPENSASE_VRRP_PEER`) between the two hosts on the LAN.
+- Multi-WAN (`-wan` / `OPENSASE_WAN`) is IPv4 only, supports at most 2 uplinks, and runs active/standby without load balancing or per-application steering.
 - Per-host rules (`match.srcCidrs`) apply at the Edge only and require routed mode so real LAN source addresses reach the Edge.
 
 ## Troubleshooting

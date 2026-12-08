@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"net"
 	"net/netip"
 	"os"
 	"os/exec"
@@ -45,10 +44,6 @@ type routeDeps struct {
 	defaultGW6  func(ctx context.Context) (gw, dev string, err error)
 	lookupIP    func(ctx context.Context, host string) ([]netip.Addr, error)
 	ipv6Enabled func() bool
-}
-
-func lookupHostIPs(ctx context.Context, host string) ([]netip.Addr, error) {
-	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
 }
 
 func systemRouteDeps() routeDeps {
@@ -142,55 +137,30 @@ func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, byp
 		return nil, fmt.Errorf("no IPv4 or IPv6 default route to reach the Control Plane and Edge (ipv4: %w; ipv6: %w)", err4, err6)
 	}
 
-	seen := make(map[netip.Addr]bool)
-	for _, h := range bypass {
-		var addrs []netip.Addr
-		if a, err := netip.ParseAddr(h); err == nil {
-			addrs = []netip.Addr{a}
-		} else {
-			if deps.lookupIP == nil {
+	for _, a := range resolveBypassWith(ctx, bypass, deps.lookupIP) {
+		if a.Is4() {
+			if !hasGW4 {
 				continue
 			}
-			var lerr error
-			addrs, lerr = deps.lookupIP(ctx, h)
-			if lerr != nil {
-				// Not fatal: the Edge must work while the Control Plane is unreachable (ADR-0014).
-				// The session is already up, so the Edge host resolved; an unresolvable Control
-				// Plane host just gets no bypass route, and reaches it through the tunnel later.
-				slog.WarnContext(ctx, "bypass host does not resolve; no bypass route", "host", h, "err", lerr)
-				continue
-			}
-		}
-		for _, a := range addrs {
-			a = a.Unmap().WithZone("")
-			if !a.IsValid() || seen[a] {
-				continue
-			}
-			seen[a] = true
-			if a.Is4() {
-				if !hasGW4 {
-					continue
-				}
-				dst := a.String() + "/32"
-				if gw4 != "" {
-					add(false, false, []string{"route", "del", dst, "via", gw4, "dev", gwDev4},
-						"route", "replace", dst, "via", gw4, "dev", gwDev4)
-				} else {
-					add(false, false, []string{"route", "del", dst, "dev", gwDev4},
-						"route", "replace", dst, "dev", gwDev4)
-				}
+			dst := a.String() + "/32"
+			if gw4 != "" {
+				add(false, false, []string{"route", "del", dst, "via", gw4, "dev", gwDev4},
+					"route", "replace", dst, "via", gw4, "dev", gwDev4)
 			} else {
-				if !hasGW6 {
-					continue
-				}
-				dst := a.String() + "/128"
-				if gw6 != "" {
-					add(false, false, []string{"-6", "route", "del", dst, "via", gw6, "dev", gwDev6},
-						"-6", "route", "replace", dst, "via", gw6, "dev", gwDev6)
-				} else {
-					add(false, false, []string{"-6", "route", "del", dst, "dev", gwDev6},
-						"-6", "route", "replace", dst, "dev", gwDev6)
-				}
+				add(false, false, []string{"route", "del", dst, "dev", gwDev4},
+					"route", "replace", dst, "dev", gwDev4)
+			}
+		} else {
+			if !hasGW6 {
+				continue
+			}
+			dst := a.String() + "/128"
+			if gw6 != "" {
+				add(false, false, []string{"-6", "route", "del", dst, "via", gw6, "dev", gwDev6},
+					"-6", "route", "replace", dst, "via", gw6, "dev", gwDev6)
+			} else {
+				add(false, false, []string{"-6", "route", "del", dst, "dev", gwDev6},
+					"-6", "route", "replace", dst, "dev", gwDev6)
 			}
 		}
 	}

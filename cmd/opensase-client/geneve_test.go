@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
@@ -650,7 +651,7 @@ func TestHealthCheckServer(t *testing.T) {
 	var tunnelUp atomic.Bool
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 
-	srv, err := startHealthServer(ctx, "127.0.0.1:0", tunnelUp.Load, log)
+	srv, err := startHealthServer(ctx, "127.0.0.1:0", tunnelUp.Load, nil, log)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -682,5 +683,110 @@ func TestHealthCheckServer(t *testing.T) {
 	}
 	if string(body) != "ok\n" {
 		t.Errorf("body = %q, want %q", body, "ok\n")
+	}
+
+	// 3. Without -wan, /uplinks returns 404.
+	resp, err = http.Get("http://" + srv.Addr + "/uplinks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET /uplinks without -wan status = %d, want 404", resp.StatusCode)
+	}
+}
+
+func TestHealthCheckServerUplinks(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	var tunnelUp atomic.Bool
+	tunnelUp.Store(true)
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	var mu sync.Mutex
+	cur := uplinkStatus{
+		Active: "eth0",
+		Uplinks: []uplinkItemStatus{
+			{Dev: "eth0", Up: true},
+			{Dev: "wwan0", Up: false},
+		},
+	}
+	provider := func() uplinkStatus {
+		mu.Lock()
+		defer mu.Unlock()
+		return cur
+	}
+
+	srv, err := startHealthServer(ctx, "127.0.0.1:0", tunnelUp.Load, provider, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer srv.Close()
+
+	resp, err := http.Get("http://" + srv.Addr + "/uplinks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body: %s", resp.StatusCode, body)
+	}
+	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "application/json") {
+		t.Errorf("Content-Type = %q, want application/json", ct)
+	}
+	wantJSON := `{"active":"eth0","uplinks":[{"dev":"eth0","up":true},{"dev":"wwan0","up":false}]}`
+	if got := strings.TrimSpace(string(body)); got != wantJSON {
+		t.Errorf("body = %s, want %s", got, wantJSON)
+	}
+	var decoded uplinkStatus
+	if err := json.Unmarshal(body, &decoded); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if decoded.Active != "eth0" || len(decoded.Uplinks) != 2 || !decoded.Uplinks[0].Up || decoded.Uplinks[1].Up {
+		t.Errorf("decoded = %+v", decoded)
+	}
+
+	// Reflects updated uplink state after failover.
+	mu.Lock()
+	cur = uplinkStatus{
+		Active: "wwan0",
+		Uplinks: []uplinkItemStatus{
+			{Dev: "eth0", Up: false},
+			{Dev: "wwan0", Up: true},
+		},
+	}
+	mu.Unlock()
+	resp, err = http.Get("http://" + srv.Addr + "/uplinks")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	wantSwitched := `{"active":"wwan0","uplinks":[{"dev":"eth0","up":false},{"dev":"wwan0","up":true}]}`
+	if got := strings.TrimSpace(string(body)); got != wantSwitched {
+		t.Errorf("body after switch = %s, want %s", got, wantSwitched)
+	}
+
+	// Non-GET/HEAD returns 405.
+	resp, err = http.Post("http://"+srv.Addr+"/uplinks", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusMethodNotAllowed {
+		t.Errorf("POST /uplinks status = %d, want 405", resp.StatusCode)
+	}
+
+	// /healthz remains unchanged.
+	resp, err = http.Get("http://" + srv.Addr + "/healthz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK || string(body) != "ok\n" {
+		t.Errorf("/healthz = %d %q, want 200 ok", resp.StatusCode, body)
 	}
 }

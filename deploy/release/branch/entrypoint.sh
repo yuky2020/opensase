@@ -47,6 +47,7 @@ state_dir="${OPENSASE_STATE:-/var/lib/opensase-branch}"
 health_listen="${OPENSASE_HEALTH_LISTEN:-127.0.0.1:8080}"
 status_every="${OPENSASE_STATUS_EVERY:-30s}"
 site="${OPENSASE_SITE:-}"
+wan="${OPENSASE_WAN:-}"
 
 vrrp_vip="${OPENSASE_VRRP_VIP:-}"
 vrrp_iface="${OPENSASE_VRRP_INTERFACE:-}"
@@ -196,14 +197,17 @@ case "$subnets" in
         ;;
 esac
 
-printf 'opensase-branch: control=%s subnets=%s routed=%s name=%s state=%s site=%s vrrp=%s map=%s\n' \
-    "$control_url" "$subnets" "$routed" "$name" "$state_dir" "${site:-none}" "${vrrp_vip:-off}" "${gateway_map:-none}"
+printf 'opensase-branch: control=%s subnets=%s routed=%s name=%s state=%s site=%s vrrp=%s map=%s wan=%s\n' \
+    "$control_url" "$subnets" "$routed" "$name" "$state_dir" "${site:-none}" "${vrrp_vip:-off}" "${gateway_map:-none}" "${wan:-none}"
 
 if [ "$routed" = "true" ]; then
     set -- -gateway-routed "$@"
 fi
 if [ -n "$gateway_map" ]; then
     set -- -gateway-map "$gateway_map" "$@"
+fi
+if [ -n "$wan" ]; then
+    set -- -wan "$wan" "$@"
 fi
 if [ -n "$ca_file" ]; then
     set -- -ca "$ca_file" "$@"

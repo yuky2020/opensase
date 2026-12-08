@@ -99,6 +99,7 @@ In routed mode, you can match individual LAN hosts or subnets with `srcCidrs` (e
 ## Related
 
 - [How to connect a branch office](connect-a-branch-office.md)
+- [How to use two Internet lines at a branch](use-two-internet-lines-at-a-branch.md)
 - [How to write firewall rules](write-firewall-rules.md)
 - [Branch Connector](../components/branch-connector.md)
 - [ADR-0041: Branch sites, connector HA and per-host policy](../adr/0041-branch-sites-ha-per-host-policy.md)

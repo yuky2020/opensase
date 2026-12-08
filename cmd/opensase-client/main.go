@@ -47,7 +47,7 @@ type options struct {
 	state, control, key, keyFile, name, ca, network, tunName string
 	gateway, gatewayMap                                      string
 	geneveListen, geneveCIDRs, healthListen                  string
-	site                                                     string
+	site, wan                                                string
 	enroll, routes, verbose, renewNow                        bool
 	gatewayRouted                                            bool
 	killSwitch                                               bool
@@ -88,6 +88,7 @@ func main() {
 	flag.StringVar(&o.healthListen, "health-listen", "", "HTTP health check listen address, e.g. :8080 (requires -gateway)")
 	flag.StringVar(&o.site, "site", "", "Branch Connector site (ID or name) joined at enrolment (ADR-0041; requires -gateway)")
 	flag.BoolVar(&o.siteClaim, "site-claim", false, "record -site so that 'opensase-client "+siteActiveCmd+"' (keepalived notify_master) can claim the site's routes (requires -site)")
+	flag.StringVar(&o.wan, "wan", "", "multi-WAN uplinks in priority order (ADR-0052; IPv4 only; requires -gateway): up to 2 comma-separated iface[=gw], e.g. eth0=192.0.2.1,wwan0=198.51.100.1")
 	flag.BoolVar(&o.verbose, "v", false, "debug logging")
 	flag.DurationVar(&o.statusEvery, "status-every", 30*time.Second, "print status JSON at this interval (0 = never)")
 	flag.Parse()
@@ -146,8 +147,8 @@ func (p stubPlatform) OnEvent(kind, payload string) {
 }
 
 func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Prefix, gwMaps []gatewayMapping, err error) {
-	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.gatewayMap != "" || o.geneveCIDRs != "" || o.healthListen != "" || o.site != "" || o.siteClaim) {
-		return nil, nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed, -gateway-map, -site) is only supported on Linux")
+	if !gatewaySupported() && (o.gateway != "" || o.geneveListen != "" || o.gatewayRouted || o.gatewayMap != "" || o.geneveCIDRs != "" || o.healthListen != "" || o.site != "" || o.siteClaim || o.wan != "") {
+		return nil, nil, nil, errors.New("gateway mode (-gateway, -geneve-listen, -gateway-routed, -gateway-map, -site, -wan) is only supported on Linux")
 	}
 	if o.gatewayRouted && o.gateway == "" {
 		return nil, nil, nil, errors.New("-gateway-routed requires -gateway")
@@ -160,6 +161,9 @@ func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Pref
 	}
 	if o.siteClaim && o.site == "" {
 		return nil, nil, nil, errors.New("-site-claim requires -site")
+	}
+	if o.wan != "" && o.gateway == "" {
+		return nil, nil, nil, errors.New("-wan requires -gateway")
 	}
 	if o.geneveListen != "" && o.gateway == "" {
 		return nil, nil, nil, errors.New("-geneve-listen requires -gateway")
@@ -183,6 +187,11 @@ func parseGatewayFlags(o options) (gwCIDRs []netip.Prefix, gnvCIDRs []netip.Pref
 			return nil, nil, nil, err
 		}
 	}
+	if o.wan != "" {
+		if _, err = parseWAN(o.wan); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	if o.geneveCIDRs != "" {
 		if gnvCIDRs, err = parseGatewayCIDRs(o.geneveCIDRs); err != nil {
 			return nil, nil, nil, err
@@ -198,6 +207,12 @@ func run(o options, log *slog.Logger) error {
 	gwCIDRs, gnvCIDRs, gwMaps, err := parseGatewayFlags(o)
 	if err != nil {
 		return err
+	}
+	var wanUplinks []clientnet.Uplink
+	if o.wan != "" {
+		if wanUplinks, err = parseWAN(o.wan); err != nil {
+			return err
+		}
 	}
 	if o.gateway != "" {
 		o.routes = true
@@ -291,12 +306,20 @@ func run(o options, log *slog.Logger) error {
 		meshMark = clientnet.MeshMark
 	}
 
+	bypassHosts := eng.BypassHosts()
+	var wanBypass []netip.Addr
+	var wanResolved map[string]string
+	if len(wanUplinks) > 0 {
+		wanBypass = clientnet.ResolveBypass(context.Background(), bypassHosts)
+		wanResolved = resolveHostIPv4(context.Background(), bypassHosts)
+	}
+
 	netCfg := clientnet.Config{
 		Dev:        name,
 		IPv4:       tc.IPv4,
 		IPv6:       tc.IPv6,
 		MTU:        tc.MTU,
-		Bypass:     eng.BypassHosts(),
+		Bypass:     bypassHosts,
 		DNS:        tc.DNS,
 		KillSwitch: killSwitch,
 		MeshMark:   meshMark,
@@ -340,8 +363,19 @@ func run(o options, log *slog.Logger) error {
 		}
 		defer cleanup()
 	}
+	var uplinkStatusFn func() uplinkStatus
+	if len(wanUplinks) > 0 {
+		wanBypass = mergeIPv4Literals(wanBypass, eng.BypassHosts())
+		wanMon, wanCleanup, err := startWAN(ctx, wanUplinks, wanBypass, wanResolved, meshMark != 0, eng, log)
+		if err != nil {
+			eng.Stop()
+			return err
+		}
+		defer wanCleanup()
+		uplinkStatusFn = wanMon.Status
+	}
 	if o.healthListen != "" {
-		healthSrv, err := startHealthServer(ctx, o.healthListen, tunnelUp.Load, log)
+		healthSrv, err := startHealthServer(ctx, o.healthListen, tunnelUp.Load, uplinkStatusFn, log)
 		if err != nil {
 			eng.Stop()
 			return fmt.Errorf("health server: %w", err)

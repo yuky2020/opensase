@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -31,8 +32,9 @@ func validateGeneveCIDRs(gwCIDRs, gnvCIDRs []netip.Prefix) error {
 }
 
 // startHealthServer runs an HTTP server for GET /healthz answering 200 "ok" while the tunnel
-// is up and 503 otherwise.
-func startHealthServer(ctx context.Context, addr string, isTunnelUp func() bool, log *slog.Logger) (*http.Server, error) {
+// is up and 503 otherwise, and GET /uplinks returning multi-WAN status JSON when uplinks
+// is non-nil (ADR-0052).
+func startHealthServer(ctx context.Context, addr string, isTunnelUp func() bool, uplinks func() uplinkStatus, log *slog.Logger) (*http.Server, error) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -47,6 +49,24 @@ func startHealthServer(ctx context.Context, addr string, isTunnelUp func() bool,
 			_, _ = w.Write([]byte("tunnel down\n"))
 		}
 	})
+	if uplinks != nil {
+		mux.HandleFunc("/uplinks", func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
+			b, err := json.Marshal(uplinks())
+			if err != nil {
+				http.Error(w, "encode uplink status", http.StatusInternalServerError)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusOK)
+			if r.Method == http.MethodGet {
+				_, _ = w.Write(append(b, '\n'))
+			}
+		})
+	}
 
 	srv := &http.Server{
 		Addr:              addr,

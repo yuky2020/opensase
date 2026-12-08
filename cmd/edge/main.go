@@ -54,7 +54,7 @@ func run() error {
 	flowLog := flag.String("flow-log", "", "also append every flow record to this local JSONL file (rotated to FILE.1 at 64 MiB)")
 	opsListen := flag.String("ops-listen", "", "serve /metrics, /healthz and /readyz on this plain-HTTP address (issue #73), e.g. 127.0.0.1:9091; keep it reachable only by monitoring")
 	ipsQueue := flag.Int("ips-queue", edge.DefaultIPSQueue, "NFQUEUE queue number for IPS prevent mode (ADR-0046)")
-	ipsNFLogGroup := flag.Int("ips-nflog-group", edge.DefaultIPSNFLogGroup, "NFLOG group number for IPS detect mode (ADR-0046)")
+	ipsDetectQueue := flag.Int("ips-detect-queue", edge.DefaultIPSDetectQueue, "NFQUEUE queue number for IPS detect mode, always fail-open (ADR-0046)")
 	ipsFailClosed := flag.Bool("ips-fail-closed", false, "drop queued IPS packets instead of failing open when Suricata is down (omits --queue-bypass)")
 	ipsEVESocket := flag.String("ips-eve-socket", edge.DefaultIPSEVESocket, "Unix stream socket path for Suricata EVE JSON output (empty disables IPS)")
 	debug := flag.Bool("debug", false, "debug logging")
@@ -62,8 +62,11 @@ func run() error {
 	if *ipsQueue < 0 || *ipsQueue > 65535 {
 		return fmt.Errorf("-ips-queue must be between 0 and 65535, got %d", *ipsQueue)
 	}
-	if *ipsNFLogGroup < 0 || *ipsNFLogGroup > 65535 {
-		return fmt.Errorf("-ips-nflog-group must be between 0 and 65535, got %d", *ipsNFLogGroup)
+	if *ipsDetectQueue < 0 || *ipsDetectQueue > 65535 {
+		return fmt.Errorf("-ips-detect-queue must be between 0 and 65535, got %d", *ipsDetectQueue)
+	}
+	if *ipsDetectQueue == *ipsQueue {
+		return fmt.Errorf("-ips-detect-queue and -ips-queue must differ, both are %d", *ipsQueue)
 	}
 	var deny []netip.Prefix
 	for _, c := range strings.Split(*denyCIDRs, ",") {
@@ -115,7 +118,7 @@ func run() error {
 		MTU: *mtu, Upstream: *upstream, RotateAfter: *rotate, Logger: log,
 		DenyCIDRs: deny, AllowPrivate: *allowPrivate, AllowDoH: *allowDoH,
 		ZTNAListen: *ztnaListen, ZTNAUDPListen: *ztnaUDPListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
-		IPSQueue: *ipsQueue, IPSNFLogGroup: *ipsNFLogGroup, IPSFailClosed: *ipsFailClosed, IPSEVESocket: *ipsEVESocket,
+		IPSQueue: *ipsQueue, IPSDetectQueue: *ipsDetectQueue, IPSFailClosed: *ipsFailClosed, IPSEVESocket: *ipsEVESocket,
 		TenantID: *tenant, StateDir: *stateDir, FlowLogPath: *flowLog,
 	})
 }

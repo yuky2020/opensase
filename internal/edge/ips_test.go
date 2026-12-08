@@ -57,7 +57,7 @@ func addPeerWithIPS(t *testing.T, fx *fixture, tenant, deviceID string, offset u
 }
 
 func TestIPSRuleComputation(t *testing.T) {
-	st := newIPSState(Config{IPSQueue: 0, IPSNFLogGroup: 5, IPSEVESocket: "/run/suricata/eve.sock"}, nil, nil, nil, nil)
+	st := newIPSState(Config{IPSQueue: 0, IPSDetectQueue: 1, IPSEVESocket: "/run/opensase-ips/eve.sock"}, nil, nil, nil, nil)
 
 	d2v4, d2v6 := addrAt(2)
 	d3v4, d3v6 := addrAt(3)
@@ -101,7 +101,7 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 		sock := filepath.Join(t.TempDir(), "eve.sock")
 		fx := newFixtureCfg(t, func(c *Config) {
 			c.IPSQueue = 3
-			c.IPSNFLogGroup = 7
+			c.IPSDetectQueue = 7
 			c.IPSEVESocket = sock
 		})
 		fx.e.ipv6 = true
@@ -139,16 +139,16 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 			"iptables -w 5 -t mangle -C FORWARD -j OPENSASE-IPS",
 			"iptables -w 5 -t mangle -I FORWARD 1 -j OPENSASE-IPS",
 			"iptables -w 5 -t mangle -F OPENSASE-IPS",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v4.String() + "/32 -j NFLOG --nflog-group 7",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v4.String() + "/32 -j NFLOG --nflog-group 7",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
 			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
 			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
 			"ip6tables -w 5 -t mangle -N OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -C FORWARD -j OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -I FORWARD 1 -j OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -F OPENSASE-IPS",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v6.String() + "/128 -j NFLOG --nflog-group 7",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v6.String() + "/128 -j NFLOG --nflog-group 7",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
 			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
 			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
 		}
@@ -198,7 +198,7 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 	})
 
 	t.Run("fail_closed_omits_queue_bypass", func(t *testing.T) {
-		st := newIPSState(Config{IPSQueue: 2, IPSNFLogGroup: 5, IPSFailClosed: true, IPSEVESocket: "/tmp/eve.sock"}, nil, nil, nil, nil)
+		st := newIPSState(Config{IPSQueue: 2, IPSDetectQueue: 1, IPSFailClosed: true, IPSEVESocket: "/tmp/eve.sock"}, nil, nil, nil, nil)
 		var cmds []string
 		run := func(_ context.Context, bin string, args ...string) error {
 			cmds = append(cmds, bin+" "+strings.Join(args, " "))
@@ -244,7 +244,7 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 func TestIPSNetAdminFailureLoggedOnce(t *testing.T) {
 	var buf bytes.Buffer
 	log := slog.New(slog.NewTextHandler(&buf, nil))
-	st := newIPSState(Config{IPSQueue: 0, IPSNFLogGroup: 5, IPSEVESocket: "/tmp/eve.sock"}, nil, nil, nil, log)
+	st := newIPSState(Config{IPSQueue: 0, IPSDetectQueue: 1, IPSEVESocket: "/tmp/eve.sock"}, nil, nil, nil, log)
 	d2v4, _ := addrAt(2)
 	devs := []ipsDevice{{ip4: d2v4, mode: policy.IPSPrevent}}
 
@@ -296,7 +296,7 @@ func TestIPSEVEParsing(t *testing.T) {
 		fx.e.snoop.add("dev-detect", netip.MustParseAddr("203.0.113.50"), "scanner.example", time.Hour, snoopNow)
 
 		fl := &flowLog{}
-		st := newIPSState(Config{IPSQueue: 0, IPSNFLogGroup: 5, IPSEVESocket: "/tmp/eve.sock"}, fx.e.reg, fx.e.snoop, fl, nil)
+		st := newIPSState(Config{IPSQueue: 0, IPSDetectQueue: 1, IPSEVESocket: "/tmp/eve.sock"}, fx.e.reg, fx.e.snoop, fl, nil)
 		st.now = func() time.Time { return baseNow }
 		return st, fl
 	}
@@ -477,7 +477,7 @@ func TestIPSSocketAndHealthMetrics(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "eve.sock")
 	fx := newFixtureCfg(t, func(c *Config) {
 		c.IPSEVESocket = sock
-		c.IPSNFLogGroup = 5
+		c.IPSDetectQueue = 1
 	})
 	fx.e.natCmd = func(context.Context, string, ...string) error { return nil }
 	addPeerWithIPS(t, fx, "acme", "d-prev", 2, policy.IPSPrevent)

@@ -2213,7 +2213,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ipsModeOffDesc => 'Off: tunnel traffic is not sent to Suricata.';
 
   @override
-  String get ipsModeDetectDesc => 'Detect: copies forwarded packets to Suricata and logs alerts without blocking.';
+  String get ipsModeDetectDesc => 'Detect: inspects forwarded packets with Suricata and logs alerts without blocking.';
 
   @override
   String get ipsModePreventDesc => 'Prevent: inspects forwarded packets inline and drops traffic matching drop rules.';

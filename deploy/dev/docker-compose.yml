@@ -76,6 +76,9 @@ services:
       - NET_BIND_SERVICE
       - SETUID
       - SETGID
+      # CHOWN lets the entrypoint give /run/opensase-ips (the shared EVE socket volume, ADR-0046)
+      # to EDGE_UID before setpriv drops every capability except the ambient ones.
+      - CHOWN
     security_opt:
       - no-new-privileges:true
     devices:
@@ -104,7 +107,7 @@ services:
       # Private Edge state cache and local flow log (ADR-0014), owned by EDGE_UID.
       - ./edge-state:/var/lib/opensase-edge
       - originstate:/etc/opensase/e2e-origin:ro
-      - suricata-run:/run/suricata
+      - suricata-run:/run/opensase-ips
     depends_on:
       controlplane:
         condition: service_healthy
@@ -154,7 +157,7 @@ services:
 
   # Intrusion prevention sidecars (ADR-0046). Enabled only with `--profile ips`.
   # The dev Edge runs on isolated bridge networks rather than network_mode: host, so the
-  # sidecars join edge's network namespace (service:edge) to see its NFQUEUE/NFLOG rules;
+  # sidecars join edge's network namespace (service:edge) to read its NFQUEUE queues;
   # On a host-networked Edge, run both sidecars with network_mode: host instead.
   suricata-ips:
     profiles: ["ips"]
@@ -168,7 +171,7 @@ services:
     entrypoint: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
     command: ["-q", "${IPS_QUEUE:-0}"]
     volumes:
-      - suricata-run:/run/suricata
+      - suricata-run:/run/opensase-ips
       - suricata-ips-rules:/var/lib/suricata/rules
       - ../suricata/suricata.yaml:/etc/suricata/opensase.yaml:ro
       - ../suricata/drop.conf:/etc/suricata/drop.conf:ro
@@ -187,9 +190,10 @@ services:
       - NET_RAW
       - SYS_NICE
     entrypoint: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
-    command: ["--pcap=nflog:${IPS_NFLOG_GROUP:-5}"]
+    # Detect mode must never drop: alert rules only (no drop.conf) and no exception-policy drops.
+    command: ["-q", "${IPS_DETECT_QUEUE:-1}", "--set", "exception-policy=ignore"]
     volumes:
-      - suricata-run:/run/suricata
+      - suricata-run:/run/opensase-ips
       - suricata-ids-rules:/var/lib/suricata/rules
       - ../suricata/suricata.yaml:/etc/suricata/opensase.yaml:ro
       - ../suricata/entrypoint.sh:/usr/local/bin/opensase-suricata.sh:ro

@@ -6,7 +6,7 @@ Inspect forwarded tunnel traffic with Suricata on an OpenSASE Edge to detect or 
 **Before you start:**
 
 - Budget extra CPU and memory on each Edge host (at least 512 MiB to 2 GiB RAM per Suricata sidecar).
-- Ensure the Edge host has `NET_ADMIN` and iptables/nftables support for `mangle/FORWARD` (`NFQUEUE` and `NFLOG`).
+- Ensure the Edge host has `NET_ADMIN` and iptables/nftables support for `mangle/FORWARD` (`NFQUEUE`).
 - Decide whether inline prevention should **fail open** (default, passes traffic if Suricata stops) or **fail closed** (`-ips-fail-closed`, drops queued packets if Suricata stops).
 
 !!! note "What IPS inspects"
@@ -16,7 +16,7 @@ Inspect forwarded tunnel traffic with Suricata on an OpenSASE Edge to detect or 
 
 ### 1. Deploy the Suricata sidecars on the Edge (Operator)
 
-The Edge listens on `-ips-eve-socket` (default `/run/suricata/eve.sock`) and steers traffic to `-ips-queue` (default `0`, `NFQUEUE`) for `prevent` mode and `-ips-nflog-group` (default `5`, `NFLOG`) for `detect` mode. Pass `-ips-eve-socket ""` to disable IPS completely.
+The Edge listens on `-ips-eve-socket` (default `/run/opensase-ips/eve.sock`) and steers traffic to `-ips-queue` (default `0`, `NFQUEUE`) for `prevent` mode and `-ips-detect-queue` (default `1`, `NFQUEUE`, always fail-open) for `detect` mode. Pass `-ips-eve-socket ""` to disable IPS completely.
 
 === "Docker Compose"
 
@@ -26,7 +26,7 @@ The Edge listens on `-ips-eve-socket` (default `/run/suricata/eve.sock`) and ste
     docker compose -f deploy/dev/docker-compose.yml --profile ips up -d
     ```
 
-    For production Compose files, copy the `suricata-ips` and `suricata-ids` services and `deploy/suricata/` next to your Edge, share the `/run/suricata` volume, and use `network_mode: host` if your Edge runs on the host network.
+    For production Compose files, copy the `suricata-ips` and `suricata-ids` services and `deploy/suricata/` next to your Edge, share the `/run/opensase-ips` volume, and use `network_mode: host` if your Edge runs on the host network.
 
 === "Helm (Kubernetes)"
 
@@ -36,13 +36,13 @@ The Edge listens on `-ips-eve-socket` (default `/run/suricata/eve.sock`) and ste
     ips:
       enabled: true
       queue: 0
-      nflogGroup: 5
+      detectQueue: 1
       failClosed: false
-      eveSocket: /run/suricata/eve.sock
+      eveSocket: /run/opensase-ips/eve.sock
       localRulesConfigMap: ""
     ```
 
-    Apply the Helm release. The chart mounts a shared `emptyDir` at `/run/suricata` and passes the matching `-ips-*` flags to the Edge.
+    Apply the Helm release. The chart mounts a shared `emptyDir` at `/run/opensase-ips` and passes the matching `-ips-*` flags to the Edge.
 
 Both sidecars run `suricata-update` at startup and daily to refresh ET Open rules and reload Suricata with `SIGUSR2`. `suricata-ips` converts high-confidence exploit and malware classes to `drop` using `deploy/suricata/drop.conf`. To add custom rules, mount a file read-only at `/etc/suricata/local.rules` (or set `ips.localRulesConfigMap` in Helm).
 
@@ -57,7 +57,7 @@ Requires the tenant `admin` role (or super-admin).
     1. Open **Policy** in the navigation menu and stay on the **Form** tab.
     2. In the **Intrusion prevention** card, choose a mode:
         - **Off:** tunnel traffic is not sent to Suricata.
-        - **Detect:** copies forwarded packets to `suricata-ids` and logs alerts without blocking.
+        - **Detect:** inspects forwarded packets with `suricata-ids` and logs alerts without blocking. Traffic passes when `suricata-ids` is down.
         - **Prevent:** queues forwarded packets inline to `suricata-ips` and drops traffic matching `drop` rules.
     3. Click **Save** at the top of the **Policy** page.
 
@@ -102,7 +102,7 @@ Requires the tenant `admin` role (or super-admin).
 
 ## If something goes wrong
 
-- **`opensase_edge_ips_up` is `0`:** Verify `suricata-ips` and `suricata-ids` are running, share the `/run/suricata` volume with the Edge, and use the same network namespace (`service:edge`, `network_mode: host`, or the same Kubernetes pod).
+- **`opensase_edge_ips_up` is `0`:** Verify `suricata-ips` and `suricata-ids` are running, share the `/run/opensase-ips` volume with the Edge, and use the same network namespace (`service:edge`, `network_mode: host`, or the same Kubernetes pod).
 - **Prevent mode blocks all forwarded traffic when Suricata restarts:** You enabled `-ips-fail-closed` (`ips.failClosed: true`). Restore `suricata-ips` or remove `-ips-fail-closed` to fail open with `--queue-bypass`.
 - **Cannot change the IPS mode in the portal:** Only tenant `admin` (and super-admin) can change **Intrusion prevention**; `policy-editor` and `viewer` see it read-only.
 - **No alerts for private apps or HTTPS bodies:** IPS inspects `mangle/FORWARD` only; use [TLS inspection](turn-on-tls-inspection.md) and [malware scanning](scan-files-for-malware.md) for decrypted web payloads.

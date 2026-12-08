@@ -29,7 +29,9 @@ import (
 // Forwarded tunnel traffic of devices whose tenant sets TenantPolicy.IPS.Mode to "prevent"
 // or "detect" is steered from position 1 of mangle/FORWARD into OPENSASE-IPS:
 //   - prevent: NFQUEUE (--queue-num <q>, plus --queue-bypass unless -ips-fail-closed)
-//   - detect:  NFLOG (--nflog-group <g>)
+//   - detect:  NFQUEUE (--queue-num <d> --queue-bypass) to a Suricata that has only alert
+//     rules, so it never drops and traffic passes when it is down. Detect does not use
+//     NFLOG: common Suricata builds (for example jasonish/suricata) lack NFLOG support.
 //
 // Suricata writes EVE JSON over a Unix stream socket (filetype: unix_stream) to which it
 // connects as a client; the Edge listens on Config.IPSEVESocket, tracks connected writers and
@@ -39,10 +41,12 @@ import (
 const (
 	// DefaultIPSQueue is the default NFQUEUE queue number for IPS prevent mode.
 	DefaultIPSQueue = 0
-	// DefaultIPSNFLogGroup is the default NFLOG group number for IPS detect mode.
-	DefaultIPSNFLogGroup = 5
+	// DefaultIPSDetectQueue is the default NFQUEUE queue number for IPS detect mode.
+	DefaultIPSDetectQueue = 1
 	// DefaultIPSEVESocket is the default Unix stream socket path for Suricata EVE JSON output.
-	DefaultIPSEVESocket = "/run/suricata/eve.sock"
+	// It is not under /run/suricata: Suricata images declare that path as a VOLUME, which
+	// hides a volume shared with the Edge.
+	DefaultIPSEVESocket = "/run/opensase-ips/eve.sock"
 
 	ipsChain           = "OPENSASE-IPS"
 	ipsMaxLineBytes    = 64 << 10
@@ -70,10 +74,10 @@ type ipsDedupeKey struct {
 
 // ipsState manages OPENSASE-IPS mangle steering rules and the Suricata EVE JSON reader.
 type ipsState struct {
-	queue      int
-	nflogGroup int
-	failClosed bool
-	socketPath string
+	queue       int
+	detectQueue int
+	failClosed  bool
+	socketPath  string
 
 	reg       *registry
 	snoop     *snoop
@@ -100,16 +104,16 @@ type ipsState struct {
 
 func newIPSState(cfg Config, reg *registry, snoop *snoop, flows *flowLog, log *slog.Logger) *ipsState {
 	return &ipsState{
-		queue:      cfg.IPSQueue,
-		nflogGroup: cfg.IPSNFLogGroup,
-		failClosed: cfg.IPSFailClosed,
-		socketPath: cfg.IPSEVESocket,
-		reg:        reg,
-		snoop:      snoop,
-		flows:      flows,
-		log:        log,
-		now:        time.Now,
-		dedupe:     map[ipsDedupeKey]time.Time{},
+		queue:       cfg.IPSQueue,
+		detectQueue: cfg.IPSDetectQueue,
+		failClosed:  cfg.IPSFailClosed,
+		socketPath:  cfg.IPSEVESocket,
+		reg:         reg,
+		snoop:       snoop,
+		flows:       flows,
+		log:         log,
+		now:         time.Now,
+		dedupe:      map[ipsDedupeKey]time.Time{},
 	}
 }
 
@@ -189,7 +193,7 @@ func (s *ipsState) reconcileFamily(
 		return
 	}
 	qStr := strconv.Itoa(s.queue)
-	gStr := strconv.Itoa(s.nflogGroup)
+	dStr := strconv.Itoa(s.detectQueue)
 	for _, r := range want {
 		cidr := r.addr.String() + "/" + prefixBits
 		for _, dir := range []string{"-s", "-d"} {
@@ -201,7 +205,8 @@ func (s *ipsState) reconcileFamily(
 					args = append(args, "--queue-bypass")
 				}
 			case policy.IPSDetect:
-				args = []string{"-A", ipsChain, dir, cidr, "-j", "NFLOG", "--nflog-group", gStr}
+				// Always fail open: detect mode must never block traffic.
+				args = []string{"-A", ipsChain, dir, cidr, "-j", "NFQUEUE", "--queue-num", dStr, "--queue-bypass"}
 			default:
 				continue
 			}
@@ -280,7 +285,7 @@ func listenIPS(ctx context.Context, path string) (net.Listener, error) {
 	if err != nil {
 		return nil, fmt.Errorf("ips eve listen %s: %w", path, err)
 	}
-	// Shared private volume (/run/suricata) between Edge and Suricata sidecars, which may run
+	// Shared private volume (/run/opensase-ips) between Edge and Suricata sidecars, which may run
 	// under different UIDs.
 	_ = os.Chmod(path, 0o666) //nolint:gosec // G302: private container volume shared with Suricata sidecar
 	return ln, nil
@@ -575,7 +580,7 @@ func (e *Edge) startIPS(ctx context.Context) {
 		return
 	}
 	go e.ips.serve(ctx, ln)
-	e.log.Info("ips eve listener ready", "socket", e.ips.socketPath, "queue", e.ips.queue, "nflogGroup", e.ips.nflogGroup, "failClosed", e.ips.failClosed)
+	e.log.Info("ips eve listener ready", "socket", e.ips.socketPath, "queue", e.ips.queue, "detectQueue", e.ips.detectQueue, "failClosed", e.ips.failClosed)
 }
 
 // ipsUp reports whether the IPS EVE socket has a connected Suricata writer and recent stats.

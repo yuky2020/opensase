@@ -7,7 +7,7 @@ set -eu
 RULE_DIR="${SURICATA_RULE_DIR:-/var/lib/suricata/rules}"
 LOCAL_RULES="${SURICATA_LOCAL_RULES:-/etc/suricata/local.rules}"
 UPDATE_INTERVAL="${SURICATA_UPDATE_INTERVAL:-86400}"
-EVE_SOCK="${SURICATA_EVE_SOCKET:-/run/suricata/eve.sock}"
+EVE_SOCK="${SURICATA_EVE_SOCKET:-/run/opensase-ips/eve.sock}"
 
 mkdir -p "$RULE_DIR"
 if [ -f "$LOCAL_RULES" ]; then

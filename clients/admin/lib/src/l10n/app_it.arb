@@ -685,7 +685,7 @@
   "ipsModeDetect": "Rileva",
   "ipsModePrevent": "Blocca",
   "ipsModeOffDesc": "Disattiva: il traffico del tunnel non viene inviato a Suricata.",
-  "ipsModeDetectDesc": "Rileva: copia i pacchetti inoltrati a Suricata e registra gli avvisi senza bloccare.",
+  "ipsModeDetectDesc": "Rileva: ispeziona i pacchetti inoltrati con Suricata e registra gli avvisi senza bloccare.",
   "ipsModePreventDesc": "Blocca: ispeziona i pacchetti inoltrati in linea e scarta il traffico corrispondente alle regole di blocco.",
   "ipsAdminOnly": "Solo gli amministratori del tenant possono modificare la modalità di prevenzione delle intrusioni.",
   "flowsIpsAlerts": "Avvisi IPS",

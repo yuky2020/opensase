@@ -60,7 +60,7 @@ void main() {
     expect(find.byKey(const Key('policy_ips_card')), findsOneWidget);
     expect(find.text('Intrusion prevention'), findsOneWidget);
     expect(find.text('Off: tunnel traffic is not sent to Suricata.'), findsOneWidget);
-    expect(find.text('Detect: copies forwarded packets to Suricata and logs alerts without blocking.'), findsOneWidget);
+    expect(find.text('Detect: inspects forwarded packets with Suricata and logs alerts without blocking.'), findsOneWidget);
     expect(
       find.text('Prevent: inspects forwarded packets inline and drops traffic matching drop rules.'),
       findsOneWidget,

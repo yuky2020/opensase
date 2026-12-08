@@ -26,7 +26,7 @@ command-and-control patterns in other forwarded tunnel traffic.
   - Tenants in `prevent` mode go to `NFQUEUE` (Suricata IPS mode, one verdict per packet,
     `queue-bypass` enabled).
   - Tenants in `detect` mode are copied to an `NFLOG` group (Suricata IDS instance, no
-    verdicts).
+    verdicts). *Amended 2026-12-08, see below: detect uses a second NFQUEUE.*
   - Two Suricata instances run side by side, and each starts only when at least one tenant on
     the Edge uses that mode.
 - **Rules.** The IPS container loads ET Open rules and updates them daily with
@@ -61,6 +61,18 @@ command-and-control patterns in other forwarded tunnel traffic.
   deployments that require strict enforcement opt in with `-ips-fail-closed`.
 - Alerts reuse the existing flow pipeline, storage, and log export (ADR-0042) with no separate
   alert store.
+
+## Amendment (2026-12-08): detect mode on NFQUEUE
+
+A live test with `jasonish/suricata:8.0.8` found that the image is built without NFLOG
+support (`suricata --build-info`: `NFLOG support: no`), and reading NFLOG through libpcap
+fails (`datalink type 239 not yet supported`). Detect mode therefore uses a second NFQUEUE
+(`-ips-detect-queue`, default `1`) that always has `--queue-bypass`, read by a Suricata
+instance with only alert rules (no `drop.conf`) and `exception-policy=ignore`. It never drops
+packets and traffic passes when it is down. The cost is that detect traffic now waits for a
+verdict instead of being copied, which adds a small latency. The same test moved the EVE
+socket to `/run/opensase-ips/eve.sock`, because the image declares `/var/run/suricata` (the
+same directory as `/run/suricata`) as a volume, which hides a volume shared with the Edge.
 
 ## Not decided here
 

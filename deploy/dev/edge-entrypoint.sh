@@ -286,8 +286,8 @@ fi
 if [ -n "${EDGE_IPS_QUEUE:-}" ]; then
   set -- "$@" -ips-queue "$EDGE_IPS_QUEUE"
 fi
-if [ -n "${EDGE_IPS_NFLOG_GROUP:-}" ]; then
-  set -- "$@" -ips-nflog-group "$EDGE_IPS_NFLOG_GROUP"
+if [ -n "${EDGE_IPS_DETECT_QUEUE:-}" ]; then
+  set -- "$@" -ips-detect-queue "$EDGE_IPS_DETECT_QUEUE"
 fi
 if [ "${EDGE_IPS_FAIL_CLOSED:-0}" = 1 ]; then
   set -- "$@" -ips-fail-closed
@@ -297,8 +297,8 @@ if [ "${EDGE_IPS_EVE_SOCKET+set}" = set ]; then
 fi
 
 # Ensure the Suricata EVE socket directory is writable by the unprivileged Edge user (ADR-0046).
-if [ -d /run/suricata ] || mkdir -p /run/suricata 2>/dev/null; then
-  chown "${EDGE_UID}:${EDGE_GID}" /run/suricata 2>/dev/null || true
+if [ -d /run/opensase-ips ] || mkdir -p /run/opensase-ips 2>/dev/null; then
+  chown "${EDGE_UID}:${EDGE_GID}" /run/opensase-ips 2>/dev/null || log "warning: cannot chown /run/opensase-ips to $EDGE_UID; the IPS EVE socket needs CAP_CHOWN here"
 fi
 
 if [ "$EDGE_UID" = 0 ]; then

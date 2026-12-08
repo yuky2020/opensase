@@ -54,9 +54,9 @@ ips:
     tag: "8.0.8"
     pullPolicy: IfNotPresent
   queue: 0
-  nflogGroup: 5
+  detectQueue: 1
   failClosed: false
-  eveSocket: /run/suricata/eve.sock
+  eveSocket: /run/opensase-ips/eve.sock
   # Optional ConfigMap containing a `local.rules` key for custom Suricata signatures.
   localRulesConfigMap: ""
   resources:

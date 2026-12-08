@@ -4205,7 +4205,7 @@ abstract class AppLocalizations {
   /// One-line explanation of IPS detect mode
   ///
   /// In en, this message translates to:
-  /// **'Detect: copies forwarded packets to Suricata and logs alerts without blocking.'**
+  /// **'Detect: inspects forwarded packets with Suricata and logs alerts without blocking.'**
   String get ipsModeDetectDesc;
 
   /// One-line explanation of IPS prevent mode

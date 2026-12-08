@@ -488,21 +488,21 @@ Read more: [Control Plane](components/control-plane.md), [Install on Kubernetes]
 
 ## 20. Detect and block network attacks (IPS)
 
-Organisations need signature-based detection and inline blocking for exploits and command-and-control patterns in forwarded tunnel traffic beyond DNS, firewall, and web inspection rules. Operators run optional Suricata sidecars (`suricata-ips` and `suricata-ids`) next to the Edge, and tenant admins select `detect` or `prevent` in `TenantPolicy.IPS.Mode`. The Edge steers forwarded tunnel packets in `mangle/FORWARD` (`OPENSASE-IPS`) to `NFQUEUE` (inline verdict in `prevent` mode, failing open with `--queue-bypass` unless `-ips-fail-closed` is set) or copies them to `NFLOG` (passive inspection in `detect` mode), reads EVE JSON alerts from `/run/suricata/eve.sock`, maps each alert to its device, deduplicates it for 60 seconds, and ships it as a flow record (`layer: "ips"`, `ruleId: "ips:<sid>"`) to the Control Plane and the portal **Activity** page.
+Organisations need signature-based detection and inline blocking for exploits and command-and-control patterns in forwarded tunnel traffic beyond DNS, firewall, and web inspection rules. Operators run optional Suricata sidecars (`suricata-ips` and `suricata-ids`) next to the Edge, and tenant admins select `detect` or `prevent` in `TenantPolicy.IPS.Mode`. The Edge steers forwarded tunnel packets in `mangle/FORWARD` (`OPENSASE-IPS`) to `NFQUEUE` (inline verdict in `prevent` mode, failing open with `--queue-bypass` unless `-ips-fail-closed` is set) or to a second `NFQUEUE` with alert-only rules that always fails open (`detect` mode), reads EVE JSON alerts from `/run/opensase-ips/eve.sock`, maps each alert to its device, deduplicates it for 60 seconds, and ships it as a flow record (`layer: "ips"`, `ruleId: "ips:<sid>"`) to the Control Plane and the portal **Activity** page.
 
 ```mermaid
 flowchart LR
     Dev["Client device"] -->|"PQ WireGuard (UDP 51820)"| EdgeIn["Edge (mangle/FORWARD)<br/>OPENSASE-IPS chain"]
 
     EdgeIn -->|"prevent: NFQUEUE (queue 0)"| SIPS["suricata-ips sidecar<br/>inline ET Open drop rules"]
-    EdgeIn -.->|"detect: NFLOG copy (group 5)"| SIDS["suricata-ids sidecar<br/>passive ET Open alert rules"]
+    EdgeIn -.->|"detect: NFQUEUE (queue 1, bypass)"| SIDS["suricata-ids sidecar<br/>ET Open alert rules only"]
 
     SIPS -->|"Verdict: drop"| Blk["Packet dropped"]
     SIPS -->|"Verdict: accept"| Out(("Internet egress"))
     EdgeIn -->|"detect: forward continues"| Out
 
-    SIPS -.->|"EVE JSON (/run/suricata/eve.sock)"| EVE["Edge EVE reader<br/>maps tunnel IP · dedupe 60 s"]
-    SIDS -.->|"EVE JSON (/run/suricata/eve.sock)"| EVE
+    SIPS -.->|"EVE JSON (/run/opensase-ips/eve.sock)"| EVE["Edge EVE reader<br/>maps tunnel IP · dedupe 60 s"]
+    SIDS -.->|"EVE JSON (/run/opensase-ips/eve.sock)"| EVE
     EVE -->|"POST /v1/flows (layer: ips)"| CP["Control Plane<br/>flows DB & SIEM export"]
     CP --> Portal["Admin portal<br/>Activity (IPS alerts, ips:sid)"]
 ```

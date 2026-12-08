@@ -90,10 +90,10 @@ type Config struct {
 	OCRURL string
 	// IPS configures Suricata sidecar packet steering and EVE alert reading (ADR-0046).
 	// Empty IPSEVESocket disables IPS completely (no OPENSASE-IPS chain and no EVE listener).
-	IPSQueue      int
-	IPSNFLogGroup int
-	IPSFailClosed bool
-	IPSEVESocket  string
+	IPSQueue       int
+	IPSDetectQueue int
+	IPSFailClosed  bool
+	IPSEVESocket   string
 	// SkipIPForwardCheck skips the Linux IP forwarding sysctl checks (net.ipv4.ip_forward
 	// and net.ipv6.conf.all.forwarding), e.g. for testing.
 	SkipIPForwardCheck bool

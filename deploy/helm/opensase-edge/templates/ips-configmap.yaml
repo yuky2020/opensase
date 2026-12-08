@@ -12,6 +12,32 @@ data:
       address-groups:
         HOME_NET: "[100.64.0.0/10,fd7a:5a5e::/64]"
         EXTERNAL_NET: "!$HOME_NET"
+        HTTP_SERVERS: "$HOME_NET"
+        SMTP_SERVERS: "$HOME_NET"
+        SQL_SERVERS: "$HOME_NET"
+        DNS_SERVERS: "$HOME_NET"
+        TELNET_SERVERS: "$HOME_NET"
+        AIM_SERVERS: "$EXTERNAL_NET"
+        DC_SERVERS: "$HOME_NET"
+        DNP3_SERVER: "$HOME_NET"
+        DNP3_CLIENT: "$HOME_NET"
+        MODBUS_CLIENT: "$HOME_NET"
+        MODBUS_SERVER: "$HOME_NET"
+        ENIP_CLIENT: "$HOME_NET"
+        ENIP_SERVER: "$HOME_NET"
+      port-groups:
+        HTTP_PORTS: "80"
+        SHELLCODE_PORTS: "!80"
+        ORACLE_PORTS: 1521
+        SSH_PORTS: 22
+        DNP3_PORTS: 20000
+        MODBUS_PORTS: 502
+        FILE_DATA_PORTS: "[$HTTP_PORTS,110,143]"
+        FTP_PORTS: 21
+        GENEVE_PORTS: 6081
+        VXLAN_PORTS: 4789
+        TEREDO_PORTS: 3544
+        SIP_PORTS: "[5060, 5061]"
 
     default-rule-path: /var/lib/suricata/rules
     rule-files:
@@ -42,12 +68,6 @@ data:
       mode: accept
       fail-open: yes
 
-    nflog:
-      - group: {{ .Values.ips.nflogGroup }}
-        buffer-size: 18432
-        max-size: 20000
-        qthreshold: 1
-        qtimeout: 100
   drop.conf: |
     re:classtype:(trojan-activity|attempted-admin|successful-admin|attempted-user|successful-user|shellcode-detect|exploit-kit|command-and-control)
   entrypoint.sh: |

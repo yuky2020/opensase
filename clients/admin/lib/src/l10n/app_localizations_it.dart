@@ -2231,7 +2231,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get ipsModeDetectDesc =>
-      'Rileva: copia i pacchetti inoltrati a Suricata e registra gli avvisi senza bloccare.';
+      'Rileva: ispeziona i pacchetti inoltrati con Suricata e registra gli avvisi senza bloccare.';
 
   @override
   String get ipsModePreventDesc =>

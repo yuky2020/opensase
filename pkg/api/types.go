@@ -247,6 +247,10 @@ type EdgeInfo struct {
 	// equal priority the client prefers the one with the lowest measured latency, which
 	// also picks the nearest region.
 	Priority int `json:"priority,omitempty"`
+	// BackboneEndpoint is the host:port where other Edges reach this Edge's backbone (UDP for
+	// WireGuard, TCP for the PSK exchange) (ADR-0050). Empty: the Edge is not in the backbone.
+	// Only Edges read it; the Control Plane never sends it to devices.
+	BackboneEndpoint string `json:"backboneEndpoint,omitempty"`
 }
 
 // DeviceEdges is the reply to GET /v1/edges: the Edges a device may use, ordered by
@@ -437,6 +441,30 @@ type EdgePeers struct {
 	// Egress maps tenant ID to the source addresses this Edge uses for that tenant's Internet
 	// traffic (ADR-0045). Tenants not listed use the Edge's shared address.
 	Egress map[string][]string `json:"egress,omitempty"`
+	// Backbone lists the other Edges this Edge links to (ADR-0050). Empty when this Edge or
+	// no other Edge is in the backbone.
+	Backbone []BackbonePeer `json:"backbone,omitempty"`
+	// Locations maps a device ID to the ID of the backbone Edge where the device has its live
+	// session (session reports of the last 5 minutes, most recent wins). Devices live on the
+	// requesting Edge and devices outside its scope are omitted (ADR-0050).
+	Locations map[string]string `json:"locations,omitempty"`
+}
+
+// BackbonePeer is another Edge in the backbone (ADR-0050).
+type BackbonePeer struct {
+	EdgeID      string `json:"edgeId"`
+	Endpoint    string `json:"endpoint"`           // host:port, UDP WireGuard and TCP PSK exchange
+	WGPublicKey string `json:"wgPublicKey"`        // base64, the Edge WireGuard key
+	TenantID    string `json:"tenantId,omitempty"` // set for a Private Edge (ADR-0014)
+}
+
+// BackbonePSKRequest is the body of POST /v1/backbone/psk, sent over TLS on the backbone TCP
+// port by the Edge with the lower ID to the other one, with its Edge certificate (ADR-0050).
+// Both Edges derive the WireGuard PSK of their link from this TLS connection with
+// pqsession.DerivePSK(cs, dialer key, listener key, SessionID, Epoch). Answer: 204.
+type BackbonePSKRequest struct {
+	SessionID string `json:"sessionId"` // random, 32 hex characters, new for every exchange
+	Epoch     uint64 `json:"epoch"`
 }
 
 // EdgeConnector is a connector an Edge may accept broker connections from.
@@ -796,6 +824,10 @@ type RenewResponse struct {
 type EdgeSessions struct {
 	DeviceIDs    []string `json:"deviceIds"`
 	ConnectorIDs []string `json:"connectorIds,omitempty"` // connectors with a live broker connection
+	// Handshakes maps device ID to the Unix time of its last WireGuard handshake on this Edge
+	// (ADR-0050). When a device has sessions on two Edges, the Control Plane locates it on the
+	// Edge with the most recent handshake.
+	Handshakes map[string]int64 `json:"handshakes,omitempty"`
 	// Endpoints maps device ID to the WireGuard outer UDP ip:port the Edge observed for it (ADR-0034).
 	Endpoints map[string]string `json:"endpoints,omitempty"`
 	// EgressMissing lists assigned egress addresses (ADR-0045) that are not configured on the

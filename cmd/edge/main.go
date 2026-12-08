@@ -57,6 +57,8 @@ func run() error {
 	ipsDetectQueue := flag.Int("ips-detect-queue", edge.DefaultIPSDetectQueue, "NFQUEUE queue number for IPS detect mode, always fail-open (ADR-0046)")
 	ipsFailClosed := flag.Bool("ips-fail-closed", false, "drop queued IPS packets instead of failing open when Suricata is down (omits --queue-bypass)")
 	ipsEVESocket := flag.String("ips-eve-socket", edge.DefaultIPSEVESocket, "Unix stream socket path for Suricata EVE JSON output (empty disables IPS)")
+	backboneListen := flag.String("backbone-listen", "", "inter-Edge backbone listen address for UDP WireGuard and TCP PQ PSK exchange (ADR-0050), e.g. :51821; empty disables")
+	backboneTUN := flag.String("backbone-tun", "osbb0", "backbone TUN interface name (ADR-0050)")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 	if *ipsQueue < 0 || *ipsQueue > 65535 {
@@ -119,6 +121,7 @@ func run() error {
 		DenyCIDRs: deny, AllowPrivate: *allowPrivate, AllowDoH: *allowDoH,
 		ZTNAListen: *ztnaListen, ZTNAUDPListen: *ztnaUDPListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
 		IPSQueue: *ipsQueue, IPSDetectQueue: *ipsDetectQueue, IPSFailClosed: *ipsFailClosed, IPSEVESocket: *ipsEVESocket,
+		BackboneListen: *backboneListen, BackboneTUN: *backboneTUN,
 		TenantID: *tenant, StateDir: *stateDir, FlowLogPath: *flowLog,
 	})
 }

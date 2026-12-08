@@ -375,7 +375,11 @@ func (f *Filter) inbound(pkt []byte) bool {
 // inRoute reports whether dst falls inside one of target's routed subnets (not its tunnel
 // address), using the registry's copy-on-write route index without taking reg.mu.
 func (f *Filter) inRoute(target *device, dst netip.Addr) bool {
-	if reList := f.e.reg.routes.Load(); reList != nil {
+	return inRoute(f.e.reg, target, dst)
+}
+
+func inRoute(reg *registry, target *device, dst netip.Addr) bool {
+	if reList := reg.routes.Load(); reList != nil {
 		for _, re := range *reList {
 			if re.device == target && re.prefix.Contains(dst) {
 				return true
@@ -385,10 +389,51 @@ func (f *Filter) inRoute(target *device, dst netip.Addr) bool {
 	return false
 }
 
+// isFirstMeshPacket reports whether p may open a new mesh flow and returns its protocol name.
+func isFirstMeshPacket(p *packet.Packet) (string, bool) {
+	proto := protoName(p.Protocol)
+	if proto == "" || (p.Protocol == packet.ProtoTCP && (!p.SYN() || p.ACK())) || (isICMP(proto) && !isEchoRequest(p)) {
+		return "", false
+	}
+	return proto, true
+}
+
+// evalMeshPolicy builds the flow descriptor and evaluates target's mesh or site grants
+// (ADR-0034, ADR-0050, ADR-0053) for a new flow from src to dst.
+func evalMeshPolicy(src, target *device, p *packet.Packet, proto string, dst netip.Addr, site bool) (policy.Flow, policy.Decision) {
+	flow := policy.Flow{Protocol: proto, SrcIP: p.Src.Unmap().String(), DstIP: dst.String(), DstPort: p.DstPort}
+	if isICMP(proto) {
+		flow.DstPort = 0
+	}
+	dec := policy.Decision{Action: policy.ActionBlock, RuleID: RuleMeshDenied, Layer: LayerEdge, Log: true}
+	if src == nil || target == nil || target.tenantID != src.tenantID || target.id == src.id {
+		return flow, dec
+	}
+	sc := src.compiled.Load()
+	tc := target.compiled.Load()
+	if sc == nil || tc == nil {
+		return flow, dec
+	}
+	var (
+		rule string
+		ok   bool
+	)
+	if site {
+		rule, ok = tc.SiteAllows(sc.UserID(), src.id, proto, flow.DstPort)
+	} else {
+		rule, ok = tc.MeshAllows(sc.UserID(), src.id, proto, flow.DstPort)
+	}
+	if ok {
+		dec = policy.Decision{Action: policy.ActionAllow, RuleID: rule, Layer: LayerEdge, Log: true}
+	}
+	return flow, dec
+}
+
 // meshOutbound decides a packet from device d to another device's tunnel address
 // (ADR-0034) or a host in another device's routed subnets (site == true, ADR-0053): replies
 // of tracked mesh flows pass; a new flow passes if both devices are in one tenant, the
-// target has a session here and its snapshot grants the source.
+// target has a session here or on an up backbone Edge (ADR-0050) and its snapshot grants
+// the source.
 func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time, site bool) bool {
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
 		if cn.blocked.Load() {
@@ -404,35 +449,23 @@ func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		cn.touch(now, len(pkt), true, p)
 		return true
 	}
-	proto := protoName(p.Protocol)
-	if proto == "" || (p.Protocol == packet.ProtoTCP && (!p.SYN() || p.ACK())) || (isICMP(proto) && !isEchoRequest(p)) {
+	proto, ok := isFirstMeshPacket(p)
+	if !ok {
 		return false
 	}
-	flow := policy.Flow{Protocol: proto, SrcIP: p.Src.Unmap().String(), DstIP: dst.String(), DstPort: p.DstPort}
-	if isICMP(proto) {
-		flow.DstPort = 0
-	}
-	dec := policy.Decision{Action: policy.ActionBlock, RuleID: RuleMeshDenied, Layer: LayerEdge, Log: true}
-	if target := f.e.reg.byTunnelIP(dst); target != nil && target.tenantID == d.tenantID && target.id != d.id {
+	var target *device
+	if t := f.e.reg.byTunnelIP(dst); t != nil && t.tenantID == d.tenantID && t.id != d.id {
 		f.e.reg.mu.Lock()
-		live := target.hasPeer
+		live := t.liveLocked()
 		f.e.reg.mu.Unlock()
-		src := d.compiled.Load()
-		if tc := target.compiled.Load(); live && tc != nil && src != nil {
-			var (
-				rule string
-				ok   bool
-			)
-			if site {
-				rule, ok = tc.SiteAllows(src.UserID(), d.id, proto, flow.DstPort)
-			} else {
-				rule, ok = tc.MeshAllows(src.UserID(), d.id, proto, flow.DstPort)
-			}
-			if ok {
-				dec = policy.Decision{Action: policy.ActionAllow, RuleID: rule, Layer: LayerEdge, Log: true}
-			}
+		if !live && f.e.bb != nil {
+			live = f.e.bb.peerUpForDevice(t.id, t.tenantID)
+		}
+		if live {
+			target = t
 		}
 	}
+	flow, dec := evalMeshPolicy(d, target, p, proto, dst, site)
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, mesh: true}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)

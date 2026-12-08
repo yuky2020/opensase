@@ -143,7 +143,7 @@ func usage(fs *flag.FlagSet) func() {
 		fmt.Fprint(os.Stderr, `usage: opensasectl [global flags] <command> [flags]
 
 commands:
-  pki init -dir DIR [-edge-id ID] [-session-url URL] [-wg-endpoint HOST:PORT] [-broker-addr HOST:PORT] [-region R]
+  pki init -dir DIR [-edge-id ID] [-session-url URL] [-wg-endpoint HOST:PORT] [-broker-addr HOST:PORT] [-backbone-endpoint HOST:PORT] [-region R]
   pki export-ca [-o FILE]
   bootstrap -tenant ID [-tenant-name N] -user-id ID -email E [-name N] [-max-uses N] [-valid-for DUR] [-control-url URL]
   policy set -tenant ID -f FILE
@@ -432,6 +432,7 @@ func pkiInit(args []string) error {
 	sessionURL := fs.String("session-url", "https://edge:8443", "edge session URL given to devices")
 	wgEndpoint := fs.String("wg-endpoint", "edge:51820", "edge WireGuard endpoint given to devices")
 	brokerAddr := fs.String("broker-addr", "edge:8444", "edge broker address Connectors dial (empty: none)")
+	backboneEndpoint := fs.String("backbone-endpoint", "", "edge backbone host:port reached by other Edges (empty: none)")
 	region := fs.String("region", "dev", "edge region")
 	cpSAN := fs.String("cp-san", sanList(pki.KindControlPlane), "comma-separated DNS names / IPs of the Control Plane certificate")
 	edgeSAN := fs.String("edge-san", sanList(pki.KindEdge), "comma-separated DNS names / IPs of the Edge certificate")
@@ -450,7 +451,7 @@ func pkiInit(args []string) error {
 	if err != nil {
 		return err
 	}
-	edges := []api.EdgeInfo{{ID: *edgeID, Region: *region, SessionURL: *sessionURL, WGEndpoint: *wgEndpoint, WGPublicKey: encodeB64(pub), BrokerAddr: *brokerAddr}}
+	edges := []api.EdgeInfo{{ID: *edgeID, Region: *region, SessionURL: *sessionURL, WGEndpoint: *wgEndpoint, WGPublicKey: encodeB64(pub), BrokerAddr: *brokerAddr, BackboneEndpoint: *backboneEndpoint}}
 	b, _ := json.MarshalIndent(edges, "", "  ")
 	if err := os.WriteFile(filepath.Join(*dir, "edges.json"), append(b, '\n'), 0o644); err != nil { //nolint:gosec // G306: edges.json holds only public edge metadata (IDs, URLs, public keys)
 		return err

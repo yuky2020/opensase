@@ -161,6 +161,7 @@ func (s *Server) handleConnectorRenew(w http.ResponseWriter, r *http.Request) {
 // edgesFor returns the configured Edges a device or connector of tenantID may use: public
 // Edges and the Private Edges of tenantID (ADR-0014), never a revoked or other tenant's Edge.
 // broker = true (connectors) also requires a BrokerAddr and a registered Edge.
+// BackboneEndpoint is cleared so devices and connectors never receive it (ADR-0050).
 func (s *Server) edgesFor(ctx context.Context, tenantID string, broker bool) ([]api.EdgeInfo, error) {
 	reg, err := s.cfg.Store.ListEdges(ctx)
 	if err != nil {
@@ -177,6 +178,7 @@ func (s *Server) edgesFor(ctx context.Context, tenantID string, broker bool) ([]
 		case registered && (r.Revoked || (r.TenantID != "" && r.TenantID != tenantID)):
 		case broker && (e.BrokerAddr == "" || !registered):
 		default:
+			e.BackboneEndpoint = ""
 			out = append(out, e)
 		}
 	}

@@ -177,6 +177,8 @@ What `failover-test.sh` tests:
 - Failover: stops `edge-1` (`docker compose stop edge`). The client detects the failure via idle session probing and fails over to `edge-2` within 30 seconds with traffic working and tunnel IP unchanged.
 - Fail-back: starts `edge-1` (`docker compose start edge`). Once `failbackAfter` (5 minutes) elapses, the client automatically restores the tunnel to `edge-1` within `failbackAfter` + 60 seconds with traffic flowing.
 
+Run `./backbone-test.sh` to verify inter-Edge backbone forwarding and policy enforcement across `edge-1` and `edge-2` (ADR-0050).
+
 ## Reset
 
 To stop containers, remove volumes, and delete generated credentials and databases:

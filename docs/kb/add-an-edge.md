@@ -30,7 +30,7 @@ Generate certificates for a new Edge, register it on the Control Plane, configur
 
     Copy only `pki/<edge-id>-init/edge/` (`root.crt`, `edge.crt`, `edge.key`, `edge-wg.key`) to the new Edge host. Never copy `root.key` to an Edge.
 
-2. Add the new Edge entry from `pki/<edge-id>-init/edges.json` into the Control Plane's `pki/edges.json` array. Set `"priority"` (lower runs first; default `0`) if you want primary/secondary ordering:
+2. Add the new Edge entry from `pki/<edge-id>-init/edges.json` into the Control Plane's `pki/edges.json` array. Set `"priority"` (lower runs first; default `0`) if you want primary/secondary ordering, and optionally `"backboneEndpoint"` (`host:port` where other Edges reach this Edge's backbone, UDP WireGuard and TCP PSK exchange; never sent to devices or Connectors):
 
     ```json
     {
@@ -40,6 +40,7 @@ Generate certificates for a new Edge, register it on the Control Plane, configur
       "wgEndpoint": "edge2.example.com:51820",
       "wgPublicKey": "<base64-public-key>",
       "brokerAddr": "edge2.example.com:8444",
+      "backboneEndpoint": "edge2.example.com:51821",
       "priority": 1
     }
     ```

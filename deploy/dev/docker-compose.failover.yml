@@ -1,5 +1,10 @@
-# Docker Compose override adding a second Edge service (edge2) for failover testing (issue #70).
+# Docker Compose override adding a second Edge service (edge2) for failover testing (issue #70)
+# and enabling the Edge backbone between both Edges (ADR-0050).
 services:
+  edge:
+    environment:
+      EDGE_BACKBONE_LISTEN: "${EDGE_BACKBONE_LISTEN-:51821}"
+
   edge2:
     image: opensase/edge:dev # built by the edge service
     restart: unless-stopped
@@ -32,6 +37,7 @@ services:
       EDGE_INSPECT_PORT: ${EDGE_INSPECT_PORT-15002}
       EDGE_CLAMD: ${EDGE_CLAMD-clamav:3310}
       EDGE_OCR: ${EDGE_OCR-http://ocr:8090}
+      EDGE_BACKBONE_LISTEN: "${EDGE_BACKBONE_LISTEN-:51821}"
     volumes:
       - ./pki/edge2:/pki:ro
       - ./edge2-state:/var/lib/opensase-edge

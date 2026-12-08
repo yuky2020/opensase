@@ -21,6 +21,7 @@ type edgeObserver struct {
 	syncFails  *metrics.Counter
 	ipsAlerts  *metrics.Counter
 	ipsDeduped *metrics.Counter
+	bbPackets  *metrics.Counter
 }
 
 func (e *Edge) initMetrics() {
@@ -32,7 +33,14 @@ func (e *Edge) initMetrics() {
 		syncFails:  r.NewCounter("opensase_edge_peer_sync_failures_total", "Failed peer and trust syncs with the Control Plane."),
 		ipsAlerts:  r.NewCounter("opensase_edge_ips_alerts_total", "Suricata IPS alerts received, by mode.", "mode"),
 		ipsDeduped: r.NewCounter("opensase_edge_ips_alerts_deduped_total", "Suricata IPS alerts suppressed within the deduplication window, by mode.", "mode"),
+		bbPackets:  r.NewCounter("opensase_edge_backbone_packets_total", "Packets processed on the inter-Edge backbone TUN, by direction and action.", "direction", "action"),
 	}
+	r.NewGaugeValue("opensase_edge_backbone_peers", "Backbone peer Edges in the last peer feed.", func() float64 {
+		return float64(e.backbonePeersCount())
+	})
+	r.NewGaugeValue("opensase_edge_backbone_peers_up", "Backbone peer Edges with an active link.", func() float64 {
+		return float64(e.backbonePeersUp())
+	})
 	r.NewGaugeValue("opensase_edge_ips_up", "1 when Suricata is connected to the EVE socket and reported stats within the last 60 s.", func() float64 {
 		if e.ipsUp() {
 			return 1

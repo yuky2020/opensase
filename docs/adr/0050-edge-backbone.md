@@ -23,9 +23,10 @@ with plain IP routing; no tenant header is needed.
 
 ### Backbone links
 
-- Each Edge can join the backbone with `-backbone-endpoint host:port` (public UDP address
-  other Edges reach) and `-backbone-listen :51821`. Without `-backbone-endpoint` the Edge
-  stays out of the backbone and behaves as today.
+- An Edge joins the backbone with `-backbone-listen :51821` (UDP for WireGuard, TCP for the
+  PSK exchange) and an entry `backboneEndpoint` (`host:port` other Edges reach) in the Control
+  Plane Edge list (`edges.json`, `opensasectl dev-pki -backbone-endpoint`). Without both the
+  Edge stays out of the backbone and behaves as today.
 - The backbone is a second userspace WireGuard device (`osbb0`), wrapped in
   a packet filter like the device tunnel. Each other backbone Edge is one WireGuard peer.
 - Post-quantum PSK, as for device sessions (ADR-0002): each Edge also listens for TLS on
@@ -48,13 +49,23 @@ with plain IP routing; no tenant header is needed.
   - `EdgePeers.Backbone []BackbonePeer` (`EdgeID`, `Endpoint`, `WGPublicKey`, `TenantID`
     for a private Edge) lists the other backbone Edges.
   - `EdgePeers.Locations map[string]string` maps device ID to the ID of the Edge where the
-    device has its live session, from the session reports of the last 5 minutes (the most
-    recent wins). Devices live on the receiving Edge are omitted.
+    device has its live session, from the session reports of the last minute. Devices
+    located on the receiving Edge are omitted.
+  - `EdgeSessions.Handshakes map[string]int64`: each Edge reports, per device, the time of
+    its last WireGuard handshake (or of the session setup, if newer). A device that moved
+    still has a session on the old Edge for a while; the Control Plane locates it on the Edge
+    with the most recent handshake, then the most recent report.
+- Liveness on the Edge: a peer without a WireGuard handshake for 150 s is idle and no longer
+  reported (WireGuard renews keys every 120 s while the tunnel is in use). A peer that the
+  feed locates on another Edge is not treated as local for forwarding, except within 20 s
+  after a session set up here (the feed may predate this Edge's report); it is still
+  reported, so its handshake keeps competing and a device that comes back is located here
+  again at once.
 - The Edge turns `Locations` into WireGuard allowed IPs and kernel routes on `osbb0`: the
   device's tunnel addresses and, for site connectors and gateways, their routes. Cryptokey
   routing then guarantees that a packet from backbone peer X has a source that lives on X.
 - Locations refresh at every peer sync (10 s). After a device moves to another Edge, cross-Edge
-  flows to it recover within one sync; open flows reset.
+  flows to it recover within about two report and sync rounds (20 to 30 s); open flows reset.
 
 ### Enforcement
 

@@ -103,6 +103,12 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if hs := filterHandshakes(b.DeviceIDs, b.Handshakes); len(hs) > 0 {
+		if err := s.cfg.Store.ReportSessionHandshakes(r.Context(), p.id.EdgeID, hs); err != nil {
+			s.internalErr(w, r, "session handshakes", err)
+			return
+		}
+	}
 	if err := s.cfg.Store.TouchConnectors(r.Context(), edge.TenantID, b.ConnectorIDs, s.now()); err != nil {
 		s.internalErr(w, r, "connector last seen", err)
 		return
@@ -488,4 +494,24 @@ func (s *Server) tagCountry(rec *api.FlowRecord) {
 			rec.Country, _ = db.Lookup(ip)
 		}
 	}
+}
+
+// filterHandshakes keeps the handshake times of reported devices only, with plausible values
+// (positive, not in the future beyond a minute of clock skew); the input is untrusted.
+func filterHandshakes(ids []string, hs map[string]int64) map[string]int64 {
+	if len(hs) == 0 {
+		return nil
+	}
+	reported := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		reported[id] = true
+	}
+	limit := time.Now().Add(time.Minute).Unix()
+	out := make(map[string]int64, len(hs))
+	for id, at := range hs {
+		if reported[id] && at > 0 && at <= limit {
+			out[id] = at
+		}
+	}
+	return out
 }

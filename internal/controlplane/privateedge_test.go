@@ -4,8 +4,11 @@ import (
 	"crypto/tls"
 	"encoding/json"
 	"net/http"
+	"reflect"
 	"slices"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
@@ -158,5 +161,170 @@ func TestEnrollRateLimit(t *testing.T) {
 	// Connector enroll shares the budget.
 	if resp, _ := e.do(e.admin, "POST", "/v1/connector/enroll", api.ConnectorEnrollRequest{ProvisioningKey: "osc_wrong"}, nil); resp.StatusCode != http.StatusTooManyRequests {
 		t.Fatalf("connector enroll: %d", resp.StatusCode)
+	}
+}
+
+// TestEdgePeersBackbone checks ADR-0050: GET /v1/edge/peers returns Backbone peers and
+// Locations scoped to the requesting Edge, excluding itself, non-backbone, unregistered,
+// revoked, cross-tenant private Edges and session reports older than 5 minutes.
+func TestEdgePeersBackbone(t *testing.T) {
+	var clockMu sync.Mutex
+	now := time.Now().UTC().Truncate(time.Second)
+	getNow := func() time.Time {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		clockMu.Lock()
+		defer clockMu.Unlock()
+		now = now.Add(d)
+	}
+
+	e := newEnvCfg(t, func(c *Config) {
+		c.Now = getNow
+		// Intentionally unsorted to verify Backbone is sorted by EdgeID.
+		c.Edges = []api.EdgeInfo{
+			{ID: "edge-2", SessionURL: "https://e2:8443", WGEndpoint: "e2:51820", WGPublicKey: "wg-2", BackboneEndpoint: "edge2:51821"},
+			{ID: "priv-b", SessionURL: "https://pb:8443", WGEndpoint: "pb:51820", WGPublicKey: "wg-privb", BackboneEndpoint: "privb:51821"},
+			{ID: "edge-no-bb", SessionURL: "https://nobb:8443", WGEndpoint: "nobb:51820", WGPublicKey: "wg-nobb"},
+			{ID: "edge-unreg", SessionURL: "https://unreg:8443", WGEndpoint: "unreg:51820", WGPublicKey: "wg-unreg", BackboneEndpoint: "unreg:51821"},
+			{ID: "edge-revoked", SessionURL: "https://rev:8443", WGEndpoint: "rev:51820", WGPublicKey: "wg-rev", BackboneEndpoint: "rev:51821"},
+			{ID: "priv-a2", SessionURL: "https://pa2:8443", WGEndpoint: "pa2:51820", WGPublicKey: "wg-priva2", BackboneEndpoint: "priva2:51821"},
+			{ID: "priv-a1", SessionURL: "https://pa1:8443", WGEndpoint: "pa1:51820", WGPublicKey: "wg-priva1", BackboneEndpoint: "priva1:51821"},
+			{ID: "edge-1", SessionURL: "https://e1:8443", WGEndpoint: "e1:51820", WGPublicKey: "wg-1", BackboneEndpoint: "edge1:51821"},
+		}
+	})
+
+	acmeKey := e.setupTenant(3)
+	e.adminDo("POST", "/v1/admin/tenants", api.AdminTenant{ID: "beta", Name: "Beta"}, 201)
+	e.adminDo("POST", "/v1/admin/tenants/beta/users", api.AdminUser{ID: "b1", Email: "b1@beta"}, 201)
+	e.adminDo("PUT", "/v1/admin/tenants/beta/policy", examplePolicy(), 204)
+	var betaPK api.ProvisioningKey
+	_ = json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/beta/provisioning-keys", api.ProvisioningKeyRequest{UserID: "b1", MaxUses: 1}, 201), &betaPK)
+
+	d1, _ := e.enroll(acmeKey)
+	d2, _ := e.enroll(acmeKey)
+	d3, _ := e.enroll(acmeKey)
+	dBeta, _ := e.enroll(betaPK.Key)
+
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, 201)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-2"}, 201)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-no-bb"}, 201)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-revoked"}, 201)
+	e.adminDo("POST", "/v1/admin/edges/edge-revoked/revoke", nil, 204)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "priv-a1", TenantID: "acme"}, 201)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "priv-a2", TenantID: "acme"}, 201)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "priv-b", TenantID: "beta"}, 201)
+
+	e1 := e.edgeClientID("edge-1")
+	e2 := e.edgeClientID("edge-2")
+	eNoBB := e.edgeClientID("edge-no-bb")
+	privA1 := e.edgeClientID("priv-a1")
+	privB := e.edgeClientID("priv-b")
+
+	bpEdge1 := api.BackbonePeer{EdgeID: "edge-1", Endpoint: "edge1:51821", WGPublicKey: "wg-1"}
+	bpEdge2 := api.BackbonePeer{EdgeID: "edge-2", Endpoint: "edge2:51821", WGPublicKey: "wg-2"}
+	bpPrivA1 := api.BackbonePeer{EdgeID: "priv-a1", Endpoint: "priva1:51821", WGPublicKey: "wg-priva1", TenantID: "acme"}
+	bpPrivA2 := api.BackbonePeer{EdgeID: "priv-a2", Endpoint: "priva2:51821", WGPublicKey: "wg-priva2", TenantID: "acme"}
+	bpPrivB := api.BackbonePeer{EdgeID: "priv-b", Endpoint: "privb:51821", WGPublicKey: "wg-privb", TenantID: "beta"}
+
+	report := func(c *http.Client, ids ...string) {
+		t.Helper()
+		if resp, body := e.do(c, "POST", "/v1/edge/sessions", EdgeSessions{DeviceIDs: ids}, nil); resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("report sessions: %d %s", resp.StatusCode, body)
+		}
+	}
+	report(e1, d1.DeviceID)
+	report(e2, d2.DeviceID)
+	report(eNoBB, d3.DeviceID)
+	report(privB, dBeta.DeviceID)
+
+	tests := []struct {
+		name     string
+		client   *http.Client
+		wantBB   []api.BackbonePeer
+		wantLocs map[string]string
+	}{
+		{
+			name:     "public edge-1 sees public and all private backbone edges",
+			client:   e1,
+			wantBB:   []api.BackbonePeer{bpEdge2, bpPrivA1, bpPrivA2, bpPrivB},
+			wantLocs: map[string]string{d2.DeviceID: "edge-2", dBeta.DeviceID: "priv-b"},
+		},
+		{
+			name:     "public edge-2 omits own session and non-backbone edge",
+			client:   e2,
+			wantBB:   []api.BackbonePeer{bpEdge1, bpPrivA1, bpPrivA2, bpPrivB},
+			wantLocs: map[string]string{d1.DeviceID: "edge-1", dBeta.DeviceID: "priv-b"},
+		},
+		{
+			name:     "private edge tenant A sees public and own tenant private only",
+			client:   privA1,
+			wantBB:   []api.BackbonePeer{bpEdge1, bpEdge2, bpPrivA2},
+			wantLocs: map[string]string{d1.DeviceID: "edge-1", d2.DeviceID: "edge-2"},
+		},
+		{
+			name:     "private edge tenant B does not see tenant A private edges",
+			client:   privB,
+			wantBB:   []api.BackbonePeer{bpEdge1, bpEdge2},
+			wantLocs: nil,
+		},
+		{
+			name:     "edge without backboneEndpoint gets neither backbone nor locations",
+			client:   eNoBB,
+			wantBB:   nil,
+			wantLocs: nil,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			p := e.peers(tc.client)
+			if !reflect.DeepEqual(p.Backbone, tc.wantBB) {
+				t.Errorf("Backbone = %+v, want %+v", p.Backbone, tc.wantBB)
+			}
+			if !reflect.DeepEqual(p.Locations, tc.wantLocs) {
+				t.Errorf("Locations = %+v, want %+v", p.Locations, tc.wantLocs)
+			}
+		})
+	}
+
+	// Most recent session wins: moving d2 to edge-1 omits it for edge-1 and maps it for edge-2.
+	advance(10 * time.Second)
+	report(e1, d2.DeviceID)
+	if got, want := e.peers(e1).Locations, map[string]string{dBeta.DeviceID: "priv-b"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after move, edge-1 Locations = %+v, want %+v", got, want)
+	}
+	if got, want := e.peers(e2).Locations, map[string]string{d1.DeviceID: "edge-1", d2.DeviceID: "edge-1", dBeta.DeviceID: "priv-b"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after move, edge-2 Locations = %+v, want %+v", got, want)
+	}
+
+	// At exactly 1 minute (backboneLocationWindow), t0 reports are still included; 1 second
+	// later they are omitted.
+	advance(50 * time.Second)
+	if got := e.peers(e2).Locations[d1.DeviceID]; got != "edge-1" {
+		t.Fatalf("at 1m boundary, d1 location = %q, want edge-1", got)
+	}
+	advance(1 * time.Second)
+	if got, want := e.peers(e2).Locations, map[string]string{d2.DeviceID: "edge-1"}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("after 1m01s, edge-2 Locations = %+v, want %+v", got, want)
+	}
+	advance(10 * time.Second)
+	if got := e.peers(e2).Locations; len(got) != 0 {
+		t.Fatalf("after all reports expired, edge-2 Locations = %+v, want empty", got)
+	}
+
+	// Revoking a backbone Edge removes it from Backbone and drops its device locations.
+	report(e2, d2.DeviceID)
+	if got := e.peers(e1).Locations[d2.DeviceID]; got != "edge-2" {
+		t.Fatalf("before revoke, d2 location = %q, want edge-2", got)
+	}
+	e.adminDo("POST", "/v1/admin/edges/edge-2/revoke", nil, 204)
+	p := e.peers(e1)
+	if want := []api.BackbonePeer{bpPrivA1, bpPrivA2, bpPrivB}; !reflect.DeepEqual(p.Backbone, want) {
+		t.Fatalf("after revoke, Backbone = %+v, want %+v", p.Backbone, want)
+	}
+	if len(p.Locations) != 0 {
+		t.Fatalf("after revoke, Locations = %+v, want empty", p.Locations)
 	}
 }

@@ -152,7 +152,7 @@ jobs:
   failover:
     name: Edge failover and fail-back
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -182,6 +182,11 @@ jobs:
         run: |
           chmod +x deploy/dev/failover-test.sh
           cd deploy/dev && ./failover-test.sh
+
+      - name: Run backbone test
+        run: |
+          chmod +x deploy/dev/backbone-test.sh
+          cd deploy/dev && ./backbone-test.sh
 
       - name: Dump compose logs on failure
         if: ${{ failure() }}

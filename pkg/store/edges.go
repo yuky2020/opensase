@@ -279,6 +279,63 @@ func (s *Store) ReportEdgeEndpoints(ctx context.Context, edgeID string, endpoint
 	}))
 }
 
+// ReportSessionHandshakes records the Unix time of each device's last WireGuard handshake on
+// edgeID (ADR-0050). Only rows that ReportEdgeSessions already created are updated.
+func (s *Store) ReportSessionHandshakes(ctx context.Context, edgeID string, handshakes map[string]int64) error {
+	if len(handshakes) == 0 {
+		return nil
+	}
+	return mapErr(s.tx(ctx, func(tx *txh) error {
+		st, err := tx.PrepareContext(ctx, `UPDATE edge_sessions SET handshake_at = ? WHERE edge_id = ? AND device_id = ?`)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = st.Close() }()
+		for deviceID, at := range handshakes {
+			if _, err := st.ExecContext(ctx, at, edgeID, deviceID); err != nil {
+				return err
+			}
+		}
+		return nil
+	}))
+}
+
+// DeviceLocations returns, for each of deviceIDs with a session reported at or after since,
+// the Edge where it was located last: the session with the most recent WireGuard handshake,
+// then the most recent report, then the lowest Edge ID (ADR-0050).
+func (s *Store) DeviceLocations(ctx context.Context, deviceIDs []string, since time.Time) (map[string]string, error) {
+	out := make(map[string]string)
+	for ids := range slices.Chunk(deviceIDs, deviceEndpointsChunk) {
+		args := make([]any, 0, len(ids)+1)
+		args = append(args, since.Unix())
+		for _, id := range ids {
+			args = append(args, id)
+		}
+		rows, err := s.db.QueryContext(ctx, `SELECT device_id, edge_id FROM edge_sessions
+			WHERE updated_at >= ? AND device_id IN (?`+strings.Repeat(", ?", len(ids)-1)+`)
+			ORDER BY device_id, handshake_at DESC, updated_at DESC, edge_id ASC`, args...)
+		if err != nil {
+			return nil, mapErr(err)
+		}
+		for rows.Next() {
+			var devID, edgeID string
+			if err := rows.Scan(&devID, &edgeID); err != nil {
+				_ = rows.Close()
+				return nil, mapErr(err)
+			}
+			if _, ok := out[devID]; !ok {
+				out[devID] = edgeID
+			}
+		}
+		err = rows.Err()
+		_ = rows.Close()
+		if err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	return out, nil
+}
+
 // DeviceEndpoint returns the most recently updated non-empty endpoint any Edge reported for
 // deviceID at or after since, or "" when there is none.
 func (s *Store) DeviceEndpoint(ctx context.Context, deviceID string, since time.Time) (string, error) {

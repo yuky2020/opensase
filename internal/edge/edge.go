@@ -94,6 +94,11 @@ type Config struct {
 	IPSDetectQueue int
 	IPSFailClosed  bool
 	IPSEVESocket   string
+	// Backbone (ADR-0050): BackboneListen is the address for inter-Edge links (UDP for
+	// WireGuard, TCP for the PQ PSK exchange), e.g. ":51821". Empty disables the backbone.
+	// BackboneTUN is the backbone WireGuard TUN interface name (default "osbb0").
+	BackboneListen string
+	BackboneTUN    string
 	// SkipIPForwardCheck skips the Linux IP forwarding sysctl checks (net.ipv4.ip_forward
 	// and net.ipv6.conf.all.forwarding), e.g. for testing.
 	SkipIPForwardCheck bool
@@ -136,6 +141,9 @@ func (c *Config) defaults() {
 	}
 	if c.InspectListen == "" {
 		c.InspectListen = listenOff
+	}
+	if c.BackboneTUN == "" {
+		c.BackboneTUN = "osbb0"
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
@@ -180,6 +188,7 @@ type Edge struct {
 	routesChanged bool                      // routes updated in the last peer sync (guarded by syncMu)
 	egress        *egressState              // dedicated egress addresses per tenant (ADR-0045)
 	ips           *ipsState                 // Suricata IPS steering and EVE reader (ADR-0046); nil when disabled
+	bb            *backbone                 // inter-Edge backbone (ADR-0050); nil when disabled
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
 	// natCmd runs iptables or ip6tables for ensureRedirect and egress NAT (tests stub it).
@@ -257,6 +266,17 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 	e.dec = newDecider(ctx, cp, cfg.Logger)
 	if cfg.FlowLogPath != "" {
 		e.flows.local = newLocalFlowLog(cfg.FlowLogPath, cfg.Logger)
+	}
+	if cfg.BackboneListen != "" {
+		port, err := parseBackboneListen(cfg.BackboneListen)
+		if err != nil {
+			return nil, err
+		}
+		edgeID, err := edgeIDFromCert(cfg.Cert)
+		if err != nil {
+			return nil, fmt.Errorf("edge: backbone certificate: %w", err)
+		}
+		e.bb = newBackbone(e, edgeID, port)
 	}
 	return e, nil
 }
@@ -355,6 +375,18 @@ func (e *Edge) run(ctx context.Context) error {
 		return err
 	}
 
+	// 2b. Inter-Edge backbone (ADR-0050): second TUN + WireGuard device + PQ PSK server.
+	var bbSrv *http.Server
+	bbErrc := make(chan error, 1)
+	if e.bb != nil {
+		bbWG, bsrv, err := e.startBackbone(ctx, wglog, bbErrc)
+		if err != nil {
+			return err
+		}
+		defer bbWG.Close()
+		bbSrv = bsrv
+	}
+
 	// 3. DNS resolver on the tunnel addresses.
 	rs := newResolver(e, e.cfg.Upstream)
 	if err := rs.serveDNS(ctx, net.JoinHostPort(EdgeIPv4.String(), "53")); err != nil {
@@ -392,6 +424,9 @@ func (e *Edge) run(ctx context.Context) error {
 	go e.geoLoop(ctx)
 	go e.safeSearchLoop(ctx)
 	go e.datasetLoop(ctx)
+	if e.bb != nil {
+		go e.bb.loop(ctx)
+	}
 
 	// 6. Session-setup server.
 	srv := &http.Server{
@@ -414,11 +449,20 @@ func (e *Edge) run(ctx context.Context) error {
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)
+		if bbSrv != nil {
+			_ = bbSrv.Shutdown(sctx)
+		}
 		fctx, fcancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 		defer fcancel()
 		_ = e.flows.flush(fctx, e.cp)
 		return nil
 	case err := <-errc:
+		if bbSrv != nil {
+			_ = bbSrv.Close()
+		}
+		return err
+	case err := <-bbErrc:
+		_ = srv.Close()
 		return err
 	}
 }
@@ -822,7 +866,11 @@ func (e *Edge) applyState(b api.PKIBundle, peers api.EdgePeers) error {
 	}
 	e.expireSupersededLocked(time.Now())
 	e.reg.mu.Unlock()
-	routesChanged := len(res.routesUpdated) > 0
+	if e.bb != nil {
+		markElsewhere(e.reg, peers.Locations, time.Now())
+		e.bb.update(peers.Backbone, peers.Locations)
+	}
+	routesChanged := len(res.routesUpdated) > 0 || e.bb != nil
 	for _, d := range res.removed {
 		if len(d.routes) > 0 {
 			routesChanged = true
@@ -847,12 +895,58 @@ func (e *Edge) allDeviceRoutes() []netip.Prefix {
 	return routes
 }
 
-// syncKernelRoutes reconciles kernel routes on the TUN interface.
+// desiredKernelRoutes splits kernel routes between the device TUN (routes of local or
+// unlocated devices) and the backbone TUN (tunnel addresses and routes of devices located
+// on a backbone peer).
+func (e *Edge) desiredKernelRoutes() map[netip.Prefix]string {
+	e.kroutes.mu.Lock()
+	devTun, bbTun := e.kroutes.tunName, e.kroutes.bbTunName
+	e.kroutes.mu.Unlock()
+
+	devs := e.deviceSnapshots()
+	var remote map[string]bool
+	if e.bb != nil {
+		remote = e.bb.remoteDevices(devs)
+	}
+
+	want := make(map[netip.Prefix]string)
+	for _, d := range devs {
+		if remote[d.id] {
+			if bbTun == "" {
+				continue
+			}
+			if d.hasAddr {
+				if d.ip4.IsValid() {
+					want[netip.PrefixFrom(d.ip4, 32)] = bbTun
+				}
+				if d.ip6.IsValid() {
+					want[netip.PrefixFrom(d.ip6, 128)] = bbTun
+				}
+			}
+			for _, r := range d.routes {
+				want[r.Masked()] = bbTun
+			}
+			continue
+		}
+		if devTun != "" {
+			for _, r := range d.routes {
+				want[r.Masked()] = devTun
+			}
+		}
+	}
+	return want
+}
+
+// syncKernelRoutes reconciles kernel routes on the TUN interface(s).
 func (e *Edge) syncKernelRoutes(ctx context.Context) {
 	if e.kroutes == nil || e.kroutes.tunName == "" || e.cfg.TUNName == "" {
 		return
 	}
-	e.kroutes.sync(ctx, e.allDeviceRoutes())
+	if e.bb == nil {
+		e.kroutes.sync(ctx, e.allDeviceRoutes())
+		return
+	}
+	e.kroutes.syncDevices(ctx, e.desiredKernelRoutes())
 }
 
 func (e *Edge) peerLoop(ctx context.Context) {
@@ -1054,9 +1148,90 @@ func (e *Edge) liveSessions() []string {
 	defer r.mu.Unlock()
 	out := []string{}
 	for id, d := range r.devices {
-		if d.hasPeer {
+		if d.reportedLocked() {
 			out = append(out, id)
 		}
+	}
+	return out
+}
+
+// sessionIdleAfter is how long a peer may go without a WireGuard handshake before the Edge
+// stops treating it as live (ADR-0050). WireGuard renews keys every 120 s while the tunnel
+// carries traffic and clients send keepalives, so a connected device never reaches it.
+const sessionIdleAfter = 150 * time.Second
+
+// refreshIdle marks peers without a recent WireGuard handshake as idle, so the Edge stops
+// reporting a device that moved to another Edge and the backbone routes it there.
+func (e *Edge) refreshIdle(now time.Time) {
+	if e.wg == nil {
+		return
+	}
+	var buf bytes.Buffer
+	err := e.wg.IpcGetOperation(&buf)
+	hs := parsePeerHandshakes(buf.Bytes())
+	clear(buf.Bytes())
+	if err != nil {
+		e.log.Warn("wireguard handshake query failed", "err", err)
+		return
+	}
+	markIdle(e.reg, hs, now)
+}
+
+// markIdle sets device.idle from the peers' last handshakes (hs, by WireGuard public key).
+func markIdle(r *registry, hs map[[32]byte]time.Time, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, d := range r.devices {
+		if !d.hasPeer {
+			continue
+		}
+		last := d.sessionAt
+		if t, ok := hs[d.wgPub]; ok {
+			d.lastHandshake = t
+			if t.After(last) {
+				last = t
+			}
+		}
+		d.idle = now.Sub(last) > sessionIdleAfter
+	}
+}
+
+// sessionLocateGrace keeps a just set up session local even if the feed still locates the
+// device on another Edge: the feed may predate this Edge's report of the new session.
+const sessionLocateGrace = 20 * time.Second
+
+// markElsewhere sets device.elsewhere from the backbone locations of the peer feed; the
+// Control Plane omits devices located on this Edge (ADR-0050).
+func markElsewhere(r *registry, locations map[string]string, now time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, d := range r.devices {
+		_, located := locations[id]
+		d.elsewhere = located && d.hasPeer && now.Sub(d.sessionAt) > sessionLocateGrace
+	}
+}
+
+// liveHandshakes returns the last WireGuard handshake or session setup (Unix seconds) of each
+// reported device, for the session report (ADR-0050).
+func (e *Edge) liveHandshakes() map[string]int64 {
+	r := e.reg
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out map[string]int64
+	for id, d := range r.devices {
+		// A session set up or rotated here is as fresh a sign of presence as a handshake, and
+		// the first handshake of a new session may come after this report.
+		last := d.lastHandshake
+		if d.sessionAt.After(last) {
+			last = d.sessionAt
+		}
+		if !d.reportedLocked() || last.IsZero() {
+			continue
+		}
+		if out == nil {
+			out = make(map[string]int64)
+		}
+		out[id] = last.Unix()
 	}
 	return out
 }
@@ -1118,9 +1293,11 @@ func (e *Edge) reportLoop(ctx context.Context) {
 		case <-t.C:
 		case <-e.reportCh:
 		}
+		e.refreshIdle(time.Now())
 		rctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		err := e.cp.ReportSessions(rctx, api.EdgeSessions{
 			DeviceIDs:     e.liveSessions(),
+			Handshakes:    e.liveHandshakes(),
 			ConnectorIDs:  e.hub.liveIDs(),
 			Endpoints:     e.observedEndpoints(),
 			EgressMissing: e.egress.missing(),

@@ -100,13 +100,14 @@ if [ "$HAS_EDGE2" = "1" ]; then
       -session-url "https://$EDGE2_HOST:8443" \
       -wg-endpoint "$EDGE2_HOST:51820" \
       -broker-addr "${BROKER2_HOST:-edge2}:8444" \
+      -backbone-endpoint "edge2:51821" \
       -edge-san "edge2,$DEV_SANS,$EDGE2_HOST"
     if [ ! -f pki/edge2/edge.crt ]; then
       rm -rf pki/edge2
       mv pki/edge2-init/edge pki/edge2
     fi
     if command -v jq >/dev/null 2>&1; then
-      jq -s '.[0][0] * {priority: 1} as $e1 | .[1][0] * {priority: 2} as $e2 | [$e1, $e2]' \
+      jq -s '.[0][0] * {priority: 1, backboneEndpoint: "edge:51821"} as $e1 | .[1][0] * {priority: 2, backboneEndpoint: "edge2:51821"} as $e2 | [$e1, $e2]' \
         pki/edges.json pki/edge2-init/edges.json >pki/edges.json.tmp
       mv pki/edges.json.tmp pki/edges.json
     elif command -v python3 >/dev/null 2>&1; then
@@ -115,12 +116,35 @@ import json
 with open("pki/edges.json") as f: e1 = json.load(f)[0]
 with open("pki/edge2-init/edges.json") as f: e2 = json.load(f)[0]
 e1["priority"] = 1
+e1["backboneEndpoint"] = "edge:51821"
 e2["priority"] = 2
+e2["backboneEndpoint"] = "edge2:51821"
 with open("pki/edges.json", "w") as f: json.dump([e1, e2], f, indent=2)
 '
     fi
     rm -rf pki/edge2-init
     docker compose ps -q controlplane | grep -q . && docker compose restart controlplane >/dev/null
+  fi
+  if [ -f pki/edges.json ] && ! grep -q '"backboneEndpoint"' pki/edges.json; then
+    log "adding backboneEndpoint to pki/edges.json"
+    if command -v jq >/dev/null 2>&1; then
+      jq 'map(if .id == "edge-1" then . * {backboneEndpoint: "edge:51821"} elif .id == "edge-2" then . * {backboneEndpoint: "edge2:51821"} else . end)' \
+        pki/edges.json >pki/edges.json.tmp
+      mv pki/edges.json.tmp pki/edges.json
+    elif command -v python3 >/dev/null 2>&1; then
+      python3 -c '
+import json
+with open("pki/edges.json") as f: edges = json.load(f)
+eps = {"edge-1": "edge:51821", "edge-2": "edge2:51821"}
+for e in edges:
+    if e.get("id") in eps:
+        e["backboneEndpoint"] = eps[e["id"]]
+with open("pki/edges.json", "w") as f: json.dump(edges, f, indent=2)
+'
+    fi
+    if docker compose ps -q controlplane | grep -q .; then
+      docker compose restart controlplane >/dev/null
+    fi
   fi
 fi
 

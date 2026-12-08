@@ -360,3 +360,48 @@ func TestEdgeIPS(t *testing.T) {
 		t.Fatalf("EdgeIPSSince after clear = %v, want %v", got, want)
 	}
 }
+
+func TestDeviceLocations(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	for _, d := range []string{"d1", "d2", "d3", "d4"} {
+		enrollDevice(t, s, d)
+	}
+	for _, e := range []string{"edge-1", "edge-2"} {
+		if err := s.CreateEdge(ctx, e, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	base := time.Now().UTC().Truncate(time.Second)
+	keep := 10 * time.Minute
+	// d1 on both Edges, newer handshake on edge-2 although edge-1 reported later.
+	// d2 on both Edges, no handshakes: the most recent report wins.
+	// d3 only on edge-1, reported before the window. d4 never reported.
+	if err := s.ReportEdgeSessions(ctx, "edge-1", []string{"d3"}, base.Add(-5*time.Minute), keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportEdgeSessions(ctx, "edge-2", []string{"d1", "d2"}, base, keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportEdgeSessions(ctx, "edge-1", []string{"d1", "d2"}, base.Add(10*time.Second), keep); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportSessionHandshakes(ctx, "edge-1", map[string]int64{"d1": base.Add(-3 * time.Minute).Unix(), "ghost": base.Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ReportSessionHandshakes(ctx, "edge-2", map[string]int64{"d1": base.Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.DeviceLocations(ctx, []string{"d1", "d2", "d3", "d4"}, base.Add(-time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"d1": "edge-2", "d2": "edge-1"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("DeviceLocations = %v, want %v", got, want)
+	}
+	if got, err := s.DeviceLocations(ctx, nil, base); err != nil || len(got) != 0 {
+		t.Fatalf("DeviceLocations(nil) = %v, %v", got, err)
+	}
+}

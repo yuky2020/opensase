@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -502,5 +503,21 @@ func TestEdgeIPSStatus(t *testing.T) {
 	}
 	if stored, err := e.s.cfg.Store.EdgeIPSSince(context.Background(), e.s.now().Add(-time.Minute)); err != nil || stored["edge-1"] != "" {
 		t.Fatalf("stored ips after bogus = %v (%v), want empty", stored, err)
+	}
+}
+
+func TestFilterHandshakes(t *testing.T) {
+	now := time.Now().Unix()
+	got := filterHandshakes([]string{"d1", "d2", "d3"}, map[string]int64{
+		"d1":    now - 30,
+		"d2":    0,          // never
+		"d3":    now + 3600, // in the future
+		"ghost": now,        // not reported
+	})
+	if !maps.Equal(got, map[string]int64{"d1": now - 30}) {
+		t.Fatalf("filterHandshakes = %v", got)
+	}
+	if filterHandshakes([]string{"d1"}, nil) != nil {
+		t.Fatal("nil map must give nil")
 	}
 }

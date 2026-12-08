@@ -128,6 +128,10 @@ func (s *sessionServer) handleSession(w http.ResponseWriter, r *http.Request) {
 	e.triggerReport()
 	// The device's first connection must already take the right path (issue #22).
 	e.reconcileInspect(r.Context())
+	if e.bb != nil {
+		e.bb.syncAllowedIPs()
+		e.syncKernelRoutes(r.Context())
+	}
 	e.log.InfoContext(r.Context(), "session established", "tenant", id.TenantID, "device", id.DeviceID,
 		"session", resp.SessionID, "epoch", resp.Epoch, "ipv4", resp.TunnelIPv4, "ipv6", resp.TunnelIPv6, "kex", "X25519MLKEM768")
 	writeJSON(w, http.StatusOK, resp)
@@ -215,6 +219,7 @@ func (e *Edge) setupSession(_ context.Context, d *device, cs tls.ConnectionState
 		return api.SessionResponse{}, http.StatusInternalServerError, fmt.Errorf("configure wireguard peer: %w", err)
 	}
 	d.wgPub, d.hasPeer, d.sessionID, d.epoch, d.certNotAfter = clientPub, true, sessionID, epoch, notAfter
+	d.idle, d.elsewhere, d.sessionAt = false, false, time.Now()
 	d.sessionSerial, d.staleSince = cs.VerifiedChains[0][0].SerialNumber.String(), time.Time{}
 
 	dns := []string{EdgeIPv4.String()}

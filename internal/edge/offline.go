@@ -59,6 +59,30 @@ func (e *Edge) scopePeers(p api.EdgePeers) api.EdgePeers {
 	if addrs := p.Egress[t]; len(addrs) > 0 {
 		out.Egress = map[string][]string{t: append([]string(nil), addrs...)}
 	}
+	if len(p.Backbone) > 0 {
+		allowedEdges := make(map[string]bool, len(p.Backbone))
+		for _, bp := range p.Backbone {
+			if bp.TenantID == "" || bp.TenantID == t {
+				out.Backbone = append(out.Backbone, bp)
+				allowedEdges[bp.EdgeID] = true
+			}
+		}
+		if len(p.Locations) > 0 && len(allowedEdges) > 0 {
+			devSet := make(map[string]bool, len(out.Devices))
+			for _, d := range out.Devices {
+				devSet[d.DeviceID] = true
+			}
+			locs := make(map[string]string, len(p.Locations))
+			for devID, edgeID := range p.Locations {
+				if devSet[devID] && allowedEdges[edgeID] {
+					locs[devID] = edgeID
+				}
+			}
+			if len(locs) > 0 {
+				out.Locations = locs
+			}
+		}
+	}
 	if dropped := len(p.Devices) + len(p.Connectors) - len(out.Devices) - len(out.Connectors); dropped > 0 {
 		e.log.Warn("peer feed holds other tenants; dropped (check -tenant against the edge registration)", "tenant", t, "dropped", dropped)
 	}

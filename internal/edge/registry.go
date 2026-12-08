@@ -48,10 +48,19 @@ type device struct {
 
 	routes []netip.Prefix
 
-	wgPub     [32]byte
-	hasPeer   bool
-	sessionID string
-	epoch     uint64
+	wgPub   [32]byte
+	hasPeer bool
+	// idle is set when the peer has had no WireGuard handshake for sessionIdleAfter (the
+	// device moved to another Edge or went away); a new session or rotation clears it
+	// (ADR-0050). sessionAt is when the session was set up or last rotated.
+	idle      bool
+	sessionAt time.Time
+	// elsewhere is set when the Control Plane locates the device on another backbone Edge
+	// (newer WireGuard handshake there); lastHandshake is the last one seen here (ADR-0050).
+	elsewhere     bool
+	lastHandshake time.Time
+	sessionID     string
+	epoch         uint64
 	// certNotAfter is the expiry of the device certificate that set up or last rotated the
 	// session; the peer is removed once it passes (expireSessions).
 	certNotAfter time.Time
@@ -61,6 +70,28 @@ type device struct {
 	sessionSerial string
 	staleSince    time.Time
 }
+
+// tunnelAddrs returns the device's IPv4 and IPv6 tunnel addresses, using its local offset
+// if allocated or its Control Plane TunnelOffset otherwise. Caller holds registry.mu.
+func (d *device) tunnelAddrs() (netip.Addr, netip.Addr, bool) {
+	if d.offset != 0 && d.ip4.IsValid() {
+		return d.ip4, d.ip6, true
+	}
+	if d.cpOffset != 0 {
+		ip4, ip6 := addrAt(d.cpOffset)
+		return ip4, ip6, true
+	}
+	return netip.Addr{}, netip.Addr{}, false
+}
+
+// liveLocked reports whether the device has a session here that is in use: a WireGuard peer
+// that is not idle (ADR-0050). Caller holds registry.mu.
+func (d *device) liveLocked() bool { return d.hasPeer && !d.idle && !d.elsewhere }
+
+// reportedLocked reports whether the session report lists the device: a peer with a recent
+// handshake, even when the Control Plane locates it elsewhere, so that its handshake time
+// keeps competing and a device that comes back is located here again. Caller holds registry.mu.
+func (d *device) reportedLocked() bool { return d.hasPeer && !d.idle }
 
 // ownsAddress reports whether ip is the device's tunnel address or falls within one of its routes.
 func (d *device) ownsAddress(ip netip.Addr) bool {
@@ -152,6 +183,19 @@ func (r *registry) reindexLocked() {
 		}
 		for _, rt := range d.routes {
 			routes = append(routes, routeEntry{prefix: rt, device: d})
+		}
+	}
+	// Also index remote devices' Control Plane offsets so byTunnelIP finds them without a
+	// local session (ADR-0050). Local allocations take precedence.
+	for _, d := range r.devices {
+		if d.offset == 0 && d.cpOffset != 0 {
+			ip4, ip6 := addrAt(d.cpOffset)
+			if _, exists := m[ip4]; !exists {
+				m[ip4] = d
+			}
+			if _, exists := m[ip6]; !exists {
+				m[ip6] = d
+			}
 		}
 	}
 	r.byIP.Store(&m)
@@ -306,10 +350,13 @@ func (r *registry) sync(peers api.EdgePeers, keys map[string]ed25519.PublicKey) 
 			d.dnsName = p.DNSName
 			routesChanged = true // rebuilds the name index too
 		}
+		var newCPOff uint32
 		if p.TunnelOffset != 0 && tunneladdr.Usable(p.TunnelOffset) {
-			d.cpOffset = p.TunnelOffset
-		} else {
-			d.cpOffset = 0
+			newCPOff = p.TunnelOffset
+		}
+		if d.cpOffset != newCPOff {
+			d.cpOffset = newCPOff
+			routesChanged = true
 		}
 		newRoutes := parseRoutes(p.Routes)
 		if !routesEqual(d.routes, newRoutes) {

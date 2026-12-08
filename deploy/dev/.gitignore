@@ -9,4 +9,5 @@ connector.key
 connector.key.tmp
 connector-state/
 edge-state/
+edge2-state/
 emu-backup-*/

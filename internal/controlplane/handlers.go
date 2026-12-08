@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -10,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime/debug"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -561,7 +563,93 @@ func (s *Server) handleEdgePeers(w http.ResponseWriter, r *http.Request) {
 			DNSName:      names[a.Device.ID],
 		})
 	}
+	backbone, err := s.backbonePeers(r.Context(), edge)
+	if err != nil {
+		s.internalErr(w, r, "backbone peers", err)
+		return
+	}
+	if len(backbone) > 0 {
+		out.Backbone = backbone
+		if len(out.Devices) > 0 {
+			ids := make([]string, len(out.Devices))
+			for i, d := range out.Devices {
+				ids[i] = d.DeviceID
+			}
+			// Sessions reported in the last minute (Edges report every 10 s), so an Edge that
+			// stopped reporting a device drops out quickly; the newest handshake wins.
+			locs, err := s.cfg.Store.DeviceLocations(r.Context(), ids, s.now().Add(-backboneLocationWindow))
+			if err != nil {
+				s.internalErr(w, r, "device locations", err)
+				return
+			}
+			inBackbone := make(map[string]bool, len(backbone))
+			for _, bp := range backbone {
+				inBackbone[bp.EdgeID] = true
+			}
+			for _, id := range ids {
+				edgeID, ok := locs[id]
+				if !ok || !inBackbone[edgeID] {
+					continue
+				}
+				if out.Locations == nil {
+					out.Locations = make(map[string]string)
+				}
+				out.Locations[id] = edgeID
+			}
+		}
+	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// backboneLocationWindow is how recent a session report must be to locate a device on the
+// backbone (ADR-0050).
+const backboneLocationWindow = time.Minute
+
+// backbonePeers returns the other backbone Edges that edge may link to, sorted by EdgeID
+// (ADR-0050). It returns nil when edge has no BackboneEndpoint configured.
+func (s *Server) backbonePeers(ctx context.Context, edge store.Edge) ([]api.BackbonePeer, error) {
+	hasBackbone := false
+	for _, ei := range s.cfg.Edges {
+		if ei.ID == edge.ID && ei.BackboneEndpoint != "" {
+			hasBackbone = true
+			break
+		}
+	}
+	if !hasBackbone {
+		return nil, nil
+	}
+	reg, err := s.cfg.Store.ListEdges(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]store.Edge, len(reg))
+	for _, e := range reg {
+		byID[e.ID] = e
+	}
+	var peers []api.BackbonePeer
+	for _, ei := range s.cfg.Edges {
+		if ei.ID == edge.ID || ei.BackboneEndpoint == "" {
+			continue
+		}
+		re, registered := byID[ei.ID]
+		if !registered || re.Revoked {
+			continue
+		}
+		// A Private Edge links only to public Edges and Private Edges of its own tenant.
+		if edge.TenantID != "" && re.TenantID != "" && re.TenantID != edge.TenantID {
+			continue
+		}
+		peers = append(peers, api.BackbonePeer{
+			EdgeID:      ei.ID,
+			Endpoint:    ei.BackboneEndpoint,
+			WGPublicKey: ei.WGPublicKey,
+			TenantID:    re.TenantID,
+		})
+	}
+	slices.SortFunc(peers, func(a, b api.BackbonePeer) int {
+		return strings.Compare(a.EdgeID, b.EdgeID)
+	})
+	return peers, nil
 }
 
 // handleDeviceEdges returns the Edges the calling device may use (issue #71) and any

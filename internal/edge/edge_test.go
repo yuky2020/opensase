@@ -128,7 +128,12 @@ func (f *fakeCP) Peers(context.Context) (api.EdgePeers, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.peerGets++
-	p := api.EdgePeers{Devices: append([]api.EdgeDevice(nil), f.peers.Devices...), Connectors: append([]api.EdgeConnector(nil), f.peers.Connectors...)}
+	p := api.EdgePeers{
+		Devices:    append([]api.EdgeDevice(nil), f.peers.Devices...),
+		Connectors: append([]api.EdgeConnector(nil), f.peers.Connectors...),
+		Backbone:   append([]api.BackbonePeer(nil), f.peers.Backbone...),
+		Locations:  maps.Clone(f.peers.Locations),
+	}
 	for i := range p.Devices {
 		if p.Devices[i].CertSerial == "" {
 			p.Devices[i].CertSerial = f.serials[p.Devices[i].DeviceID]

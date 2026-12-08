@@ -106,7 +106,7 @@ func TestIPSMode(t *testing.T) {
 	for _, tt := range []struct {
 		in, want string
 		ok       bool
-	}{{"", IPSOff, true}, {IPSOff, IPSOff, true}, {IPSDetect, IPSDetect, true}, {IPSPrevent, IPSPrevent, true}, {"block", "", false}} {
+	}{{"", IPSDetect, true}, {IPSOff, IPSOff, true}, {IPSDetect, IPSDetect, true}, {IPSPrevent, IPSPrevent, true}, {"block", "", false}} {
 		s := baseSnapshot()
 		s.IPS.Mode = tt.in
 		c, err := Compile(s)

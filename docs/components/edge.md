@@ -180,9 +180,9 @@ edge -ips-queue 0 -ips-detect-queue 1 -ips-eve-socket /run/opensase-ips/eve.sock
 # Pass -ips-fail-closed to drop queued packets instead of failing open when Suricata is down.
 ```
 
-- **Modes.** Configured per tenant in `TenantPolicy.IPS.Mode` (Admin Portal **Policy → Intrusion prevention**):
-  - `off` (default): tunnel traffic is not sent to Suricata.
-  - `detect`: the Edge queues forwarded packets of that tenant's devices to a second `NFQUEUE` (`-ips-detect-queue`, default `1`, always with `--queue-bypass`) in the `mangle` table's `OPENSASE-IPS` chain (jumped from position 1 of `FORWARD`, and the `ip6tables` twin when IPv6 is active). `suricata-ids` has only alert rules and runs with `exception-policy=ignore`, so it never drops, and traffic passes when it is down. It emits alerts (`decision.action = "allow"`, `decision.log = true`).
+- **Modes.** Configured per tenant in `TenantPolicy.IPS.Mode` (Admin Portal **Policy → Intrusion prevention**). A tenant without an explicit mode runs in `detect`; only an explicit `off` disables IPS:
+  - `off`: tunnel traffic is not sent to Suricata.
+  - `detect` (default): the Edge queues forwarded packets of that tenant's devices to a second `NFQUEUE` (`-ips-detect-queue`, default `1`, always with `--queue-bypass`) in the `mangle` table's `OPENSASE-IPS` chain (jumped from position 1 of `FORWARD`, and the `ip6tables` twin when IPv6 is active). `suricata-ids` has only alert rules and runs with `exception-policy=ignore`, so it never drops, and traffic passes when it is down. It emits alerts (`decision.action = "allow"`, `decision.log = true`).
   - `prevent`: the Edge queues forwarded packets inline to `NFQUEUE` (`-ips-queue`, default `0`) in `OPENSASE-IPS`. `suricata-ips` inspects packets inline and drops traffic matching `drop` rules (`decision.action = "block"`).
 - **Deployment.** Suricata runs as two optional sidecar containers (`suricata-ips` on NFQUEUE `-q <queue>` and `suricata-ids` on NFQUEUE `-q <detect-queue>`, image `jasonish/suricata:8.0.8`) sharing the Edge's network namespace and a `/run/opensase-ips` volume. Detect mode does not use NFLOG because this image is built without NFLOG support. The socket is not under `/run/suricata`, because the image declares that path as a volume, which would hide the shared one:
   - **Docker Compose:** enable with `--profile ips` (`docker compose --profile ips up -d` in `deploy/dev`; copy the `suricata-ips`/`suricata-ids` services and `deploy/suricata/` next to your own Edge deployment). Default deployments without `--profile ips` are unchanged.

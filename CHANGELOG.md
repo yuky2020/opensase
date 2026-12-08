@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Edge IPS fixes from a live Suricata test (ADR-0046 amendment): detect mode uses a second fail-open NFQUEUE (`-ips-detect-queue`, default `1`) instead of NFLOG, which `jasonish/suricata` lacks; the EVE socket moves to `/run/opensase-ips/eve.sock` because the image hides `/run/suricata` behind its own volume; the Suricata overlay defines every rule variable (about 6,800 ET Open rules failed to load before); the dev Edge gets `CAP_CHOWN` so it can own the socket directory.
 - Edge IPS status on the Admin Portal **Status** page: Edges report Suricata state (`up`/`down`) in `POST /v1/edge/sessions`, the Control Plane persists it (`edge_reports.ips`, migration `0030`) and returns it in `GET /v1/admin/status`, and the portal Edges table displays an **IPS** column (ADR-0046).
 
+### Changed
+
+- IPS `detect` is the default when a tenant sets no mode; set `off` to disable (ADR-0046).
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

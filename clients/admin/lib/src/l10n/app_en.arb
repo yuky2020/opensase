@@ -1467,7 +1467,7 @@
   "@ipsModeOffDesc": {
     "description": "One-line explanation of IPS off mode"
   },
-  "ipsModeDetectDesc": "Detect: inspects forwarded packets with Suricata and logs alerts without blocking.",
+  "ipsModeDetectDesc": "Detect: inspects forwarded packets with Suricata and logs alerts without blocking. This is the default.",
   "@ipsModeDetectDesc": {
     "description": "One-line explanation of IPS detect mode"
   },

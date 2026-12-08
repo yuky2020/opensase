@@ -74,6 +74,15 @@ verdict instead of being copied, which adds a small latency. The same test moved
 socket to `/run/opensase-ips/eve.sock`, because the image declares `/var/run/suricata` (the
 same directory as `/run/suricata`) as a volume, which hides a volume shared with the Edge.
 
+## Amendment (2026-12-08): detect by default
+
+An empty `ips.mode` (`""` or field omitted) now compiles to `detect` instead of `off`; only an
+explicit `"off"` disables IPS. This gives every tenant alert visibility at no blocking risk,
+because `detect` is alert-only and fail-open (`--queue-bypass`). Inline blocking (`prevent`)
+still requires an explicit admin choice. As a consequence, on Edges with IPS enabled (the
+default `-ips-eve-socket`), all forwarded traffic of tenants without an explicit mode goes
+through the detect NFQUEUE, and without a Suricata IDS sidecar the kernel bypasses the queue.
+
 ## Not decided here
 
 - Inspecting decrypted web traffic through Suricata.

@@ -89,7 +89,7 @@ func TestIPSPolicyValidationAndSnapshot(t *testing.T) {
 		mode     string
 		wantMode string
 	}{
-		{"", policy.IPSOff},
+		{"", policy.IPSDetect},
 		{policy.IPSOff, policy.IPSOff},
 		{policy.IPSDetect, policy.IPSDetect},
 		{policy.IPSPrevent, policy.IPSPrevent},

@@ -39,10 +39,10 @@ abstract final class IpsModes {
 class IpsPolicy {
   IpsPolicy({this.mode = ''});
 
-  /// "" | "off" | "detect" | "prevent".
+  /// "off" | "detect" | "prevent" ("" means detect).
   String mode;
 
-  String get effectiveMode => mode.isEmpty ? IpsModes.off : mode;
+  String get effectiveMode => mode.isEmpty ? IpsModes.detect : mode;
 
   bool get isEmpty => mode.isEmpty;
 

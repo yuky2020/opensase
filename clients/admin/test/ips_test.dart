@@ -60,7 +60,12 @@ void main() {
     expect(find.byKey(const Key('policy_ips_card')), findsOneWidget);
     expect(find.text('Intrusion prevention'), findsOneWidget);
     expect(find.text('Off: tunnel traffic is not sent to Suricata.'), findsOneWidget);
-    expect(find.text('Detect: inspects forwarded packets with Suricata and logs alerts without blocking.'), findsOneWidget);
+    expect(
+      find.text(
+        'Detect: inspects forwarded packets with Suricata and logs alerts without blocking. This is the default.',
+      ),
+      findsOneWidget,
+    );
     expect(
       find.text('Prevent: inspects forwarded packets inline and drops traffic matching drop rules.'),
       findsOneWidget,
@@ -81,6 +86,39 @@ void main() {
 
     expect(puts, hasLength(2));
     expect(puts.last['ips'], {'mode': 'detect'});
+  });
+
+  testWidgets('Intrusion prevention defaults to Detect when unset and saves explicit off', (t) async {
+    final puts = <Map<String, dynamic>>[];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})
+      ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/policy', {
+        'defaultAction': 'allow',
+        'allowUserRules': false,
+        'lockdown': false,
+        'rules': const <Object>[],
+        'apps': const <String, Object>{},
+        'dns': {'blockResponse': 'nxdomain', 'blocklists': const <Object>[]},
+        'decideDefault': 'allow',
+      });
+    cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+      puts.add(jsonDecode(r.body) as Map<String, dynamic>);
+      return http204();
+    };
+
+    await _pump(t, cp, const PolicyScreen());
+
+    final seg = t.widget<SegmentedButton<String>>(find.byKey(const Key('ips_mode')));
+    expect(seg.selected, {'detect'});
+
+    await t.tap(find.text('Off'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('policy_save')));
+    await t.pumpAndSettle();
+
+    expect(puts, hasLength(1));
+    expect(puts.last['ips'], {'mode': 'off'});
   });
 
   testWidgets('Intrusion prevention card is read-only for non-admin roles', (t) async {

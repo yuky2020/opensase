@@ -50,14 +50,14 @@ To drop queued packets instead of failing open when `suricata-ips` is unavailabl
 
 ### 2. Choose the tenant IPS mode (Tenant admin)
 
-Requires the tenant `admin` role (or super-admin).
+Requires the tenant `admin` role (or super-admin). **Detect** is the default for tenants that never set a mode; to disable IPS, set **Off** (`"mode": "off"`).
 
 === "Portal"
 
     1. Open **Policy** in the navigation menu and stay on the **Form** tab.
     2. In the **Intrusion prevention** card, choose a mode:
-        - **Off:** tunnel traffic is not sent to Suricata.
-        - **Detect:** inspects forwarded packets with `suricata-ids` and logs alerts without blocking. Traffic passes when `suricata-ids` is down.
+        - **Off:** tunnel traffic is not sent to Suricata. Set this explicitly to disable IPS.
+        - **Detect (default):** inspects forwarded packets with `suricata-ids` and logs alerts without blocking. Traffic passes when `suricata-ids` is down.
         - **Prevent:** queues forwarded packets inline to `suricata-ips` and drops traffic matching `drop` rules.
     3. Click **Save** at the top of the **Policy** page.
 
@@ -69,7 +69,7 @@ Requires the tenant `admin` role (or super-admin).
         opensasectl policy get -tenant <tenant> > policy.json
         ```
 
-    2. Set `"ips": { "mode": "detect" }` (or `"prevent"` or `"off"`) in `policy.json`.
+    2. Set `"ips": { "mode": "prevent" }` (or `"detect"`, the default for tenants that never set a mode; set `"mode": "off"` to disable IPS) in `policy.json`.
     3. Upload the updated policy:
 
         ```sh

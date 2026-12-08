@@ -88,8 +88,8 @@ type Snapshot struct {
 }
 
 // IPSPolicy selects the Suricata mode for the tenant's forwarded tunnel traffic (ADR-0046):
-// IPSOff (or ""), IPSDetect (alerts only, fail-open NFQUEUE) or IPSPrevent (inline, NFQUEUE). Alerts
-// are flow records with Decision.Layer "ips" and RuleID "ips:<sid>".
+// IPSOff, IPSDetect (alerts only, fail-open NFQUEUE; also "", the default) or IPSPrevent (inline,
+// NFQUEUE). Alerts are flow records with Decision.Layer "ips" and RuleID "ips:<sid>".
 type IPSPolicy struct {
 	Mode string `json:"mode,omitempty"`
 }

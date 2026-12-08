@@ -194,7 +194,7 @@ func (d Decision) StepUp() bool {
 }
 
 // IPSMode returns the tenant's intrusion prevention mode (ADR-0046): IPSOff, IPSDetect or
-// IPSPrevent.
+// IPSPrevent. An empty mode in the snapshot compiles to IPSDetect.
 func (c *Compiled) IPSMode() string { return c.ipsMode }
 
 // GeoSets returns the sorted, de-duplicated destination countries and ASNs that the tenant
@@ -226,7 +226,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	ipsMode := s.IPS.Mode
 	switch ipsMode {
 	case "":
-		ipsMode = IPSOff
+		ipsMode = IPSDetect
 	case IPSOff, IPSDetect, IPSPrevent:
 	default:
 		return nil, verr("ips.mode", "invalid mode %q (off, detect, prevent)", s.IPS.Mode)

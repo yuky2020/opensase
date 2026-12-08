@@ -231,6 +231,32 @@ func (s *Store) EdgesReportingSince(ctx context.Context, since time.Time) (map[s
 	return out, rows.Err()
 }
 
+// SetEdgeIPS records the last IPS state ("up", "down" or "") reported by edgeID (ADR-0046).
+// ReportEdgeSessions creates the edge_reports row first.
+func (s *Store) SetEdgeIPS(ctx context.Context, edgeID, state string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE edge_reports SET ips = ? WHERE edge_id = ?`, state, edgeID)
+	return mapErr(err)
+}
+
+// EdgeIPSSince returns edge_id -> ips for Edges that reported a non-empty IPS state since
+// since (ADR-0046).
+func (s *Store) EdgeIPSSince(ctx context.Context, since time.Time) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT edge_id, ips FROM edge_reports WHERE reported_at >= ? AND ips <> ''`, since.Unix())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]string{}
+	for rows.Next() {
+		var id, state string
+		if err := rows.Scan(&id, &state); err != nil {
+			return nil, mapErr(err)
+		}
+		out[id] = state
+	}
+	return out, mapErr(rows.Err())
+}
+
 // ReportEdgeEndpoints records the WireGuard outer UDP endpoint the Edge observed for each
 // device (ADR-0034). Only rows that ReportEdgeSessions already created for edgeID are
 // updated; unknown devices are ignored.

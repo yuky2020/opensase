@@ -163,9 +163,14 @@ func (s *Server) handleAdminStatus(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge reports", err)
 		return
 	}
+	ips, err := s.cfg.Store.EdgeIPSSince(ctx, now.Add(-edgeReportWindow))
+	if err != nil {
+		s.internalErr(w, r, "edge ips", err)
+		return
+	}
 	st := api.AdminStatus{Leader: s.cfg.Store.IsLeader(), CategoryListAgeSec: -1, GeoDataAgeSec: -1, AuditChain: "unknown"}
 	for _, e := range s.cfg.Edges {
-		st.Edges = append(st.Edges, api.EdgeStatus{ID: e.ID, Region: e.Region, Sessions: counts[e.ID], Reporting: reporting[e.ID]})
+		st.Edges = append(st.Edges, api.EdgeStatus{ID: e.ID, Region: e.Region, Sessions: counts[e.ID], Reporting: reporting[e.ID], IPS: ips[e.ID]})
 		st.DevicesOnline += counts[e.ID]
 	}
 	if st.DevicesEnrolled, err = s.cfg.Store.CountActiveDevices(ctx); err != nil {

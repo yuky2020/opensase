@@ -155,4 +155,37 @@ void main() {
     expect(find.text('Not loaded'), findsOneWidget);
     expect(find.text('Follower replica'), findsOneWidget);
   });
+
+  testWidgets('status screen displays Edge IPS chips', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/status', {
+        'edges': [
+          {'id': 'edge-up', 'region': 'eu-central-1', 'sessions': 3, 'reporting': true, 'ips': 'up'},
+          {'id': 'edge-down', 'region': 'us-east-1', 'sessions': 1, 'reporting': true, 'ips': 'down'},
+          {'id': 'edge-none', 'region': 'ap-south-1', 'sessions': 0, 'reporting': true},
+        ],
+        'devicesEnrolled': 4,
+        'devicesOnline': 4,
+        'connectorsTotal': 0,
+        'connectorsOnline': 0,
+        'certificates': [],
+        'auditChain': 'ok',
+        'leader': true,
+        'categoryListAgeSeconds': 60,
+      });
+
+    await _pump(t, cp, const StatusScreen());
+
+    final upChip = t.widget<StatusChip>(find.byKey(const Key('edge_ips_edge-up')));
+    expect(upChip.label, 'Up');
+    expect(upChip.color, VerdictColors.light.allow);
+
+    final downChip = t.widget<StatusChip>(find.byKey(const Key('edge_ips_edge-down')));
+    expect(downChip.label, 'Down');
+    expect(downChip.color, lightScheme.error);
+
+    expect(find.byKey(const Key('edge_ips_edge-none')), findsNothing);
+    expect(find.text('-'), findsOneWidget);
+  });
 }

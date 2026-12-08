@@ -307,3 +307,56 @@ func TestDeviceEndpointsChunked(t *testing.T) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
 }
+
+func TestEdgeIPS(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	for _, id := range []string{"edge-up", "edge-down", "edge-none", "edge-old"} {
+		if err := s.CreateEdge(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, id := range []string{"edge-up", "edge-down", "edge-none"} {
+		if err := s.ReportEdgeSessions(ctx, id, nil, now, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.ReportEdgeSessions(ctx, "edge-old", nil, now.Add(-10*time.Minute), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+
+	for id, state := range map[string]string{
+		"edge-up":   "up",
+		"edge-down": "down",
+		"edge-none": "",
+		"edge-old":  "up",
+	} {
+		if err := s.SetEdgeIPS(ctx, id, state); err != nil {
+			t.Fatalf("SetEdgeIPS(%s, %q): %v", id, state, err)
+		}
+	}
+
+	got, err := s.EdgeIPSSince(ctx, now.Add(-5*time.Minute))
+	if err != nil {
+		t.Fatalf("EdgeIPSSince: %v", err)
+	}
+	want := map[string]string{"edge-up": "up", "edge-down": "down"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("EdgeIPSSince = %v, want %v", got, want)
+	}
+
+	// Clearing a state removes it from the result; exact boundary matches reported_at >= since.
+	if err := s.SetEdgeIPS(ctx, "edge-up", ""); err != nil {
+		t.Fatalf("SetEdgeIPS clear: %v", err)
+	}
+	got, err = s.EdgeIPSSince(ctx, now)
+	if err != nil {
+		t.Fatalf("EdgeIPSSince after clear: %v", err)
+	}
+	want = map[string]string{"edge-down": "down"}
+	if !maps.Equal(got, want) {
+		t.Fatalf("EdgeIPSSince after clear = %v, want %v", got, want)
+	}
+}

@@ -1253,21 +1253,27 @@ class AdminStatus {
 
 /// api.EdgeStatus
 class EdgeStatus {
-  EdgeStatus({required this.id, this.region = '', this.sessions = 0, this.reporting = false});
+  EdgeStatus({required this.id, this.region = '', this.sessions = 0, this.reporting = false, this.ips = ''});
 
   String id;
   String region;
   int sessions;
   bool reporting;
+  String ips;
 
   factory EdgeStatus.fromJson(Json j) => EdgeStatus(
     id: str(j, 'id'),
     region: str(j, 'region'),
     sessions: integer(j, 'sessions'),
     reporting: boolean(j, 'reporting'),
+    ips: str(j, 'ips'),
   );
 
-  Json toJson() => {'id': id, 'region': region, 'sessions': sessions, 'reporting': reporting};
+  Json toJson() {
+    final j = <String, dynamic>{'id': id, 'region': region, 'sessions': sessions, 'reporting': reporting};
+    putOmit(j, 'ips', ips);
+    return j;
+  }
 }
 
 /// api.CertExpiry

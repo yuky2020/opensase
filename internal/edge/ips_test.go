@@ -577,3 +577,34 @@ func TestIPSSocketAndHealthMetrics(t *testing.T) {
 		return strings.Contains(scrape(), "opensase_edge_ips_up 0\n")
 	})
 }
+
+func TestIPSState(t *testing.T) {
+	// Disabled when IPSEVESocket is empty.
+	disabled := newFixture(t)
+	if got := disabled.e.ipsState(); got != "" {
+		t.Fatalf("disabled ipsState() = %q, want empty", got)
+	}
+
+	// Enabled without a connected writer or recent heartbeat: "down".
+	fx := newFixtureCfg(t, func(c *Config) {
+		c.IPSEVESocket = filepath.Join(t.TempDir(), "eve.sock")
+	})
+	now := time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC)
+	fx.e.ips.now = func() time.Time { return now }
+	if got := fx.e.ipsState(); got != "down" {
+		t.Fatalf("enabled without writer ipsState() = %q, want down", got)
+	}
+
+	// Writer connected and recent stats heartbeat: "up".
+	fx.e.ips.writers.Store(1)
+	fx.e.ips.lastHeartbeat.Store(now.UnixNano())
+	if got := fx.e.ipsState(); got != "up" {
+		t.Fatalf("healthy ipsState() = %q, want up", got)
+	}
+
+	// Stale heartbeat drops back to "down".
+	now = now.Add(ipsHeartbeatWindow + time.Second)
+	if got := fx.e.ipsState(); got != "down" {
+		t.Fatalf("stale heartbeat ipsState() = %q, want down", got)
+	}
+}

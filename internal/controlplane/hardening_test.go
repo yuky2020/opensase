@@ -460,3 +460,47 @@ func TestEdgeSessionsEndpoints(t *testing.T) {
 		}
 	})
 }
+
+func TestEdgeIPSStatus(t *testing.T) {
+	e := newEnv(t)
+	e.adminDo("POST", "/v1/admin/edges", AdminEdge{ID: "edge-1"}, 201)
+	ec := e.edgeCert()
+	edge := e.client(&ec)
+
+	status := func() api.EdgeStatus {
+		t.Helper()
+		var st api.AdminStatus
+		if err := json.Unmarshal(e.adminDo("GET", "/v1/admin/status", nil, 200), &st); err != nil {
+			t.Fatal(err)
+		}
+		if len(st.Edges) != 1 {
+			t.Fatalf("edges = %+v, want 1", st.Edges)
+		}
+		return st.Edges[0]
+	}
+
+	if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{IPS: "up"}, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("report up: %d %s", resp.StatusCode, body)
+	}
+	if got := status(); !got.Reporting || got.IPS != "up" {
+		t.Fatalf("status after up = %+v, want reporting=true ips=up", got)
+	}
+
+	if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{IPS: "down"}, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("report down: %d %s", resp.StatusCode, body)
+	}
+	if got := status(); got.IPS != "down" {
+		t.Fatalf("status after down = %+v, want ips=down", got)
+	}
+
+	// Untrusted values are sanitized to empty.
+	if resp, body := e.do(edge, "POST", "/v1/edge/sessions", EdgeSessions{IPS: "bogus"}, nil); resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("report bogus: %d %s", resp.StatusCode, body)
+	}
+	if got := status(); got.IPS != "" {
+		t.Fatalf("status after bogus = %+v, want empty ips", got)
+	}
+	if stored, err := e.s.cfg.Store.EdgeIPSSince(context.Background(), e.s.now().Add(-time.Minute)); err != nil || stored["edge-1"] != "" {
+		t.Fatalf("stored ips after bogus = %v (%v), want empty", stored, err)
+	}
+}

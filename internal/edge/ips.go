@@ -585,3 +585,14 @@ func (e *Edge) ipsUp() bool {
 	}
 	return e.ips.up(e.ips.now())
 }
+
+// ipsState returns "up" or "down" when IPS is enabled, or "" when disabled.
+func (e *Edge) ipsState() string {
+	if e.ips == nil {
+		return ""
+	}
+	if e.ipsUp() {
+		return "up"
+	}
+	return "down"
+}

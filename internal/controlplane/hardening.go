@@ -111,7 +111,21 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge egress missing", err)
 		return
 	}
+	if err := s.cfg.Store.SetEdgeIPS(r.Context(), p.id.EdgeID, filterEdgeIPS(b.IPS)); err != nil {
+		s.internalErr(w, r, "edge ips", err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// filterEdgeIPS keeps only "up" or "down"; any other value becomes "" (ADR-0046).
+func filterEdgeIPS(raw string) string {
+	switch raw {
+	case "up", "down":
+		return raw
+	default:
+		return ""
+	}
 }
 
 // filterEdgeEndpoints keeps only well-formed, usable outer UDP endpoints for devices

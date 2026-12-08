@@ -175,6 +175,7 @@ class _StatusScreenState extends ConsumerState<StatusScreen> {
                         const DataColumn(label: Text('Region')),
                         const DataColumn(label: Text('Sessions')),
                         const DataColumn(label: Text('Reporting')),
+                        const DataColumn(label: Text('IPS')),
                       ],
                       rows: [
                         for (final e in st.edges)
@@ -191,6 +192,19 @@ class _StatusScreenState extends ConsumerState<StatusScreen> {
                                   color: e.reporting ? context.verdicts.allow : scheme.error,
                                 ),
                               ),
+                              DataCell(switch (e.ips) {
+                                'up' => StatusChip(
+                                  key: Key('edge_ips_${e.id}'),
+                                  label: l.edgeIpsUp,
+                                  color: context.verdicts.allow,
+                                ),
+                                'down' => StatusChip(
+                                  key: Key('edge_ips_${e.id}'),
+                                  label: l.edgeIpsDown,
+                                  color: scheme.error,
+                                ),
+                                _ => const Text('-'),
+                              }),
                             ],
                           ),
                       ],

@@ -1124,6 +1124,7 @@ func (e *Edge) reportLoop(ctx context.Context) {
 			ConnectorIDs:  e.hub.liveIDs(),
 			Endpoints:     e.observedEndpoints(),
 			EgressMissing: e.egress.missing(),
+			IPS:           e.ipsState(),
 		})
 		cancel()
 		if err != nil && ctx.Err() == nil {

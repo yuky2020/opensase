@@ -4249,6 +4249,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sev {level}'**
   String ipsSeverityLevel(int level);
+
+  /// Edge IPS status chip label when Suricata is healthy
+  ///
+  /// In en, this message translates to:
+  /// **'Up'**
+  String get edgeIpsUp;
+
+  /// Edge IPS status chip label when Suricata is down
+  ///
+  /// In en, this message translates to:
+  /// **'Down'**
+  String get edgeIpsDown;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -315,6 +315,12 @@ void main() {
       (v) => v.toJson(),
     );
     roundTrip(
+      'EdgeStatus with ips',
+      '{"id":"edge-1","region":"eu-west-1","sessions":10,"reporting":true,"ips":"up"}',
+      EdgeStatus.fromJson,
+      (v) => v.toJson(),
+    );
+    roundTrip(
       'CertExpiry',
       '{"name":"controlplane","notAfter":"2026-11-25T10:00:00Z"}',
       CertExpiry.fromJson,

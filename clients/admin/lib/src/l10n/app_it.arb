@@ -692,5 +692,7 @@
   "ipsSeverityHigh": "Alta",
   "ipsSeverityMedium": "Media",
   "ipsSeverityLow": "Bassa",
-  "ipsSeverityLevel": "Gravità {level}"
+  "ipsSeverityLevel": "Gravità {level}",
+  "edgeIpsUp": "Attivo",
+  "edgeIpsDown": "Non attivo"
 }

@@ -2257,4 +2257,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String ipsSeverityLevel(int level) {
     return 'Gravità $level';
   }
+
+  @override
+  String get edgeIpsUp => 'Attivo';
+
+  @override
+  String get edgeIpsDown => 'Non attivo';
 }

@@ -1503,5 +1503,13 @@
         "type": "int"
       }
     }
+  },
+  "edgeIpsUp": "Up",
+  "@edgeIpsUp": {
+    "description": "Edge IPS status chip label when Suricata is healthy"
+  },
+  "edgeIpsDown": "Down",
+  "@edgeIpsDown": {
+    "description": "Edge IPS status chip label when Suricata is down"
   }
 }

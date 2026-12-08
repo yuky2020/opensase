@@ -97,7 +97,8 @@ Requires the tenant `admin` role (or super-admin).
 1. Query the Edge `/metrics` endpoint (configured with `-ops-listen`):
     - Expect `opensase_edge_ips_up` to be `1` (at least one Suricata writer is connected to the EVE socket and sent a `stats` event within the last 60 seconds).
     - Expect `opensase_edge_ips_alerts_total{mode="detect"}` or `{mode="prevent"}` to increase when a signature triggers.
-2. In **Activity**, confirm alerts appear under **IPS alerts** with rule ID `ips:<sid>`.
+2. The portal **Status** page shows the IPS state of each Edge in the **IPS** column (Up, Down, or - when the Edge runs without IPS).
+3. In **Activity**, confirm alerts appear under **IPS alerts** with rule ID `ips:<sid>`.
 
 ## If something goes wrong
 

@@ -786,6 +786,10 @@ type EdgeSessions struct {
 	// EgressMissing lists assigned egress addresses (ADR-0045) that are not configured on the
 	// Edge host, so the Control Plane can show them to the operator.
 	EgressMissing []string `json:"egressMissing,omitempty"`
+	// IPS is the state of the Edge's Suricata sidecars (ADR-0046): "up" when a Suricata
+	// writer is connected to the EVE socket and sent stats recently, "down" otherwise. Empty
+	// when the Edge runs without IPS (-ips-eve-socket "").
+	IPS string `json:"ips,omitempty"`
 }
 
 // EdgeEgress is the body of GET and PUT /v1/admin/edges/{edge}/egress (ADR-0045): the
@@ -1024,6 +1028,9 @@ type EdgeStatus struct {
 	Region    string `json:"region"`
 	Sessions  int    `json:"sessions"`
 	Reporting bool   `json:"reporting"` // reported its sessions in the last 5 minutes
+	// IPS is the last IPS state the Edge reported in EdgeSessions.IPS ("up" or "down"),
+	// empty when the Edge runs without IPS or has not reported in the last 5 minutes.
+	IPS string `json:"ips,omitempty"`
 }
 
 // CertExpiry is one certificate in AdminStatus.

@@ -41,6 +41,12 @@ only useful once it is.
   accepted (`-i <tun> -d <LAN subnet> -j ACCEPT` before the drop). The Edge has already
   decided; the connector keeps dropping everything else from the tunnel. NAT mode does not
   change: its LAN stays unreachable from outside.
+- Edge host firewall: the `FORWARD` rule that let mesh traffic go from the TUN back into the
+  TUN only between tunnel addresses now accepts any TUN-to-TUN traffic, because site subnets
+  are private ranges that the next rules drop. This is safe: the Edge filter decides every
+  packet it writes to the TUN and checks again every packet it reads back
+  (`deploy/dev/edge-entrypoint.sh`, also used by the release image; operators with their own
+  firewall rules must do the same).
 - Flow records: the Edge writes the mesh flow as today (`where = edge`, rule ID of the mesh
   rule), with the LAN (or mapped) address as destination.
 

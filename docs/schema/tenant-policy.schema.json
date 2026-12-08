@@ -694,6 +694,15 @@
                     "items": {
                       "type": "string"
                     }
+                  },
+                  "sites": {
+                    "type": "array",
+                    "description": "Routed sites (ID or name); selects the hosts in their subnets (ADR-0053). all never selects sites.",
+                    "maxItems": 32,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
                   }
                 },
                 "additionalProperties": false
@@ -714,6 +723,15 @@
                     "type": "array",
                     "items": {
                       "type": "string"
+                    }
+                  },
+                  "sites": {
+                    "type": "array",
+                    "description": "Routed sites (ID or name); selects the hosts in their subnets (ADR-0053). all never selects sites.",
+                    "maxItems": 32,
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
                     }
                   }
                 },

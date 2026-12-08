@@ -123,9 +123,15 @@ fi
 for net in 169.254.0.0/16 127.0.0.0/8 0.0.0.0/8 224.0.0.0/4 240.0.0.0/4; do
   iptables -A OSASE_FWD -i "$TUN" -d "$net" -j DROP
 done
-# Device mesh (ADR-0034): the Edge filter writes to the TUN only the device-to-device flows a
-# mesh rule allows, and the kernel routes them back into the tunnel.
-iptables -A OSASE_FWD -i "$TUN" -o "$TUN" -s "$POOL" -d "$POOL" -j ACCEPT
+# Device mesh (ADR-0034) and hosts in routed sites (ADR-0053): the Edge filter writes to the
+# TUN only the flows a mesh rule allows, and filters again what it reads back, so the kernel
+# may route TUN to TUN for any address (site subnets are private ranges, dropped below).
+iptables -A OSASE_FWD -i "$TUN" -o "$TUN" -j ACCEPT
+# Edge backbone (ADR-0050): the backbone filter checks both directions.
+if [ -n "${EDGE_BACKBONE_LISTEN:-}" ]; then
+  iptables -A OSASE_FWD -i "$TUN" -o "${EDGE_BACKBONE_TUN:-osbb0}" -j ACCEPT
+  iptables -A OSASE_FWD -i "${EDGE_BACKBONE_TUN:-osbb0}" -o "$TUN" -j ACCEPT
+fi
 if [ "$ALLOW_PRIVATE" != 1 ]; then
   for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 198.18.0.0/15; do
     iptables -A OSASE_FWD -i "$TUN" -d "$net" -j DROP
@@ -202,8 +208,13 @@ if ip6tables -L -n >/dev/null 2>&1; then
   for net in fe80::/10 ::1/128 ::/128 ff00::/8 64:ff9b::/96 64:ff9b:1::/48 100::/64; do
     ip6tables -A OSASE_FWD6 -i "$TUN" -d "$net" -j DROP
   done
-  # Device mesh (ADR-0034): must come before fc00::/7 because POOL6 is a ULA prefix.
-  ip6tables -A OSASE_FWD6 -i "$TUN" -o "$TUN" -s "$POOL6" -d "$POOL6" -j ACCEPT
+  # Device mesh (ADR-0034) and routed sites (ADR-0053): must come before fc00::/7 because
+  # POOL6 and site subnets are ULA prefixes. The Edge filter decides both directions.
+  ip6tables -A OSASE_FWD6 -i "$TUN" -o "$TUN" -j ACCEPT
+  if [ -n "${EDGE_BACKBONE_LISTEN:-}" ]; then
+    ip6tables -A OSASE_FWD6 -i "$TUN" -o "${EDGE_BACKBONE_TUN:-osbb0}" -j ACCEPT
+    ip6tables -A OSASE_FWD6 -i "${EDGE_BACKBONE_TUN:-osbb0}" -o "$TUN" -j ACCEPT
+  fi
   if [ "$ALLOW_PRIVATE" != 1 ]; then
     for net in fc00::/7 2001:2::/48; do
       ip6tables -A OSASE_FWD6 -i "$TUN" -d "$net" -j DROP
@@ -294,6 +305,9 @@ if [ "${EDGE_IPS_FAIL_CLOSED:-0}" = 1 ]; then
 fi
 if [ "${EDGE_IPS_EVE_SOCKET+set}" = set ]; then
   set -- "$@" -ips-eve-socket "$EDGE_IPS_EVE_SOCKET"
+fi
+if [ -n "${EDGE_BACKBONE_LISTEN:-}" ]; then
+  set -- "$@" -backbone-listen "$EDGE_BACKBONE_LISTEN" -backbone-tun "${EDGE_BACKBONE_TUN:-osbb0}"
 fi
 
 # Ensure the Suricata EVE socket directory is writable by the unprivileged Edge user (ADR-0046).

@@ -2193,4 +2193,48 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get matchSrcCidrsHelp =>
       'Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).';
+
+  @override
+  String get policyIps => 'Intrusion prevention';
+
+  @override
+  String get policyIpsHelp => 'Inspect forwarded tunnel traffic with Suricata on the Edge.';
+
+  @override
+  String get ipsModeOff => 'Off';
+
+  @override
+  String get ipsModeDetect => 'Detect';
+
+  @override
+  String get ipsModePrevent => 'Prevent';
+
+  @override
+  String get ipsModeOffDesc => 'Off: tunnel traffic is not sent to Suricata.';
+
+  @override
+  String get ipsModeDetectDesc => 'Detect: copies forwarded packets to Suricata and logs alerts without blocking.';
+
+  @override
+  String get ipsModePreventDesc => 'Prevent: inspects forwarded packets inline and drops traffic matching drop rules.';
+
+  @override
+  String get ipsAdminOnly => 'Only tenant admins can change the intrusion prevention mode.';
+
+  @override
+  String get flowsIpsAlerts => 'IPS alerts';
+
+  @override
+  String get ipsSeverityHigh => 'High';
+
+  @override
+  String get ipsSeverityMedium => 'Medium';
+
+  @override
+  String get ipsSeverityLow => 'Low';
+
+  @override
+  String ipsSeverityLevel(int level) {
+    return 'Sev $level';
+  }
 }

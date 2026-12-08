@@ -4165,6 +4165,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).'**
   String get matchSrcCidrsHelp;
+
+  /// Section title for Edge intrusion prevention settings (ADR-0046)
+  ///
+  /// In en, this message translates to:
+  /// **'Intrusion prevention'**
+  String get policyIps;
+
+  /// Subtitle for the intrusion prevention policy card
+  ///
+  /// In en, this message translates to:
+  /// **'Inspect forwarded tunnel traffic with Suricata on the Edge.'**
+  String get policyIpsHelp;
+
+  /// IPS mode option: disabled
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get ipsModeOff;
+
+  /// IPS mode option: passive alert logging
+  ///
+  /// In en, this message translates to:
+  /// **'Detect'**
+  String get ipsModeDetect;
+
+  /// IPS mode option: inline blocking
+  ///
+  /// In en, this message translates to:
+  /// **'Prevent'**
+  String get ipsModePrevent;
+
+  /// One-line explanation of IPS off mode
+  ///
+  /// In en, this message translates to:
+  /// **'Off: tunnel traffic is not sent to Suricata.'**
+  String get ipsModeOffDesc;
+
+  /// One-line explanation of IPS detect mode
+  ///
+  /// In en, this message translates to:
+  /// **'Detect: copies forwarded packets to Suricata and logs alerts without blocking.'**
+  String get ipsModeDetectDesc;
+
+  /// One-line explanation of IPS prevent mode
+  ///
+  /// In en, this message translates to:
+  /// **'Prevent: inspects forwarded packets inline and drops traffic matching drop rules.'**
+  String get ipsModePreventDesc;
+
+  /// Notice shown to non-admin roles on the intrusion prevention card
+  ///
+  /// In en, this message translates to:
+  /// **'Only tenant admins can change the intrusion prevention mode.'**
+  String get ipsAdminOnly;
+
+  /// Filter chip label on the Activity/flows screen for IPS alert records
+  ///
+  /// In en, this message translates to:
+  /// **'IPS alerts'**
+  String get flowsIpsAlerts;
+
+  /// Suricata severity 1 badge label
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get ipsSeverityHigh;
+
+  /// Suricata severity 2 badge label
+  ///
+  /// In en, this message translates to:
+  /// **'Medium'**
+  String get ipsSeverityMedium;
+
+  /// Suricata severity 3 badge label
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get ipsSeverityLow;
+
+  /// Fallback Suricata severity badge label for other numeric levels
+  ///
+  /// In en, this message translates to:
+  /// **'Sev {level}'**
+  String ipsSeverityLevel(int level);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

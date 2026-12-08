@@ -1,0 +1,102 @@
+{{- if .Values.ips.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "edge.name" . }}-ips
+  labels: {{- include "edge.labels" . | nindent 4 }}
+data:
+  opensase.yaml: |
+    %YAML 1.1
+    ---
+    vars:
+      address-groups:
+        HOME_NET: "[100.64.0.0/10,fd7a:5a5e::/64]"
+        EXTERNAL_NET: "!$HOME_NET"
+
+    default-rule-path: /var/lib/suricata/rules
+    rule-files:
+      - suricata.rules
+      - local.rules
+
+    detect-engine:
+      - rule-reload: true
+
+    stats:
+      enabled: yes
+      interval: 30
+
+    outputs:
+      - eve-log:
+          enabled: yes
+          filetype: unix_stream
+          filename: {{ .Values.ips.eveSocket }}
+          types:
+            - alert:
+                tagged-packets: no
+            - stats:
+                totals: yes
+                threads: no
+                deltas: no
+
+    nfq:
+      mode: accept
+      fail-open: yes
+
+    nflog:
+      - group: {{ .Values.ips.nflogGroup }}
+        buffer-size: 18432
+        max-size: 20000
+        qthreshold: 1
+        qtimeout: 100
+  drop.conf: |
+    re:classtype:(trojan-activity|attempted-admin|successful-admin|attempted-user|successful-user|shellcode-detect|exploit-kit|command-and-control)
+  entrypoint.sh: |
+    #!/bin/sh
+    set -eu
+    RULE_DIR="${SURICATA_RULE_DIR:-/var/lib/suricata/rules}"
+    LOCAL_RULES="${SURICATA_LOCAL_RULES:-/etc/suricata/local.rules}"
+    UPDATE_INTERVAL="${SURICATA_UPDATE_INTERVAL:-86400}"
+    EVE_SOCK="${SURICATA_EVE_SOCKET:-{{ .Values.ips.eveSocket }}}"
+
+    mkdir -p "$RULE_DIR"
+    if [ -f "$LOCAL_RULES" ]; then
+      cp "$LOCAL_RULES" "$RULE_DIR/local.rules"
+    elif [ ! -f "$RULE_DIR/local.rules" ]; then
+      : > "$RULE_DIR/local.rules"
+    fi
+
+    if ! suricata-update --no-test; then
+      echo "opensase-suricata: initial suricata-update failed; continuing with existing rules if present" >&2
+      [ -f "$RULE_DIR/suricata.rules" ] || : > "$RULE_DIR/suricata.rules"
+    fi
+
+    i=0
+    while [ ! -S "$EVE_SOCK" ] && [ "$i" -lt 30 ]; do
+      sleep 1
+      i=$((i + 1))
+    done
+
+    suricata -c /etc/suricata/suricata.yaml --include /etc/suricata/opensase.yaml "$@" &
+    SURICATA_PID=$!
+
+    (
+      while kill -0 "$SURICATA_PID" 2>/dev/null; do
+        sleep "$UPDATE_INTERVAL" &
+        wait $! 2>/dev/null || break
+        if [ -f "$LOCAL_RULES" ]; then
+          cp "$LOCAL_RULES" "$RULE_DIR/local.rules"
+        fi
+        if suricata-update --no-test; then
+          kill -USR2 "$SURICATA_PID" 2>/dev/null || true
+        fi
+      done
+    ) &
+    UPDATER_PID=$!
+
+    trap 'kill -TERM "$SURICATA_PID" "$UPDATER_PID" 2>/dev/null || true; wait "$SURICATA_PID" 2>/dev/null || true; exit 0' INT TERM
+
+    wait "$SURICATA_PID"
+    RC=$?
+    kill "$UPDATER_PID" 2>/dev/null || true
+    exit "$RC"
+{{- end }}

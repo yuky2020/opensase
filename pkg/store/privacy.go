@@ -66,7 +66,7 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 }
 
 func (s *Store) userFlows(ctx context.Context, tenantID, userID string) ([]api.FlowRecord, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT record FROM flows WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY id`,
+	rows, err := s.db.QueryContext(ctx, `SELECT record, alert FROM flows WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY id`,
 		tenantID, tenantID, userID)
 	if err != nil {
 		return nil, err
@@ -75,12 +75,20 @@ func (s *Store) userFlows(ctx context.Context, tenantID, userID string) ([]api.F
 	out := []api.FlowRecord{}
 	for rows.Next() {
 		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var alertCol sql.NullString
+		if err := rows.Scan(&raw, &alertCol); err != nil {
 			return nil, err
 		}
 		var f api.FlowRecord
 		if err := json.Unmarshal([]byte(raw), &f); err != nil {
 			return nil, fmt.Errorf("store: decode flow record: %w", err)
+		}
+		if f.Alert == nil && alertCol.Valid && alertCol.String != "" {
+			var a api.FlowAlert
+			if err := json.Unmarshal([]byte(alertCol.String), &a); err != nil {
+				return nil, fmt.Errorf("store: decode flow alert: %w", err)
+			}
+			f.Alert = &a
 		}
 		out = append(out, f)
 	}

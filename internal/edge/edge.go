@@ -88,6 +88,12 @@ type Config struct {
 	// OCRURL is the ocrd service that reads the text of images for DLP (ADR-0024), for
 	// example http://ocr:8090. Empty: images carry no text.
 	OCRURL string
+	// IPS configures Suricata sidecar packet steering and EVE alert reading (ADR-0046).
+	// Empty IPSEVESocket disables IPS completely (no OPENSASE-IPS chain and no EVE listener).
+	IPSQueue      int
+	IPSNFLogGroup int
+	IPSFailClosed bool
+	IPSEVESocket  string
 	// SkipIPForwardCheck skips the Linux IP forwarding sysctl checks (net.ipv4.ip_forward
 	// and net.ipv6.conf.all.forwarding), e.g. for testing.
 	SkipIPForwardCheck bool
@@ -173,6 +179,7 @@ type Edge struct {
 	kroutes       *kernelRoutes             // kernel routes for routed workload subnets
 	routesChanged bool                      // routes updated in the last peer sync (guarded by syncMu)
 	egress        *egressState              // dedicated egress addresses per tenant (ADR-0045)
+	ips           *ipsState                 // Suricata IPS steering and EVE reader (ADR-0046); nil when disabled
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
 	// natCmd runs iptables or ip6tables for ensureRedirect and egress NAT (tests stub it).
@@ -225,6 +232,11 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		kroutes:     newKernelRoutes("", cfg.Logger),
 	}
 	e.initMetrics()
+	if cfg.IPSEVESocket != "" {
+		e.ips = newIPSState(cfg, e.reg, e.snoop, e.flows, cfg.Logger)
+		e.ips.onAlert = func(mode string) { e.obs.ipsAlerts.Inc(mode) }
+		e.ips.onDeduped = func(mode string) { e.obs.ipsDeduped.Inc(mode) }
+	}
 	e.udp = newUDPBroker(e)
 	if cfg.InspectListen != listenOff {
 		e.insp = newInspector(cp, cfg.InspectRoots)
@@ -361,6 +373,7 @@ func (e *Edge) run(ctx context.Context) error {
 	if err := e.startInspect(ctx); err != nil {
 		return err
 	}
+	e.startIPS(ctx)
 
 	// 5. Background loops.
 	if e.flows.local != nil {
@@ -435,6 +448,7 @@ func (e *Edge) configureInterface(ctx context.Context, name string) error {
 	}
 	e.redirectDNS(ctx, name)
 	e.reconcileEgress(ctx)
+	e.reconcileIPS(ctx)
 	if e.kroutes != nil {
 		e.kroutes.tunName = name
 		e.kroutes.ipv6 = e.ipv6
@@ -766,6 +780,7 @@ func (e *Edge) syncPeers(ctx context.Context) error {
 	}
 	e.reconcileInspect(ctx)
 	e.reconcileEgress(ctx)
+	e.reconcileIPS(ctx)
 	if e.routesChanged {
 		e.syncKernelRoutes(ctx)
 		e.routesChanged = false
@@ -878,6 +893,7 @@ func (e *Edge) sweepLoop(ctx context.Context) {
 			e.dec.sweep(now)
 			e.synth.sweep(now)
 			e.snoop.sweep(now, func(id string) bool { return e.reg.get(id) != nil })
+			e.ips.sweep(now)
 		}
 	}
 }

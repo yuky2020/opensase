@@ -1,0 +1,45 @@
+%YAML 1.1
+---
+# Minimal OpenSASE Suricata overrides (ADR-0046).
+# Loaded with --include on top of the jasonish/suricata default /etc/suricata/suricata.yaml.
+
+vars:
+  address-groups:
+    HOME_NET: "[100.64.0.0/10,fd7a:5a5e::/64]"
+    EXTERNAL_NET: "!$HOME_NET"
+
+default-rule-path: /var/lib/suricata/rules
+rule-files:
+  - suricata.rules
+  - local.rules
+
+detect-engine:
+  - rule-reload: true
+
+stats:
+  enabled: yes
+  interval: 30
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: unix_stream
+      filename: /run/suricata/eve.sock
+      types:
+        - alert:
+            tagged-packets: no
+        - stats:
+            totals: yes
+            threads: no
+            deltas: no
+
+nfq:
+  mode: accept
+  fail-open: yes
+
+nflog:
+  - group: 5
+    buffer-size: 18432
+    max-size: 20000
+    qthreshold: 1
+    qtimeout: 100

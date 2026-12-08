@@ -49,6 +49,16 @@ spec:
             {{- with .Values.tenant }}
             - -tenant={{ . }}
             {{- end }}
+            {{- if .Values.ips.enabled }}
+            - -ips-queue={{ .Values.ips.queue }}
+            - -ips-nflog-group={{ .Values.ips.nflogGroup }}
+            - -ips-eve-socket={{ .Values.ips.eveSocket }}
+            {{- if .Values.ips.failClosed }}
+            - -ips-fail-closed
+            {{- end }}
+            {{- else }}
+            - -ips-eve-socket=
+            {{- end }}
             {{- range .Values.extraArgs }}
             - {{ . | quote }}
             {{- end }}
@@ -84,6 +94,49 @@ spec:
           volumeMounts:
             - {name: pki, mountPath: /pki, readOnly: true}
             - {name: state, mountPath: /var/lib/opensase-edge}
+            {{- if .Values.ips.enabled }}
+            - {name: suricata-run, mountPath: /run/suricata}
+            {{- end }}
+        {{- if .Values.ips.enabled }}
+        - name: suricata-ips
+          image: "{{ .Values.ips.image.repository }}:{{ .Values.ips.image.tag }}"
+          imagePullPolicy: {{ .Values.ips.image.pullPolicy }}
+          command: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
+          args:
+            - -q
+            - {{ .Values.ips.queue | quote }}
+          securityContext:
+            capabilities:
+              add: [NET_ADMIN, NET_RAW, SYS_NICE]
+          resources: {{- toYaml .Values.ips.resources.ips | nindent 12 }}
+          volumeMounts:
+            - {name: suricata-run, mountPath: /run/suricata}
+            - {name: suricata-ips-rules, mountPath: /var/lib/suricata/rules}
+            - {name: ips-config, mountPath: /etc/suricata/opensase.yaml, subPath: opensase.yaml, readOnly: true}
+            - {name: ips-config, mountPath: /etc/suricata/drop.conf, subPath: drop.conf, readOnly: true}
+            - {name: ips-config, mountPath: /usr/local/bin/opensase-suricata.sh, subPath: entrypoint.sh, readOnly: true}
+            {{- if .Values.ips.localRulesConfigMap }}
+            - {name: ips-local-rules, mountPath: /etc/suricata/local.rules, subPath: local.rules, readOnly: true}
+            {{- end }}
+        - name: suricata-ids
+          image: "{{ .Values.ips.image.repository }}:{{ .Values.ips.image.tag }}"
+          imagePullPolicy: {{ .Values.ips.image.pullPolicy }}
+          command: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
+          args:
+            - --pcap=nflog:{{ .Values.ips.nflogGroup }}
+          securityContext:
+            capabilities:
+              add: [NET_ADMIN, NET_RAW, SYS_NICE]
+          resources: {{- toYaml .Values.ips.resources.ids | nindent 12 }}
+          volumeMounts:
+            - {name: suricata-run, mountPath: /run/suricata}
+            - {name: suricata-ids-rules, mountPath: /var/lib/suricata/rules}
+            - {name: ips-config, mountPath: /etc/suricata/opensase.yaml, subPath: opensase.yaml, readOnly: true}
+            - {name: ips-config, mountPath: /usr/local/bin/opensase-suricata.sh, subPath: entrypoint.sh, readOnly: true}
+            {{- if .Values.ips.localRulesConfigMap }}
+            - {name: ips-local-rules, mountPath: /etc/suricata/local.rules, subPath: local.rules, readOnly: true}
+            {{- end }}
+        {{- end }}
       volumes:
         - name: pki
           secret:
@@ -91,6 +144,22 @@ spec:
             defaultMode: 0444
         - name: state
           emptyDir: {}
+        {{- if .Values.ips.enabled }}
+        - name: suricata-run
+          emptyDir: {}
+        - name: suricata-ips-rules
+          emptyDir: {}
+        - name: suricata-ids-rules
+          emptyDir: {}
+        - name: ips-config
+          configMap:
+            name: {{ include "edge.name" . }}-ips
+        {{- if .Values.ips.localRulesConfigMap }}
+        - name: ips-local-rules
+          configMap:
+            name: {{ .Values.ips.localRulesConfigMap }}
+        {{- end }}
+        {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}
       {{- end }}

@@ -92,6 +92,10 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     final scheme = Theme.of(context).colorScheme;
     final sites = ref.watch(sitesProvider(widget.tenant)).value ?? const <Site>[];
     final siteSubnets = <String>{for (final s in sites) ...s.subnets}.toList()..sort();
+    final identity = ref.watch(identityProvider).value;
+    final canEditIps =
+        identity == null || identity.isSuper || identity.tenantRole == 'admin' || identity.tenantRole.isEmpty;
+    final showIpsAdminOnly = identity != null && !canEditIps;
     return DefaultTabController(
       length: 2,
       child: ListenableBuilder(
@@ -128,7 +132,12 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
               Expanded(
                 child: TabBarView(
                   children: [
-                    PolicyForm(editor: _editor, siteSubnets: siteSubnets),
+                    PolicyForm(
+                      editor: _editor,
+                      siteSubnets: siteSubnets,
+                      canEditIps: canEditIps,
+                      showIpsAdminOnly: showIpsAdminOnly,
+                    ),
                     PolicyJsonTab(editor: _editor),
                   ],
                 ),
@@ -217,10 +226,18 @@ class _PolicyJsonTabState extends State<PolicyJsonTab> {
 
 /// The form view of the draft. Read-only while the JSON tab holds invalid JSON.
 class PolicyForm extends StatelessWidget {
-  const PolicyForm({super.key, required this.editor, this.siteSubnets = const []});
+  const PolicyForm({
+    super.key,
+    required this.editor,
+    this.siteSubnets = const [],
+    this.canEditIps = true,
+    this.showIpsAdminOnly = false,
+  });
 
   final PolicyEditor editor;
   final List<String> siteSubnets;
+  final bool canEditIps;
+  final bool showIpsAdminOnly;
 
   TenantPolicy get p => editor.policy;
 
@@ -254,6 +271,8 @@ class PolicyForm extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _general(context),
+                gap,
+                _ips(context),
                 gap,
                 _rules(context),
                 gap,
@@ -302,6 +321,45 @@ class PolicyForm extends StatelessWidget {
           value: p.lockdown,
           onChanged: (v) => _set(() => p.lockdown = v),
         ),
+      ],
+    );
+  }
+
+  Widget _ips(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    final effective = p.ips.effectiveMode;
+    final selectedMode = IpsModes.all.contains(effective) ? effective : IpsModes.off;
+    final canChange = editor.canEditForm && canEditIps;
+    return SectionCard(
+      key: const Key('policy_ips_card'),
+      title: l.policyIps,
+      subtitle: l.policyIpsHelp,
+      children: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<String>(
+            key: const Key('ips_mode'),
+            segments: [
+              ButtonSegment<String>(value: IpsModes.off, label: Text(l.ipsModeOff)),
+              ButtonSegment<String>(value: IpsModes.detect, label: Text(l.ipsModeDetect)),
+              ButtonSegment<String>(value: IpsModes.prevent, label: Text(l.ipsModePrevent)),
+            ],
+            selected: {selectedMode},
+            onSelectionChanged: canChange ? (s) => _set(() => p.ips.mode = s.first) : null,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(l.ipsModeOffDesc, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        Text(l.ipsModeDetectDesc, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        const SizedBox(height: 4),
+        Text(l.ipsModePreventDesc, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        if (showIpsAdminOnly) ...[
+          const SizedBox(height: 8),
+          Text(l.ipsAdminOnly, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+        ],
       ],
     );
   }

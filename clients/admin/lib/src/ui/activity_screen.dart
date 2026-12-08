@@ -8,6 +8,7 @@ import '../api/policy_models.dart';
 import '../data/flow_stats.dart';
 import '../data/providers.dart';
 import 'common.dart';
+import 'theme.dart';
 
 /// Refresh period of the Activity screen; null disables the timer (tests).
 final activityRefreshProvider = Provider<Duration?>((ref) => const Duration(seconds: 10));
@@ -101,18 +102,32 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _dropdown(l.flowsVerdict, _f.verdict, const [
                 Verdicts.allow,
                 Verdicts.block,
               ], (v) => setState(() => _f = _f.copyWith(verdict: v))),
-              _dropdown(l.flowsLayer, _f.layer, Layers.all, (v) => setState(() => _f = _f.copyWith(layer: v))),
+              _dropdown(
+                l.flowsLayer,
+                _f.layer,
+                Layers.all,
+                (v) => setState(() => _f = _f.copyWith(layer: v)),
+                key: ValueKey('flows_layer_${_f.layer}'),
+              ),
               _dropdown(l.flowsWhere, _f.where, const [
                 'device',
                 'edge',
                 'cloud',
               ], (v) => setState(() => _f = _f.copyWith(where: v))),
               _dropdown(l.flowsDevice, _f.device, devices, (v) => setState(() => _f = _f.copyWith(device: v))),
+              FilterChip(
+                key: const Key('filter_ips_alerts'),
+                avatar: const Icon(Icons.shield_outlined, size: 18),
+                label: Text(l.flowsIpsAlerts),
+                selected: _f.layer == 'ips',
+                onSelected: (v) => setState(() => _f = _f.copyWith(layer: v ? 'ips' : '')),
+              ),
               SizedBox(
                 width: 320,
                 child: TextField(
@@ -167,8 +182,27 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
     );
   }
 
+  String _ipsSeverityLabel(BuildContext context, int severity) {
+    final l = context.l10n;
+    return switch (severity) {
+      1 => l.ipsSeverityHigh,
+      2 => l.ipsSeverityMedium,
+      3 => l.ipsSeverityLow,
+      _ => l.ipsSeverityLevel(severity),
+    };
+  }
+
+  Color _ipsSeverityColor(BuildContext context, int severity) => switch (severity) {
+    1 => context.verdicts.block,
+    2 => context.verdicts.ask,
+    3 => Theme.of(context).colorScheme.secondary,
+    _ => Theme.of(context).colorScheme.outline,
+  };
+
   DataRow _row(BuildContext context, FlowRecord r) {
     final f = r.flow;
+    final isIps = r.decision.layer == 'ips';
+    final alert = r.alert;
     final dst = [
       if (f.domain.isNotEmpty) f.domain,
       '${f.dstIp.contains(':') ? '[${f.dstIp}]' : f.dstIp}:${f.dstPort}',
@@ -179,8 +213,47 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
         DataCell(
           StatusChip(label: actionLabel(context, r.decision.action), color: verdictColor(context, r.decision.action)),
         ),
-        DataCell(Text(r.decision.layer)),
-        DataCell(Text(r.decision.ruleId)),
+        DataCell(
+          isIps
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.shield, size: 16, color: _ipsSeverityColor(context, alert?.severity ?? 0)),
+                    const SizedBox(width: 4),
+                    Text(r.decision.layer),
+                  ],
+                )
+              : Text(r.decision.layer),
+        ),
+        DataCell(
+          isIps && alert != null
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    StatusChip(
+                      label: _ipsSeverityLabel(context, alert.severity),
+                      color: _ipsSeverityColor(context, alert.severity),
+                    ),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: Tooltip(
+                        message: [
+                          if (alert.signature.isNotEmpty) alert.signature,
+                          if (alert.category.isNotEmpty) alert.category,
+                          if (r.decision.ruleId.isNotEmpty) r.decision.ruleId,
+                        ].join(' · '),
+                        child: Text(
+                          alert.signature.isNotEmpty ? alert.signature : r.decision.ruleId,
+                          overflow: TextOverflow.ellipsis,
+                          maxLines: 1,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : Text(r.decision.ruleId),
+        ),
         DataCell(Text('${f.protocol.toUpperCase()} $dst')),
         DataCell(Text(f.app)),
         DataCell(Text(r.where)),

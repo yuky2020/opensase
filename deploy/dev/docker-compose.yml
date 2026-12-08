@@ -104,6 +104,7 @@ services:
       # Private Edge state cache and local flow log (ADR-0014), owned by EDGE_UID.
       - ./edge-state:/var/lib/opensase-edge
       - originstate:/etc/opensase/e2e-origin:ro
+      - suricata-run:/run/suricata
     depends_on:
       controlplane:
         condition: service_healthy
@@ -150,6 +151,51 @@ services:
       interval: 15s
       timeout: 5s
       retries: 10
+
+  # Intrusion prevention sidecars (ADR-0046). Enabled only with `--profile ips`.
+  # The dev Edge runs on isolated bridge networks rather than network_mode: host, so the
+  # sidecars join edge's network namespace (service:edge) to see its NFQUEUE/NFLOG rules;
+  # On a host-networked Edge, run both sidecars with network_mode: host instead.
+  suricata-ips:
+    profiles: ["ips"]
+    image: jasonish/suricata:8.0.8
+    restart: unless-stopped
+    network_mode: "service:edge"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    entrypoint: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
+    command: ["-q", "${IPS_QUEUE:-0}"]
+    volumes:
+      - suricata-run:/run/suricata
+      - suricata-ips-rules:/var/lib/suricata/rules
+      - ../suricata/suricata.yaml:/etc/suricata/opensase.yaml:ro
+      - ../suricata/drop.conf:/etc/suricata/drop.conf:ro
+      - ../suricata/entrypoint.sh:/usr/local/bin/opensase-suricata.sh:ro
+    depends_on:
+      edge:
+        condition: service_started
+
+  suricata-ids:
+    profiles: ["ips"]
+    image: jasonish/suricata:8.0.8
+    restart: unless-stopped
+    network_mode: "service:edge"
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+      - SYS_NICE
+    entrypoint: ["/bin/sh", "/usr/local/bin/opensase-suricata.sh"]
+    command: ["--pcap=nflog:${IPS_NFLOG_GROUP:-5}"]
+    volumes:
+      - suricata-run:/run/suricata
+      - suricata-ids-rules:/var/lib/suricata/rules
+      - ../suricata/suricata.yaml:/etc/suricata/opensase.yaml:ro
+      - ../suricata/entrypoint.sh:/usr/local/bin/opensase-suricata.sh:ro
+    depends_on:
+      edge:
+        condition: service_started
 
   # Connector (ADR-0013): outbound only, on the default network (Control Plane, Edge) and
   # on corp, the "data-centre LAN" that the Edge and the Control Plane cannot reach.
@@ -341,3 +387,6 @@ volumes:
   originstate: {}
   clientstate: {}
   gatewaystate: {}
+  suricata-run: {}
+  suricata-ips-rules: {}
+  suricata-ids-rules: {}

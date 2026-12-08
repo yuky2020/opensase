@@ -283,6 +283,23 @@ fi
 if [ -n "$OCR" ]; then
   set -- "$@" -ocr "$OCR"
 fi
+if [ -n "${EDGE_IPS_QUEUE:-}" ]; then
+  set -- "$@" -ips-queue "$EDGE_IPS_QUEUE"
+fi
+if [ -n "${EDGE_IPS_NFLOG_GROUP:-}" ]; then
+  set -- "$@" -ips-nflog-group "$EDGE_IPS_NFLOG_GROUP"
+fi
+if [ "${EDGE_IPS_FAIL_CLOSED:-0}" = 1 ]; then
+  set -- "$@" -ips-fail-closed
+fi
+if [ "${EDGE_IPS_EVE_SOCKET+set}" = set ]; then
+  set -- "$@" -ips-eve-socket "$EDGE_IPS_EVE_SOCKET"
+fi
+
+# Ensure the Suricata EVE socket directory is writable by the unprivileged Edge user (ADR-0046).
+if [ -d /run/suricata ] || mkdir -p /run/suricata 2>/dev/null; then
+  chown "${EDGE_UID}:${EDGE_GID}" /run/suricata 2>/dev/null || true
+fi
 
 if [ "$EDGE_UID" = 0 ]; then
   log "EDGE_UID=0: running the edge as root (not recommended)"

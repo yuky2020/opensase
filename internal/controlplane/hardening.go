@@ -362,15 +362,17 @@ const maxSessionIDs = 20000
 
 // Bounds applied to device- and edge-reported flow records.
 const (
-	flowPast      = 24 * time.Hour
-	flowFuture    = 5 * time.Minute
-	maxFlowBytes  = 1 << 40 // 1 TiB per flow
-	maxDomainLen  = 253
-	maxStringLen  = 256
-	maxRuleIDLen  = 128
-	maxDstIPLen   = 45
-	maxProtoLen   = 8
-	maxNetworkLen = 16
+	flowPast       = 24 * time.Hour
+	flowFuture     = 5 * time.Minute
+	maxFlowBytes   = 1 << 40 // 1 TiB per flow
+	maxDomainLen   = 253
+	maxStringLen   = 256
+	maxRuleIDLen   = 128
+	maxDstIPLen    = 45
+	maxProtoLen    = 8
+	maxNetworkLen  = 16
+	maxAlertSigLen = 256
+	maxAlertCatLen = 128
 )
 
 func clampTime(t, lo, hi time.Time) time.Time {
@@ -388,6 +390,36 @@ func truncate(s string, n int) string {
 		return s[:n]
 	}
 	return s
+}
+
+// truncateUTF8 shortens s to at most maxBytes bytes without splitting a UTF-8 rune.
+func truncateUTF8(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	if len(s) <= maxBytes {
+		return s
+	}
+	end := 0
+	for i := range s {
+		if i > maxBytes {
+			break
+		}
+		end = i
+	}
+	return s[:end]
+}
+
+// sanitizeAlert returns a copy of a with its free-form strings capped on UTF-8 boundaries
+// (ADR-0046).
+func sanitizeAlert(a *api.FlowAlert) *api.FlowAlert {
+	if a == nil {
+		return nil
+	}
+	cp := *a
+	cp.Signature = truncateUTF8(cp.Signature, maxAlertSigLen)
+	cp.Category = truncateUTF8(cp.Category, maxAlertCatLen)
+	return &cp
 }
 
 // sanitizeFlow clamps the times of a reported record to [now-24h, now+5m] (End is never
@@ -415,6 +447,9 @@ func sanitizeFlow(rec api.FlowRecord, now time.Time) api.FlowRecord {
 	}
 	rec.Categories = nil
 	rec.Country = ""
+	// Alerts are only accepted from authenticated Edges on IPS records (ADR-0046); handleFlows
+	// re-attaches a sanitised copy when both hold.
+	rec.Alert = nil
 	return rec
 }
 

@@ -46,6 +46,27 @@ service:
 ops:
   port: 9091
 
+# Intrusion prevention with Suricata sidecars (ADR-0046). Disabled by default.
+ips:
+  enabled: false
+  image:
+    repository: jasonish/suricata
+    tag: "8.0.8"
+    pullPolicy: IfNotPresent
+  queue: 0
+  nflogGroup: 5
+  failClosed: false
+  eveSocket: /run/suricata/eve.sock
+  # Optional ConfigMap containing a `local.rules` key for custom Suricata signatures.
+  localRulesConfigMap: ""
+  resources:
+    ips:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {memory: 2Gi}
+    ids:
+      requests: {cpu: 250m, memory: 512Mi}
+      limits: {memory: 2Gi}
+
 resources:
   requests: {cpu: 200m, memory: 256Mi}
   limits: {memory: 1Gi}

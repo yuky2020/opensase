@@ -2210,4 +2210,51 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get matchSrcCidrsHelp =>
       'CIDR separati da virgola. Applicato solo sull\'Edge (siti routed e Workload Gateway).';
+
+  @override
+  String get policyIps => 'Prevenzione delle intrusioni';
+
+  @override
+  String get policyIpsHelp => 'Ispeziona il traffico inoltrato del tunnel con Suricata sull\'Edge.';
+
+  @override
+  String get ipsModeOff => 'Disattiva';
+
+  @override
+  String get ipsModeDetect => 'Rileva';
+
+  @override
+  String get ipsModePrevent => 'Blocca';
+
+  @override
+  String get ipsModeOffDesc => 'Disattiva: il traffico del tunnel non viene inviato a Suricata.';
+
+  @override
+  String get ipsModeDetectDesc =>
+      'Rileva: copia i pacchetti inoltrati a Suricata e registra gli avvisi senza bloccare.';
+
+  @override
+  String get ipsModePreventDesc =>
+      'Blocca: ispeziona i pacchetti inoltrati in linea e scarta il traffico corrispondente alle regole di blocco.';
+
+  @override
+  String get ipsAdminOnly =>
+      'Solo gli amministratori del tenant possono modificare la modalità di prevenzione delle intrusioni.';
+
+  @override
+  String get flowsIpsAlerts => 'Avvisi IPS';
+
+  @override
+  String get ipsSeverityHigh => 'Alta';
+
+  @override
+  String get ipsSeverityMedium => 'Media';
+
+  @override
+  String get ipsSeverityLow => 'Bassa';
+
+  @override
+  String ipsSeverityLevel(int level) {
+    return 'Gravità $level';
+  }
 }

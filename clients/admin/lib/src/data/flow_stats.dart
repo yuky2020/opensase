@@ -34,6 +34,7 @@ class FlowFilter {
         f.protocol,
         r.decision.ruleId,
         r.deviceId,
+        if (r.alert != null) ...[r.alert!.signature, r.alert!.category],
       ].join(' ').toLowerCase();
       if (!hay.contains(q)) return false;
     }

@@ -24,7 +24,37 @@ abstract final class Protocols {
 
 /// Decision layers, see pkg/api/types.go.
 abstract final class Layers {
-  static const all = ['tenant', 'user', 'app', 'lockdown', 'ztna', 'default', 'cloud', 'dns'];
+  static const all = ['tenant', 'user', 'app', 'lockdown', 'ztna', 'default', 'cloud', 'dns', 'ips'];
+}
+
+/// policy.IPSPolicy modes (ADR-0046).
+abstract final class IpsModes {
+  static const off = 'off';
+  static const detect = 'detect';
+  static const prevent = 'prevent';
+  static const all = [off, detect, prevent];
+}
+
+/// policy.IPSPolicy (ADR-0046).
+class IpsPolicy {
+  IpsPolicy({this.mode = ''});
+
+  /// "" | "off" | "detect" | "prevent".
+  String mode;
+
+  String get effectiveMode => mode.isEmpty ? IpsModes.off : mode;
+
+  bool get isEmpty => mode.isEmpty;
+
+  factory IpsPolicy.fromJson(Json j) => IpsPolicy(mode: str(j, 'mode'));
+
+  Json toJson() {
+    final j = <String, dynamic>{};
+    putOmit(j, 'mode', mode);
+    return j;
+  }
+
+  IpsPolicy copy() => IpsPolicy(mode: mode);
 }
 
 class PortRange {
@@ -378,6 +408,7 @@ class Flow {
     this.uid = 0,
     this.network = '',
     this.protocol = '',
+    this.srcIp = '',
     this.dstIp = '',
     this.dstPort = 0,
     this.domain = '',
@@ -387,6 +418,7 @@ class Flow {
   int uid;
   String network;
   String protocol;
+  String srcIp;
   String dstIp;
   int dstPort;
   String domain;
@@ -396,6 +428,7 @@ class Flow {
     uid: integer(j, 'uid'),
     network: str(j, 'network'),
     protocol: str(j, 'protocol'),
+    srcIp: str(j, 'srcIp'),
     dstIp: str(j, 'dstIp'),
     dstPort: integer(j, 'dstPort'),
     domain: str(j, 'domain'),
@@ -407,6 +440,7 @@ class Flow {
     putOmit(j, 'uid', uid);
     putOmit(j, 'network', network);
     j['protocol'] = protocol;
+    putOmit(j, 'srcIp', srcIp);
     j['dstIp'] = dstIp;
     j['dstPort'] = dstPort;
     putOmit(j, 'domain', domain);

@@ -19,6 +19,8 @@ type edgeObserver struct {
 	dnsQueries *metrics.Counter
 	blocks     *metrics.Counter
 	syncFails  *metrics.Counter
+	ipsAlerts  *metrics.Counter
+	ipsDeduped *metrics.Counter
 }
 
 func (e *Edge) initMetrics() {
@@ -28,7 +30,15 @@ func (e *Edge) initMetrics() {
 		dnsQueries: r.NewCounter("opensase_edge_dns_queries_total", "DNS queries answered by the Edge resolver."),
 		blocks:     r.NewCounter("opensase_edge_blocks_total", "Blocked flows and queries, by enforcement layer.", "layer"),
 		syncFails:  r.NewCounter("opensase_edge_peer_sync_failures_total", "Failed peer and trust syncs with the Control Plane."),
+		ipsAlerts:  r.NewCounter("opensase_edge_ips_alerts_total", "Suricata IPS alerts received, by mode.", "mode"),
+		ipsDeduped: r.NewCounter("opensase_edge_ips_alerts_deduped_total", "Suricata IPS alerts suppressed within the deduplication window, by mode.", "mode"),
 	}
+	r.NewGaugeValue("opensase_edge_ips_up", "1 when Suricata is connected to the EVE socket and reported stats within the last 60 s.", func() float64 {
+		if e.ipsUp() {
+			return 1
+		}
+		return 0
+	})
 	r.NewGaugeValue("opensase_edge_sessions", "Devices with a live tunnel session on this Edge.", func() float64 {
 		return float64(len(e.liveSessions()))
 	})

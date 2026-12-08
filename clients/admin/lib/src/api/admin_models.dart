@@ -182,6 +182,7 @@ class TenantPolicy {
     this.decideDefault = '',
     SaasPolicy? saas,
     WebPolicy? web,
+    IpsPolicy? ips,
     TenantPosturePolicy? posture,
     List<String>? categories,
     this.safeSearch = false,
@@ -190,6 +191,7 @@ class TenantPolicy {
   }) : saas = saas ?? SaasPolicy(),
        categories = categories ?? [],
        web = web ?? WebPolicy(),
+       ips = ips ?? IpsPolicy(),
        posture = posture ?? TenantPosturePolicy(),
        rules = rules ?? [],
        apps = apps ?? {},
@@ -220,6 +222,9 @@ class TenantPolicy {
 
   /// TLS inspection and web rules, enforced by the Edge (ADR-0018).
   WebPolicy web;
+
+  /// Intrusion prevention mode on the Edge (ADR-0046).
+  IpsPolicy ips;
 
   /// Posture policy (ADR-0035).
   TenantPosturePolicy posture;
@@ -254,6 +259,7 @@ class TenantPolicy {
       decideDefault: str(j, 'decideDefault'),
       saas: SaasPolicy.fromJson(objOrEmpty(j, 'saas')),
       web: WebPolicy.fromJson(objOrEmpty(j, 'web')),
+      ips: IpsPolicy.fromJson(objOrEmpty(j, 'ips')),
       posture: TenantPosturePolicy.fromJson(objOrEmpty(j, 'posture')),
       categories: strList(j, 'categories'),
       safeSearch: boolean(j, 'safeSearch'),
@@ -277,6 +283,7 @@ class TenantPolicy {
     j['decideDefault'] = decideDefault;
     if (!saas.isEmpty) j['saas'] = saas.toJson();
     if (!web.isEmpty) j['web'] = web.toJson();
+    if (!ips.isEmpty) j['ips'] = ips.toJson();
     if (!posture.isEmpty) j['posture'] = posture.toJson();
     putOmit(j, 'categories', categories);
     if (safeSearch) j['safeSearch'] = true;
@@ -286,6 +293,32 @@ class TenantPolicy {
   }
 
   TenantPolicy copy() => TenantPolicy.fromJson(toJson())..etag = etag;
+}
+
+/// api.FlowAlert: Suricata IPS alert attached to a flow record (ADR-0046).
+class FlowAlert {
+  FlowAlert({this.sid = 0, this.signature = '', this.category = '', this.severity = 0});
+
+  int sid;
+  String signature;
+  String category;
+
+  /// Suricata severity: 1 high, 2 medium, 3 low.
+  int severity;
+
+  factory FlowAlert.fromJson(Json j) => FlowAlert(
+    sid: integer(j, 'sid'),
+    signature: str(j, 'signature'),
+    category: str(j, 'category'),
+    severity: integer(j, 'severity'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{'sid': sid, 'signature': signature};
+    putOmit(j, 'category', category);
+    j['severity'] = severity;
+    return j;
+  }
 }
 
 class FlowRecord {
@@ -300,6 +333,7 @@ class FlowRecord {
     this.deviceId = '',
     this.saasApp = '',
     List<String>? categories,
+    this.alert,
   }) : flow = flow ?? Flow(),
        decision = decision ?? Decision(),
        categories = categories ?? [];
@@ -321,6 +355,9 @@ class FlowRecord {
   /// Web categories of the flow's hostname, set by the Control Plane (issue #27).
   List<String> categories;
 
+  /// Suricata IPS alert attached by the Edge (Decision.Layer "ips", ADR-0046).
+  FlowAlert? alert;
+
   factory FlowRecord.fromJson(Json j) => FlowRecord(
     start: time(j, 'start'),
     end: time(j, 'end'),
@@ -332,6 +369,7 @@ class FlowRecord {
     deviceId: str(j, 'deviceId'),
     saasApp: str(j, 'saasApp'),
     categories: strList(j, 'categories'),
+    alert: j['alert'] == null ? null : FlowAlert.fromJson(obj(j['alert'], 'alert')),
   );
 
   Json toJson() {
@@ -348,6 +386,7 @@ class FlowRecord {
     putOmit(j, 'deviceId', deviceId);
     putOmit(j, 'saasApp', saasApp);
     putOmit(j, 'categories', categories);
+    if (alert != null) j['alert'] = alert!.toJson();
     return j;
   }
 }

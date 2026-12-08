@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -264,6 +266,91 @@ func TestFlows(t *testing.T) {
 	}
 	if got, _ := s.ListFlows(ctx, "other", 10); len(got) != 0 {
 		t.Fatal("cross-tenant flows")
+	}
+}
+
+func TestFlowsAlertRoundTrip(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	now := time.Now().UTC().Truncate(time.Second)
+	wantAlert := &api.FlowAlert{
+		SID:       2024897,
+		Signature: "ET MALWARE Example C2 Beacon",
+		Category:  "A Network Trojan was detected",
+		Severity:  1,
+	}
+	recs := []api.FlowRecord{
+		{
+			Start:    now,
+			Where:    "edge",
+			DeviceID: "d1",
+			Flow:     policy.Flow{Protocol: "tcp", SrcIP: "100.64.0.2", DstIP: "198.51.100.10", DstPort: 443, Domain: "c2.example"},
+			Decision: policy.Decision{Action: policy.ActionBlock, RuleID: "ips:2024897", Layer: policy.LayerIPS, Log: true},
+			Alert:    wantAlert,
+		},
+		{
+			Start:    now.Add(time.Second),
+			Where:    "edge",
+			DeviceID: "d1",
+			Flow:     policy.Flow{Protocol: "tcp", SrcIP: "100.64.0.2", DstIP: "1.1.1.1", DstPort: 443},
+			Decision: policy.Decision{Action: policy.ActionAllow, Layer: policy.LayerDefault},
+		},
+	}
+	if err := s.InsertFlows(ctx, "acme", recs); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.ListFlows(ctx, "acme", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d flows, want 2", len(got))
+	}
+	// ListFlows returns newest first.
+	if got[0].Alert != nil {
+		t.Fatalf("non-alert flow got Alert %+v", got[0].Alert)
+	}
+	if got[1].Alert == nil || *got[1].Alert != *wantAlert {
+		t.Fatalf("alert flow = %+v, want %+v", got[1].Alert, wantAlert)
+	}
+
+	// Verify the dedicated alert column is populated only for the alert row.
+	rows, err := s.db.QueryContext(ctx, `SELECT alert FROM flows WHERE tenant_id = ? ORDER BY id ASC`, "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var cols []sql.NullString
+	for rows.Next() {
+		var c sql.NullString
+		if err := rows.Scan(&c); err != nil {
+			t.Fatal(err)
+		}
+		cols = append(cols, c)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(cols) != 2 || !cols[0].Valid || cols[1].Valid {
+		t.Fatalf("alert columns = %+v, want [valid, null]", cols)
+	}
+	var colAlert api.FlowAlert
+	if err := json.Unmarshal([]byte(cols[0].String), &colAlert); err != nil || colAlert != *wantAlert {
+		t.Fatalf("alert column = %q (%v), want %+v", cols[0].String, err, wantAlert)
+	}
+
+	// Export rows carry the Alert JSON too.
+	expRows, err := s.FlowRowsAfter(ctx, "acme", 0, 10)
+	if err != nil || len(expRows) != 2 {
+		t.Fatalf("FlowRowsAfter = %d, %v", len(expRows), err)
+	}
+	var exported api.FlowRecord
+	if err := json.Unmarshal(expRows[0].JSON, &exported); err != nil {
+		t.Fatal(err)
+	}
+	if exported.Alert == nil || *exported.Alert != *wantAlert {
+		t.Fatalf("exported alert = %+v, want %+v", exported.Alert, wantAlert)
 	}
 }
 

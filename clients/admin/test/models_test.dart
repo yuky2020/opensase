@@ -128,7 +128,15 @@ void main() {
     expect(p.blocks('claude', 'ai-assistant'), isFalse);
     expect(TenantPolicy().toJson().containsKey('saas'), isFalse);
     expect(TenantPolicy().toJson().containsKey('web'), isFalse);
+    expect(TenantPolicy().toJson().containsKey('ips'), isFalse);
   });
+  roundTrip('IpsPolicy', '{"mode":"prevent"}', IpsPolicy.fromJson, (v) => v.toJson());
+  roundTrip(
+    'FlowAlert',
+    '{"sid":2024897,"signature":"ET MALWARE Example C2","category":"A Network Trojan was detected","severity":1}',
+    FlowAlert.fromJson,
+    (v) => v.toJson(),
+  );
   roundTrip('AdminUser', '{"id":"u1","email":"a@b.c","name":"A"}', AdminUser.fromJson, (v) => v.toJson());
   roundTrip(
     'ProvisioningKeyRequest',

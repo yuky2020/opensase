@@ -732,7 +732,7 @@ func (s *Store) InsertFlows(ctx context.Context, tenantID string, recs []api.Flo
 		return nil
 	}
 	return mapErr(s.tx(ctx, func(tx *txh) error {
-		st, err := tx.PrepareContext(ctx, `INSERT INTO flows(tenant_id, device_id, where_, start, record) VALUES (?, ?, ?, ?, ?)`)
+		st, err := tx.PrepareContext(ctx, `INSERT INTO flows(tenant_id, device_id, where_, start, record, alert) VALUES (?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return err
 		}
@@ -742,7 +742,15 @@ func (s *Store) InsertFlows(ctx context.Context, tenantID string, recs []api.Flo
 			if err != nil {
 				return err
 			}
-			if _, err := st.ExecContext(ctx, tenantID, r.DeviceID, r.Where, r.Start.Unix(), string(raw)); err != nil {
+			var alertCol sql.NullString
+			if r.Alert != nil {
+				ab, err := json.Marshal(r.Alert)
+				if err != nil {
+					return err
+				}
+				alertCol = sql.NullString{String: string(ab), Valid: true}
+			}
+			if _, err := st.ExecContext(ctx, tenantID, r.DeviceID, r.Where, r.Start.Unix(), string(raw), alertCol); err != nil {
 				return err
 			}
 		}
@@ -755,7 +763,7 @@ func (s *Store) ListFlows(ctx context.Context, tenantID string, limit int) ([]ap
 	if limit <= 0 || limit > 10000 {
 		limit = 100
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT record FROM flows WHERE tenant_id = ? ORDER BY id DESC LIMIT ?`, tenantID, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT record, alert FROM flows WHERE tenant_id = ? ORDER BY id DESC LIMIT ?`, tenantID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -763,12 +771,20 @@ func (s *Store) ListFlows(ctx context.Context, tenantID string, limit int) ([]ap
 	out := []api.FlowRecord{}
 	for rows.Next() {
 		var raw string
-		if err := rows.Scan(&raw); err != nil {
+		var alertCol sql.NullString
+		if err := rows.Scan(&raw, &alertCol); err != nil {
 			return nil, err
 		}
 		var r api.FlowRecord
 		if err := json.Unmarshal([]byte(raw), &r); err != nil {
 			return nil, fmt.Errorf("store: decode flow: %w", err)
+		}
+		if r.Alert == nil && alertCol.Valid && alertCol.String != "" {
+			var a api.FlowAlert
+			if err := json.Unmarshal([]byte(alertCol.String), &a); err != nil {
+				return nil, fmt.Errorf("store: decode flow alert: %w", err)
+			}
+			r.Alert = &a
 		}
 		out = append(out, r)
 	}

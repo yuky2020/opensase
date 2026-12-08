@@ -420,7 +420,11 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				dropped++
 				continue
 			}
+			origAlert := rec.Alert
 			rec = sanitizeFlow(rec, now)
+			if rec.Decision.Layer == policy.LayerIPS && origAlert != nil {
+				rec.Alert = sanitizeAlert(origAlert)
+			}
 			s.tagCategories(&rec)
 			rec.Where = "edge"
 			byTenant[t] = append(byTenant[t], rec)

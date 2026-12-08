@@ -29,6 +29,9 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
   if (!['', Verdicts.allow, Verdicts.block].contains(p.decideDefault)) {
     add('decideDefault', 'must be allow or block, got "${p.decideDefault}"');
   }
+  if (p.ips.mode.isNotEmpty && !IpsModes.all.contains(p.ips.mode)) {
+    add('ips.mode', 'invalid mode "${p.ips.mode}" (off, detect, prevent)');
+  }
 
   final ruleIds = <String>{};
   for (var i = 0; i < p.rules.length; i++) {

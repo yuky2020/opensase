@@ -1442,5 +1442,66 @@
   "matchSrcCidrsHelp": "Comma-separated CIDRs. Applied at the Edge only (routed sites and Workload Gateways).",
   "@matchSrcCidrsHelp": {
     "description": "Helper text explaining source subnets apply at the Edge only"
+  },
+  "policyIps": "Intrusion prevention",
+  "@policyIps": {
+    "description": "Section title for Edge intrusion prevention settings (ADR-0046)"
+  },
+  "policyIpsHelp": "Inspect forwarded tunnel traffic with Suricata on the Edge.",
+  "@policyIpsHelp": {
+    "description": "Subtitle for the intrusion prevention policy card"
+  },
+  "ipsModeOff": "Off",
+  "@ipsModeOff": {
+    "description": "IPS mode option: disabled"
+  },
+  "ipsModeDetect": "Detect",
+  "@ipsModeDetect": {
+    "description": "IPS mode option: passive alert logging"
+  },
+  "ipsModePrevent": "Prevent",
+  "@ipsModePrevent": {
+    "description": "IPS mode option: inline blocking"
+  },
+  "ipsModeOffDesc": "Off: tunnel traffic is not sent to Suricata.",
+  "@ipsModeOffDesc": {
+    "description": "One-line explanation of IPS off mode"
+  },
+  "ipsModeDetectDesc": "Detect: copies forwarded packets to Suricata and logs alerts without blocking.",
+  "@ipsModeDetectDesc": {
+    "description": "One-line explanation of IPS detect mode"
+  },
+  "ipsModePreventDesc": "Prevent: inspects forwarded packets inline and drops traffic matching drop rules.",
+  "@ipsModePreventDesc": {
+    "description": "One-line explanation of IPS prevent mode"
+  },
+  "ipsAdminOnly": "Only tenant admins can change the intrusion prevention mode.",
+  "@ipsAdminOnly": {
+    "description": "Notice shown to non-admin roles on the intrusion prevention card"
+  },
+  "flowsIpsAlerts": "IPS alerts",
+  "@flowsIpsAlerts": {
+    "description": "Filter chip label on the Activity/flows screen for IPS alert records"
+  },
+  "ipsSeverityHigh": "High",
+  "@ipsSeverityHigh": {
+    "description": "Suricata severity 1 badge label"
+  },
+  "ipsSeverityMedium": "Medium",
+  "@ipsSeverityMedium": {
+    "description": "Suricata severity 2 badge label"
+  },
+  "ipsSeverityLow": "Low",
+  "@ipsSeverityLow": {
+    "description": "Suricata severity 3 badge label"
+  },
+  "ipsSeverityLevel": "Sev {level}",
+  "@ipsSeverityLevel": {
+    "description": "Fallback Suricata severity badge label for other numeric levels",
+    "placeholders": {
+      "level": {
+        "type": "int"
+      }
+    }
   }
 }

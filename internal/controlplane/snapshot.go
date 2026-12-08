@@ -150,7 +150,7 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 	}
 	fw, dns := MergeLayers(tp, nil)
 	_, err := policy.Compile(&policy.Snapshot{SchemaVersion: policy.CurrentSchemaVersion, TenantID: "t", DeviceID: "d", Firewall: fw, DNS: dns,
-		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories,
+		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories, IPS: tp.IPS,
 		MeshInbound: meshInbound(api.MeshPolicy{Rules: allTo(tp.Mesh.Rules)}, store.Device{})})
 	return remapField(err, 0)
 }
@@ -513,6 +513,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				SafeSearch:      tp.SafeSearch,
 				MeshInbound:     snapMesh,
 				MeshDirectLinks: snapDirect,
+				IPS:             tp.IPS,
 				PostureFailing:  postureFailingList,
 				AuthAt:          d.AuthAt,
 			}

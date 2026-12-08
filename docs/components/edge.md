@@ -170,6 +170,56 @@ ip -6 route replace fd7a:5a5e::/64 dev wg0 table 100
 - **Limits and metrics.** Datagrams larger than `8192` bytes (`api.BrokerMaxDatagram`) are dropped; each device is capped at `256` concurrent UDP flows (excess flows are dropped and recorded with rule `ztna:udp-limit`); at most `16` datagrams are queued per flow while its Connector stream is opening; denied keys are rate-limited to one log/flow record per 10 seconds; idle flows expire after `60s` (`30s` for destination port `53`), swept every `5s`. Prometheus counters `opensase_edge_ztna_udp_flows_total{result}` and `opensase_edge_ztna_udp_dropped_total{reason}` are exported on `/metrics`.
 - **Head-of-line blocking.** Because UDP datagrams are framed over the Connector's TCP/HTTP/2 broker connection, TCP loss between the Edge and Connector introduces head-of-line delay across concurrent streams. This transport targets DNS, NTP, RADIUS, Syslog, and moderate-rate internal UDP services; native unreliable datagrams over QUIC/HTTP/3 are deferred.
 
+## Intrusion prevention (Suricata)
+
+The Edge integrates with Suricata sidecars for signature-based intrusion detection and prevention (ADR-0046, issue #105):
+
+```
+edge -ips-queue 0 -ips-nflog-group 5 -ips-eve-socket /run/suricata/eve.sock ...
+# Pass -ips-eve-socket "" to disable IPS completely (no OPENSASE-IPS chain, no EVE listener).
+# Pass -ips-fail-closed to drop queued packets instead of failing open when Suricata is down.
+```
+
+- **Modes.** Configured per tenant in `TenantPolicy.IPS.Mode` (Admin Portal **Policy → Intrusion prevention**):
+  - `off` (default): tunnel traffic is not sent to Suricata.
+  - `detect`: the Edge copies forwarded packets of that tenant's devices to an `NFLOG` group (`-ips-nflog-group`, default `5`) in the `mangle` table's `OPENSASE-IPS` chain (jumped from position 1 of `FORWARD`, and the `ip6tables` twin when IPv6 is active). `suricata-ids` inspects packets passively and emits alerts (`decision.action = "allow"`, `decision.log = true`).
+  - `prevent`: the Edge queues forwarded packets inline to `NFQUEUE` (`-ips-queue`, default `0`) in `OPENSASE-IPS`. `suricata-ips` inspects packets inline and drops traffic matching `drop` rules (`decision.action = "block"`).
+- **Deployment.** Suricata runs as two optional sidecar containers (`suricata-ips` on NFQUEUE `-q <queue>` and `suricata-ids` on NFLOG `--pcap=nflog:<group>`, image `jasonish/suricata:8.0.8`) sharing the Edge's network namespace and a `/run/suricata` volume:
+  - **Docker Compose:** enable with `--profile ips` (`docker compose --profile ips up -d` in `deploy/dev`; copy the `suricata-ips`/`suricata-ids` services and `deploy/suricata/` next to your own Edge deployment). Default deployments without `--profile ips` are unchanged.
+  - **Helm:** set `ips.enabled=true` in `deploy/helm/opensase-edge/values.yaml` (default `false`). The chart mounts a shared `emptyDir` at `/run/suricata` and passes the matching `-ips-*` flags to the Edge container.
+- **EVE Unix socket.** The Edge listens on the Unix stream socket (`-ips-eve-socket`, default `/run/suricata/eve.sock`) and Suricata connects as a client with `filetype: unix_stream` (config overrides in `deploy/suricata/suricata.yaml`):
+
+```yaml
+vars:
+  address-groups:
+    HOME_NET: "[100.64.0.0/10,fd7a:5a5e::/64]"
+    EXTERNAL_NET: "!$HOME_NET"
+
+stats:
+  enabled: yes
+  interval: 30
+
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: unix_stream
+      filename: /run/suricata/eve.sock
+      types:
+        - alert:
+            tagged-packets: no
+        - stats:
+            totals: yes
+            threads: no
+            deltas: no
+```
+
+  Alerts matching a known tunnel device emit `FlowRecord` entries (`where: "edge"`, `decision.layer: "ips"`, `decision.ruleId: "ips:<sid>"`, and `alert` metadata), deduplicated per `(device, sid, destination)` within 60 seconds, so they flow into the portal Activity screen and external SIEM/webhook log export automatically.
+- **Failure handling (fail-open default vs `-ips-fail-closed`).** By default, `prevent` rules include `--queue-bypass`, so if `suricata-ips` crashes or restarts, forwarded packets bypass the queue instead of interrupting tenant connectivity. Deployments that require strict inline enforcement pass `-ips-fail-closed` (Helm: `ips.failClosed=true`), which omits `--queue-bypass` and drops queued packets while Suricata is unavailable.
+- **Rule updates and local rules.** Both sidecars run `suricata-update` at container start and daily via `deploy/suricata/entrypoint.sh` to fetch ET Open rules and reload Suricata live with `SIGUSR2` (`suricata-ips` converts high-confidence exploit/malware classes to `drop` via `deploy/suricata/drop.conf`). To add custom signatures, mount a local rule file read-only at `/etc/suricata/local.rules` (Helm: set `ips.localRulesConfigMap` to a ConfigMap containing a `local.rules` key).
+- **Health and metrics.** On `/metrics`, `opensase_edge_ips_up` is `1` when at least one Suricata writer is connected to the EVE socket and a Suricata `stats` event has been received within the last 60 seconds (and `0` otherwise). Alert volume is exported via `opensase_edge_ips_alerts_total{mode}` (and suppressed duplicates via `opensase_edge_ips_alerts_deduped_total{mode}`).
+- **What is inspected.** IPS inspects forwarded tunnel traffic traversing `mangle/FORWARD` only. It does **not** inspect ZTNA brokered private-app streams (ADR-0013, ADR-0049) or the decrypted web inspection path (ADR-0018).
+- **CPU and memory note.** Running Suricata sidecars adds substantial CPU and memory overhead per inspected packet on the Edge host (budget at least 512 MiB–2 GiB RAM per sidecar and dedicated CPU headroom when tenants enable `detect` or `prevent`). The baseline ADR-0037 throughput and latency targets apply with IPS off; size Edge instances for the expected inspected throughput when IPS is enabled.
+
 ## MVP scope vs later
 - **MVP**:
   - Single Go binary supporting both public multi-tenant and private single-tenant modes.

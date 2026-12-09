@@ -108,6 +108,7 @@ nav:
           - "Create a provisioning key": kb/create-a-provisioning-key.md
           - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
           - "Revoke a lost or stolen device": kb/revoke-a-device.md
+          - "Remove a device and revoke it": kb/remove-a-device.md
           - "Manage client updates": kb/manage-client-updates.md
           - "Check device posture": kb/check-device-posture.md
       - "Access policy":

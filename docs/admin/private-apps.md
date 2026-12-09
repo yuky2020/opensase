@@ -6,7 +6,7 @@ exposing inbound firewall ports or granting broad subnet access
 ([ADR-0013](../adr/0013-ztna-connector.md)).
 
 <figure markdown="span">
-  ![Private apps published through a Connector group](../assets/screenshots/admin/private_apps.png){ loading=lazy }
+  ![Private apps published through a Connector group](../assets/screenshots/admin/private_apps.png#only-dark){ loading=lazy }![Private apps published through a Connector group](../assets/screenshots/admin/private_apps_dark.png#only-light){ loading=lazy }
   <figcaption>Private apps published through a Connector group</figcaption>
 </figure>
 

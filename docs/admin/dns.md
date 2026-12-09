@@ -6,7 +6,7 @@ the Edge internal resolver. Every enrolled device resolves domain names through 
 (`100.64.0.1`), which enforces these policies.
 
 <figure markdown="span">
-  ![DNS: resolver, internal zone and blocklists](../assets/screenshots/admin/dns.png){ loading=lazy }
+  ![DNS: resolver, internal zone and blocklists](../assets/screenshots/admin/dns.png#only-dark){ loading=lazy }![DNS: resolver, internal zone and blocklists](../assets/screenshots/admin/dns_dark.png#only-light){ loading=lazy }
   <figcaption>DNS: resolver, internal zone and blocklists</figcaption>
 </figure>
 

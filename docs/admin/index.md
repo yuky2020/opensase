@@ -4,18 +4,20 @@ This guide is for super-admins and tenant administrators who manage OpenSASE thr
 portal or `opensasectl`.
 
 <figure markdown="span">
-  ![Overview: devices, Connectors and verdicts by layer](../assets/screenshots/admin/overview.png){ loading=lazy }
+  ![Overview: devices, Connectors and verdicts by layer](../assets/screenshots/admin/overview.png#only-dark){ loading=lazy }![Overview: devices, Connectors and verdicts by layer](../assets/screenshots/admin/overview_dark.png#only-light){ loading=lazy }
   <figcaption>Overview: devices, Connectors and verdicts by layer</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Devices with platform, posture and status](../assets/screenshots/admin/devices.png){ loading=lazy }
+  ![Devices with platform, posture and status](../assets/screenshots/admin/devices.png#only-dark){ loading=lazy }![Devices with platform, posture and status](../assets/screenshots/admin/devices_dark.png#only-light){ loading=lazy }
   <figcaption>Devices with platform, posture and status</figcaption>
 </figure>
 
 The OpenSASE admin portal is a web application served directly by the Control Plane at `/admin/`
 when started with `-portal-dir` (or `OPENSASE_PORTAL_DIR`). It provides administrative management
 for multi-tenant zero-trust access, policy enforcement, network security, and infrastructure monitoring.
+The theme button in the top bar switches between System, Light and Dark (Dracula colors); the
+choice is saved in the browser.
 
 For CLI management, OpenSASE provides `opensasectl`. See [Getting started](../getting-started.md)
 for instructions on running the dev stack.

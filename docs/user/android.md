@@ -77,7 +77,7 @@ and downloads the tenant's Policy Snapshot.
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Welcome onboarding screen](../assets/screenshots/android/onboarding.png){ width="280" loading=lazy }
+  ![Welcome onboarding screen](../assets/screenshots/android/onboarding.png#only-dark){ width="280" loading=lazy }![Welcome onboarding screen](../assets/screenshots/android/onboarding_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Welcome screen on first launch</figcaption>
 </figure>
 
@@ -103,12 +103,12 @@ and downloads the tenant's Policy Snapshot.
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Home screen disconnected](../assets/screenshots/android/home_disconnected.png){ width="280" loading=lazy }
+  ![Home screen disconnected](../assets/screenshots/android/home_disconnected.png#only-dark){ width="280" loading=lazy }![Home screen disconnected](../assets/screenshots/android/home_disconnected_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Home screen before connecting</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Home screen connected](../assets/screenshots/android/home.png){ width="280" loading=lazy }
+  ![Home screen connected](../assets/screenshots/android/home.png#only-dark){ width="280" loading=lazy }![Home screen connected](../assets/screenshots/android/home_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Home screen connected with post-quantum WireGuard</figcaption>
 </figure>
 
@@ -130,12 +130,12 @@ The application provides real-time status and activity details across several ta
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Firewall rules list](../assets/screenshots/android/rules.png){ width="280" loading=lazy }
+  ![Firewall rules list](../assets/screenshots/android/rules.png#only-dark){ width="280" loading=lazy }![Firewall rules list](../assets/screenshots/android/rules_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Active tenant and user firewall rules</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Rule editor](../assets/screenshots/android/rule_editor.png){ width="280" loading=lazy }
+  ![Rule editor](../assets/screenshots/android/rule_editor.png#only-dark){ width="280" loading=lazy }![Rule editor](../assets/screenshots/android/rule_editor_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Creating or editing a user firewall rule</figcaption>
 </figure>
 
@@ -146,12 +146,12 @@ The application provides real-time status and activity details across several ta
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Per-app policy list](../assets/screenshots/android/apps.png){ width="280" loading=lazy }
+  ![Per-app policy list](../assets/screenshots/android/apps.png#only-dark){ width="280" loading=lazy }![Per-app policy list](../assets/screenshots/android/apps_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Installed apps and their network access state</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Per-app policy detail](../assets/screenshots/android/app_detail.png){ width="280" loading=lazy }
+  ![Per-app policy detail](../assets/screenshots/android/app_detail.png#only-dark){ width="280" loading=lazy }![Per-app policy detail](../assets/screenshots/android/app_detail_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Per-network rules for an individual app</figcaption>
 </figure>
 
@@ -166,17 +166,17 @@ The application provides real-time status and activity details across several ta
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Activity tab](../assets/screenshots/android/activity.png){ width="280" loading=lazy }
+  ![Activity tab](../assets/screenshots/android/activity.png#only-dark){ width="280" loading=lazy }![Activity tab](../assets/screenshots/android/activity_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Live flow activity and verdicts</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![DNS tab](../assets/screenshots/android/dns.png){ width="280" loading=lazy }
+  ![DNS tab](../assets/screenshots/android/dns.png#only-dark){ width="280" loading=lazy }![DNS tab](../assets/screenshots/android/dns_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>DNS filtering status and blocked queries</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Statistics tab](../assets/screenshots/android/stats.png){ width="280" loading=lazy }
+  ![Statistics tab](../assets/screenshots/android/stats.png#only-dark){ width="280" loading=lazy }![Statistics tab](../assets/screenshots/android/stats_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Per-app traffic and flow statistics</figcaption>
 </figure>
 
@@ -189,12 +189,13 @@ The application provides real-time status and activity details across several ta
     - **Always-on VPN:** Tap **Open VPN Settings** to configure Android's native *Always-on VPN* and
       *Block connections without VPN* settings.
     - **Connect on boot:** Automatically connect when the device powers on.
-    - Language and light/dark theme preferences.
+    - **Theme:** System (follows the device setting), Light or Dark. The dark theme uses
+      the Dracula colors.
 
 <div class="grid" markdown>
 
 <figure markdown="span">
-  ![Settings tab](../assets/screenshots/android/settings.png){ width="280" loading=lazy }
+  ![Settings tab](../assets/screenshots/android/settings.png#only-dark){ width="280" loading=lazy }![Settings tab](../assets/screenshots/android/settings_dark.png#only-light){ width="280" loading=lazy }
   <figcaption>Device settings, certificate expiry, and VPN options</figcaption>
 </figure>
 

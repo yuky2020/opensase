@@ -119,6 +119,12 @@ When connecting:
 4. It installs `/32` bypass host routes on the physical network interface so WireGuard and Control Plane
    traffic reach their destinations directly.
 
+## Theme
+
+In the app, open **Settings** (gear icon) and choose **Theme**: System (follows the
+operating system setting), Light or Dark. The dark theme uses the Dracula colors. The choice is
+saved for your user.
+
 ## Status and telemetry
 
 Check the current tunnel and engine state:

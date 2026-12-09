@@ -6,7 +6,7 @@ Control Plane compiles and signs a new Policy Snapshot for every device of the t
 ([ADR-0005](../adr/0005-policy-language.md), [ADR-0012](../adr/0012-android-client-first.md)).
 
 <figure markdown="span">
-  ![Policy page: default action, tenant rules and DNS](../assets/screenshots/admin/policy.png){ loading=lazy }
+  ![Policy page: default action, tenant rules and DNS](../assets/screenshots/admin/policy.png#only-dark){ loading=lazy }![Policy page: default action, tenant rules and DNS](../assets/screenshots/admin/policy_dark.png#only-light){ loading=lazy }
   <figcaption>Policy page: default action, tenant rules and DNS</figcaption>
 </figure>
 

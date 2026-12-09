@@ -9,17 +9,17 @@ work inside the Edge is in [SWG](../components/swg.md), [CASB](../components/cas
 [DLP](../components/dlp.md).
 
 <figure markdown="span">
-  ![Web inspection: TLS inspection, URL rules, DLP and request headers](../assets/screenshots/admin/web_inspection.png){ loading=lazy }
+  ![Web inspection: TLS inspection, URL rules, DLP and request headers](../assets/screenshots/admin/web_inspection.png#only-dark){ loading=lazy }![Web inspection: TLS inspection, URL rules, DLP and request headers](../assets/screenshots/admin/web_inspection_dark.png#only-light){ loading=lazy }
   <figcaption>Web inspection: TLS inspection, URL rules, DLP and request headers</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![SaaS apps by category](../assets/screenshots/admin/saas.png){ loading=lazy }
+  ![SaaS apps by category](../assets/screenshots/admin/saas.png#only-dark){ loading=lazy }![SaaS apps by category](../assets/screenshots/admin/saas_dark.png#only-light){ loading=lazy }
   <figcaption>SaaS apps by category</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Security events from DLP, malware scanning and URL rules](../assets/screenshots/admin/security_events.png){ loading=lazy }
+  ![Security events from DLP, malware scanning and URL rules](../assets/screenshots/admin/security_events.png#only-dark){ loading=lazy }![Security events from DLP, malware scanning and URL rules](../assets/screenshots/admin/security_events_dark.png#only-light){ loading=lazy }
   <figcaption>Security events from DLP, malware scanning and URL rules</figcaption>
 </figure>
 

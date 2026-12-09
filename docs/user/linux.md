@@ -154,6 +154,12 @@ During connection:
 5. If `resolvectl` is present, it configures systemd-resolved:
    `resolvectl dns osase0 100.64.0.1` and `resolvectl domain osase0 ~.`, routing all DNS to the Edge resolver.
 
+## Theme
+
+In the app, open **Settings** (gear icon) and choose **Theme**: System (follows the
+operating system setting), Light or Dark. The dark theme uses the Dracula colors. The choice is
+saved for your user.
+
 ## Status and telemetry
 
 Check current tunnel status:

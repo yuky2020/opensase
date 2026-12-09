@@ -7,12 +7,12 @@ the tenant: **Activity** (every flow), **Security events** (blocks and detection
 are in [Monitoring](../operations/monitoring.md).
 
 <figure markdown="span">
-  ![Activity: recent flows with verdict, layer and rule](../assets/screenshots/admin/activity.png){ loading=lazy }
+  ![Activity: recent flows with verdict, layer and rule](../assets/screenshots/admin/activity.png#only-dark){ loading=lazy }![Activity: recent flows with verdict, layer and rule](../assets/screenshots/admin/activity_dark.png#only-light){ loading=lazy }
   <figcaption>Activity: recent flows with verdict, layer and rule</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Experience: RTT, loss and DNS latency per device](../assets/screenshots/admin/experience.png){ loading=lazy }
+  ![Experience: RTT, loss and DNS latency per device](../assets/screenshots/admin/experience.png#only-dark){ loading=lazy }![Experience: RTT, loss and DNS latency per device](../assets/screenshots/admin/experience_dark.png#only-light){ loading=lazy }
   <figcaption>Experience: RTT, loss and DNS latency per device</figcaption>
 </figure>
 

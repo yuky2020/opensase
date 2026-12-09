@@ -258,6 +258,7 @@ nav:
       - "0051 Site address mapping": adr/0051-site-address-mapping.md
       - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
       - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
+      - "0055 iOS client (proposed, deferred)": adr/0055-ios-client.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

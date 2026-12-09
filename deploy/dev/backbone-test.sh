@@ -54,6 +54,8 @@ restore_state() {
     log "removing client iptables rules blocking edge-1"
     cexec iptables -D OUTPUT -d "$EDGE1_V4" -j DROP >/dev/null 2>&1 || true
     cexec ip6tables -D OUTPUT -d "$EDGE1_V6" -j DROP >/dev/null 2>&1 || true
+    cexec iptables -D INPUT -s "$EDGE1_V4" -j DROP >/dev/null 2>&1 || true
+    cexec ip6tables -D INPUT -s "$EDGE1_V6" -j DROP >/dev/null 2>&1 || true
   fi
   rm -f .backbone-policy.json .backbone-policy-no-icmp.json
   log "cleaning up test stack"
@@ -263,6 +265,10 @@ log "blocking edge-1 ($EDGE1_V4, $EDGE1_V6) inside the client container"
 CLIENT_EDGE1_BLOCKED=1
 cexec iptables -I OUTPUT -d "$EDGE1_V4" -j DROP
 cexec ip6tables -I OUTPUT -d "$EDGE1_V6" -j DROP
+# Both directions, like a real outage: packets from edge-1 (handshake initiations for the
+# gateway's mesh traffic) would otherwise keep the old tunnel looking alive.
+cexec iptables -I INPUT -s "$EDGE1_V4" -j DROP
+cexec ip6tables -I INPUT -s "$EDGE1_V6" -j DROP
 
 log "waiting up to 90s for client failover to edge-2"
 moved=false

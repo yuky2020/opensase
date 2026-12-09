@@ -218,3 +218,7 @@
     max-height: 24rem;
   }
 }
+
+.os-gallery--wide {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr));
+}

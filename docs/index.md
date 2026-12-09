@@ -147,74 +147,31 @@ exchange. There is no classic fallback.
 
 === "Admin portal"
 
-    <div class="os-gallery" markdown>
-
-    <figure markdown="span">
-      ![Overview: devices, Connectors and verdicts by layer](assets/screenshots/admin/overview.png){ loading=lazy }
-      <figcaption>Overview: devices, Connectors and verdicts by layer</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Policy page: default action, tenant rules and DNS](assets/screenshots/admin/policy.png){ loading=lazy }
-      <figcaption>Policy: default action, tenant rules and DNS</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Private apps published through a Connector group](assets/screenshots/admin/private_apps.png){ loading=lazy }
-      <figcaption>Private apps published through a Connector group</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Web inspection: TLS inspection, URL rules, DLP and request headers](assets/screenshots/admin/web_inspection.png){ loading=lazy }
-      <figcaption>Web inspection: TLS inspection, URL rules and DLP</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![SaaS apps by category](assets/screenshots/admin/saas.png){ loading=lazy }
-      <figcaption>SaaS apps by category</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Activity: recent flows with verdict, layer and rule](assets/screenshots/admin/activity.png){ loading=lazy }
-      <figcaption>Activity: recent flows with verdict, layer and rule</figcaption>
-    </figure>
-
+    <div class="os-gallery">
+    <figure><a href="assets/screenshots/admin/overview.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/overview.png" alt="Overview: devices, Connectors and verdicts by layer" loading="lazy"></a><figcaption>Overview: devices, Connectors and verdicts by layer</figcaption></figure>
+    <figure><a href="assets/screenshots/admin/policy.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/policy.png" alt="Policy page: default action, tenant rules and DNS" loading="lazy"></a><figcaption>Policy: default action, tenant rules and DNS</figcaption></figure>
+    <figure><a href="assets/screenshots/admin/private_apps.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/private_apps.png" alt="Private apps published through a Connector group" loading="lazy"></a><figcaption>Private apps published through a Connector group</figcaption></figure>
+    <figure><a href="assets/screenshots/admin/web_inspection.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/web_inspection.png" alt="Web inspection: TLS inspection, URL rules, DLP and request headers" loading="lazy"></a><figcaption>Web inspection: TLS inspection, URL rules and DLP</figcaption></figure>
+    <figure><a href="assets/screenshots/admin/saas.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/saas.png" alt="SaaS apps by category" loading="lazy"></a><figcaption>SaaS apps by category</figcaption></figure>
+    <figure><a href="assets/screenshots/admin/activity.png" target="_blank" rel="noopener"><img src="assets/screenshots/admin/activity.png" alt="Activity: recent flows with verdict, layer and rule" loading="lazy"></a><figcaption>Activity: recent flows with verdict, layer and rule</figcaption></figure>
     </div>
 
 === "Android client"
 
-    <div class="os-gallery" markdown>
+    <div class="os-gallery">
+    <figure><a href="assets/screenshots/android/home.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/home.png" alt="Home screen connected" loading="lazy"></a><figcaption>Home screen connected</figcaption></figure>
+    <figure><a href="assets/screenshots/android/rules.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/rules.png" alt="Firewall rules list" loading="lazy"></a><figcaption>Firewall rules list</figcaption></figure>
+    <figure><a href="assets/screenshots/android/apps.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/apps.png" alt="Per-app policy list" loading="lazy"></a><figcaption>Per-app policy list</figcaption></figure>
+    <figure><a href="assets/screenshots/android/activity.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/activity.png" alt="Activity tab" loading="lazy"></a><figcaption>Activity log</figcaption></figure>
+    <figure><a href="assets/screenshots/android/dns.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/dns.png" alt="DNS tab" loading="lazy"></a><figcaption>DNS tab</figcaption></figure>
+    <figure><a href="assets/screenshots/android/stats.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/stats.png" alt="Statistics tab" loading="lazy"></a><figcaption>Statistics tab</figcaption></figure>
+    </div>
 
-    <figure markdown="span">
-      ![Home screen connected](assets/screenshots/android/home.png){ loading=lazy }
-      <figcaption>Home screen connected</figcaption>
-    </figure>
+=== "Desktop client"
 
-    <figure markdown="span">
-      ![Firewall rules list](assets/screenshots/android/rules.png){ loading=lazy }
-      <figcaption>Firewall rules list</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Per-app policy list](assets/screenshots/android/apps.png){ loading=lazy }
-      <figcaption>Per-app policy list</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Activity tab](assets/screenshots/android/activity.png){ loading=lazy }
-      <figcaption>Activity log</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![DNS tab](assets/screenshots/android/dns.png){ loading=lazy }
-      <figcaption>DNS tab</figcaption>
-    </figure>
-
-    <figure markdown="span">
-      ![Statistics tab](assets/screenshots/android/stats.png){ loading=lazy }
-      <figcaption>Statistics tab</figcaption>
-    </figure>
-
+    <div class="os-gallery os-gallery--wide">
+    <figure><a href="assets/screenshots/desktop/windows_home.png" target="_blank" rel="noopener"><img src="assets/screenshots/desktop/windows_home.png" alt="Windows client home screen connected" loading="lazy"></a><figcaption>Windows 11: version 1.0.3 connected to an Edge</figcaption></figure>
+    <figure><a href="assets/screenshots/desktop/linux_home.png" target="_blank" rel="noopener"><img src="assets/screenshots/desktop/linux_home.png" alt="Linux client home screen connected" loading="lazy"></a><figcaption>Linux desktop app, dark theme (demo data)</figcaption></figure>
     </div>
 
 ## Documentation

@@ -810,7 +810,18 @@ if wait_killswitch '172\.16\.0\.0/12' yes; then
   ok "local networks: kill switch permits the default list"
   t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
   if printf '%s\n' "$t" | grep -q 'th dport 53 reject'; then ok "local networks: DNS to local networks still blocked"; else ko "local networks: no DNS reject rule"; fi
-  if cexec ip route get 10.30.0.10 2>/dev/null | grep -q "dev $TUN"; then ok "local networks: site subnet 10.30.0.0/24 stays in the tunnel"; else ko "local networks: 10.30.0.10 not via $TUN: $(cexec ip route get 10.30.0.10 2>&1)"; fi
+  # A subnet the tenant routes (the gateway's) stays in the tunnel inside 10.0.0.0/8.
+  if [ -n "$gw_dev" ]; then
+    ctl device-routes set -tenant "$TENANT" -device "$gw_dev" -cidr 10.30.0.0/24 >/dev/null
+    i=0
+    until cexec ip route get 10.30.0.10 2>/dev/null | grep -q "dev $TUN"; do
+      i=$((i + 1))
+      [ "$i" -ge 30 ] && break
+      sleep 2
+    done
+    if [ "$i" -lt 30 ]; then ok "local networks: routed subnet 10.30.0.0/24 stays in the tunnel"; else ko "local networks: 10.30.0.10 not via $TUN: $(cexec ip route get 10.30.0.10 2>&1)"; fi
+    ctl device-routes set -tenant "$TENANT" -device "$gw_dev" >/dev/null
+  fi
   if cexec ip route get 10.99.0.1 2>/dev/null | grep -q "dev $TUN"; then ko "local networks: 10.99.0.1 still via $TUN"; else ok "local networks: 10.99.0.1 leaves outside the tunnel"; fi
   if cexec ping -c 1 -W 3 "$LAN_GW" >/dev/null 2>&1; then ok "local networks: client reaches its LAN ($LAN_GW) while connected"; else ko "local networks: ping $LAN_GW failed"; fi
   if cexec ip route get 1.1.1.1 | grep -q "dev $TUN"; then ok "local networks: internet still via $TUN"; else ko "local networks: internet not via $TUN"; fi

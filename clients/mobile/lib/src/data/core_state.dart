@@ -406,7 +406,10 @@ class CoreNotifier extends Notifier<CoreState> {
           if (ruleId.isEmpty) return;
           if (state.stepUpPrompts.any((p) => p.ruleId == ruleId)) return;
           state = state.copyWith(
-            stepUpPrompts: [...state.stepUpPrompts, StepUpPrompt(ruleId: ruleId, domain: domain, app: app)],
+            stepUpPrompts: [
+              ...state.stepUpPrompts,
+              StepUpPrompt(ruleId: ruleId, domain: domain, app: app),
+            ],
           );
         } catch (_) {}
       case EngineEvent.reauthLink:

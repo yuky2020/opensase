@@ -2273,4 +2273,18 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get siteMapInvalid => 'Inserisci una subnet con la stessa lunghezza di prefisso';
+
+  @override
+  String actionTheme(String mode) {
+    return 'Tema: $mode';
+  }
+
+  @override
+  String get themeSystem => 'Sistema';
+
+  @override
+  String get themeLight => 'Chiaro';
+
+  @override
+  String get themeDark => 'Scuro';
 }

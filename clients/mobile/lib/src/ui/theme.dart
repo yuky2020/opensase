@@ -17,10 +17,10 @@ class VerdictColors extends ThemeExtension<VerdictColors> {
   );
 
   static const dark = VerdictColors(
-    allow: Color(0xFF79DC7F),
-    block: Color(0xFFFFB4AB),
-    ask: Color(0xFFFFB85C),
-    quantumSafe: Color(0xFFCFBCFF),
+    allow: Color(0xFF50FA7B),
+    block: Color(0xFFFF5555),
+    ask: Color(0xFFFFB86C),
+    quantumSafe: Color(0xFFBD93F9),
   );
 
   @override
@@ -77,34 +77,35 @@ const ColorScheme lightScheme = ColorScheme(
   outlineVariant: Color(0xFFBEC9C8),
 );
 
+// Dark scheme based on the Dracula palette (draculatheme.com).
 const ColorScheme darkScheme = ColorScheme(
   brightness: Brightness.dark,
-  primary: Color(0xFF4CD9DB),
-  onPrimary: Color(0xFF003738),
-  primaryContainer: Color(0xFF004F51),
-  onPrimaryContainer: Color(0xFF6FF6F8),
-  secondary: Color(0xFFB0CCD1),
-  onSecondary: Color(0xFF1C3438),
-  secondaryContainer: Color(0xFF334B4F),
-  onSecondaryContainer: Color(0xFFCCE8ED),
-  tertiary: Color(0xFFF4BF48),
-  onTertiary: Color(0xFF402D00),
-  tertiaryContainer: Color(0xFF5C4200),
-  onTertiaryContainer: Color(0xFFFFDEA3),
-  error: Color(0xFFFFB4AB),
-  onError: Color(0xFF690005),
-  errorContainer: Color(0xFF93000A),
+  primary: Color(0xFFBD93F9),
+  onPrimary: Color(0xFF282A36),
+  primaryContainer: Color(0xFF4D3F72),
+  onPrimaryContainer: Color(0xFFEADDFF),
+  secondary: Color(0xFF8BE9FD),
+  onSecondary: Color(0xFF1E3A40),
+  secondaryContainer: Color(0xFF2E4A55),
+  onSecondaryContainer: Color(0xFFC9F4FE),
+  tertiary: Color(0xFFFF79C6),
+  onTertiary: Color(0xFF3D1030),
+  tertiaryContainer: Color(0xFF5E2A4C),
+  onTertiaryContainer: Color(0xFFFFD8EE),
+  error: Color(0xFFFF5555),
+  onError: Color(0xFF282A36),
+  errorContainer: Color(0xFF6E2026),
   onErrorContainer: Color(0xFFFFDAD6),
-  surface: Color(0xFF191C1C),
-  onSurface: Color(0xFFE0E3E2),
-  surfaceContainerLowest: Color(0xFF0E1212),
-  surfaceContainerLow: Color(0xFF1F2424),
-  surfaceContainer: Color(0xFF232828),
-  surfaceContainerHigh: Color(0xFF2D3232),
-  surfaceContainerHighest: Color(0xFF3F4948),
-  onSurfaceVariant: Color(0xFFBEC9C8),
-  outline: Color(0xFF899392),
-  outlineVariant: Color(0xFF3F4948),
+  surface: Color(0xFF282A36),
+  onSurface: Color(0xFFF8F8F2),
+  surfaceContainerLowest: Color(0xFF191A21),
+  surfaceContainerLow: Color(0xFF21222C),
+  surfaceContainer: Color(0xFF303241),
+  surfaceContainerHigh: Color(0xFF383A4A),
+  surfaceContainerHighest: Color(0xFF44475A),
+  onSurfaceVariant: Color(0xFFC5C8D6),
+  outline: Color(0xFF6272A4),
+  outlineVariant: Color(0xFF44475A),
 );
 
 ThemeData buildTheme(Brightness b) {

@@ -35,10 +35,16 @@ String _jsonText(WidgetTester t) => t.widget<TextField>(find.byKey(const Key('po
 void main() {
   group('step-up authMaxAge model and validation', () {
     test('Match round-trips authMaxAge and omits it when zero', () {
-      final m = Match.fromJson({'domains': ['hr.example.com'], 'authMaxAge': 1800});
+      final m = Match.fromJson({
+        'domains': ['hr.example.com'],
+        'authMaxAge': 1800,
+      });
       expect(m.isEmpty, isFalse);
       expect(m.authMaxAge, 1800);
-      expect(m.toJson(), {'domains': ['hr.example.com'], 'authMaxAge': 1800});
+      expect(m.toJson(), {
+        'domains': ['hr.example.com'],
+        'authMaxAge': 1800,
+      });
 
       final empty = Match();
       expect(empty.isEmpty, isTrue);
@@ -48,22 +54,22 @@ void main() {
     test('validateTenantPolicy enforces bounds and allow-only', () {
       final ok = TenantPolicy(
         rules: [
-          Rule(id: 'hr', action: Verdicts.allow, match: Match(domains: ['hr.example.com'], authMaxAge: 900)),
+          Rule(
+            id: 'hr',
+            action: Verdicts.allow,
+            match: Match(domains: ['hr.example.com'], authMaxAge: 900),
+          ),
         ],
       );
       expect(validateTenantPolicy(ok), isEmpty);
 
       final tooShort = TenantPolicy(
-        rules: [
-          Rule(id: 'hr', action: Verdicts.allow, match: Match(authMaxAge: 60)),
-        ],
+        rules: [Rule(id: 'hr', action: Verdicts.allow, match: Match(authMaxAge: 60))],
       );
       expect(validateTenantPolicy(tooShort).map((e) => e.field), contains('rules[0].match.authMaxAge'));
 
       final onBlock = TenantPolicy(
-        rules: [
-          Rule(id: 'blk', action: Verdicts.block, match: Match(authMaxAge: 600)),
-        ],
+        rules: [Rule(id: 'blk', action: Verdicts.block, match: Match(authMaxAge: 600))],
       );
       expect(validateTenantPolicy(onBlock).map((e) => e.field), contains('rules[0].match.authMaxAge'));
     });
@@ -72,8 +78,18 @@ void main() {
   testWidgets('allow rule editor saves authMaxAge in seconds and shows chip in rule list', (t) async {
     final initial = TenantPolicy.fromJson(jsonDecode(tenantPolicyJson) as Map<String, dynamic>);
     initial.rules = [
-      Rule(id: 'allow-hr', priority: 10, action: Verdicts.allow, match: Match(domains: ['hr.example.com'])),
-      Rule(id: 'block-smtp', priority: 20, action: Verdicts.block, match: Match(ports: [PortRange(from: 25)])),
+      Rule(
+        id: 'allow-hr',
+        priority: 10,
+        action: Verdicts.allow,
+        match: Match(domains: ['hr.example.com']),
+      ),
+      Rule(
+        id: 'block-smtp',
+        priority: 20,
+        action: Verdicts.block,
+        match: Match(ports: [PortRange(from: 25)]),
+      ),
     ];
     await _pumpEditor(t, initial);
 

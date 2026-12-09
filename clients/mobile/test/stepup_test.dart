@@ -1,4 +1,3 @@
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -77,5 +76,4 @@ void main() {
     expect(find.text('Sign in again to open hr.example.com'), findsNothing);
     expect(find.text('Sign in again to open Microsoft Teams'), findsNothing);
   });
-
 }

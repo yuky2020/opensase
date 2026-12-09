@@ -78,7 +78,9 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/users', [
         {'id': 'u1', 'email': 'alice@acme.test', 'name': 'Alice'},
       ])
-      ..json('POST /v1/admin/tenants/acme/users/u1/export', {'user': {'id': 'u1'}})
+      ..json('POST /v1/admin/tenants/acme/users/u1/export', {
+        'user': {'id': 'u1'},
+      })
       ..json('DELETE /v1/admin/tenants/acme/users/u1', {
         'devices': ['d1', 'd2'],
         'flows': 7,

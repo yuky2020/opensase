@@ -241,5 +241,9 @@
   "stepUpSignIn": "Accedi",
   "stepUpSignedIn": "Accesso effettuato",
   "stepUpDenied": "L'accesso non corrisponde all'utente di questo dispositivo",
-  "stepUpDefaultTarget": "questa app"
+  "stepUpDefaultTarget": "questa app",
+  "settingsTheme": "Tema",
+  "themeSystem": "Sistema",
+  "themeLight": "Chiaro",
+  "themeDark": "Scuro"
 }

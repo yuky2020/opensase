@@ -4205,7 +4205,7 @@ abstract class AppLocalizations {
   /// One-line explanation of IPS detect mode
   ///
   /// In en, this message translates to:
-  /// **'Detect: inspects forwarded packets with Suricata and logs alerts without blocking.'**
+  /// **'Detect: inspects forwarded packets with Suricata and logs alerts without blocking. This is the default.'**
   String get ipsModeDetectDesc;
 
   /// One-line explanation of IPS prevent mode
@@ -4279,6 +4279,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enter a subnet with the same prefix length'**
   String get siteMapInvalid;
+
+  /// Tooltip for the theme toggle button showing the current theme mode
+  ///
+  /// In en, this message translates to:
+  /// **'Theme: {mode}'**
+  String actionTheme(String mode);
+
+  /// Theme mode label for following the system appearance
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get themeSystem;
+
+  /// Theme mode label for the light color scheme
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get themeLight;
+
+  /// Theme mode label for the dark color scheme
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get themeDark;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

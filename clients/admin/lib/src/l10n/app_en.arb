@@ -1523,5 +1523,26 @@
   "siteMapInvalid": "Enter a subnet with the same prefix length",
   "@siteMapInvalid": {
     "description": "Validation error when a mapped subnet is invalid or has a different prefix length"
+  },
+  "actionTheme": "Theme: {mode}",
+  "@actionTheme": {
+    "description": "Tooltip for the theme toggle button showing the current theme mode",
+    "placeholders": {
+      "mode": {
+        "type": "String"
+      }
+    }
+  },
+  "themeSystem": "System",
+  "@themeSystem": {
+    "description": "Theme mode label for following the system appearance"
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "Theme mode label for the light color scheme"
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "Theme mode label for the dark color scheme"
   }
 }

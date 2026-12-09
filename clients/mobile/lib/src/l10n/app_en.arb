@@ -448,5 +448,21 @@
   "stepUpDefaultTarget": "this app",
   "@stepUpDefaultTarget": {
     "description": "Fallback target label when a step-up event has neither domain nor app"
+  },
+  "settingsTheme": "Theme",
+  "@settingsTheme": {
+    "description": "Settings label for choosing the app theme mode"
+  },
+  "themeSystem": "System",
+  "@themeSystem": {
+    "description": "Theme mode option that follows the system appearance"
+  },
+  "themeLight": "Light",
+  "@themeLight": {
+    "description": "Theme mode option for the light color scheme"
+  },
+  "themeDark": "Dark",
+  "@themeDark": {
+    "description": "Theme mode option for the dark color scheme"
   }
 }

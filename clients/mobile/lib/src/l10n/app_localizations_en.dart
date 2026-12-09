@@ -781,4 +781,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get stepUpDefaultTarget => 'this app';
+
+  @override
+  String get settingsTheme => 'Theme';
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
 }

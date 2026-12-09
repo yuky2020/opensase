@@ -159,32 +159,20 @@ void main() {
       expect(vm.menu.getMenuItem(TrayMenuKeys.disconnect)?.label, 'Disconnetti');
       expect(vm.menu.getMenuItem(TrayMenuKeys.quit)?.label, 'Esci');
 
+      expect(buildTrayViewModel(const CoreState(enrolled: true), l10n).tooltip, 'OpenSASE: Disconnesso');
       expect(
-        buildTrayViewModel(const CoreState(enrolled: true), l10n).tooltip,
-        'OpenSASE: Disconnesso',
-      );
-      expect(
-        buildTrayViewModel(
-          const CoreState(enrolled: true, vpn: VpnStatus(phase: VpnPhase.connecting)),
-          l10n,
-        ).tooltip,
+        buildTrayViewModel(const CoreState(enrolled: true, vpn: VpnStatus(phase: VpnPhase.connecting)), l10n).tooltip,
         'OpenSASE: Connessione in corso…',
       );
       expect(
-        buildTrayViewModel(
-          const CoreState(enrolled: true, vpn: VpnStatus(phase: VpnPhase.failed)),
-          l10n,
-        ).tooltip,
+        buildTrayViewModel(const CoreState(enrolled: true, vpn: VpnStatus(phase: VpnPhase.failed)), l10n).tooltip,
         'OpenSASE: Errore',
       );
       expect(
         buildTrayViewModel(const CoreState(enrolled: true, daemonConnected: false), l10n).tooltip,
         'OpenSASE: Servizio non in esecuzione',
       );
-      expect(
-        buildTrayViewModel(const CoreState(enrolled: false), l10n).tooltip,
-        'OpenSASE: Non registrato',
-      );
+      expect(buildTrayViewModel(const CoreState(enrolled: false), l10n).tooltip, 'OpenSASE: Non registrato');
     });
   });
 
@@ -312,9 +300,7 @@ void main() {
       int idFor(String key) => items.cast<Map>().firstWhere((m) => m['key'] == key)['id'] as int;
 
       void clickItem(int id) {
-        final data = const StandardMethodCodec().encodeMethodCall(
-          MethodCall('onTrayMenuItemClick', {'id': id}),
-        );
+        final data = const StandardMethodCodec().encodeMethodCall(MethodCall('onTrayMenuItemClick', {'id': id}));
         messenger.handlePlatformMessage(channel.name, data, null);
       }
 

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/core_state.dart';
+import 'data/theme_mode_store.dart';
 import 'l10n/app_localizations.dart';
 import 'platform_info.dart';
 import 'ui/activity_screen.dart';
@@ -133,6 +134,7 @@ class OpenSaseApp extends ConsumerWidget {
       onGenerateTitle: (_) => 'OpenSASE',
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
       supportedLocales: AppLocalizations.supportedLocales,

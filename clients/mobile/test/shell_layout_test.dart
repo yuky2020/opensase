@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opensase/src/app.dart';
 import 'package:opensase/src/data/core_state.dart';
+import 'package:opensase/src/data/theme_mode_store.dart';
 import 'package:opensase/src/data/user_layer_store.dart';
 import 'package:opensase/src/engine/fake_engine.dart';
 
@@ -27,6 +28,7 @@ Future<void> _pumpApp(WidgetTester tester, Size size) async {
       overrides: [
         engineProvider.overrideWithValue(engine),
         userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
+        themeModeStoreProvider.overrideWithValue(InMemoryThemeModeStore()),
         pollIntervalProvider.overrideWithValue(null),
       ],
       child: const OpenSaseApp(),

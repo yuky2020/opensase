@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/autostart.dart';
 import '../data/core_state.dart';
+import '../data/theme_mode_store.dart';
 import '../engine/engine.dart';
 import '../platform_info.dart';
 import 'common.dart';
@@ -85,6 +86,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final l = context.l10n;
     final t = Theme.of(context);
     final s = ref.watch(coreProvider);
+    final themeMode = ref.watch(themeModeProvider);
     final engine = ref.read(engineProvider);
     final snap = s.policy.snapshot;
     final fw = snap?.firewall;
@@ -92,6 +94,36 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
+        ListTile(
+          title: Text(l.settingsTheme),
+          subtitle: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SegmentedButton<ThemeMode>(
+              key: const Key('themeMode'),
+              showSelectedIcon: false,
+              style: const ButtonStyle(visualDensity: VisualDensity.compact),
+              segments: [
+                ButtonSegment(
+                  value: ThemeMode.system,
+                  icon: const Icon(Icons.brightness_auto),
+                  label: Text(l.themeSystem, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.light,
+                  icon: const Icon(Icons.light_mode),
+                  label: Text(l.themeLight, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                ButtonSegment(
+                  value: ThemeMode.dark,
+                  icon: const Icon(Icons.dark_mode),
+                  label: Text(l.themeDark, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+              ],
+              selected: {themeMode},
+              onSelectionChanged: (s) => ref.read(themeModeProvider.notifier).set(s.first),
+            ),
+          ),
+        ),
         if (isDesktop)
           SwitchListTile(
             title: Text(l.settingsStartAtLogin),

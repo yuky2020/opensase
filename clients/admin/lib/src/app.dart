@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/providers.dart';
 import 'data/session.dart';
+import 'data/theme_mode.dart';
 import 'l10n/app_localizations.dart';
 import 'ui/activity_screen.dart';
 import 'ui/security_events_screen.dart';
@@ -239,6 +240,7 @@ class AdminApp extends ConsumerWidget {
       onGenerateTitle: (c) => c.l10n.appTitle,
       theme: buildTheme(Brightness.light),
       darkTheme: buildTheme(Brightness.dark),
+      themeMode: ref.watch(themeModeProvider),
       routerConfig: ref.watch(routerProvider),
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
       supportedLocales: AppLocalizations.supportedLocales,
@@ -267,10 +269,22 @@ class AdminShell extends ConsumerWidget {
     final found = dests.indexWhere((d) => location.startsWith(d.path));
     final index = found < 0 ? 0 : found;
     final dest = dests[index];
+    final themeMode = ref.watch(themeModeProvider);
+    final (themeIcon, themeLabel) = switch (themeMode) {
+      ThemeMode.system => (Icons.brightness_auto, l.themeSystem),
+      ThemeMode.light => (Icons.light_mode, l.themeLight),
+      ThemeMode.dark => (Icons.dark_mode, l.themeDark),
+    };
     final appBar = AppBar(
       title: Text(l.appTitle),
       actions: [
         if (dest.perTenant || dest.path == '/overview') const _TenantPicker(),
+        IconButton(
+          key: const Key('themeToggle'),
+          tooltip: l.actionTheme(themeLabel),
+          icon: Icon(themeIcon),
+          onPressed: () => ref.read(themeModeProvider.notifier).cycle(),
+        ),
         IconButton(
           key: const Key('logout'),
           tooltip: l.actionLogout,

@@ -99,12 +99,7 @@ Future<void> quitDesktopWindow() => _invokeWindowMethod('quit');
 ///
 /// No-op on non-desktop platforms (such as Android).
 class DesktopTrayHost extends ConsumerStatefulWidget {
-  const DesktopTrayHost({
-    super.key,
-    required this.child,
-    this.onShowWindow = showAndFocusDesktopWindow,
-    this.onQuit,
-  });
+  const DesktopTrayHost({super.key, required this.child, this.onShowWindow = showAndFocusDesktopWindow, this.onQuit});
 
   final Widget child;
   final FutureOr<void> Function() onShowWindow;

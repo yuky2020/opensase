@@ -2254,4 +2254,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get siteMapInvalid => 'Enter a subnet with the same prefix length';
+
+  @override
+  String actionTheme(String mode) {
+    return 'Theme: $mode';
+  }
+
+  @override
+  String get themeSystem => 'System';
+
+  @override
+  String get themeLight => 'Light';
+
+  @override
+  String get themeDark => 'Dark';
 }

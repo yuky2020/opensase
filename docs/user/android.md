@@ -114,6 +114,17 @@ and downloads the tenant's Policy Snapshot.
 
 </div>
 
+## Local network
+
+While connected, printers, NAS devices, file shares, and other hosts on your own local network
+remain reachable directly outside the tunnel by default (RFC 1918 private ranges and IPv6
+link-local `fe80::/10`), unless your organisation enforces a full tunnel (`enforceFullTunnel`).
+Company sites and subnets behind OpenSASE remain in the tunnel even when they use private IP
+addresses, and DNS queries still resolve through the tunnel.
+
+If your organisation updates the local network policy while you are connected, Android briefly
+reconnects the tunnel to apply the updated routes.
+
 ## Status and monitoring
 
 The application provides real-time status and activity details across several tabs:

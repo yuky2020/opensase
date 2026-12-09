@@ -235,8 +235,11 @@ components, with symptoms, log messages from the codebase, diagnostic checks, an
 
 1. **Understand normal behavior:**
    By default, the Linux and Windows clients enforce a fail-closed kill switch ([Linux client](../user/linux.md),
-   [Windows client](../user/windows.md)). Only bypass routes to the Control Plane and Edge remain active
-   outside the tunnel.
+   [Windows client](../user/windows.md)). While connected, non-tunnel traffic is blocked except for
+   the Control Plane, the Edge, loopback, DHCP, IPv6 neighbour discovery, and the tenant's excluded
+   local networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fe80::/10` by default,
+   minus plain DNS port 53). When the tenant sets `"enforceFullTunnel": true`, local networks are
+   blocked as well.
 
 2. **Normal disconnection:**
    Always disconnect using the client tool to cleanly tear down routes and firewall tables:
@@ -261,8 +264,10 @@ components, with symptoms, log messages from the codebase, diagnostic checks, an
     ```
 
 5. **Policy setting:**
-   To disable the fail-closed kill switch across all fleet devices, set `"disableKillSwitch": true`
-   in the tenant policy.
+   To reach local printers, NAS devices, or routers while keeping leak protection active, use
+   `excludedNetworks` (enabled by default; ensure `"enforceFullTunnel"` is `false`) instead of
+   disabling the kill switch. To turn off the fail-closed kill switch entirely across all fleet
+   devices, set `"disableKillSwitch": true` in the tenant policy.
 
 ---
 

@@ -1544,5 +1544,37 @@
   "themeDark": "Dark",
   "@themeDark": {
     "description": "Theme mode label for the dark color scheme"
+  },
+  "policyLocalNetworks": "Local networks",
+  "@policyLocalNetworks": {
+    "description": "Section title for local networks excluded from the tunnel (ADR-0054)"
+  },
+  "policyLocalNetworksHelp": "Devices reach these networks directly, outside the tunnel: printers, file shares, the home router. Company sites stay in the tunnel even inside these ranges.",
+  "@policyLocalNetworksHelp": {
+    "description": "Subtitle explaining local networks left outside the tunnel"
+  },
+  "policyLocalNetworksEnforceFullTunnel": "Enforce full tunnel",
+  "@policyLocalNetworksEnforceFullTunnel": {
+    "description": "Switch title to send all traffic including local networks into the tunnel"
+  },
+  "policyLocalNetworksEnforceFullTunnelHelp": "Send everything into the tunnel, local networks included. Devices cannot reach printers, file shares or other hosts on their own network.",
+  "@policyLocalNetworksEnforceFullTunnelHelp": {
+    "description": "Switch subtitle explaining full tunnel enforcement"
+  },
+  "policyLocalNetworksDefaultList": "Default list",
+  "@policyLocalNetworksDefaultList": {
+    "description": "Caption above the default excluded networks shown when the custom list is empty"
+  },
+  "policyLocalNetworksInputLabel": "CIDR network",
+  "@policyLocalNetworksInputLabel": {
+    "description": "Input label for adding an excluded network CIDR"
+  },
+  "policyLocalNetworksRestoreDefaults": "Restore defaults",
+  "@policyLocalNetworksRestoreDefaults": {
+    "description": "Button label to clear the custom excluded networks list and use the defaults"
+  },
+  "policyLocalNetworksPublicWarning": "Traffic to public networks in this list leaves without protection.",
+  "@policyLocalNetworksPublicWarning": {
+    "description": "Warning shown when an excluded network lies outside private and link-local ranges"
   }
 }

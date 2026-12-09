@@ -173,6 +173,8 @@ class TenantPolicy {
     this.defaultAction = '',
     this.allowUserRules = false,
     this.lockdown = false,
+    List<String>? excludedNetworks,
+    this.enforceFullTunnel = false,
     List<Rule>? rules,
     Map<String, AppPolicy>? apps,
     DnsPolicy? dns,
@@ -189,6 +191,7 @@ class TenantPolicy {
     List<CustomList>? customLists,
     List<String>? builtinLists,
   }) : saas = saas ?? SaasPolicy(),
+       excludedNetworks = excludedNetworks ?? [],
        categories = categories ?? [],
        web = web ?? WebPolicy(),
        ips = ips ?? IpsPolicy(),
@@ -205,6 +208,12 @@ class TenantPolicy {
   String defaultAction;
   bool allowUserRules;
   bool lockdown;
+
+  /// CIDRs left outside the tunnel (ADR-0054); empty uses the default list.
+  List<String> excludedNetworks;
+
+  /// Send everything into the tunnel, local networks included (ADR-0054).
+  bool enforceFullTunnel;
   List<Rule> rules;
 
   /// Key: Android package name.
@@ -250,6 +259,8 @@ class TenantPolicy {
       defaultAction: str(j, 'defaultAction'),
       allowUserRules: boolean(j, 'allowUserRules'),
       lockdown: boolean(j, 'lockdown'),
+      excludedNetworks: strList(j, 'excludedNetworks'),
+      enforceFullTunnel: boolean(j, 'enforceFullTunnel'),
       rules: objList(j, 'rules', Rule.fromJson),
       apps: {for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}'))},
       dns: DnsPolicy.fromJson(objOrEmpty(j, 'dns')),
@@ -277,6 +288,8 @@ class TenantPolicy {
       'apps': {for (final e in apps.entries) e.key: e.value.toJson()},
       'dns': dns.toJson(),
     };
+    putOmit(j, 'excludedNetworks', excludedNetworks);
+    if (enforceFullTunnel) j['enforceFullTunnel'] = true;
     putOmit(j, 'privateApps', [for (final p in privateApps) p.toJson()]);
     putOmit(j, 'decideBlockDomains', decideBlockDomains);
     putOmit(j, 'decideBlockCidrs', decideBlockCidrs);

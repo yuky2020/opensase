@@ -191,6 +191,14 @@ Stream live engine events:
 opensase events -f
 ```
 
+## Local network
+
+While connected, printers, NAS devices, file shares, and other hosts on your own local network
+remain reachable directly outside the tunnel by default (RFC 1918 private ranges and IPv6
+link-local `fe80::/10`), unless your organisation enforces a full tunnel (`enforceFullTunnel`).
+Company sites and subnets behind OpenSASE remain in the tunnel even when they use private IP
+addresses, and DNS queries still resolve through the tunnel.
+
 ## Kill switch
 
 Linux clients enforce a **fail-closed kill switch** using `nftables` (issue #79):
@@ -199,10 +207,11 @@ Linux clients enforce a **fail-closed kill switch** using `nftables` (issue #79)
     - Drops all outbound traffic leaving outside the tunnel interface (`osase0`).
     - Permits loopback (`lo`).
     - Permits outbound traffic to the resolved Control Plane and Edge bypass host addresses.
+    - Permits non-DNS traffic to the tenant's excluded local networks (RFC 1918 and `fe80::/10` by default), unless the organisation sets `enforceFullTunnel: true`. Plain DNS (port 53) to excluded networks stays blocked.
     - Permits DHCP client requests (`udp sport 68 udp dport 67` and `udp sport 546 udp dport 547`).
     - Permits IPv6 neighbour discovery (`nd-router-solicit`, `nd-neighbor-solicit`, `nd-neighbor-advert`).
 - On disconnect (`opensase disconnect`), the nftables table is removed, restoring standard network routing.
-- To disable the kill switch across your fleet, configure `disableKillSwitch: true` in the tenant policy.
+- To enforce a full tunnel (blocking local networks too), set `enforceFullTunnel: true` in the tenant policy. To disable the kill switch across your fleet, configure `disableKillSwitch: true` in the tenant policy.
 
 !!! warning "Crash recovery"
     If the daemon crashes unexpectedly, the `nftables` table remains active to prevent data leakage

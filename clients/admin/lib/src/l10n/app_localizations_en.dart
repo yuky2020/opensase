@@ -2268,4 +2268,30 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeDark => 'Dark';
+
+  @override
+  String get policyLocalNetworks => 'Local networks';
+
+  @override
+  String get policyLocalNetworksHelp =>
+      'Devices reach these networks directly, outside the tunnel: printers, file shares, the home router. Company sites stay in the tunnel even inside these ranges.';
+
+  @override
+  String get policyLocalNetworksEnforceFullTunnel => 'Enforce full tunnel';
+
+  @override
+  String get policyLocalNetworksEnforceFullTunnelHelp =>
+      'Send everything into the tunnel, local networks included. Devices cannot reach printers, file shares or other hosts on their own network.';
+
+  @override
+  String get policyLocalNetworksDefaultList => 'Default list';
+
+  @override
+  String get policyLocalNetworksInputLabel => 'CIDR network';
+
+  @override
+  String get policyLocalNetworksRestoreDefaults => 'Restore defaults';
+
+  @override
+  String get policyLocalNetworksPublicWarning => 'Traffic to public networks in this list leaves without protection.';
 }

@@ -157,13 +157,21 @@ Follow the real-time event stream from the engine:
 opensase events -f
 ```
 
+## Local network
+
+While connected, printers, NAS devices, file shares, and other hosts on your own local network
+remain reachable directly outside the tunnel by default (RFC 1918 private ranges and IPv6
+link-local `fe80::/10`), unless your organisation enforces a full tunnel (`enforceFullTunnel`).
+Company sites and subnets behind OpenSASE remain in the tunnel even when they use private IP
+addresses, and DNS queries still resolve through the tunnel.
+
 ## Kill switch
 
 The Windows client features an integrated kill switch built on the Windows Filtering Platform (WFP), adapted as a dynamic session (decided in [issue #49](https://github.com/yuky2020/opensase/issues/49)):
 
-- **What it blocks**: While the tunnel is connected, dynamic WFP filters block all IPv4 and IPv6 traffic leaving outside the tunnel, as well as plain DNS queries (port 53) to external public resolvers. Permitted exceptions are loopback, DHCPv4/v6, IPv6 neighbour discovery (NDP), and designated bypass IP addresses for reaching the Edge and Control Plane endpoints directly.
+- **What it blocks**: While the tunnel is connected, dynamic WFP filters block all IPv4 and IPv6 traffic leaving outside the tunnel, as well as plain DNS queries (port 53) to external public resolvers and local networks. Permitted exceptions are loopback, DHCPv4/v6, IPv6 neighbour discovery (NDP), designated bypass IP addresses for reaching the Edge and Control Plane endpoints directly, and the tenant's excluded local networks (unless the organisation enforces a full tunnel).
 - **On by default**: The kill switch is active by default on Windows clients whenever a tunnel is established.
-- **Tenant policy control**: Tenants can disable the kill switch by setting `disableKillSwitch: true` in their tenant policy snapshot if unconstrained local egress is required.
+- **Tenant policy control**: Tenants can enforce a full tunnel (blocking local networks too) with `enforceFullTunnel: true`, or disable the kill switch entirely by setting `disableKillSwitch: true` in the tenant policy.
 
 !!! tip "Emergency recovery"
     If network recovery is needed during an incident, stopping the service from an elevated command prompt immediately closes the dynamic session and flushes all filtering rules:

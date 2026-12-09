@@ -36,6 +36,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to control apps per network on Android](control-apps-per-network.md)
 - [How to let users add their own rules](let-users-add-their-own-rules.md)
 - [How to allow device-to-device traffic](allow-device-to-device-traffic.md)
+- [How to reach printers and file shares while connected](reach-printers-and-shares-while-connected.md)
 
 ## DNS and web security
 

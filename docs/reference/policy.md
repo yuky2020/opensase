@@ -19,6 +19,8 @@ or through the admin portal under **Policy**.
 | `allowUserRules` | `boolean` | When `true`, user-defined firewall rules and per-app policies are evaluated after tenant rules. When `false`, user rules return HTTP 403. |
 | `lockdown` | `boolean` | When `true`, enables lockdown mode: unclassified traffic and unmanaged applications are blocked by default. |
 | `disableKillSwitch` | `boolean` | When `true`, disables the fail-closed desktop kill switch on Linux and Windows clients, allowing traffic outside the tunnel. Default is `false` (kill switch active). |
+| `excludedNetworks` | `array` | CIDR prefixes that devices reach directly outside the tunnel ([ADR-0054](../adr/0054-local-networks-outside-the-tunnel.md)). When omitted or empty, defaults to `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fe80::/10`. At most 64 canonical CIDRs (IPv4 `/8` or longer, IPv6 `/7` or longer, no IPv4-mapped IPv6, not inside `100.64.0.0/10` or `fd7a:5a5e::/32`). Ignored when `enforceFullTunnel` is `true`. |
+| `enforceFullTunnel` | `boolean` | When `true`, sends all traffic into the tunnel and ignores `excludedNetworks`, keeping local networks closed on desktop kill switches and Android ([ADR-0054](../adr/0054-local-networks-outside-the-tunnel.md)). Default is `false`. |
 | `rules` | `array` | Ordered list of tenant network firewall rules evaluated per flow. |
 | `apps` | `object` | Mandatory per-application network restrictions keyed by application identifier (e.g. package name or executable). |
 | `dns` | `object` | DNS security configuration, including custom zones, internal records, forwarders, and domain blocklists. |

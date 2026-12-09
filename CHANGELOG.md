@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Local networks outside the tunnel (ADR-0054): connected devices reach their own network by default; `excludedNetworks` and `enforceFullTunnel` in the tenant policy, editable in the portal.
 - Theme toggle in the client app (Settings > Theme) and in the admin portal (top bar): System,
   Light or Dark. The dark theme of both apps now uses the Dracula palette. The documentation
   shows each screenshot in both themes.
@@ -41,6 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The kill switch no longer blocks private and link-local networks unless the tenant enforces a full tunnel.
 - IPS `detect` is the default when a tenant sets no mode; set `off` to disable (ADR-0046).
 
 ### Fixed

@@ -4303,6 +4303,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dark'**
   String get themeDark;
+
+  /// Section title for local networks excluded from the tunnel (ADR-0054)
+  ///
+  /// In en, this message translates to:
+  /// **'Local networks'**
+  String get policyLocalNetworks;
+
+  /// Subtitle explaining local networks left outside the tunnel
+  ///
+  /// In en, this message translates to:
+  /// **'Devices reach these networks directly, outside the tunnel: printers, file shares, the home router. Company sites stay in the tunnel even inside these ranges.'**
+  String get policyLocalNetworksHelp;
+
+  /// Switch title to send all traffic including local networks into the tunnel
+  ///
+  /// In en, this message translates to:
+  /// **'Enforce full tunnel'**
+  String get policyLocalNetworksEnforceFullTunnel;
+
+  /// Switch subtitle explaining full tunnel enforcement
+  ///
+  /// In en, this message translates to:
+  /// **'Send everything into the tunnel, local networks included. Devices cannot reach printers, file shares or other hosts on their own network.'**
+  String get policyLocalNetworksEnforceFullTunnelHelp;
+
+  /// Caption above the default excluded networks shown when the custom list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Default list'**
+  String get policyLocalNetworksDefaultList;
+
+  /// Input label for adding an excluded network CIDR
+  ///
+  /// In en, this message translates to:
+  /// **'CIDR network'**
+  String get policyLocalNetworksInputLabel;
+
+  /// Button label to clear the custom excluded networks list and use the defaults
+  ///
+  /// In en, this message translates to:
+  /// **'Restore defaults'**
+  String get policyLocalNetworksRestoreDefaults;
+
+  /// Warning shown when an excluded network lies outside private and link-local ranges
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic to public networks in this list leaves without protection.'**
+  String get policyLocalNetworksPublicWarning;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

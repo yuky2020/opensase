@@ -2287,4 +2287,31 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get themeDark => 'Scuro';
+
+  @override
+  String get policyLocalNetworks => 'Reti locali';
+
+  @override
+  String get policyLocalNetworksHelp =>
+      'I dispositivi raggiungono queste reti direttamente, fuori dal tunnel: stampanti, condivisioni file, router domestico. I siti aziendali restano nel tunnel anche dentro questi intervalli.';
+
+  @override
+  String get policyLocalNetworksEnforceFullTunnel => 'Forza tunnel completo';
+
+  @override
+  String get policyLocalNetworksEnforceFullTunnelHelp =>
+      'Invia tutto nel tunnel, reti locali comprese. I dispositivi non possono raggiungere stampanti, condivisioni file o altri host sulla propria rete.';
+
+  @override
+  String get policyLocalNetworksDefaultList => 'Elenco predefinito';
+
+  @override
+  String get policyLocalNetworksInputLabel => 'Rete CIDR';
+
+  @override
+  String get policyLocalNetworksRestoreDefaults => 'Ripristina predefiniti';
+
+  @override
+  String get policyLocalNetworksPublicWarning =>
+      'Il traffico verso reti pubbliche in questo elenco esce senza protezione.';
 }

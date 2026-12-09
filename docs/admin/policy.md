@@ -31,6 +31,38 @@ following main sections:
 | **Allow user rules** | `allowUserRules` | When enabled, client users may configure their own user-layer rules on their devices. User rules are evaluated only after all tenant rules have been evaluated. |
 | **Lockdown mode** | `lockdown` | When enabled, applications not explicitly listed in the tenant or user per-app policies are blocked, and unclassified traffic is dropped. |
 | **Disable desktop kill switch** | `disableKillSwitch` | When set to `true`, turns off the desktop kill switch on Linux and Windows clients (default is `false`, keeping the kill switch active). |
+| **Excluded networks** | `excludedNetworks` | CIDRs that devices reach directly outside the tunnel ([ADR-0054](../adr/0054-local-networks-outside-the-tunnel.md)). When omitted or empty, defaults to `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fe80::/10`. Ignored when `enforceFullTunnel` is `true`. |
+| **Enforce full tunnel** | `enforceFullTunnel` | When `true`, sends all traffic into the tunnel and keeps local networks closed (default is `false`). |
+
+### Local networks
+
+By default, connected devices reach their own local network directly outside the tunnel so users can
+use local printers, NAS devices, file shares, and home routers without disabling the kill switch
+([ADR-0054](../adr/0054-local-networks-outside-the-tunnel.md)).
+
+- **Default list:** When `excludedNetworks` is empty or omitted, the Control Plane applies
+  `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fe80::/10`. Admins can customize the list in
+  the **Local networks** card on the **Policy** page (up to 64 canonical CIDRs; IPv4 at least `/8`,
+  IPv6 at least `/7`, no IPv4-mapped IPv6, and not inside the tunnel prefixes `100.64.0.0/10` or
+  `fd7a:5a5e::/32`). Click **Restore defaults** to clear the custom list and return to the defaults.
+- **Company sites stay in the tunnel:** Subnets routed behind the tenant's Branch Connectors (using
+  mapped subnets where configured) and Workload Gateways are compiled into the snapshot as
+  `tunnelNetworks` and subtracted from the excluded set. For example, keeping `10.0.0.0/8` excluded
+  still routes a company site at `10.30.0.0/24` through the tunnel. If a device's own LAN uses the
+  exact same subnet as a company site, the device's on-link route wins.
+- **Enforce full tunnel:** Turn on **Enforce full tunnel** (`enforceFullTunnel: true`) to ignore
+  `excludedNetworks`, route everything into the tunnel, and have the desktop kill switch block local
+  networks as well.
+- **No inspection or logging:** Traffic to excluded networks leaves the device directly and never
+  reaches the Edge, so it is not inspected, logged, or filtered by OpenSASE. The portal warns when
+  an entry falls outside private and link-local ranges (`10.0.0.0/8`, `172.16.0.0/12`,
+  `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`).
+- **DNS stays in the tunnel:** Name resolution still goes through the Edge resolver, and the desktop
+  kill switch continues to block plain DNS (TCP/UDP port 53) to excluded networks.
+- **Older clients:** Clients older than this release ignore the new snapshot fields and keep the
+  previous full-tunnel behaviour (local networks blocked while connected).
+
+See [How to reach printers and file shares while connected](../kb/reach-printers-and-shares-while-connected.md).
 
 ### Firewall rules (`rules`)
 

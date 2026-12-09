@@ -36,57 +36,86 @@ with these deployable entities:
 
 ## Traffic flows
 
-User devices (Android, Windows, and Linux), Branch Connectors, and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while the Control Plane manages PKI, signed policy snapshots, DB-IP country/ASN tables, client update notices, and the admin portal backed by SQLite or PostgreSQL. Edges enforce firewall, DNS, country/ASN, TLS inspection (SWG, DLP, ClamAV malware scanning, and OCR), dedicated per-tenant egress IPs, and TCP/UDP ZTNA brokering to outbound-only Connectors; the Control Plane integrates with an OIDC or SAML identity provider, exports logs to SIEM or webhooks, and Windows clients fetch signed updates from GitHub Releases.
+Two kinds of connections. **Thick arrows carry user traffic**, always inside a post-quantum
+tunnel (WireGuard with an `X25519MLKEM768` PSK, or PQ mTLS for Connectors). **Dashed arrows are
+control traffic**: HTTPS with `X25519MLKEM768`, never user traffic. Arrows start at the side that
+opens the connection.
+
+### User traffic
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Clients["User devices"]
-        D1["Android · Windows · Linux"]
-        D2["Peer device (same tenant)"]
+        D1["Device<br/>Android · Windows · Linux"]
+        D2["Peer device<br/>same tenant"]
     end
     subgraph Sites["Sites & workloads"]
-        LAN["Branch LAN"] --> BC["Branch Connector<br/>NAT or routed"]
-        GW["Workload Gateway<br/>IPv4/IPv6 · GENEVE"]
+        LAN["Branch LAN"] ==> BC["Branch Connector<br/>NAT or routed · 1 or 2 uplinks"]
+        WL["Workloads"] ==> GW["Workload Gateway<br/>IPv4/IPv6 · GENEVE"]
     end
-    subgraph Edge["Edge (Public / Private)"]
-        FW["Firewall · DNS · Geo/ASN"]
+    subgraph Edge["Edge · Public or Private"]
+        FW["Firewall · DNS · IPS<br/>country / ASN"]
         SWG["TLS inspection · SWG<br/>DLP · ClamAV · OCR"]
-        ZTNA["ZTNA broker (TCP & UDP)"]
-        Egress["Dedicated / shared egress IPs"]
+        ZTNA["ZTNA broker<br/>TCP & UDP"]
+        Egress["Dedicated / shared<br/>egress IPs"]
     end
-    subgraph CP["Control Plane"]
-        API["API · Admin portal · PKI<br/>Signed snapshots"]
-        DB[("SQLite / PostgreSQL")]
-    end
-    IdP["Identity Provider<br/>OIDC / SAML"]
-    SIEM["SIEM (syslog TLS)<br/>or webhook"]
-    Geo["DB-IP country / ASN"]
-    Rel["GitHub Releases"]
-    Conn["Connector<br/>outbound only"] -- "TCP & UDP" --> Apps[("Private apps")]
+    E2["Other Edge"]
+    Conn["Connector<br/>outbound only"]
+    Apps[("Private apps")]
+    Net(("Internet / SaaS"))
 
-    D1 -- "PQ WireGuard (X25519MLKEM768)" --> FW
-    D2 -- "PQ WireGuard" --> FW
-    D1 <-. "Direct mesh (mesh.directLinks)" .-> D2
-    BC -- "PQ WireGuard" --> FW
-    GW -- "PQ WireGuard" --> FW
-    FW --> SWG --> Egress --> Net(("Internet / SaaS"))
-    FW --> ZTNA
-    ZTNA <-- "outbound PQ mTLS (TCP & UDP)" --> Conn
-    Edge -. "mTLS · peers · geo · flows" .-> CP
-    Clients -. "enrol · snapshots · updates" .-> CP
-    D1 -. "signed Windows update" .-> Rel
-    CP -. "portal · SSO · step-up" .-> IdP
-    CP -. "log export" .-> SIEM
-    Geo -. "weekly" .-> CP
-    API --- DB
+    D1 == "PQ WireGuard" ==> FW
+    D2 == "PQ WireGuard" ==> FW
+    D1 == "direct link (optional)" ==> D2
+    BC == "PQ WireGuard" ==> FW
+    GW == "PQ WireGuard" ==> FW
+    FW ==> SWG ==> Egress ==> Net
+    FW ==> ZTNA
+    Conn == "PQ mTLS" ==> ZTNA
+    Conn ==> Apps
+    FW == "backbone · PQ WireGuard" ==> E2
 ```
 
+- Every device, Branch Connector and Workload Gateway has **one** tunnel to one Edge. Traffic
+  between devices and sites goes through the Edge, which checks the mesh rules
+  ([ADR-0034](adr/0034-device-mesh.md), [ADR-0053](adr/0053-reach-hosts-in-a-site.md)); two
+  devices that can reach each other directly (same LAN or simple NAT) may use a direct link
+  instead.
+- When the two ends use different Edges, the Edges forward the traffic over the backbone and the
+  receiving Edge checks it again ([ADR-0050](adr/0050-edge-backbone.md)).
 - **ZTNA (private apps):** Client → nearest Edge → policy check → Edge stitches the flow onto
   an existing outbound tunnel from a Connector that can reach the app → app.
   Apps are addressed by FQDN; the Client resolves them to synthetic IPs (DNS interception).
 - **Internet/SaaS:** Client or Workload Gateway → Edge → SWG (TLS inspection optional) →
   URL/category/CASB/DLP policy → egress.
 - **Workloads:** Workload Gateway routes VPC egress (via cloud route tables / GWLB GENEVE) into Edge.
+
+### Control
+
+```mermaid
+flowchart LR
+    D["Devices · Branch Connectors<br/>Workload Gateways"]
+    Conn["Connectors"]
+    E["Edges"]
+    subgraph CP["Control Plane"]
+        API["API · admin portal · PKI<br/>signed policy snapshots"]
+        DB[("SQLite / PostgreSQL")]
+    end
+    IdP["Identity Provider<br/>OIDC / SAML"]
+    SIEM["SIEM (syslog TLS)<br/>or webhook"]
+    Geo["DB-IP country / ASN"]
+    Rel["GitHub Releases"]
+
+    D -. "enrol · signed policy · update notices" .-> API
+    D -. "tunnel key exchange" .-> E
+    Conn -. "enrol · config" .-> API
+    E -. "mTLS · peers · locations · flow logs" .-> API
+    API --- DB
+    API -. "portal · SSO · step-up" .-> IdP
+    API -. "log export" .-> SIEM
+    API -. "weekly download" .-> Geo
+    D -. "signed Windows update" .-> Rel
+```
 
 ## Proposed technology baseline (to be confirmed via ADRs)
 

@@ -334,46 +334,61 @@ exchange. There is no classic fallback.
 
 ## Architecture
 
-Devices (Android, Windows, and Linux), Branch Connectors, and Workload Gateways connect to Public or Private Edges over post-quantum WireGuard tunnels (`X25519MLKEM768` PSK), while outbound-only Connectors expose TCP and UDP private apps without inbound ports. The Control Plane issues certificates, signed snapshots, DB-IP country/ASN data, and client update notices, integrates with an OIDC or SAML identity provider, and exports logs to SIEM or webhooks; Edges support dedicated per-tenant egress IPs, and Windows clients fetch signed updates from GitHub Releases.
+Two kinds of connections. **Thick arrows carry user traffic**, always inside a post-quantum
+tunnel. **Dashed arrows are control traffic**: short HTTPS requests with `X25519MLKEM768`, never
+user traffic. Arrows start at the side that opens the connection.
+
+**User traffic.** Each device, Branch Connector or Workload Gateway opens one WireGuard tunnel to
+an Edge. The Edge applies the policy and sends the traffic to the Internet, to a private app
+through a Connector, or to another device or site (through another Edge when needed).
 
 ```mermaid
 flowchart LR
-    subgraph Users["User devices"]
-        A["Android · Windows · Linux clients"]
+    subgraph Who["Who connects"]
+        D["Devices<br/>Android · Windows · Linux"]
+        B["Branch Connector<br/>site LAN · 1 or 2 uplinks"]
+        G["Workload Gateway<br/>cloud subnets"]
     end
-    subgraph Site["Branches & workloads"]
-        L["Branch LAN"] --> B["Branch Connector<br/>NAT or routed"]
-        W["Workloads"] --> G["Workload Gateway<br/>IPv4 & IPv6 · GENEVE"]
+    subgraph Edges["Edges · Public or Private"]
+        E1["Edge"]
+        E2["Edge"]
     end
-    subgraph CP["Control Plane (multi-tenant)"]
-        API["Admin API · portal · PKI"]
-        POL["Policy · snapshots · geo/ASN"]
-    end
-    subgraph Edges["Edges"]
-        E["Public Edge<br/>dedicated / shared egress IPs"]
-        PE["Private Edge<br/>single tenant"]
-    end
+    C["Connector<br/>outbound only"]
+    APP[("Private apps")]
+    NET(("Internet / SaaS"))
+
+    D == "PQ WireGuard" ==> E1
+    B == "PQ WireGuard" ==> E1
+    G == "PQ WireGuard" ==> E2
+    E1 == "backbone · PQ WireGuard" ==> E2
+    E1 == "egress IP" ==> NET
+    E2 ==> NET
+    C == "PQ mTLS" ==> E1
+    C ==> APP
+```
+
+**Control.** The Control Plane never sees user traffic. It enrols devices, signs policies, and
+collects flow logs.
+
+```mermaid
+flowchart LR
+    D["Devices · Branch Connectors<br/>Workload Gateways"]
+    C["Connectors"]
+    E["Edges"]
+    CP["Control Plane<br/>API · admin portal · PKI · policy"]
     IdP["Identity Provider<br/>OIDC / SAML"]
-    SIEM["SIEM (syslog TLS)<br/>or webhook"]
+    SIEM["SIEM or webhook"]
     Geo["DB-IP<br/>country & ASN"]
     Rel["GitHub Releases"]
-    C["Connector<br/>outbound only"] -- "TCP & UDP" --> APP[("Private apps")]
 
-    A -- "PQ WireGuard" --> E
-    B -- "PQ WireGuard" --> E
-    G -- "PQ WireGuard" --> PE
-    E <-- "broker mTLS (TCP & UDP)" --> C
-    PE <-- "broker mTLS (TCP & UDP)" --> C
-    E --> NET(("Internet / SaaS"))
-    PE --> NET
-    E -. "peers · geo · flows" .-> CP
-    PE -. "peers · geo · flows" .-> CP
-    A -. "enrol · snapshots · updates" .-> CP
-    A -. "signed Windows update" .-> Rel
+    D -. "enrol · signed policy · update notices" .-> CP
+    D -. "tunnel key exchange" .-> E
     C -. "enrol · config" .-> CP
-    CP -. "portal · SSO · step-up" .-> IdP
+    E -. "peers · locations · flow logs" .-> CP
+    CP -. "SSO · step-up" .-> IdP
     CP -. "log export" .-> SIEM
-    Geo -. "weekly" .-> CP
+    CP -. "weekly download" .-> Geo
+    D -. "signed Windows update" .-> Rel
 ```
 
 | Component | What it does | Code |

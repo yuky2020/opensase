@@ -61,11 +61,11 @@ Device behaviour (all platforms compute the same set with one Go helper):
   `TunnelRoutes() string` returns them as JSON `["0.0.0.0/5", ...]`; `TunnelConfig` JSON gains
   the same list as `routes` (contract change in `mobile/api.go`).
 - When a new snapshot changes the bypass set (or `disableKillSwitch`), the desktop daemon
-  removes its routes and kill switch and installs the new ones on the same tunnel; the session
-  stays up, and the gap between the two is a few milliseconds. If the new set cannot be
-  installed, the daemon stops the tunnel. Android cannot change the routes of a built
-  interface: it reconnects (`stop`, new `TunnelConfig`, `establish`). The headless Linux client
-  (`opensase-client`) applies the cached snapshot at start only and never in gateway mode.
+  and the headless Linux client (`opensase-client`) remove their routes and kill switch and
+  install the new ones on the same tunnel; the session stays up, and the gap between the two is
+  a few milliseconds. If the new set cannot be installed, the tunnel stops. Android cannot
+  change the routes of a built interface: it reconnects (`stop`, new `TunnelConfig`,
+  `establish`). Gateway mode never excludes networks: it routes its own subnets.
 - DNS is unchanged: names still resolve through the tunnel resolvers. Direct mesh links
   (ADR-0034) are unchanged.
 

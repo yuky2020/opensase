@@ -48,6 +48,7 @@ theme:
     - toc.follow
 
 extra_css: [stylesheets/extra.css]
+extra_javascript: [javascripts/carousel.js]
 
 plugins:
   - search

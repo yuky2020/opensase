@@ -2,7 +2,7 @@
 
 .os-hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(240px, 0.75fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(260px, 1fr);
   gap: 2rem;
   align-items: center;
   padding: 2.25rem 2.5rem;
@@ -128,5 +128,93 @@
 
   .os-hero h1 {
     font-size: 2rem;
+  }
+}
+
+/* Client screenshot carousel in the hero (docs/javascripts/carousel.js) */
+.os-carousel {
+  min-width: 0;
+}
+
+.os-carousel-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  margin-bottom: 0.75rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--md-default-fg-color) 6%, transparent);
+}
+
+.os-carousel-tabs button {
+  padding: 0.25rem 0.8rem;
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 600;
+  border: 0;
+  border-radius: 999px;
+  color: var(--md-default-fg-color--light);
+  background: transparent;
+  cursor: pointer;
+}
+
+.os-carousel-tabs button[aria-selected="true"] {
+  color: var(--md-primary-bg-color);
+  background: var(--md-primary-fg-color);
+}
+
+.os-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.os-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.os-carousel-track:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 4px;
+  border-radius: 0.65rem;
+}
+
+.os-carousel .os-slide {
+  flex: 0 0 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 30rem;
+  padding: 0.5rem 0.75rem 0;
+  box-sizing: border-box;
+  scroll-snap-align: center;
+}
+
+.os-carousel .os-slide img {
+  max-height: 26rem;
+  width: auto;
+}
+
+.os-carousel .os-slide--phone img {
+  max-width: 13rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .os-carousel-track {
+    scroll-behavior: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .os-carousel .os-slide {
+    height: auto;
+    min-height: 0;
+  }
+
+  .os-carousel .os-slide img {
+    max-height: 24rem;
   }
 }

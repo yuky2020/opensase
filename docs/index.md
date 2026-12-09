@@ -28,12 +28,28 @@ exchange. There is no classic fallback.
 
 </div>
 
-<div class="os-shot" markdown>
+<div class="os-shot os-carousel">
 
-<figure markdown="span">
-  ![OpenSASE Android client home screen](assets/screenshots/android/home.png){ width="260" }
-  <figcaption>OpenSASE Android client connected over post-quantum WireGuard</figcaption>
+<div class="os-carousel-tabs" role="tablist" aria-label="Client screenshots">
+  <button type="button" role="tab" aria-selected="true" data-slide="0">Android</button>
+  <button type="button" role="tab" aria-selected="false" data-slide="1">Windows</button>
+  <button type="button" role="tab" aria-selected="false" data-slide="2">Linux</button>
+</div>
+
+<div class="os-carousel-track" tabindex="0" aria-label="Client screenshots, scroll sideways">
+<figure class="os-slide os-slide--phone">
+  <a href="assets/screenshots/android/home.png" target="_blank" rel="noopener"><img src="assets/screenshots/android/home.png" alt="OpenSASE Android client home screen" width="1080" height="2400"></a>
+  <figcaption>Android: connected over post-quantum WireGuard</figcaption>
 </figure>
+<figure class="os-slide">
+  <a href="assets/screenshots/desktop/windows_home.png" target="_blank" rel="noopener"><img src="assets/screenshots/desktop/windows_home.png" alt="OpenSASE Windows client home screen" loading="lazy" width="1255" height="712"></a>
+  <figcaption>Windows 11: version 1.0.3 connected to an Edge</figcaption>
+</figure>
+<figure class="os-slide">
+  <a href="assets/screenshots/desktop/linux_home.png" target="_blank" rel="noopener"><img src="assets/screenshots/desktop/linux_home.png" alt="OpenSASE Linux client home screen" loading="lazy" width="1280" height="720"></a>
+  <figcaption>Linux desktop app (demo data)</figcaption>
+</figure>
+</div>
 
 </div>
 

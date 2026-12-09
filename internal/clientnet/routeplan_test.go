@@ -669,3 +669,39 @@ func TestTunnelRouteNextHop(t *testing.T) {
 		})
 	}
 }
+
+func TestWindowsRoutePlanLocalNetworks(t *testing.T) {
+	cfg := Config{IPv4: "100.64.0.2", LocalNetworks: []netip.Prefix{
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("fe80::/10"),
+		netip.MustParsePrefix("fd00::/8"),
+		netip.MustParsePrefix("169.254.0.0/16"),
+	}}
+	gw4 := netip.MustParseAddr("192.168.1.1")
+	gw6 := netip.MustParseAddr("fe80::1")
+
+	var got []string
+	for _, r := range windowsRoutePlan(cfg, nil, gw4, gw6, true) {
+		if r.Metric == localNetMetric {
+			if r.Tunnel {
+				t.Errorf("%s: local network route must not use the tunnel", r.Destination)
+			}
+			got = append(got, r.Destination.String()+" via "+r.NextHop.String())
+		}
+	}
+	want := []string{"192.168.0.0/16 via 192.168.1.1", "fd00::/8 via fe80::1"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
+
+	// Without an IPv6 gateway the IPv6 network gets no route (the kill switch still permits it).
+	got = nil
+	for _, r := range windowsRoutePlan(cfg, nil, gw4, netip.Addr{}, true) {
+		if r.Metric == localNetMetric {
+			got = append(got, r.Destination.String())
+		}
+	}
+	if !slices.Equal(got, []string{"192.168.0.0/16"}) {
+		t.Fatalf("no gw6: got %v", got)
+	}
+}

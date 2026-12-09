@@ -16,12 +16,25 @@ import (
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/netset"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/saas"
 	"github.com/yuky2020/opensase/pkg/store"
 	"github.com/yuky2020/opensase/pkg/tunneladdr"
 )
+
+// effectiveExcluded returns the networks kept outside the tunnel for tp (ADR-0054):
+// nil when full tunnel is enforced, the default list when empty, or a copy of the tenant's list.
+func effectiveExcluded(tp api.TenantPolicy) []string {
+	if tp.EnforceFullTunnel {
+		return nil
+	}
+	if len(tp.ExcludedNetworks) == 0 {
+		return netset.DefaultExcluded()
+	}
+	return slices.Clone(tp.ExcludedNetworks)
+}
 
 // MergeLayers builds the firewall and DNS sections of a device Snapshot from the tenant layer
 // and the user's layer:
@@ -40,6 +53,7 @@ func MergeLayers(tp api.TenantPolicy, ur *api.UserRules) (policy.FirewallPolicy,
 		AllowUserRules:    tp.AllowUserRules,
 		Lockdown:          tp.Lockdown,
 		DisableKillSwitch: tp.DisableKillSwitch,
+		ExcludedNetworks:  effectiveExcluded(tp),
 		Rules:             make([]policy.Rule, 0, len(tp.Rules)),
 		Apps:              make(map[string]policy.AppPolicy, len(tp.Apps)),
 	}
@@ -148,11 +162,55 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 	if err := validatePosturePolicy(tp.Posture); err != nil {
 		return err
 	}
+	if err := validateExcludedNetworks(tp.ExcludedNetworks); err != nil {
+		return err
+	}
 	fw, dns := MergeLayers(tp, nil)
 	_, err := policy.Compile(&policy.Snapshot{SchemaVersion: policy.CurrentSchemaVersion, TenantID: "t", DeviceID: "d", Firewall: fw, DNS: dns,
 		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories, IPS: tp.IPS,
 		MeshInbound: meshInbound(api.MeshPolicy{Rules: allTo(tp.Mesh.Rules)}, store.Device{}, nil)})
 	return remapField(err, 0)
+}
+
+const maxExcludedNetworks = 64
+
+// tunnelPrefixes always stay in the tunnel (ADR-0054): an excluded network may contain them,
+// never lie inside them.
+var tunnelPrefixes = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:5a5e::/32")}
+
+// validateExcludedNetworks checks TenantPolicy.ExcludedNetworks (ADR-0054).
+func validateExcludedNetworks(cidrs []string) error {
+	if len(cidrs) > maxExcludedNetworks {
+		return &policy.ValidationError{Field: "excludedNetworks", Msg: fmt.Sprintf("at most %d entries", maxExcludedNetworks)}
+	}
+	for i, entry := range cidrs {
+		field := fmt.Sprintf("excludedNetworks[%d]", i)
+		p, err := netip.ParsePrefix(entry)
+		if err != nil {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("invalid CIDR %q: %v", entry, err)}
+		}
+		if p.Addr().Zone() != "" {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("zone not allowed in %q", entry)}
+		}
+		if p.Addr().Is4In6() {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("IPv4-mapped IPv6 prefix %q not allowed", entry)}
+		}
+		if p.Masked().String() != entry {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is not in canonical form (want %s)", entry, p.Masked())}
+		}
+		if p.Addr().Is4() && p.Bits() < 8 {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("IPv4 prefix %q must be at least /8", entry)}
+		}
+		if p.Addr().Is6() && p.Bits() < 7 {
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("IPv6 prefix %q must be at least /7", entry)}
+		}
+		for _, tp := range tunnelPrefixes {
+			if tp.Addr().Is4() == p.Addr().Is4() && tp.Bits() <= p.Bits() && tp.Contains(p.Addr()) {
+				return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is inside the tunnel prefix %s", entry, tp)}
+			}
+		}
+	}
+	return nil
 }
 
 const maxMeshSelectorSites = 32
@@ -386,12 +444,26 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 	if err != nil {
 		return nil, err
 	}
+	hasExcluded := len(effectiveExcluded(tp)) > 0
 	var sites []store.Site
-	if len(devs) > 0 && hasMeshSites(tp.Mesh) {
+	if len(devs) > 0 && (hasMeshSites(tp.Mesh) || hasExcluded) {
 		sites, err = s.cfg.Store.ListSites(ctx, tenantID)
 		if err != nil {
 			return nil, fmt.Errorf("list sites: %w", err)
 		}
+	}
+	var tunnelNetworks []string
+	if len(devs) > 0 && hasExcluded {
+		routes, err := s.cfg.Store.TenantDeviceRoutes(ctx, tenantID)
+		if err != nil {
+			return nil, fmt.Errorf("tenant device routes: %w", err)
+		}
+		for _, st := range sites {
+			if st.Mode == api.SiteModeRouted {
+				routes = append(routes, st.Routes()...)
+			}
+		}
+		tunnelNetworks = netset.Strings(netset.Normalize(append(routes, tunnelPrefixes...)))
 	}
 	rules := map[string]*api.UserRules{}
 	users := map[string]store.User{} // user ID -> user, for private app entitlement
@@ -427,6 +499,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			rules[d.UserID] = ur
 		}
 		fw, dns := MergeLayers(tp, ur)
+		fw.TunnelNetworks = tunnelNetworks
 
 		// Filter tenant rules by device posture condition:
 		// PostureCompliant is kept only when compliant, PostureNoncompliant only when !compliant.
@@ -558,6 +631,8 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				AllowUserRules:    false,
 				Lockdown:          tp.Lockdown, // never weaker than the normal snapshot
 				DisableKillSwitch: tp.DisableKillSwitch,
+				ExcludedNetworks:  effectiveExcluded(tp),
+				TunnelNetworks:    tunnelNetworks,
 				Rules:             restrictedRules,
 			}
 			snapApps = nil
@@ -604,14 +679,14 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 	return out, nil
 }
 
-// recompileSiteRules rebuilds the tenant's snapshots after a site change, but only when a
-// mesh rule names a site: otherwise no snapshot depends on sites (ADR-0053).
+// recompileSiteRules rebuilds the tenant's snapshots after a site change when a mesh rule
+// names a site (ADR-0053) or the tenant excludes local networks (ADR-0054).
 func (s *Server) recompileSiteRules(ctx context.Context, tenantID string) error {
 	tp, err := s.tenantPolicy(ctx, tenantID)
 	if err != nil {
 		return err
 	}
-	if !hasMeshSites(tp.Mesh) {
+	if !hasMeshSites(tp.Mesh) && len(effectiveExcluded(tp)) == 0 {
 		return nil
 	}
 	return s.recompileTenant(ctx, tenantID)

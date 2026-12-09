@@ -419,6 +419,68 @@ func permitBypassWith(addresses []netip.Addr, session uintptr, baseObjects *base
 	return nil
 }
 
+// permitNetworks permits traffic to and from the local networks kept outside the tunnel
+// (ADR-0054). Its weight stays below blockDNS's deny weight: DNS to those networks is
+// still blocked, names resolve through the tunnel.
+func permitNetworks(prefixes []netip.Prefix, session uintptr, baseObjects *baseObjects, weight uint8) error {
+	return permitNetworksWith(prefixes, session, baseObjects, weight, fwpmFilterAdd0)
+}
+
+func permitNetworksWith(prefixes []netip.Prefix, session uintptr, baseObjects *baseObjects, weight uint8, add filterAdder) error {
+	var keep []any
+	for _, p := range prefixes {
+		p = netip.PrefixFrom(p.Addr().Unmap().WithZone(""), p.Bits()).Masked()
+		if !p.IsValid() {
+			continue
+		}
+		condition := wtFwpmFilterCondition0{
+			fieldKey:  cFWPM_CONDITION_IP_REMOTE_ADDRESS,
+			matchType: cFWP_MATCH_EQUAL,
+		}
+		var layers [2]windows.GUID
+		if p.Addr().Is4() {
+			v4 := &wtFwpV4AddrAndMask{addr: binary.BigEndian.Uint32(p.Addr().AsSlice())}
+			if p.Bits() > 0 {
+				v4.mask = ^uint32(0) << (32 - p.Bits())
+			}
+			keep = append(keep, v4)
+			condition.conditionValue = wtFwpConditionValue0{_type: cFWP_V4_ADDR_MASK, value: uintptr(unsafe.Pointer(v4))}
+			layers = [2]windows.GUID{cFWPM_LAYER_ALE_AUTH_CONNECT_V4, cFWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4}
+		} else {
+			v6 := &wtFwpV6AddrAndMask{addr: p.Addr().As16(), prefixLength: uint8(p.Bits())}
+			keep = append(keep, v6)
+			condition.conditionValue = wtFwpConditionValue0{_type: cFWP_V6_ADDR_MASK, value: uintptr(unsafe.Pointer(v6))}
+			layers = [2]windows.GUID{cFWPM_LAYER_ALE_AUTH_CONNECT_V6, cFWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6}
+		}
+		filter := wtFwpmFilter0{
+			providerKey:         &baseObjects.provider,
+			subLayerKey:         baseObjects.filters,
+			weight:              filterWeight(weight),
+			numFilterConditions: 1,
+			filterCondition:     (*wtFwpmFilterCondition0)(unsafe.Pointer(&condition)),
+			action:              wtFwpmAction0{_type: cFWP_ACTION_PERMIT},
+		}
+		for i, layer := range layers {
+			name := "Permit outbound traffic to a local network outside the tunnel"
+			if i == 1 {
+				name = "Permit inbound traffic from a local network outside the tunnel"
+			}
+			displayData, err := createWtFwpmDisplayData0(name, p.String())
+			if err != nil {
+				return wrapErr(err)
+			}
+			filter.displayData = *displayData
+			filter.layerKey = layer
+			filterID := uint64(0)
+			if err := add(session, &filter, 0, &filterID); err != nil {
+				return wrapErr(err)
+			}
+		}
+	}
+	runtime.KeepAlive(keep)
+	return nil
+}
+
 func permitLoopback(session uintptr, baseObjects *baseObjects, weight uint8) error {
 	return permitLoopbackWith(session, baseObjects, weight, fwpmFilterAdd0)
 }

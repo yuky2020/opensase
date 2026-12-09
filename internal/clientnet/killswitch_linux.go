@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+
+	"github.com/yuky2020/opensase/pkg/netset"
 )
 
 // Linux kill switch (issue #79): while the tunnel is up, an nftables table of its own drops
@@ -24,7 +26,7 @@ import (
 const ksTable = "opensase_killswitch"
 
 // killSwitchScript returns the nft script installing the kill switch.
-func killSwitchScript(tunDev string, allow []netip.Addr, meshMark uint32) string {
+func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32) string {
 	var v4, v6 []string
 	seen := make(map[netip.Addr]bool, len(allow))
 	for _, a := range allow {
@@ -57,6 +59,25 @@ func killSwitchScript(tunDev string, allow []netip.Addr, meshMark uint32) string
 	}
 	if len(v6) > 0 {
 		fmt.Fprintf(&b, "\t\tip6 daddr { %s } accept\n", strings.Join(v6, ", "))
+	}
+	var n4, n6 []string
+	for _, p := range netset.Normalize(localNets) {
+		if p.Addr().Is4() {
+			n4 = append(n4, p.String())
+		} else {
+			n6 = append(n6, p.String())
+		}
+	}
+	if len(n4)+len(n6) > 0 {
+		// Local networks outside the tunnel (ADR-0054), but not their DNS servers: names
+		// resolve through the tunnel.
+		b.WriteString("\t\tmeta l4proto { tcp, udp } th dport 53 reject\n")
+	}
+	if len(n4) > 0 {
+		fmt.Fprintf(&b, "\t\tip daddr { %s } accept\n", strings.Join(n4, ", "))
+	}
+	if len(n6) > 0 {
+		fmt.Fprintf(&b, "\t\tip6 daddr { %s } accept\n", strings.Join(n6, ", "))
 	}
 	b.WriteString("\t\tudp sport 68 udp dport 67 accept\n")
 	b.WriteString("\t\tudp sport 546 udp dport 547 accept\n")
@@ -104,14 +125,14 @@ var nft = func(ctx context.Context, script string, args ...string) error {
 }
 
 // enableKillSwitch installs the kill switch and returns the function that removes it.
-func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, meshMark uint32, log *slog.Logger) (func(), error) {
+func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, log *slog.Logger) (func(), error) {
 	if lookNft() != nil {
 		return nil, errors.New("nft not found: install nftables, or turn the kill switch off with the tenant policy's disableKillSwitch")
 	}
-	if err := nft(ctx, killSwitchScript(tunDev, allow, meshMark), "-f", "-"); err != nil {
+	if err := nft(ctx, killSwitchScript(tunDev, allow, localNets, meshMark), "-f", "-"); err != nil {
 		return nil, err
 	}
-	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow))
+	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow), "localNetworks", len(localNets))
 	return func() { //nolint:contextcheck // runs at teardown, after the connect request's context is gone
 		if err := nft(context.Background(), fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", ksTable, ksTable), "-f", "-"); err != nil {
 			log.Error("kill switch not removed; run: nft delete table inet "+ksTable, "err", err)

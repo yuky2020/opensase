@@ -232,3 +232,26 @@ func (s *Store) AllDeviceRoutes(ctx context.Context) (map[string][]netip.Prefix,
 	}
 	return out, rows.Err()
 }
+
+// TenantDeviceRoutes returns all authorised device route CIDRs of tenantID.
+func (s *Store) TenantDeviceRoutes(ctx context.Context, tenantID string) ([]netip.Prefix, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT cidr FROM device_routes WHERE tenant_id = ? ORDER BY cidr`, tenantID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer rows.Close()
+
+	out := []netip.Prefix{}
+	for rows.Next() {
+		var c string
+		if err := rows.Scan(&c); err != nil {
+			return nil, mapErr(err)
+		}
+		p, err := netip.ParsePrefix(c)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}

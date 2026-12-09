@@ -656,6 +656,18 @@
       "type": "boolean",
       "description": "Let desktop traffic leave outside the tunnel while connected (kill switch off; issues #78, #79)."
     },
+    "excludedNetworks": {
+      "type": "array",
+      "maxItems": 64,
+      "items": {
+        "type": "string"
+      },
+      "description": "CIDRs that leave devices outside the tunnel; empty uses the default list (RFC 1918 and fe80::/10); ignored when enforceFullTunnel is set (ADR-0054)."
+    },
+    "enforceFullTunnel": {
+      "type": "boolean",
+      "description": "Send all traffic into the tunnel and keep local networks closed, ignoring excludedNetworks (ADR-0054)."
+    },
     "mesh": {
       "type": "object",
       "description": "Device-to-device traffic (ADR-0034); off without rules.",

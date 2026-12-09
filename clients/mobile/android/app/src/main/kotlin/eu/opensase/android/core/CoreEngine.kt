@@ -16,6 +16,12 @@ interface CoreEngine {
     /** JSON [TunnelConfig]. Performs session setup with the Edge; call before establish(). */
     fun tunnelConfig(): String
 
+    /**
+     * JSON array of the VPN routes (ADR-0054): everything except the local networks kept
+     * outside the tunnel. "" when unknown.
+     */
+    fun tunnelRoutes(): String = ""
+
     /** Takes ownership of [tunFd]. */
     fun start(tunFd: Int, networkType: String)
     fun stop()

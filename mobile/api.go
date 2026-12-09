@@ -58,8 +58,16 @@ type Platform interface {
 //	    Plane redirects there with ?result=ok|denied and pushes a snapshot with a new AuthAt.
 //
 //	func (e *Engine) TunnelConfig() (string, error)
-//	    JSON {"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":["100.64.0.1"],"mtu":1280}
+//	    JSON {"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":["100.64.0.1"],"mtu":1280,
+//	    "routes":["0.0.0.0/5",...,"::/0"]}
 //	    Kotlin calls this BEFORE building the VpnService interface; it performs session setup.
+//	    routes is TunnelRoutes() at that moment.
+//
+//	func (e *Engine) TunnelRoutes() string
+//	    ADR-0054: JSON array of the prefixes to install as VpnService routes: everything except
+//	    the snapshot's excluded networks minus its tunnel networks (full tunnel without a
+//	    snapshot). After a "snapshot" event Kotlin compares it with the installed routes and
+//	    rebuilds the interface when it changed.
 //
 //	func (e *Engine) Snapshot() string          // current snapshot JSON (unsigned payload) or ""
 //	func (e *Engine) SetUserRules(json string) error   // api.UserRules JSON -> PUT /v1/self/rules

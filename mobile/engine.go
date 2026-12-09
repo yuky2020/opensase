@@ -34,6 +34,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/dnsfilter"
 	"github.com/yuky2020/opensase/pkg/firewall"
+	"github.com/yuky2020/opensase/pkg/netset"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
@@ -448,13 +449,14 @@ func (e *Engine) getLocalAddrs() []netip.Addr {
 
 // tunnelConfigJSON is the TunnelConfig result.
 type tunnelConfigJSON struct {
-	IPv4 string   `json:"ipv4"`
-	IPv6 string   `json:"ipv6"`
-	DNS  []string `json:"dns"`
-	MTU  int      `json:"mtu"`
+	IPv4   string   `json:"ipv4"`
+	IPv6   string   `json:"ipv6"`
+	DNS    []string `json:"dns"`
+	MTU    int      `json:"mtu"`
+	Routes []string `json:"routes"` // ADR-0054: TunnelRoutes at this moment
 }
 
-func tunnelConfig(s *session) string {
+func (e *Engine) tunnelConfig(s *session) string {
 	mtu := s.resp.MTU
 	if mtu <= 0 {
 		mtu = 1280
@@ -463,7 +465,7 @@ func tunnelConfig(s *session) string {
 	if dns == nil {
 		dns = []string{}
 	}
-	b, _ := json.Marshal(tunnelConfigJSON{IPv4: s.resp.TunnelIPv4, IPv6: s.resp.TunnelIPv6, DNS: dns, MTU: mtu})
+	b, _ := json.Marshal(tunnelConfigJSON{IPv4: s.resp.TunnelIPv4, IPv6: s.resp.TunnelIPv6, DNS: dns, MTU: mtu, Routes: e.tunnelRoutes()})
 	return string(b)
 }
 
@@ -474,7 +476,7 @@ func (e *Engine) TunnelConfig() (string, error) {
 	if rs := e.running.Load(); rs != nil {
 		rs.sessMu.Lock()
 		defer rs.sessMu.Unlock()
-		return tunnelConfig(rs.sess), nil
+		return e.tunnelConfig(rs.sess), nil
 	}
 	id := e.en.Load()
 	if id == nil {
@@ -496,7 +498,7 @@ func (e *Engine) TunnelConfig() (string, error) {
 		e.pending.wipe()
 	}
 	e.pending, e.pendAt = s, time.Now()
-	return tunnelConfig(s), nil
+	return e.tunnelConfig(s), nil
 }
 
 // newSession tries each Edge in order. avoid (an Edge ID, or "") is tried last: it is the
@@ -1108,6 +1110,28 @@ func (e *Engine) KillSwitch() bool {
 	e.snapMu.RLock()
 	defer e.snapMu.RUnlock()
 	return e.snap == nil || !e.snap.Firewall.DisableKillSwitch
+}
+
+// LocalNetworks returns the networks kept outside the tunnel (ADR-0054): the snapshot's
+// excluded networks minus its tunnel networks. Nil without a snapshot (full tunnel). Go-only.
+func (e *Engine) LocalNetworks() []netip.Prefix {
+	e.snapMu.RLock()
+	defer e.snapMu.RUnlock()
+	if e.snap == nil {
+		return nil
+	}
+	return netset.Bypass(e.snap.Firewall.ExcludedNetworks, e.snap.Firewall.TunnelNetworks)
+}
+
+// TunnelRoutes returns the JSON array of VpnService routes (ADR-0054): every address except
+// LocalNetworks. See mobile/api.go.
+func (e *Engine) TunnelRoutes() string {
+	b, _ := json.Marshal(e.tunnelRoutes())
+	return string(b)
+}
+
+func (e *Engine) tunnelRoutes() []string {
+	return netset.Strings(netset.Complement(e.LocalNetworks()))
 }
 
 func (e *Engine) meshDirectLinks() bool {

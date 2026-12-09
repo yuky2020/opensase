@@ -83,6 +83,10 @@ func (s *Server) handlePutDeviceRoutes(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	if err := s.recompileTenant(r.Context(), t); err != nil {
+		s.internalErr(w, r, "recompile", err)
+		return
+	}
 
 	out := make([]string, 0, len(prefixes))
 	for _, p := range prefixes {

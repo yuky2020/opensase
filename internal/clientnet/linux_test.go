@@ -16,7 +16,7 @@ import (
 
 func TestRouteCommands(t *testing.T) {
 	ctx := context.Background()
-	cmds, err := routeCommands(ctx, "osase0", "100.64.0.2/32", "fd00::2/128", 1420, []string{"127.0.0.1"}, 0)
+	cmds, err := routeCommands(ctx, "osase0", "100.64.0.2/32", "fd00::2/128", 1420, []string{"127.0.0.1"}, 0, nil)
 	if err != nil {
 		// If running in a test container without default route, routeCommands returns error.
 		t.Logf("routeCommands returned err (no default gateway in test environment): %v", err)
@@ -207,7 +207,7 @@ func TestRouteCommandsIPv6Bypass(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, nil, tc.deps)
 			if err != nil {
 				t.Fatalf("routeCommandsWith: %v", err)
 			}
@@ -294,7 +294,7 @@ func TestRouteCommandsIPv6OnlyHost(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, tc.bypass, 0, nil, tc.deps)
 			if (err != nil) != tc.wantErr {
 				t.Fatalf("err = %v, wantErr = %v", err, tc.wantErr)
 			}
@@ -392,7 +392,7 @@ func TestRouteCommandsNoTunnelIPv6Blackhole(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "", 1280, tc.bypass, 0, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "", 1280, tc.bypass, 0, nil, tc.deps)
 			if err != nil {
 				t.Fatalf("routeCommandsWith: %v", err)
 			}
@@ -599,7 +599,7 @@ func TestRouteCommandsMeshMark(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10"}, tc.meshMark, tc.deps)
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10"}, tc.meshMark, nil, tc.deps)
 			if err != nil {
 				t.Fatalf("routeCommandsWith: %v", err)
 			}
@@ -727,7 +727,7 @@ func TestApplyIPCommandsTeardownAndFallback(t *testing.T) {
 		defaultGW6:  fixedGW("fe80::1", "eth0", nil),
 		ipv6Enabled: fixedBool(true),
 	}
-	cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10", "2001:db8::10"}, 0, deps)
+	cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "fd7a:5a5e::2/128", 1280, []string{"198.51.100.10", "2001:db8::10"}, 0, nil, deps)
 	if err != nil {
 		t.Fatalf("routeCommandsWith: %v", err)
 	}
@@ -954,6 +954,72 @@ func TestSetResolvConfFallback(t *testing.T) {
 				}
 			} else if !errors.Is(err, os.ErrNotExist) {
 				t.Errorf("expected resolv.conf to be removed, got err=%v content=%q", err, gotAfter)
+			}
+		})
+	}
+}
+
+func TestRouteCommandsLocalNetworks(t *testing.T) {
+	nets := []netip.Prefix{
+		netip.MustParsePrefix("10.0.0.0/12"),
+		netip.MustParsePrefix("192.168.0.0/16"),
+		netip.MustParsePrefix("fe80::/10"),
+		netip.MustParsePrefix("fd00::/8"),
+	}
+	tests := []struct {
+		name string
+		deps routeDeps
+		want []string // local network commands, in order
+		undo []string
+	}{
+		{
+			name: "dual stack with gateways",
+			deps: routeDeps{defaultGW4: fixedGW("192.168.1.1", "eth0", nil), defaultGW6: fixedGW("fe80::1", "eth0", nil), ipv6Enabled: fixedBool(true)},
+			want: []string{
+				"route replace 10.0.0.0/12 via 192.168.1.1 dev eth0 metric 4000",
+				"route replace 192.168.0.0/16 via 192.168.1.1 dev eth0 metric 4000",
+				"-6 route replace fd00::/8 via fe80::1 dev eth0 metric 4000",
+			},
+			undo: []string{
+				"route del 10.0.0.0/12 via 192.168.1.1 dev eth0 metric 4000",
+				"route del 192.168.0.0/16 via 192.168.1.1 dev eth0 metric 4000",
+				"-6 route del fd00::/8 via fe80::1 dev eth0 metric 4000",
+			},
+		},
+		{
+			name: "on-link IPv4 default, IPv6 off",
+			deps: routeDeps{defaultGW4: fixedGW("", "wlan0", nil), defaultGW6: fixedGW("fe80::1", "wlan0", nil), ipv6Enabled: fixedBool(false)},
+			want: []string{
+				"route replace 10.0.0.0/12 dev wlan0 metric 4000",
+				"route replace 192.168.0.0/16 dev wlan0 metric 4000",
+			},
+			undo: []string{
+				"route del 10.0.0.0/12 dev wlan0 metric 4000",
+				"route del 192.168.0.0/16 dev wlan0 metric 4000",
+			},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			cmds, err := routeCommandsWith(context.Background(), "osase0", "100.64.0.2/32", "", 1280, nil, 0, nets, tc.deps)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got, undo []string
+			for _, c := range cmds {
+				if strings.Contains(strings.Join(c.args, " "), "metric 4000") {
+					if !c.optional {
+						t.Errorf("%v: local network route must be optional", c.args)
+					}
+					got = append(got, strings.Join(c.args, " "))
+					undo = append(undo, strings.Join(c.undoArgs, " "))
+				}
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("commands\n got %q\nwant %q", got, tc.want)
+			}
+			if !slices.Equal(undo, tc.undo) {
+				t.Errorf("undo\n got %q\nwant %q", undo, tc.undo)
 			}
 		})
 	}

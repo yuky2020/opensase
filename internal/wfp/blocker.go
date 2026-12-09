@@ -47,6 +47,8 @@ type Options struct {
 	TunLUID    uint64       // the Wintun adapter
 	DNSServers []netip.Addr // the tunnel resolver addresses; plain DNS (port 53) elsewhere is blocked
 	Bypass     []netip.Addr // Edge and Control Plane addresses reachable outside the tunnel
+	// Networks are the local networks kept outside the tunnel (ADR-0054).
+	Networks []netip.Prefix
 }
 
 func createWfpSession() (uintptr, error) {
@@ -162,6 +164,13 @@ func Enable(o Options) error {
 		err = permitTunInterface(session, baseObjects, 12, o.TunLUID)
 		if err != nil {
 			return wrapErr(err)
+		}
+
+		if len(o.Networks) > 0 {
+			err = permitNetworks(o.Networks, session, baseObjects, 12)
+			if err != nil {
+				return wrapErr(err)
+			}
 		}
 
 		err = permitDHCPIPv4(session, baseObjects, 12)

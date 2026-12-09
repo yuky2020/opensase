@@ -3,6 +3,8 @@ package clientnet
 import (
 	"net/netip"
 	"strings"
+
+	"github.com/yuky2020/opensase/pkg/netset"
 )
 
 // plannedRoute represents a routing table entry to be installed.
@@ -67,6 +69,23 @@ func windowsRoutePlan(c Config, bypassIPs []netip.Addr, gw4, gw6 netip.Addr, ipv
 			Tunnel:      false,
 			Metric:      1,
 		})
+	}
+
+	// Local networks outside the tunnel (ADR-0054): via the physical gateway with a high
+	// metric, so an on-link route of the same prefix wins; link-local ones need no route.
+	for _, p := range c.LocalNetworks {
+		p = netip.PrefixFrom(p.Addr().Unmap().WithZone(""), p.Bits()).Masked()
+		if !p.IsValid() || netset.IsLinkLocal(p) {
+			continue
+		}
+		gw := gw4
+		if p.Addr().Is6() {
+			gw = gw6
+		}
+		if !gw.IsValid() {
+			continue
+		}
+		routes = append(routes, plannedRoute{Destination: p, NextHop: gw, Metric: localNetMetric})
 	}
 
 	routes = append(routes,

@@ -13,6 +13,8 @@ import (
 	"strings"
 
 	"golang.zx2c4.com/wireguard/tun"
+
+	"github.com/yuky2020/opensase/pkg/netset"
 )
 
 const (
@@ -88,11 +90,11 @@ func ipv6BlackholeCmds() []ipCmd {
 // 0.0.0.0/1 + 128.0.0.0/1 (and ::/1 + 8000::/1, or unreachable IPv6 split routes when
 // kernel IPv6 is enabled without a tunnel IPv6 address), which override the default route
 // without deleting it.
-func routeCommands(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32) ([]ipCmd, error) {
-	return routeCommandsWith(ctx, dev, ipv4, ipv6, mtu, bypass, meshMark, systemRouteDeps())
+func routeCommands(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32, localNets []netip.Prefix) ([]ipCmd, error) {
+	return routeCommandsWith(ctx, dev, ipv4, ipv6, mtu, bypass, meshMark, localNets, systemRouteDeps())
 }
 
-func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32, deps routeDeps) ([]ipCmd, error) {
+func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, bypass []string, meshMark uint32, localNets []netip.Prefix, deps routeDeps) ([]ipCmd, error) {
 	var cmds []ipCmd
 	add := func(optional, ipv6Fallback bool, undoArgs []string, args ...string) {
 		cmds = append(cmds, ipCmd{
@@ -162,6 +164,31 @@ func routeCommandsWith(ctx context.Context, dev, ipv4, ipv6 string, mtu int, byp
 				add(false, false, []string{"-6", "route", "del", dst, "dev", gwDev6},
 					"-6", "route", "replace", dst, "dev", gwDev6)
 			}
+		}
+	}
+
+	// Local networks outside the tunnel (ADR-0054): via the physical gateway with a high
+	// metric, so on-link and other existing routes of the same prefix still win. Optional:
+	// a failure only keeps that network in the tunnel.
+	for _, p := range localNets {
+		if netset.IsLinkLocal(p) {
+			continue
+		}
+		dst := p.String()
+		metric := fmt.Sprint(localNetMetric)
+		switch {
+		case p.Addr().Is4() && hasGW4 && gw4 != "":
+			add(true, false, []string{"route", "del", dst, "via", gw4, "dev", gwDev4, "metric", metric},
+				"route", "replace", dst, "via", gw4, "dev", gwDev4, "metric", metric)
+		case p.Addr().Is4() && hasGW4:
+			add(true, false, []string{"route", "del", dst, "dev", gwDev4, "metric", metric},
+				"route", "replace", dst, "dev", gwDev4, "metric", metric)
+		case p.Addr().Is6() && ipv6On && hasGW6 && gw6 != "":
+			add(true, false, []string{"-6", "route", "del", dst, "via", gw6, "dev", gwDev6, "metric", metric},
+				"-6", "route", "replace", dst, "via", gw6, "dev", gwDev6, "metric", metric)
+		case p.Addr().Is6() && ipv6On && hasGW6:
+			add(true, false, []string{"-6", "route", "del", dst, "dev", gwDev6, "metric", metric},
+				"-6", "route", "replace", dst, "dev", gwDev6, "metric", metric)
 		}
 	}
 
@@ -343,7 +370,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	if c.KillSwitch {
 		allow = resolveAllow(ctx, c.Bypass)
 	}
-	cmds, err := routeCommands(ctx, c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark)
+	cmds, err := routeCommands(ctx, c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark, c.LocalNetworks)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +380,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	}
 	undo = undoRoutes
 	if c.KillSwitch {
-		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, c.MeshMark, log)
+		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, c.LocalNetworks, c.MeshMark, log)
 		if err != nil {
 			undo()
 			return nil, fmt.Errorf("kill switch: %w", err)
@@ -373,7 +400,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 }
 
 func printRouteInstructionsPlatform(c Config) {
-	cmds, err := routeCommands(context.Background(), c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark)
+	cmds, err := routeCommands(context.Background(), c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark, c.LocalNetworks)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "# Routes are not configured (no -routes); error computing routes: %v\n", err)
 		return

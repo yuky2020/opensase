@@ -766,7 +766,12 @@ type TenantPolicy struct {
 	AllowUserRules bool          `json:"allowUserRules"`
 	Lockdown       bool          `json:"lockdown"`
 	// DisableKillSwitch turns the desktop kill switch off (issues #78, #79); default on.
-	DisableKillSwitch bool                        `json:"disableKillSwitch,omitempty"`
+	DisableKillSwitch bool `json:"disableKillSwitch,omitempty"`
+	// ExcludedNetworks are the CIDRs that leave devices outside the tunnel (ADR-0054). Empty:
+	// the default list (RFC 1918 and fe80::/10). Ignored when EnforceFullTunnel is set.
+	ExcludedNetworks []string `json:"excludedNetworks,omitempty"`
+	// EnforceFullTunnel sends everything into the tunnel and keeps local networks closed (ADR-0054).
+	EnforceFullTunnel bool                        `json:"enforceFullTunnel,omitempty"`
 	Rules             []policy.Rule               `json:"rules"`
 	Apps              map[string]policy.AppPolicy `json:"apps"` // tenant-mandated per-app policy; user Apps override only if AllowUserRules
 	DNS               policy.DNSPolicy            `json:"dns"`

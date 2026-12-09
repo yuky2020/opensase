@@ -5,6 +5,7 @@ package clientnet
 import (
 	"context"
 	"log/slog"
+	"net/netip"
 
 	"golang.zx2c4.com/wireguard/tun"
 )
@@ -13,6 +14,10 @@ import (
 // Marked packets bypass the tunnel's split routes via a dedicated Linux routing table
 // and are permitted past the kill switch.
 const MeshMark uint32 = 0x6f73
+
+// localNetMetric is the metric of the routes to local networks outside the tunnel
+// (ADR-0054): high, so an existing route of the same prefix (an on-link subnet) wins.
+const localNetMetric = 4000
 
 // Config holds network interface and routing parameters.
 type Config struct {
@@ -27,6 +32,10 @@ type Config struct {
 	// MeshMark, when non-zero, configures Linux policy routing and the kill switch
 	// so sockets marked with SO_MARK=MeshMark leave via the physical interface (ADR-0034).
 	MeshMark uint32
+	// LocalNetworks are kept outside the tunnel (ADR-0054): routed through the physical
+	// gateway with a high metric (link-local ones get no route; on-link subnets keep their own
+	// routes) and permitted by the kill switch.
+	LocalNetworks []netip.Prefix
 }
 
 // Configure configures the TUN device, addresses, routes, and DNS.

@@ -4,13 +4,16 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -37,6 +40,7 @@ func (f *fakeDevice) MTU() (int, error)                      { return 1420, nil 
 
 type fakeEngine struct {
 	mu           sync.Mutex
+	localNets    []netip.Prefix
 	enrolled     bool
 	statusJSON   string
 	flowsJSON    string
@@ -125,6 +129,12 @@ func (f *fakeEngine) RecentFlows(limit int) string {
 }
 
 func (f *fakeEngine) KillSwitch() bool { return true }
+
+func (f *fakeEngine) LocalNetworks() []netip.Prefix {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.localNets
+}
 
 func (f *fakeEngine) BypassHosts() []string {
 	return []string{"cp.example.com", "edge.example.com"}
@@ -770,5 +780,53 @@ func TestDaemonReauth(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestReapplyNetworkOnSnapshot(t *testing.T) {
+	lan := []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16")}
+	eng := &fakeEngine{enrolled: true, localNets: lan}
+	netMgr := &fakeNetManager{}
+	d := setupTestDaemon(t, eng, netMgr)
+	if err := d.Connect(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Disconnect() }()
+	if !slices.Equal(netMgr.lastCfg.LocalNetworks, lan) {
+		t.Fatalf("connect: local networks %v", netMgr.lastCfg.LocalNetworks)
+	}
+
+	// Same networks: nothing to do.
+	d.reapplyNetwork()
+	if netMgr.configCalls != 1 || netMgr.undoCalls != 0 {
+		t.Fatalf("unchanged: configure %d, undo %d", netMgr.configCalls, netMgr.undoCalls)
+	}
+
+	// The snapshot now enforces a full tunnel: old rules removed, new ones applied.
+	eng.mu.Lock()
+	eng.localNets = nil
+	eng.mu.Unlock()
+	d.reapplyNetwork()
+	if netMgr.configCalls != 2 || netMgr.undoCalls != 1 || netMgr.lastCfg.LocalNetworks != nil {
+		t.Fatalf("changed: configure %d, undo %d, nets %v", netMgr.configCalls, netMgr.undoCalls, netMgr.lastCfg.LocalNetworks)
+	}
+	if netMgr.lastCfg.Dev == "" || !netMgr.lastCfg.KillSwitch {
+		t.Fatalf("re-applied config lost fields: %+v", netMgr.lastCfg)
+	}
+
+	// A failed re-apply stops the tunnel.
+	eng.mu.Lock()
+	eng.localNets = lan
+	eng.mu.Unlock()
+	netMgr.mu.Lock()
+	netMgr.configErr = errors.New("boom")
+	netMgr.mu.Unlock()
+	d.reapplyNetwork()
+	if d.IsConnected() {
+		t.Fatal("tunnel must stop when re-apply fails")
+	}
+	d.reapplyNetwork() // not connected: no-op
+	if netMgr.configCalls != 3 {
+		t.Fatalf("configure calls %d", netMgr.configCalls)
 	}
 }

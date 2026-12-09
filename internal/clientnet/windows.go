@@ -376,11 +376,12 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 			TunLUID:    uint64(tunLUID),
 			DNSServers: tunnelDNS,
 			Bypass:     bypassIPs,
+			Networks:   c.LocalNetworks,
 		}
 		if err := wfp.Enable(opts); err != nil {
 			return nil, fmt.Errorf("kill switch: %w", err)
 		}
-		log.InfoContext(ctx, "kill switch on: traffic outside the tunnel is blocked", "allowed", len(bypassIPs))
+		log.InfoContext(ctx, "kill switch on: traffic outside the tunnel is blocked", "allowed", len(bypassIPs), "localNetworks", len(c.LocalNetworks))
 		rb.push(func() {
 			wfp.Disable()
 			log.Info("kill switch off")

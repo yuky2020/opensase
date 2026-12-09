@@ -793,6 +793,52 @@ else
   rm -f .e2e-policy-cat.json
 fi
 
+# 14. Local networks outside the tunnel (ADR-0054). The headless client applies the cached
+# snapshot at start: wait for the new snapshot, then restart it until the kill switch matches.
+restart_client_until() { # $1: grep -E pattern the kill switch table must (yes) or must not (no) match, $2: yes|no
+  for _ in 1 2 3 4; do
+    sleep 8
+    docker compose --profile e2e restart client >/dev/null 2>&1
+    i=0
+    until cexec ip -4 addr show "$TUN" 2>/dev/null | grep -q 'inet 100\.'; do
+      i=$((i + 1))
+      [ "$i" -ge 60 ] && break
+      sleep 1
+    done
+    cexec sh -c 'grep -q "^nameserver 100.64.0.1" /etc/resolv.conf || echo "nameserver 100.64.0.1" >/etc/resolv.conf' || true
+    t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
+    if printf '%s\n' "$t" | grep -Eq "$1"; then [ "$2" = yes ] && return 0; else [ "$2" = no ] && return 0; fi
+  done
+  return 1
+}
+log "local networks: default list (RFC 1918, fe80::/10)"
+LAN_GW="$(cexec ip -4 route show default 2>/dev/null | awk '/ via / && $0 !~ /dev '"$TUN"'/ {print $3; exit}')"
+LAN_GW="${LAN_GW:-172.31.250.1}"
+if restart_client_until '172\.16\.0\.0/12' yes; then
+  ok "local networks: kill switch permits the default list"
+  t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
+  if printf '%s\n' "$t" | grep -q 'th dport 53 reject'; then ok "local networks: DNS to local networks still blocked"; else ko "local networks: no DNS reject rule"; fi
+  if cexec ip route get 10.30.0.10 2>/dev/null | grep -q "dev $TUN"; then ok "local networks: site subnet 10.30.0.0/24 stays in the tunnel"; else ko "local networks: 10.30.0.10 not via $TUN: $(cexec ip route get 10.30.0.10 2>&1)"; fi
+  if cexec ip route get 10.99.0.1 2>/dev/null | grep -q "dev $TUN"; then ko "local networks: 10.99.0.1 still via $TUN"; else ok "local networks: 10.99.0.1 leaves outside the tunnel"; fi
+  if cexec ping -c 1 -W 3 "$LAN_GW" >/dev/null 2>&1; then ok "local networks: client reaches its LAN ($LAN_GW) while connected"; else ko "local networks: ping $LAN_GW failed"; fi
+  if cexec ip route get 1.1.1.1 | grep -q "dev $TUN"; then ok "local networks: internet still via $TUN"; else ko "local networks: internet not via $TUN"; fi
+else
+  ko "local networks: kill switch does not permit 172.16.0.0/12"
+  cexec nft list table inet opensase_killswitch >&2 || true
+fi
+log "local networks: enforceFullTunnel"
+jq '.enforceFullTunnel = true' policy.example.json >.e2e-policy-full.json
+ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-full.json
+if restart_client_until '172\.16\.0\.0/12' no; then
+  ok "local networks: enforceFullTunnel removes the local networks from the kill switch"
+  if cexec ping -c 1 -W 3 "$LAN_GW" >/dev/null 2>&1; then ko "local networks: LAN $LAN_GW reachable with enforceFullTunnel"; else ok "local networks: LAN blocked with enforceFullTunnel"; fi
+else
+  ko "local networks: kill switch still permits local networks with enforceFullTunnel"
+fi
+ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+rm -f .e2e-policy-full.json
+restart_client_until '172\.16\.0\.0/12' yes || ko "local networks: default list not restored"
+
 # 4. Flows: device records, Edge records and the port-25 block. Edge flows are reported when
 # they close (plus a few seconds of batching), so poll.
 log "waiting for flow records"

@@ -173,4 +173,26 @@ class OpenSaseVpnServiceTest {
             )
         }
     }
+
+    @Test
+    fun localNetworkRoutes_parsedAndInstalled() {
+        val cfg = TunnelConfig.parse(
+            """{"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":[],"mtu":1280,""" +
+                """"routes":["0.0.0.0/1","128.0.0.0/2","bad","::/1","8000::/2"]}""",
+        )
+        assertEquals(listOf("0.0.0.0/1", "128.0.0.0/2", "::/1", "8000::/2"), cfg.routes)
+        assertEquals(
+            listOf("0.0.0.0" to 1, "128.0.0.0" to 2, "::" to 1, "8000::" to 2),
+            buildVpnInterfaceSpec(cfg).routes,
+        )
+    }
+
+    @Test
+    fun localNetworkRoutes_missingFamilyFallsBackToFullTunnel() {
+        val full = listOf("0.0.0.0" to 0, "::" to 0)
+        for (routes in listOf(emptyList(), listOf("0.0.0.0/1"), listOf("::/1"))) {
+            val cfg = TunnelConfig("100.64.0.7/32", "", emptyList(), 1280, routes)
+            assertEquals("routes $routes", full, buildVpnInterfaceSpec(cfg).routes)
+        }
+    }
 }

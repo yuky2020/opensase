@@ -41,6 +41,7 @@ gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.ope
 | `Engine` | `enroll(String controlUrl, String provisioningKey, String deviceName)` | Enrolls device with Control Plane; throws `Exception`. |
 | `Engine` | `unenroll()` | Removes enrollment state; throws `Exception`. |
 | `Engine` | `tunnelConfig(): String` | Performs session setup with Edge and returns JSON interface parameters; throws `Exception`. |
+| `Engine` | `tunnelRoutes(): String` | JSON array of the VPN routes: everything except the local networks kept outside the tunnel (ADR-0054). |
 | `Engine` | `start(long tunFd, String networkType)` | Starts tunnel using adopted TUN fd and initial network type; throws `Exception`. |
 | `Engine` | `stop()` | Uploads remaining flow records, wipes session keys, closes the TUN. Does not throw. |
 | `Engine` | `setNetworkType(String)` | Updates active network type (`"wifi"`, `"cellular"`, etc.). |
@@ -63,7 +64,7 @@ gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.ope
 ## Lifecycle (Kotlin side)
 1. `newEngine(context.filesDir + "/opensase", platformBridge)` once per process.
 2. If `!isEnrolled()`: `enroll(controlUrl, provisioningKey, deviceName)`. Enrollment trust: the control URL may end with `#sha256=<hex SHA-256 of the CA or server certificate DER>` to pin the server; otherwise a PEM bundle in `<stateDir>/bootstrap-ca.pem` is used; otherwise the system roots. After enrollment the tenant CA returned by the Control Plane is the only trust anchor. `enroll()` also fetches, verifies and stores the first Policy Snapshot (best effort), so `snapshot()` and the policy screens are filled before the first connect.
-3. `tunnelConfig()` returns `{"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":["100.64.0.1"],"mtu":1280}`. It performs session setup with the Edge, so call it right before building the interface. Use it for `VpnService.Builder`: addAddress for ipv4 and ipv6, addDnsServer for each dns entry, setMtu(mtu), addRoute 0.0.0.0/0 and ::/0, addDisallowedApplication(own package).
+3. `tunnelConfig()` returns `{"ipv4":"100.64.0.7/32","ipv6":"fd7a:5a5e::7/128","dns":["100.64.0.1"],"mtu":1280,"routes":["0.0.0.0/0","::/0"]}`. It performs session setup with the Edge, so call it right before building the interface. Use it for `VpnService.Builder`: addAddress for ipv4 and ipv6, addDnsServer for each dns entry, setMtu(mtu), addRoute for each entry of routes, addDisallowedApplication(own package). `routes` leaves out the local networks of the snapshot (ADR-0054); without a snapshot it is the full tunnel. After a `snapshot` event, compare `tunnelRoutes()` with the installed routes and reconnect when they differ.
 4. `establish()`, then `start(pfd.detachFd().toLong(), networkType)`. The core takes ownership of the fd and closes it on `stop()`. Never close it from Kotlin.
 5. On network changes (ConnectivityManager callback) call `setNetworkType("wifi"|"cellular"|"roaming"|"ethernet"|"unknown")`.
 6. `stop()` uploads remaining flow records (3 s budget), wipes the session keys and closes the TUN.

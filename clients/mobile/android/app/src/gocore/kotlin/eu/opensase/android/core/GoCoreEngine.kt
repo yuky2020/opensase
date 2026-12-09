@@ -36,6 +36,7 @@ class GoCoreEngine(stateDir: File, bridge: PlatformBridge) : CoreEngine {
         call { engine.enroll(controlUrl, provisioningKey, deviceName) }
     override fun unenroll() = call { engine.unenroll() }
     override fun tunnelConfig(): String = call { engine.tunnelConfig() }
+    override fun tunnelRoutes(): String = call { engine.tunnelRoutes() }
     override fun start(tunFd: Int, networkType: String) = call { engine.start(tunFd.toLong(), networkType) }
     // stop() uploads remaining flow records (3 s budget), wipes keys and closes the TUN fd.
     override fun stop() = call { engine.stop() }

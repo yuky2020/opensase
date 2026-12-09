@@ -22,6 +22,8 @@ type capturedCondition struct {
 	u64       uint64
 	addr16    [16]byte
 	prefix6   netip.Prefix
+	v4addr    uint32
+	v4mask    uint32
 }
 
 type capturedFilter struct {
@@ -95,6 +97,9 @@ func (r *filterRecorder) add(_ uintptr, f *wtFwpmFilter0, _ uintptr, id *uint64)
 			case cFWP_BYTE_ARRAY16_TYPE:
 				p := *(**wtFwpByteArray16)(unsafe.Pointer(&c.conditionValue.value))
 				cc.addr16 = p.byteArray16
+			case cFWP_V4_ADDR_MASK:
+				p := *(**wtFwpV4AddrAndMask)(unsafe.Pointer(&c.conditionValue.value))
+				cc.v4addr, cc.v4mask = p.addr, p.mask
 			case cFWP_V6_ADDR_MASK:
 				p := *(**wtFwpV6AddrAndMask)(unsafe.Pointer(&c.conditionValue.value))
 				cc.prefix6 = netip.PrefixFrom(netip.AddrFrom16(p.addr), int(p.prefixLength))
@@ -1169,5 +1174,42 @@ func TestBlockDNSAllowsTunRedirectBlocksPhysical(t *testing.T) {
 					action, weight, tc.wantAction, tc.wantWeight)
 			}
 		})
+	}
+}
+
+func TestPermitNetworks(t *testing.T) {
+	bo := testBaseObjects()
+	const weight uint8 = 12
+	var rec filterRecorder
+	ps := []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("fe80::/10"), netip.MustParsePrefix("0.0.0.0/0")}
+	if err := permitNetworksWith(ps, 0, bo, weight, rec.add); err != nil {
+		t.Fatal(err)
+	}
+	wantLayers := []windows.GUID{
+		cFWPM_LAYER_ALE_AUTH_CONNECT_V4, cFWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+		cFWPM_LAYER_ALE_AUTH_CONNECT_V6, cFWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V6,
+		cFWPM_LAYER_ALE_AUTH_CONNECT_V4, cFWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4,
+	}
+	if len(rec.filters) != len(wantLayers) {
+		t.Fatalf("got %d filters, want %d", len(rec.filters), len(wantLayers))
+	}
+	for i, l := range wantLayers {
+		f := rec.filters[i]
+		checkFilterMeta(t, bo, f, l, cFWP_ACTION_PERMIT, weight)
+		if len(f.conditions) != 1 || f.conditions[0].fieldKey != cFWPM_CONDITION_IP_REMOTE_ADDRESS {
+			t.Fatalf("filter %d: bad conditions %+v", i, f.conditions)
+		}
+	}
+	if got := rec.filters[0].conditions[0]; got.dataType != cFWP_V4_ADDR_MASK || got.v4addr != v4Uint32("192.168.0.0") || got.v4mask != 0xffff0000 {
+		t.Errorf("v4 condition = %+v", got)
+	}
+	if got := rec.filters[2].conditions[0]; got.dataType != cFWP_V6_ADDR_MASK || got.prefix6 != netip.MustParsePrefix("fe80::/10") {
+		t.Errorf("v6 condition = %+v", got)
+	}
+	if got := rec.filters[4].conditions[0]; got.v4mask != 0 {
+		t.Errorf("/0 mask = %#x", got.v4mask)
+	}
+	if err := permitNetworksWith(ps, 0, bo, weight, (&filterRecorder{failAt: 3}).add); err == nil {
+		t.Fatal("expected error from failing filterAdder")
 	}
 }

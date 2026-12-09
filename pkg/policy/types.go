@@ -226,6 +226,14 @@ type FirewallPolicy struct {
 	// default (false) Windows and Linux clients block everything but the tunnel, the Edge
 	// and Control Plane addresses, loopback, DHCP and neighbour discovery (issues #78, #79).
 	DisableKillSwitch bool `json:"disableKillSwitch,omitempty"`
+	// ExcludedNetworks are the CIDRs that leave the device outside the tunnel (ADR-0054): the
+	// tenant's list, or the default list (RFC 1918 and fe80::/10) materialized by the Control
+	// Plane; empty when the tenant enforces a full tunnel. The kill switch permits them.
+	ExcludedNetworks []string `json:"excludedNetworks,omitempty"`
+	// TunnelNetworks are the subnets the tenant routes through the tunnel (Workload Gateway
+	// and connector routes, routed site subnets or their mapped subnets; ADR-0054). They stay
+	// in the tunnel even inside an excluded network.
+	TunnelNetworks []string `json:"tunnelNetworks,omitempty"`
 }
 
 // AppPolicy is the per-app, per-network verdict. Empty field = not set,

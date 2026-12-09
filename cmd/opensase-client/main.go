@@ -324,6 +324,11 @@ func run(o options, log *slog.Logger) error {
 		KillSwitch: killSwitch,
 		MeshMark:   meshMark,
 	}
+	if o.gateway == "" {
+		// ADR-0054, from the cached snapshot: this headless client applies it at start only
+		// (the desktop daemon also follows later snapshots). Gateways route their own subnets.
+		netCfg.LocalNetworks = eng.LocalNetworks()
+	}
 
 	if o.routes {
 		undo, err := clientnet.Configure(context.Background(), dev, netCfg, log)

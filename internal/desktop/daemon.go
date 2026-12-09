@@ -11,7 +11,9 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -43,6 +45,7 @@ type Engine interface {
 	RecentFlows(limit int) string
 	BypassHosts() []string
 	KillSwitch() bool
+	LocalNetworks() []netip.Prefix
 	SetPosture(postureJSON string) error
 	SetSocketMark(mark uint32)
 	StartReauth(returnTo string) (string, error)
@@ -96,6 +99,7 @@ type Daemon struct {
 	connected bool
 	undo      func()
 	dev       tun.Device
+	netCfg    clientnet.Config // applied with undo; re-applied when the snapshot changes it
 
 	events *ringBuffer
 
@@ -125,7 +129,44 @@ func (daemonPlatform) Protect(fd int) bool {
 func (p daemonPlatform) OnEvent(kind, payload string) {
 	if p.d != nil {
 		p.d.RecordEvent(kind, payload)
+		if kind == "snapshot" {
+			// Not inline: the engine may hold its locks while it delivers events.
+			go p.d.reapplyNetwork()
+		}
 	}
+}
+
+// reapplyNetwork re-applies routes and kill switch when a new snapshot changes the local
+// networks or the kill switch setting (ADR-0054). The tunnel and its session stay up; the
+// old rules are removed just before the new ones are installed. If that fails, the tunnel
+// is stopped so nothing keeps running half configured.
+func (d *Daemon) reapplyNetwork() {
+	d.connMu.Lock()
+	defer d.connMu.Unlock()
+	if !d.connected || d.undo == nil {
+		return
+	}
+	cfg := d.netCfg
+	cfg.LocalNetworks = d.eng.LocalNetworks()
+	cfg.KillSwitch = d.eng.KillSwitch()
+	if cfg.KillSwitch == d.netCfg.KillSwitch && slices.Equal(cfg.LocalNetworks, d.netCfg.LocalNetworks) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	d.undo()
+	d.undo = nil
+	undo, err := d.netMgr.Configure(ctx, d.dev, cfg, d.log)
+	if err != nil {
+		d.log.Error("re-applying network settings failed; tunnel stopped", "err", err)
+		d.eng.Stop()
+		d.connected = false
+		d.dev = nil
+		return
+	}
+	d.undo = undo
+	d.netCfg = cfg
+	d.log.Info("network settings re-applied", "localNetworks", len(cfg.LocalNetworks), "killSwitch", cfg.KillSwitch)
 }
 
 // NewDaemon initializes a new daemon instance.
@@ -287,6 +328,8 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		DNS:        tc.DNS,
 		KillSwitch: d.eng.KillSwitch(),
 		MeshMark:   meshMark,
+		// ADR-0054; the snapshot may still be the cached one, reapplyNetwork follows changes.
+		LocalNetworks: d.eng.LocalNetworks(),
 	}
 
 	undo, err := d.netMgr.Configure(ctx, dev, netCfg, d.log)
@@ -297,6 +340,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 
 	d.undo = undo
 	d.dev = dev
+	d.netCfg = netCfg
 	d.connected = true
 	d.log.Info("tunnel connected", "dev", devName)
 	return nil

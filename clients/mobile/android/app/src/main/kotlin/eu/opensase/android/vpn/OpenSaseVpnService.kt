@@ -47,16 +47,29 @@ const val IPV6_SINK_ADDRESS = "fd7a:5a5e::ffff:ffff"
 const val IPV6_SINK_PREFIX = 128
 const val DEFAULT_MTU = 1280
 
-/** Interface parameters from Engine.tunnelConfig(). */
-data class TunnelConfig(val ipv4: String, val ipv6: String, val dns: List<String>, val mtu: Int) {
+/**
+ * Interface parameters from Engine.tunnelConfig(). [routes] are the VPN routes (ADR-0054);
+ * empty means a full tunnel (an older core that does not send them).
+ */
+data class TunnelConfig(
+    val ipv4: String,
+    val ipv6: String,
+    val dns: List<String>,
+    val mtu: Int,
+    val routes: List<String> = emptyList(),
+) {
     companion object {
         fun parse(json: String): TunnelConfig {
             val o = JSONObject(json)
             val ipv4 = if (o.isNull("ipv4")) "" else o.optString("ipv4")
             val ipv6 = if (o.isNull("ipv6")) "" else o.optString("ipv6")
             val dns = o.optJSONArray("dns")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
-            return TunnelConfig(ipv4, ipv6, dns, o.optInt("mtu", DEFAULT_MTU))
+            return TunnelConfig(ipv4, ipv6, dns, o.optInt("mtu", DEFAULT_MTU), parseRoutes(o.optJSONArray("routes")))
         }
+
+        /** Parses a JSON array of CIDRs; invalid entries are dropped. */
+        fun parseRoutes(a: JSONArray?): List<String> =
+            if (a == null) emptyList() else List(a.length()) { a.optString(it) }.filter { parseCidr(it) != null }
     }
 }
 
@@ -97,10 +110,14 @@ fun buildVpnInterfaceSpec(cfg: TunnelConfig): VpnInterfaceSpec {
         parsedIpv4?.let { add(it) }
         add(parsedIpv6 ?: (IPV6_SINK_ADDRESS to IPV6_SINK_PREFIX))
     }
-    val routes = listOf(
-        "0.0.0.0" to 0,
-        "::" to 0,
-    )
+    // ADR-0054: the core's routes leave the local networks outside the tunnel. A family
+    // without any route would leak around the tunnel, so each family keeps at least one.
+    val parsedRoutes = cfg.routes.mapNotNull { parseCidr(it) }
+    val routes = if (parsedRoutes.any { (a, _) -> !a.contains(':') } && parsedRoutes.any { (a, _) -> a.contains(':') }) {
+        parsedRoutes
+    } else {
+        listOf("0.0.0.0" to 0, "::" to 0)
+    }
     val dnsServers = cfg.dns
         .map { it.trim() }
         .filter { it.isNotEmpty() && (hasTunnelIpv6 || !it.contains(':')) }
@@ -128,6 +145,7 @@ class OpenSaseVpnService : VpnService() {
     private lateinit var monitor: NetworkMonitor
     private var running = false
     private var connectJob: Job? = null
+    private var installedRoutes: List<String> = emptyList()
     private val watchJobs = mutableListOf<Job>()
 
     override fun onCreate() {
@@ -182,6 +200,7 @@ class OpenSaseVpnService : VpnService() {
             // tunnelConfig() performs session setup with the Edge (network I/O).
             val cfg = TunnelConfig.parse(withContext(Dispatchers.IO) { g.engine.tunnelConfig() })
             val pfd = buildInterface(cfg).establish() ?: error(getString(R.string.vpn_error_not_prepared))
+            installedRoutes = cfg.routes
             // From here the fd belongs to the Go core, which closes it on stop() and on a
             // failed start. Never close it from Kotlin.
             val fd = pfd.detachFd()
@@ -242,6 +261,7 @@ class OpenSaseVpnService : VpnService() {
         watchJobs += scope.launch {
             g.bridge.events.collect { ev ->
                 if (ev.kind == CoreEvent.STATS) blocked = sumBlocked(ev.payload)
+                if (ev.kind == CoreEvent.SNAPSHOT) checkRoutes()
             }
         }
         watchJobs += scope.launch {
@@ -270,6 +290,34 @@ class OpenSaseVpnService : VpnService() {
                 }
                 delay(STATUS_POLL_MILLIS)
             }
+        }
+    }
+
+    /**
+     * ADR-0054: VpnService routes are fixed when the interface is built, so a snapshot that
+     * changes the local networks reconnects the tunnel with the new routes.
+     */
+    private suspend fun checkRoutes() {
+        val json = try {
+            withContext(Dispatchers.IO) { graph.engine.tunnelRoutes() }
+        } catch (e: Exception) {
+            Log.w(TAG, "tunnelRoutes failed: ${classifyCoreError(e).message ?: e.javaClass.simpleName}")
+            return
+        }
+        if (json.isEmpty()) return
+        val routes = TunnelConfig.parseRoutes(JSONArray(json))
+        if (routes == installedRoutes) return
+        Log.i(TAG, "local networks changed: reconnecting with ${routes.size} routes")
+        // Not in a watch job: reconnecting cancels them.
+        scope.launch {
+            lifecycle.withLock {
+                if (!running) return@withLock
+                watchJobs.forEach { it.cancel() }
+                watchJobs.clear()
+                withContext(Dispatchers.IO) { graph.engine.stop() }
+                running = false
+            }
+            if (connectJob?.isActive != true) connectJob = scope.launch { connect() }
         }
     }
 

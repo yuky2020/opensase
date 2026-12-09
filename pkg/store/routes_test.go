@@ -252,3 +252,58 @@ func TestAllDeviceRoutes(t *testing.T) {
 		t.Fatalf("d2 routes got %v, want %v", all["d2"], []netip.Prefix{p2})
 	}
 }
+
+func TestTenantDeviceRoutes(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	seed(t, s)
+	if err := s.CreateTenant(ctx, Tenant{ID: "beta", Name: "Beta"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.CreateUser(ctx, User{ID: "u2", TenantID: "beta", Email: "b@beta", Name: "B"}); err != nil {
+		t.Fatal(err)
+	}
+	createTestDevice(t, s, "acme", "u1", "d1")
+	createTestDevice(t, s, "acme", "u1", "d2")
+	createTestDevice(t, s, "beta", "u2", "d3")
+
+	p1 := netip.MustParsePrefix("10.30.0.0/24")
+	p2 := netip.MustParsePrefix("10.31.0.0/24")
+	p3 := netip.MustParsePrefix("fd00:1::/64")
+	pBeta := netip.MustParsePrefix("10.40.0.0/24")
+
+	if err := s.SetDeviceRoutes(ctx, "acme", "d1", []netip.Prefix{p1, p3}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeviceRoutes(ctx, "acme", "d2", []netip.Prefix{p2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetDeviceRoutes(ctx, "beta", "d3", []netip.Prefix{pBeta}); err != nil {
+		t.Fatal(err)
+	}
+
+	gotAcme, err := s.TenantDeviceRoutes(ctx, "acme")
+	if err != nil {
+		t.Fatalf("TenantDeviceRoutes(acme): %v", err)
+	}
+	wantAcme := []netip.Prefix{p1, p2, p3}
+	if !reflect.DeepEqual(gotAcme, wantAcme) {
+		t.Fatalf("acme routes = %v, want %v", gotAcme, wantAcme)
+	}
+
+	gotBeta, err := s.TenantDeviceRoutes(ctx, "beta")
+	if err != nil {
+		t.Fatalf("TenantDeviceRoutes(beta): %v", err)
+	}
+	if !reflect.DeepEqual(gotBeta, []netip.Prefix{pBeta}) {
+		t.Fatalf("beta routes = %v, want %v", gotBeta, []netip.Prefix{pBeta})
+	}
+
+	gotEmpty, err := s.TenantDeviceRoutes(ctx, "other")
+	if err != nil {
+		t.Fatalf("TenantDeviceRoutes(other): %v", err)
+	}
+	if len(gotEmpty) != 0 {
+		t.Fatalf("other tenant routes = %v, want empty", gotEmpty)
+	}
+}

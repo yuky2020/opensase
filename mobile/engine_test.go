@@ -21,8 +21,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -34,6 +36,7 @@ import (
 	"golang.zx2c4.com/wireguard/tun/tuntest"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/netset"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -683,6 +686,9 @@ func TestEngineLifecycle(t *testing.T) {
 	if tc.IPv4 != "100.64.0.7/32" || tc.MTU != 1280 || len(tc.DNS) != 1 {
 		t.Fatalf("tunnel config %s", cfgJSON)
 	}
+	if !slices.Equal(tc.Routes, []string{"0.0.0.0/0", "::/0"}) {
+		t.Fatalf("routes without a snapshot = %v, want a full tunnel", tc.Routes)
+	}
 
 	ct := tuntest.NewChannelTUN()
 	if err := e.StartDevice(ct.TUN(), "wifi"); err != nil {
@@ -1147,5 +1153,38 @@ func TestStartReauth(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), strconv.Itoa(code)) {
 			t.Fatalf("StartReauth(%d) err = %v, want status %d", code, err, code)
 		}
+	}
+}
+
+func TestLocalNetworksAndTunnelRoutes(t *testing.T) {
+	e := &Engine{}
+	if e.LocalNetworks() != nil || e.TunnelRoutes() != `["0.0.0.0/0","::/0"]` {
+		t.Fatalf("no snapshot: %v %s", e.LocalNetworks(), e.TunnelRoutes())
+	}
+	e.snap = &policy.Snapshot{Firewall: policy.FirewallPolicy{
+		ExcludedNetworks: []string{"192.168.0.0/16", "fe80::/10"},
+		TunnelNetworks:   []string{"192.168.128.0/17"},
+	}}
+	if got := netset.Strings(e.LocalNetworks()); !slices.Equal(got, []string{"192.168.0.0/17", "fe80::/10"}) {
+		t.Fatalf("LocalNetworks = %v", got)
+	}
+	var routes []string
+	if err := json.Unmarshal([]byte(e.TunnelRoutes()), &routes); err != nil {
+		t.Fatal(err)
+	}
+	// Every address except 192.168.0.0/17 and fe80::/10 is routed into the tunnel.
+	for _, c := range []struct {
+		addr string
+		in   bool
+	}{{"192.168.1.10", false}, {"192.168.200.1", true}, {"10.1.2.3", true}, {"fe80::1", false}, {"2001:db8::1", true}} {
+		a := netip.MustParseAddr(c.addr)
+		in := slices.ContainsFunc(routes, func(r string) bool { return netip.MustParsePrefix(r).Contains(a) })
+		if in != c.in {
+			t.Errorf("%s in tunnel routes = %v, want %v (%v)", c.addr, in, c.in, routes)
+		}
+	}
+	e.snap.Firewall.ExcludedNetworks = nil
+	if e.TunnelRoutes() != `["0.0.0.0/0","::/0"]` {
+		t.Fatalf("full tunnel: %s", e.TunnelRoutes())
 	}
 }

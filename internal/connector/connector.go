@@ -161,7 +161,7 @@ func bootstrapTLS(u *url.URL) (*tls.Config, error) {
 			return nil, errors.New("connector: invalid #sha256= pin in control URL")
 		}
 		name := cfg.ServerName
-		cfg.InsecureSkipVerify = true // replaced by verification against the pinned certificate
+		cfg.InsecureSkipVerify = true //nolint:gosec // G402: replaced by verification against the pinned certificate
 		cfg.VerifyPeerCertificate = func(raw [][]byte, _ [][]*x509.Certificate) error { return verifyPinned(raw, want, name) }
 	} else if u.Fragment != "" {
 		return nil, errors.New("connector: unsupported control URL fragment")

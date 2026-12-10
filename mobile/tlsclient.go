@@ -121,7 +121,7 @@ func bootstrapTLS(controlURL *url.URL, bootstrapPEM []byte) (*tls.Config, error)
 		}
 		name := cfg.ServerName
 		// Standard verification is replaced by verification against the pinned certificate.
-		cfg.InsecureSkipVerify = true
+		cfg.InsecureSkipVerify = true //nolint:gosec // G402: see above
 		cfg.VerifyPeerCertificate = func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
 			return verifyPinned(rawCerts, want, name)
 		}

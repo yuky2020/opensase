@@ -44,7 +44,7 @@ func ensureStateDir(dir string) error {
 	if err := os.MkdirAll(dir, stateDirMode); err != nil {
 		return err
 	}
-	return os.Chmod(dir, stateDirMode)
+	return os.Chmod(dir, stateDirMode) //nolint:gosec // G302: 0700, a directory needs the x bit
 }
 
 func writeFileAtomic(dir, name string, data []byte) error {

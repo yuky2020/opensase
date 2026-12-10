@@ -163,7 +163,9 @@ While connected, printers, NAS devices, file shares, and other hosts on your own
 remain reachable directly outside the tunnel by default (RFC 1918 private ranges and IPv6
 link-local `fe80::/10`), unless your organisation enforces a full tunnel (`enforceFullTunnel`).
 Company sites and subnets behind OpenSASE remain in the tunnel even when they use private IP
-addresses, and DNS queries still resolve through the tunnel.
+addresses, and DNS queries still resolve through the tunnel. So names that only your home or
+office router knows (such as `nas.lan`) and `.local` names do not resolve while connected:
+use the device's IP address, for example `\\192.168.1.20\scans`.
 
 ## Kill switch
 

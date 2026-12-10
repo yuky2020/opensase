@@ -70,7 +70,7 @@ If your organisation forbids any local network access while connected (the pre-A
 ### How company sites and DNS behave
 
 - **Company sites stay in the tunnel:** Subnets behind routed Branch Connectors (or their mapped subnets) and Workload Gateways are subtracted automatically from the excluded list, so excluding `10.0.0.0/8` does not cut users off a company subnet like `10.30.0.0/24`. If a user's own LAN uses the exact same subnet as a company site, the device's on-link route wins.
-- **DNS stays in the tunnel:** Name lookups still use the Edge resolver, and the desktop kill switch continues to block plain DNS (TCP/UDP port 53) to excluded networks. Access local devices by IP address, mDNS/link-local where supported by the OS, or an internal DNS record if applicable.
+- **DNS stays in the tunnel:** Name lookups still use the Edge resolver, and the desktop kill switch continues to block plain DNS (TCP/UDP port 53) to excluded networks. Names that only the local router knows (such as `printer.lan` or `nas.home`) and mDNS names (`.local`) do not resolve while connected, because multicast DNS is not in the excluded networks either: reach local devices by IP address, or ask the admin for an internal DNS record.
 - **Live policy updates:** Desktop daemons apply changes in place within milliseconds; Android briefly reconnects the tunnel to install the updated routes.
 
 ## Check that it works
@@ -82,7 +82,7 @@ If your organisation forbids any local network access while connected (the pre-A
 ## If something goes wrong
 
 - **Local devices are still unreachable:** Check that **Enforce full tunnel** is off on the **Policy** page, that the device's LAN subnet is covered by `excludedNetworks` (or the default list), and that the client is updated to a release supporting ADR-0054.
-- **Cannot reach a printer by hostname:** DNS still goes through the tunnel resolver; connect using the printer's local IP address instead of a router-only DNS name.
+- **Cannot reach a printer by hostname:** DNS still goes through the tunnel resolver, and `.local` (mDNS) names do not resolve on Windows and Linux while connected; connect using the printer's local IP address (for example `\\192.168.1.20\scans` instead of `\\nas.lan\scans`).
 - **Policy save fails with a CIDR error:** Entries must be canonical CIDRs (for example `10.1.0.0/16`, not `10.1.2.3/16`), at least `/8` for IPv4 or `/7` for IPv6, not IPv4-mapped IPv6, and not inside `100.64.0.0/10` or `fd7a:5a5e::/32`.
 - **A company site becomes unreachable from one user's home network:** The user's home LAN likely uses the exact same subnet as the routed site. Use [site address mapping](connect-sites-with-the-same-subnet.md) to avoid overlapping common home subnets such as `192.168.1.0/24`.
 

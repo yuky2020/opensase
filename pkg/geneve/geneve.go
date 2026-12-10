@@ -91,8 +91,8 @@ func Parse(b []byte) (Header, []byte, error) {
 			return Header{}, nil, ErrOptionsOverrun
 		}
 		class := binary.BigEndian.Uint16(optArea[off : off+2])
-		typ := optArea[off+2]
-		optDataLen := int(optArea[off+3]&0x1F) * 4
+		typ := optArea[off+2]                      //nolint:gosec // G602: length checked above
+		optDataLen := int(optArea[off+3]&0x1F) * 4 //nolint:gosec // G602: length checked above
 		if len(optArea)-off < 4+optDataLen {
 			return Header{}, nil, ErrOptionDataOverrun
 		}

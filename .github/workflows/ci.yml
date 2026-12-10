@@ -164,7 +164,7 @@ jobs:
           curl -fsSLo wintun.zip https://www.wintun.net/builds/wintun-0.14.1.zip
           sha256sum wintun.zip
           echo "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51  wintun.zip" | sha256sum -c -
-          powershell -NoProfile -Command "Expand-Archive -Path wintun.zip -DestinationPath . -Force" # unzip is not on the windows runner image
+          unzip -q wintun.zip
 
       - name: Build MSI
         shell: bash
@@ -294,7 +294,7 @@ jobs:
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: latest
+          version: v2.16.0 # pinned: a new release can fail on code that has not changed
 
   android:
     name: Mobile (Flutter + Go core)

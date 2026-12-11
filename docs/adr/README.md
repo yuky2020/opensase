@@ -54,3 +54,4 @@ Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-
 | 0052 | Two uplinks on the Branch Connector | **Accepted** (2026-12-08) | `-wan` priority list; route table per uplink for the connector's own traffic; TCP health check per uplink with hysteresis; WireGuard roaming keeps flows |
 | 0053 | Reach hosts in a site | **Accepted** (2026-12-08) | `MeshSelector.Sites`; `MeshGrant.Site`; Edge mesh path for routed destinations; connector accepts tunnel flows to routed subnets |
 | 0054 | Local networks outside the tunnel | **Accepted** (2026-12-09) | `excludedNetworks` and `enforceFullTunnel`; snapshot `tunnelNetworks`; kill switch permits local networks; Android routes from the core |
+| 0056 | Local names while connected | Proposed (2026-12-12) | `localDomains` resolve through the LAN resolver (NRPT / resolved routing domains, port 53 only for the OS resolver); optional mDNS; Android unsupported |

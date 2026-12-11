@@ -49,6 +49,10 @@ First release candidate for 1.1. 1.1.0 is published once this candidate passes t
 - The kill switch no longer blocks private and link-local networks unless the tenant enforces a full tunnel.
 - IPS `detect` is the default when a tenant sets no mode; set `off` to disable (ADR-0046).
 
+### Security
+
+- `golang.org/x/net` 0.64.0 (GO-2026-7051: excessive CPU in IDNA processing, reachable from the client's HTTP transport) and `golang.org/x/crypto` 0.60.0.
+
 ### Fixed
 
 - Branch Connector documentation claimed hosts in routed sites were reachable from users and other sites; it now documents that routed sites require a mesh rule selecting the site and that NAT sites stay unreachable (ADR-0053).

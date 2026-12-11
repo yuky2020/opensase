@@ -261,6 +261,7 @@ nav:
       - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
       - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
       - "0054 Local networks outside the tunnel": adr/0054-local-networks-outside-the-tunnel.md
+      - "0056 Local names while connected": adr/0056-local-names-while-connected.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

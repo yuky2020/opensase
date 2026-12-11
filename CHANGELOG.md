@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0-rc.1] - 2026-12-12
+
+First release candidate for 1.1. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges and the clients to the same release: clients older than 1.1 ignore the local network settings and keep blocking the LAN while connected.
+
 ### Added
 
 - Local networks outside the tunnel (ADR-0054): connected devices reach their own network by default; `excludedNetworks` and `enforceFullTunnel` in the tenant policy, editable in the portal.
@@ -220,7 +224,9 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...HEAD
+[1.1.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.1.0-rc.1
+[1.0.3]: https://github.com/yuky2020/opensase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/yuky2020/opensase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/yuky2020/opensase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...v1.0.0

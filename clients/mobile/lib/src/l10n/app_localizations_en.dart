@@ -168,6 +168,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeEdge => 'Edge';
 
   @override
+  String get homeTransport => 'Transport';
+
+  @override
+  String get homeTransportUdp => 'UDP';
+
+  @override
+  String get homeTransportTcp => 'TCP 443';
+
+  @override
   String get homeSnapshotVersion => 'Policy version';
 
   @override
@@ -511,6 +520,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsConnectOnBootDesc => 'Used only when always-on VPN is off';
+
+  @override
+  String get settingsTransportTcp => 'Always use TCP 443';
+
+  @override
+  String get settingsTransportTcpDesc =>
+      'For networks that block VPN traffic. Slower; by default the app switches to TCP 443 only when UDP is blocked.';
 
   @override
   String get settingsPolicy => 'Policy';

@@ -8,6 +8,10 @@ Run the OpenSASE Control Plane and Edge with Docker Compose, including PKI setup
 - Install Docker with Docker Compose on a Linux host that has `/dev/net/tun`.
 - Decide the DNS names or IP addresses that clients use to reach the Control Plane (`<control-host>`) and the Edge (`<edge-host>`).
 - Open TCP port `9443` on the Control Plane host, and TCP `8443`, TCP `8444`, and UDP `51820` on the Edge host.
+  For clients on networks that allow only TCP 443 (hotels, guest Wi-Fi), publish the Control
+  Plane and the Edge session port on 443 instead, for example `443:9443` and `443:8443`, and use
+  `https://<edge-host>` as the session URL: the client then falls back to WireGuard over TLS on
+  that port when UDP is blocked (ADR-0056).
 
 ## Steps
 

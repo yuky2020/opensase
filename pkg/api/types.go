@@ -891,6 +891,12 @@ const (
 	BrokerMaxDatagram  = 8192                // largest UDP payload carried by POST /v1/dial-udp (ADR-0049)
 )
 
+// WGOverTLSALPN is the ALPN protocol on the Edge session port (normally TCP 443) whose
+// connections carry WireGuard packets, each prefixed with a 2-byte big-endian length. Clients
+// use it when UDP to the Edge is blocked (ADR-0056). Same TLS as session setup: pqsession.Harden,
+// mTLS device certificate.
+const WGOverTLSALPN = "opensase-wg/1"
+
 // ConnectorEnrollRequest is the body of POST /v1/connector/enroll.
 type ConnectorEnrollRequest struct {
 	ProvisioningKey string `json:"provisioningKey"`

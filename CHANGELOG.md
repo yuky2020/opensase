@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- TCP 443 fallback (ADR-0056): when UDP to the Edge is blocked, the client carries WireGuard
+  over post-quantum TLS on the Edge session port (ALPN `opensase-wg/1`) and returns to UDP
+  when it works again. "Always use TCP 443" in the app settings, `-transport` in the Linux
+  client, `GET/POST /v1/transport` in the desktop daemon, `"transport"` in `Status()`.
+  Publish the Edge session port and the Control Plane on 443 to use it.
+
 ## [1.1.0-rc.1] - 2026-12-12
 
 First release candidate for 1.1. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges and the clients to the same release: clients older than 1.1 ignore the local network settings and keep blocking the LAN while connected.

@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -76,14 +76,17 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegates.
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
   /// of delegates is preferred or required.
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates = <LocalizationsDelegate<dynamic>>[
     delegate,
-    ...GlobalMaterialLocalizations.delegates,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
   ];
 
   /// A list of this localizations delegate's supported locales.
@@ -394,6 +397,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Edge'**
   String get homeEdge;
+
+  /// No description provided for @homeTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport'**
+  String get homeTransport;
+
+  /// No description provided for @homeTransportUdp.
+  ///
+  /// In en, this message translates to:
+  /// **'UDP'**
+  String get homeTransportUdp;
+
+  /// No description provided for @homeTransportTcp.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP 443'**
+  String get homeTransportTcp;
 
   /// No description provided for @homeSnapshotVersion.
   ///
@@ -1042,6 +1063,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Used only when always-on VPN is off'**
   String get settingsConnectOnBootDesc;
+
+  /// No description provided for @settingsTransportTcp.
+  ///
+  /// In en, this message translates to:
+  /// **'Always use TCP 443'**
+  String get settingsTransportTcp;
+
+  /// No description provided for @settingsTransportTcpDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'For networks that block VPN traffic. Slower; by default the app switches to TCP 443 only when UDP is blocked.'**
+  String get settingsTransportTcpDesc;
 
   /// No description provided for @settingsPolicy.
   ///

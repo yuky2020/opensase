@@ -125,3 +125,11 @@ func (f *fallback) step(now, lastHandshake time.Time, udpRx uint64) transportMod
 	}
 	return f.mode
 }
+
+// awaitingProof reports whether the transport is UDP that has not been shown to work yet.
+// An idle Edge sends nothing over UDP on its own, so the caller should start a WireGuard
+// handshake: its response, over UDP, is the proof. Without it an idle tunnel on a working
+// UDP path would fall back to TCP after udpFirstWait.
+func (f *fallback) awaitingProof() bool {
+	return !f.forced && f.mode == modeUDP && !f.proven
+}

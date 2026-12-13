@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"sync"
 	"testing"
 	"time"
@@ -200,7 +199,5 @@ func TestSetTransport(t *testing.T) {
 	if err != nil || e2.Transport() != TransportTCP {
 		t.Fatalf("reloaded %q, %v", e2.Transport(), err)
 	}
-	if fi, err := os.Stat(e.statePath(transportFile)); err != nil || fi.Mode().Perm()&0o077 != 0 {
-		t.Fatalf("transport file mode %v, %v", fi.Mode(), err)
-	}
+	assertPrivate(t, e.statePath(transportFile))
 }

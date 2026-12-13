@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.zx2c4.com/wireguard/device"
+
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 )
@@ -107,16 +109,19 @@ func (e *Engine) transportLoop(rs *runState) {
 	t := time.NewTicker(transportTick)
 	defer t.Stop()
 	for {
+		prove := false
 		select {
 		case <-rs.ctx.Done():
 			return
 		case <-rs.transportNotify:
+			prove = true
 			now := time.Now()
 			if fc := e.transportTCP.Load(); fc != forced {
 				forced = fc
 				f.setForced(forced, now)
 			} else {
 				f.reset(now)
+				e.log.Debug("network or session changed, trying UDP first", "udp_rx", rs.tb.UDPRx())
 			}
 		case <-t.C:
 		}
@@ -142,5 +147,26 @@ func (e *Engine) transportLoop(rs *runState) {
 			// Tell the Edge the new path at once (an authenticated packet moves its endpoint).
 			rs.dev.SendKeepalivesToPeersWithCurrentKeypair()
 		}
+		// After a reset or leaving "always TCP", an idle Edge would never answer over UDP
+		// and a working UDP path would look blocked: a handshake gets an answer over UDP.
+		if prove && f.awaitingProof() {
+			rs.initiateHandshake()
+		}
+	}
+}
+
+// initiateHandshake starts a WireGuard handshake with the current Edge, over the bind's
+// current transport. WireGuard rate-limits initiations, so a repeat call is harmless.
+func (rs *runState) initiateHandshake() {
+	rs.sessMu.Lock()
+	s := rs.sess
+	rs.sessMu.Unlock()
+	if s == nil || len(s.edgePub) != device.NoisePublicKeySize {
+		return
+	}
+	var pk device.NoisePublicKey
+	copy(pk[:], s.edgePub)
+	if p := rs.dev.LookupPeer(pk); p != nil {
+		_ = p.SendHandshakeInitiation(false)
 	}
 }

@@ -38,6 +38,7 @@ type compiledWeb struct {
 	headers  []compiledWebHeader
 	dlp      []compiledDLP
 	malware  MalwarePolicy
+	readOnly compiledReadOnly
 }
 
 type compiledDLP struct {
@@ -173,6 +174,9 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 		}
 		cw.dlp = append(cw.dlp, cd)
 	}
+	if cw.readOnly, err = compileReadOnly(&w.ReadOnly, w.Inspect, w.Bypass); err != nil {
+		return nil, err
+	}
 	return cw, nil
 }
 
@@ -253,11 +257,11 @@ func (c *Compiled) InspectEnabled() bool { return c.web != nil && c.web.inspect 
 // BlockECH reports whether ECH configurations should be removed from DNS HTTPS/SVCB answers (ADR-0030).
 func (c *Compiled) BlockECH() bool { return c != nil && c.web != nil && c.web.blockECH }
 
-// HasWebRules reports whether requests need to be evaluated at all (any rule, header or DLP
-// rule).
+// HasWebRules reports whether requests need to be evaluated at all (any rule, header, DLP
+// rule, malware scan or read-only host).
 func (c *Compiled) HasWebRules() bool {
 	return c.web != nil && (len(c.web.rules) > 0 || len(c.web.headers) > 0 || len(c.web.dlp) > 0 ||
-		c.web.malware.Uploads || c.web.malware.Downloads)
+		c.web.malware.Uploads || c.web.malware.Downloads || c.web.readOnly.active())
 }
 
 // WebDecide returns the action for one request and the ID of the rule that decided it ("" if

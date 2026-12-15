@@ -71,12 +71,15 @@ if [ -n "${PACKAGER_PRIVKEY:-}" ] && [ -f "$PACKAGER_PRIVKEY" ]; then
         cp "$PACKAGER_PRIVKEY.pub" /etc/apk/keys/
     fi
 else
-    unset PACKAGER_PRIVKEY
     echo "Warning: PACKAGER_PRIVKEY is not set; generating a throwaway signing key." >&2
     echo "Warning: Package must be installed with: apk add --allow-untrusted <file>.apk" >&2
-    abuild-keygen -a -n >/dev/null 2>&1
-    # Trust the throwaway key so abuild can index the repository (abuild-keygen -i needs doas).
-    cp "$HOME"/.abuild/*.rsa.pub /etc/apk/keys/
+    # Generate the key here: abuild-keygen's output directory differs between Alpine releases.
+    PACKAGER_PRIVKEY="$BUILD_DIR/opensase-throwaway.rsa"
+    openssl genrsa -out "$PACKAGER_PRIVKEY" 4096 2>/dev/null
+    openssl rsa -in "$PACKAGER_PRIVKEY" -pubout -out "$PACKAGER_PRIVKEY.pub" 2>/dev/null
+    export PACKAGER_PRIVKEY
+    # Trust the throwaway key so abuild can index the repository.
+    cp "$PACKAGER_PRIVKEY.pub" /etc/apk/keys/
 fi
 
 (

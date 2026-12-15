@@ -155,7 +155,7 @@ func TestBuildKnown(t *testing.T) {
 		mustCategory(t, "adult", "black", "porn.example"),
 		mustCategory(t, "bank", "white", "bank.example"),
 	)
-	known := BuildKnown(db, []string{"popular.example"}, []string{"Infra.Example"})
+	known := BuildKnown(db, HashDomains([]string{"popular.example"}), HashDomains([]string{"Infra.Example", "not a name"}))
 	if known.Name != "unknown" || known.Type != TypeKnown {
 		t.Fatalf("BuildKnown = %s/%s", known.Name, known.Type)
 	}
@@ -205,5 +205,23 @@ func TestInfraDomains(t *testing.T) {
 		if normalizeEntry(n) != n {
 			t.Errorf("infra entry %q is not normalized", n)
 		}
+	}
+}
+
+func TestNewCategoryFromHashes(t *testing.T) {
+	c, err := NewCategoryFromHashes("newly-registered", "Newly registered", "black",
+		HashDomains([]string{"b.example", "a.example"}), HashDomains([]string{"a.example"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Len() != 2 {
+		t.Fatalf("Len = %d", c.Len())
+	}
+	db := (*DB)(nil).With(c)
+	if _, ok := db.Lookup("www.a.example", []string{"newly-registered"}); !ok {
+		t.Error("subdomain not matched")
+	}
+	if _, err := NewCategoryFromHashes("Bad Name", "", "black"); err == nil {
+		t.Error("bad name accepted")
 	}
 }

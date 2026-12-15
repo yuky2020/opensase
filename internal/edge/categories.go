@@ -57,18 +57,27 @@ func (e *Edge) categoryURL(c *policy.Compiled, host, path, query string) (string
 	return cs.db.LookupURL(host, path, query, want)
 }
 
-// readOnlyHost reports whether name is browsed read-only (ADR-0057) and the rule that makes it
-// so: "readonly:domain:<pattern>" or "readonly:cat:<category>". ReadOnly.Except wins; DNS
-// AllowDomains do not exempt a host (they lift blocks, not read-only mode).
+// readOnlyHost reports whether name is read-only at host level (ADR-0057) and the rule that
+// makes it so: a readonly URL rule for the host ("readonly:url:<id>", whatever its paths), or
+// a read-only category ("readonly:cat:<category>") unless a URL rule for the whole host decides
+// first. DNS AllowDomains do not exempt a host (they lift blocks, not read-only mode).
 func (e *Edge) readOnlyHost(c *policy.Compiled, name string) (string, bool) {
-	if name == "" || c.ReadOnlyExcept(name) {
+	if name == "" {
 		return "", false
 	}
-	if p, ok := c.ReadOnlyDomain(name); ok {
-		return "readonly:domain:" + p, true
+	if id, ok := c.ReadOnlyRule(name); ok {
+		return "readonly:url:" + id, true
 	}
+	if _, _, ok := c.HostRule(name); ok {
+		return "", false
+	}
+	return e.readOnlyCategory(c, name)
+}
+
+// readOnlyCategory reports the first read-only category of the policy that name is in.
+func (e *Edge) readOnlyCategory(c *policy.Compiled, name string) (string, bool) {
 	want := c.ReadOnlyCategories()
-	if len(want) == 0 {
+	if name == "" || len(want) == 0 {
 		return "", false
 	}
 	cs := e.cats.Load()

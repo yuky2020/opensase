@@ -323,7 +323,7 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 			name = e.snoop.lookup(d.id, dst.Addr())
 		}
 		if _, ro := e.readOnlyHost(cp, name); ro {
-			if !cp.ReadOnlyFailOpen() {
+			if !cp.FailOpenUninspected() {
 				w.block(ruleReadOnlyUninspected, "")
 				resetClose(c)
 				return
@@ -445,7 +445,6 @@ type webFlow struct {
 	dst    netip.AddrPort
 	host   string // SNI (or first Host header for plain HTTP), lowercase
 	scheme string
-	ro     string // read-only rule for host (ADR-0057), "" when the host is not read-only
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -484,7 +483,6 @@ func (w *webFlow) intercept(ctx context.Context, c net.Conn) {
 
 // serveHTTP proxies the HTTP/1.1 requests on c.
 func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
-	w.ro, _ = w.e.readOnlyHost(w.c, w.host)
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.dst.String())
@@ -566,7 +564,8 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		blockPage(rw, http.StatusMisdirectedRequest, reqHost, "this connection is for another host")
 		return
 	}
-	if act, rule := w.c.WebDecide(w.host, r.Method, r.URL.Path); act == policy.ActionBlock {
+	act, rule := w.c.WebDecide(w.host, r.Method, r.URL.Path)
+	if act == policy.ActionBlock {
 		w.block("url:"+rule, r.URL.Path)
 		blockPage(rw, http.StatusForbidden, w.host, "blocked by your organisation's web policy (rule "+rule+")")
 		return
@@ -579,9 +578,9 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 	}
 	// Read-only browsing (ADR-0057): nothing but reads leaves the device. Any body counts,
 	// whatever the method, and so does an upgrade (WebSocket carries data once open).
-	if w.ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
-		w.block(w.ro, r.URL.Path)
-		readOnlyPage(rw, w.host, w.ro)
+	if ro := w.readOnly(act, rule); ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
+		w.block(ro, r.URL.Path)
+		readOnlyPage(rw, w.host, ro)
 		return
 	}
 	checks, av := w.c.DLPChecks(w.host), w.c.Malware().Uploads
@@ -678,12 +677,12 @@ func fileDownload(resp *http.Response) bool {
 // scanDownload scans a file download and replaces the response with a block page when it
 // must not reach the device.
 func (w *webFlow) scanDownload(resp *http.Response) error {
-	if w.ro != "" && readOnlyDownload(resp) {
+	if ro := w.readOnlyFor(resp.Request); ro != "" && readOnlyDownload(resp) {
 		w.block(ruleReadOnlyDownload, resp.Request.URL.Path)
 		_ = resp.Body.Close()
 		var page bytes.Buffer
 		rec := &bufferWriter{h: http.Header{}, b: &page}
-		readOnlyPage(rec, w.host, w.ro)
+		readOnlyPage(rec, w.host, ro)
 		replaceResponse(resp, rec.h, &page)
 		return nil
 	}
@@ -758,6 +757,28 @@ func replaceResponse(resp *http.Response, h http.Header, page *bytes.Buffer) {
 	resp.Header.Set("Content-Length", fmt.Sprint(page.Len()))
 	resp.Body = io.NopCloser(page)
 	resp.TransferEncoding = nil
+}
+
+// readOnly returns the read-only rule for a request that the URL rules decided with act and
+// rule (ADR-0057): a readonly rule; no rule: the host's read-only category; "" otherwise. URL
+// rules win over categories.
+func (w *webFlow) readOnly(act policy.Action, rule string) string {
+	switch {
+	case act == policy.ActionReadOnly:
+		return "readonly:url:" + rule
+	case rule != "":
+		return ""
+	}
+	cat, _ := w.e.readOnlyCategory(w.c, w.host)
+	return cat
+}
+
+// readOnlyFor is readOnly for request r.
+func (w *webFlow) readOnlyFor(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	return w.readOnly(w.c.WebDecide(w.host, r.Method, r.URL.Path))
 }
 
 // readOnlyDownload reports whether resp, on a read-only host (ADR-0057), is a file reaching the

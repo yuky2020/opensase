@@ -174,7 +174,7 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 // inspect (ADR-0057): a block, or with FailOpen a logged allow (block false).
 func readOnlyUninspected(c *policy.Compiled) (policy.Decision, bool) {
 	d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
-	if c.ReadOnlyFailOpen() {
+	if c.FailOpenUninspected() {
 		d.Action = policy.ActionAllow
 		return d, false
 	}

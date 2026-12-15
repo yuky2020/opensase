@@ -797,7 +797,11 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 		err = s.validateCategories("categories", tp.Categories)
 	}
 	if err == nil {
-		err = s.validateCategories("web.readOnly.categories", tp.Web.ReadOnly.Categories)
+		names := make([]string, len(tp.Web.CategoryRules))
+		for i, r := range tp.Web.CategoryRules {
+			names[i] = r.Category
+		}
+		err = s.validateCategories("web.categoryRules", names)
 	}
 	if err == nil {
 		err = validateLists(tp)

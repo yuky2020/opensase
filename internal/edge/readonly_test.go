@@ -1,7 +1,10 @@
 package edge
 
 import (
+	"archive/tar"
 	"bufio"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/tls"
 	"io"
@@ -13,16 +16,17 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuky2020/opensase/pkg/categories"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
-// readOnlyFixture is a fixture whose device d1 has the given read-only policy (inspection on)
+// readOnlyFixture is a fixture whose device d1 has web policy web
 // and the test category list loaded.
-func readOnlyFixture(t *testing.T, ro policy.ReadOnlyPolicy, blocked ...string) (*fixture, *policy.Compiled) {
+func readOnlyFixture(t *testing.T, web policy.WebPolicy, blocked ...string) (*fixture, *policy.Compiled) {
 	t.Helper()
 	fx := newFixture(t)
-	fx.web = policy.WebPolicy{Inspect: true, ReadOnly: ro}
+	fx.web = web
 	fx.cats = blocked
 	fx.setPeer("d1", 1)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
@@ -38,19 +42,22 @@ func readOnlyFixture(t *testing.T, ro policy.ReadOnlyPolicy, blocked ...string) 
 }
 
 func TestReadOnlyHost(t *testing.T) {
-	fx, c := readOnlyFixture(t, policy.ReadOnlyPolicy{
-		Domains:    []string{"*.news.example"},
-		Categories: []string{"gambling"},
-		Except:     []string{"lucky.example"},
+	fx, c := readOnlyFixture(t, policy.WebPolicy{Inspect: true,
+		Rules: []policy.WebRule{
+			{ID: "lucky-ok", Domains: []string{"lucky.example"}, Action: policy.ActionAllow},
+			{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly},
+			{ID: "casino-cart", Domains: []string{"casino.example"}, PathPrefixes: []string{"/cart"}, Action: policy.ActionAllow},
+		},
+		CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}},
 	})
 	for _, tc := range []struct {
 		host, rule string
 		ok         bool
 	}{
-		{"a.news.example", "readonly:domain:*.news.example", true},
+		{"a.news.example", "readonly:url:news", true},
 		{"casino.example", "readonly:cat:gambling", true},
 		{"www.casino.example", "readonly:cat:gambling", true},
-		{"lucky.example", "", false}, // Except wins over the category
+		{"lucky.example", "", false}, // a URL rule for the whole host wins over the category
 		{"adult.example", "", false}, // a category the policy does not name
 		{"example.com", "", false},
 		{"", "", false},
@@ -65,7 +72,7 @@ func TestReadOnlyHost(t *testing.T) {
 // TestReadOnlyHostBeforeList: a category-only policy matches nothing until the list arrives.
 func TestReadOnlyHostBeforeList(t *testing.T) {
 	fx := newFixture(t)
-	fx.web = policy.WebPolicy{Inspect: true, ReadOnly: policy.ReadOnlyPolicy{Categories: []string{"gambling"}}}
+	fx.web = policy.WebPolicy{Inspect: true, CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}}}
 	fx.setPeer("d1", 1)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
@@ -76,16 +83,19 @@ func TestReadOnlyHostBeforeList(t *testing.T) {
 }
 
 func TestWantedCategoriesReadOnly(t *testing.T) {
-	fx, _ := readOnlyFixture(t, policy.ReadOnlyPolicy{Categories: []string{"gambling"}}, "adult")
+	fx, _ := readOnlyFixture(t, policy.WebPolicy{Inspect: true, CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}}}, "adult")
 	if got := fx.e.wantedCategories(); !slices.Equal(got, []string{"adult", "gambling"}) {
 		t.Fatalf("wanted %v", got)
 	}
 }
 
 var readOnlyWeb = policy.WebPolicy{
-	Inspect:  true,
-	Rules:    []policy.WebRule{{ID: "ok-all", Domains: []string{"example.com"}, PathPrefixes: []string{"/ok"}, Action: policy.ActionAllow}, {ID: "no-admin", Domains: []string{"example.com"}, PathPrefixes: []string{"/admin"}, Action: policy.ActionBlock}},
-	ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"example.com"}},
+	Inspect: true,
+	Rules: []policy.WebRule{
+		{ID: "ok-all", Domains: []string{"example.com"}, PathPrefixes: []string{"/ok"}, Action: policy.ActionAllow},
+		{ID: "no-admin", Domains: []string{"example.com"}, PathPrefixes: []string{"/admin"}, Action: policy.ActionBlock},
+		{ID: "ro", Domains: []string{"example.com"}, Action: policy.ActionReadOnly},
+	},
 }
 
 // TestInspectionReadOnly checks read-only browsing (ADR-0057) on HTTP/1.1 and HTTP/2: only
@@ -128,15 +138,15 @@ func TestInspectionReadOnly(t *testing.T) {
 			{"GET", "/", "", 200, ""},
 			{"HEAD", "/", "", 200, ""},
 			{"OPTIONS", "/", "", 200, ""},
-			{"GET", "/page", "", 200, ""}, // text/html is a page, not a download
-			{"GET", "/ok/x", "", 200, ""}, // an allow rule does not lift read-only, but GET is fine
-			{"POST", "/ok/x", "a=1", 403, "readonly:domain:example.com"},
-			{"POST", "/", "user=a&pass=b", 403, "readonly:domain:example.com"},
-			{"PUT", "/", "x", 403, "readonly:domain:example.com"},
-			{"PATCH", "/", "x", 403, "readonly:domain:example.com"},
-			{"DELETE", "/", "", 403, "readonly:domain:example.com"},
-			{"PROPFIND", "/", "", 403, "readonly:domain:example.com"},
-			{"GET", "/", "smuggled", 403, "readonly:domain:example.com"},
+			{"GET", "/page", "", 200, ""},     // text/html is a page, not a download
+			{"GET", "/ok/x", "", 200, ""},     // an allow rule does not lift read-only, but GET is fine
+			{"POST", "/ok/x", "a=1", 200, ""}, // an earlier allow rule wins: URL rules decide in order
+			{"POST", "/", "user=a&pass=b", 403, "readonly:url:ro"},
+			{"PUT", "/", "x", 403, "readonly:url:ro"},
+			{"PATCH", "/", "x", 403, "readonly:url:ro"},
+			{"DELETE", "/", "", 403, "readonly:url:ro"},
+			{"PROPFIND", "/", "", 403, "readonly:url:ro"},
+			{"GET", "/", "smuggled", 403, "readonly:url:ro"},
 			{"GET", "/dl/attachment", "", 403, "readonly:download"},
 			{"GET", "/dl/clean", "", 403, "readonly:download"},
 			{"GET", "/dl/range", "", 403, "readonly:download"},
@@ -183,7 +193,7 @@ func TestInspectionReadOnlyRaw(t *testing.T) {
 	z.e.flows.mu.Lock()
 	n := 0
 	for _, r := range z.e.flows.recs {
-		if r.Decision.RuleID == "readonly:domain:example.com" {
+		if r.Decision.RuleID == "readonly:url:ro" {
 			n++
 		}
 	}
@@ -196,7 +206,7 @@ func TestInspectionReadOnlyRaw(t *testing.T) {
 // TestInspectionNotReadOnly: hosts outside the read-only policy behave as before.
 func TestInspectionNotReadOnly(t *testing.T) {
 	web := readOnlyWeb
-	web.ReadOnly = policy.ReadOnlyPolicy{Domains: []string{"other.example"}}
+	web.Rules = []policy.WebRule{{ID: "ro", Domains: []string{"other.example"}, Action: policy.ActionReadOnly}}
 	z := newInspectFixtureH2(t, web, false)
 	c := tls.Client(z.dial(), &tls.Config{ServerName: "example.com", RootCAs: z.root, MinVersion: tls.VersionTLS12})
 	if code, _ := get(t, c, "DELETE", "example.com", "/"); code != 200 {
@@ -213,7 +223,8 @@ func TestHostDecisionReadOnly(t *testing.T) {
 	for _, failOpen := range []bool{false, true} {
 		fx := newFixture(t)
 		fx.web = policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
-			ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.example"}, Categories: []string{"gambling"}, FailOpen: failOpen}}
+			Rules:         []policy.WebRule{{ID: "ro", Domains: []string{"*.example"}, Action: policy.ActionReadOnly}},
+			CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
 		fx.cats = []string{"adult"}
 		fx.setPeer("d1", 1)
 		if err := fx.e.syncPeers(context.Background()); err != nil {
@@ -268,7 +279,7 @@ func TestHostDecisionReadOnly(t *testing.T) {
 func TestInspectionReadOnlyBypassed(t *testing.T) {
 	for _, failOpen := range []bool{false, true} {
 		web := policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
-			ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.example"}, FailOpen: failOpen}}
+			Rules: []policy.WebRule{{ID: "ro", Domains: []string{"*.example"}, Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
 		z := newInspectFixtureH2(t, web, false)
 		c := tls.Client(z.dial(), &tls.Config{ServerName: "www.bank.example", InsecureSkipVerify: true}) //nolint:gosec // upstream test cert; only reachability matters
 		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
@@ -299,7 +310,7 @@ func TestInspectionReadOnlyBypassed(t *testing.T) {
 func TestFilterReadOnlyUninspected(t *testing.T) {
 	for _, failOpen := range []bool{false, true} {
 		fx := newFixture(t)
-		fx.web = policy.WebPolicy{Inspect: true, ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.news.example"}, FailOpen: failOpen}}
+		fx.web = policy.WebPolicy{Inspect: true, Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
 		fx.setPeer("d1", 1)
 		if err := fx.e.syncPeers(context.Background()); err != nil {
 			t.Fatal(err)
@@ -409,4 +420,48 @@ func TestReadOnlyDownload(t *testing.T) {
 			t.Errorf("%s: readOnlyDownload = %v, want %v", tc.name, got, tc.want)
 		}
 	}
+}
+
+// TestInspectionReadOnlyCategory: a read-only category applies to requests no URL rule
+// matches; a URL rule (here an allow for one path) wins over the category.
+func TestInspectionReadOnlyCategory(t *testing.T) {
+	web := policy.WebPolicy{Inspect: true,
+		Rules:         []policy.WebRule{{ID: "cart-ok", Domains: []string{"example.com"}, PathPrefixes: []string{"/cart"}, Action: policy.ActionAllow}},
+		CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}}}
+	z := newInspectFixtureH2(t, web, false)
+	z.cp.mu.Lock()
+	z.cp.categories = testCategoriesWith(t, map[string]string{"blacklists/gambling/domains": "example.com\n"})
+	z.cp.mu.Unlock()
+	if err := z.e.syncCategories(context.Background(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c := tls.Client(z.dial(), &tls.Config{ServerName: "example.com", RootCAs: z.root, MinVersion: tls.VersionTLS12})
+	if code, _ := get(t, c, "GET", "example.com", "/"); code != 200 {
+		t.Fatalf("GET: %d", code)
+	}
+	if code, _ := get(t, c, "DELETE", "example.com", "/"); code != http.StatusForbidden || !z.hasRecord("readonly:cat:gambling") {
+		t.Fatalf("DELETE on a read-only category: %d", code)
+	}
+	if code, _ := get(t, c, "DELETE", "example.com", "/cart/1"); code != 200 {
+		t.Fatalf("DELETE under an allow rule: %d", code)
+	}
+}
+
+// testCategoriesWith is testCategories with the given UT1 files.
+func testCategoriesWith(t *testing.T, files map[string]string) *categories.DB {
+	t.Helper()
+	var b bytes.Buffer
+	gz := gzip.NewWriter(&b)
+	tw := tar.NewWriter(gz)
+	for name, body := range files {
+		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(body)), Typeflag: tar.TypeReg})
+		_, _ = tw.Write([]byte(body))
+	}
+	_ = tw.Close()
+	_ = gz.Close()
+	db, err := categories.ParseUT1(&b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return db
 }

@@ -178,16 +178,17 @@ func TestReadOnlyCategories(t *testing.T) {
 		t.Fatal(err)
 	}
 	tp := examplePolicy()
-	tp.Web = policy.WebPolicy{Inspect: true, ReadOnly: policy.ReadOnlyPolicy{Categories: []string{"gambling"}, Domains: []string{"*.news.example"}}}
+	tp.Web = policy.WebPolicy{Inspect: true, CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}},
+		Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}}
 	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 204)
 	for _, bad := range [][]string{{"nope"}, {"liste_blanche"}, {"Bad Name"}} {
-		tp.Web.ReadOnly.Categories = bad
-		if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.readOnly.categories[0]") {
+		tp.Web.CategoryRules = []policy.CategoryRule{{Category: bad[0], Action: policy.ActionReadOnly}}
+		if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.categoryRules[0]") {
 			t.Errorf("%v: %s", bad, b)
 		}
 	}
-	tp.Web = policy.WebPolicy{ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.news.example"}}}
-	if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.readOnly") {
+	tp.Web = policy.WebPolicy{Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}}
+	if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.rules[0].action") {
 		t.Errorf("read-only without inspection: %s", b)
 	}
 }

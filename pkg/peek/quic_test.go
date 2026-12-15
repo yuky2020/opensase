@@ -85,7 +85,7 @@ func TestQUICPeek(t *testing.T) {
 		}},
 		{"coalesced packets in one datagram", func() []step {
 			a := peektest.SealInitial(t, quicV1, dcid, 0, peektest.CryptoFrame(0, ch[:half]), false)
-			b := peektest.SealInitial(t, quicV1, dcid, 1, peektest.CryptoFrame(half, ch[half:]), false)
+			b := peektest.SealInitial(t, quicV1, dcid, 1, peektest.CryptoFrame(half, ch[half:]), true) // the datagram is padded
 			return []step{{append(a, b...), Found, "video.example.com"}}
 		}},
 		{"ack frame in a later Initial", func() []step {
@@ -137,6 +137,23 @@ func TestQUICPeek(t *testing.T) {
 		{"empty", func() []step { return []step{{nil, NotApplicable, ""}} }},
 		{"crypto data beyond the limit", func() []step {
 			return []step{{peektest.SealInitial(t, quicV1, dcid, 0, peektest.CryptoFrame(maxQUICCrypto, []byte{1}), true), NotApplicable, ""}}
+		}},
+		{"Initial in a datagram under 1200 bytes", func() []step {
+			return []step{{peektest.SealInitial(t, quicV1, dcid, 0, peektest.CryptoFrame(0, ch[:200]), false), NotApplicable, ""}}
+		}},
+		{"crypto offset far past the data received", func() []step {
+			return []step{{peektest.SealInitial(t, quicV1, dcid, 0, peektest.CryptoFrame(4000, []byte{1}), true), NotApplicable, ""}}
+		}},
+		{"ClientHello that never completes", func() []step {
+			hs := append([]byte{0xe0, 0, 0, 0, 1, 8}, dcid...)
+			hs = append(hs, 0, 0x44, 0x00)
+			hs = append(hs, bytes.Repeat([]byte{0x55}, 0x400)...)
+			return []step{
+				{peektest.SealInitial(t, quicV1, dcid, 0, peektest.CryptoFrame(100, []byte("tail")), true), NeedMore, ""},
+				{hs, NeedMore, ""},
+				{hs, NeedMore, ""},
+				{hs, NotApplicable, ""},
+			}
 		}},
 		{"stream frame in an Initial", func() []step {
 			return []step{{peektest.SealInitial(t, quicV1, dcid, 0, []byte{0x08, 0x00, 0x01, 'x'}, true), NotApplicable, ""}}

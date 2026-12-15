@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"slices"
 	"strings"
+	"sync"
 
 	"golang.org/x/net/publicsuffix"
 )
@@ -47,6 +48,34 @@ func InfraDomains() []string {
 	}
 	return out
 }
+
+// knownHashes is the part of hs (the hashes of host and its parents, host first) that the
+// known set is matched on: host up to its registrable domain. A known public suffix
+// (blogspot.com, github.io) must not make every site under it known.
+func knownHashes(host string, hs []uint64) []uint64 {
+	host = strings.TrimSuffix(strings.ToLower(host), ".")
+	if ps, icann := publicsuffix.PublicSuffix(host); !icann && infraSet()[ps] {
+		// A private suffix in the infrastructure list (googleapis.com, akamai.net): its
+		// subdomains are infrastructure too.
+		return hs
+	}
+	reg, err := publicsuffix.EffectiveTLDPlusOne(host)
+	if err != nil { // host is a public suffix itself
+		return hs[:min(1, len(hs))]
+	}
+	keep := strings.Count(host, ".") - strings.Count(reg, ".") + 1
+	return hs[:min(keep, len(hs))]
+}
+
+// infraSet is the infrastructure list as a set; built once from the embedded list, never
+// changed.
+var infraSet = sync.OnceValue(func() map[string]bool {
+	m := map[string]bool{}
+	for _, d := range InfraDomains() {
+		m[d] = true
+	}
+	return m
+})
 
 // knownCandidate reports whether host can be "unknown": a name with a dot, not an address.
 func knownCandidate(host string) bool {

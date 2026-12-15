@@ -21,24 +21,28 @@ func mustCategory(t *testing.T, name, typ string, domains ...string) *Category {
 func TestKnownLookup(t *testing.T) {
 	db := (*DB)(nil).With(
 		mustCategory(t, "adult", "black", "porn.example"),
-		mustCategory(t, "unknown", TypeKnown, "example.com", "shop.example.org"),
+		mustCategory(t, "unknown", TypeKnown, "example.com", "shop.example.org", "blogspot.com", "googleapis.com"),
 	)
 	for _, tc := range []struct {
 		host string
 		want bool // matches "unknown"
 	}{
 		{"example.com", false},
-		{"www.example.com", false},    // parent known
-		{"api.v2.example.com", false}, // grandparent known
-		{"shop.example.org", false},   // exact
-		{"other.example.org", true},   // sibling of a known name
-		{"random-name.test", true},    // nowhere
-		{"RANDOM-NAME.TEST.", true},   // normalized
-		{"porn.example", true},        // only the known set counts, not other categories
-		{"1.2.3.4", false},            // IP literal
-		{"localhost", false},          // no dot
-		{"", false},                   // empty
-		{"[2001:db8::1]", false},      // not a name
+		{"www.example.com", false},        // parent known
+		{"api.v2.example.com", false},     // grandparent known
+		{"shop.example.org", false},       // exact
+		{"other.example.org", true},       // sibling of a known name
+		{"random-name.test", true},        // nowhere
+		{"RANDOM-NAME.TEST.", true},       // normalized
+		{"porn.example", true},            // only the known set counts, not other categories
+		{"1.2.3.4", false},                // IP literal
+		{"localhost", false},              // no dot
+		{"", false},                       // empty
+		{"[2001:db8::1]", false},          // not a name
+		{"blogspot.com", false},           // a known public suffix itself
+		{"evil-login.blogspot.com", true}, // known only above its registrable domain
+		{"www.evil-login.blogspot.com", true},
+		{"fonts.googleapis.com", false}, // a public suffix in the built-in infrastructure list
 	} {
 		got, ok := db.Lookup(tc.host, []string{"unknown"})
 		if ok != tc.want || (ok && got != "unknown") {

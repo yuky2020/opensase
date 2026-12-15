@@ -205,11 +205,13 @@ func (s *Server) handleEdgeCategories(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateCategories checks a tenant's category names against the loaded list, when there is
-// one: unknown names and allow lists ("white") are refused.
-func (s *Server) validateCategories(names []string) error {
+// one: unknown names and allow lists ("white") are refused. field names the list in errors
+// ("categories", "web.readOnly.categories").
+func (s *Server) validateCategories(field string, names []string) error {
 	st := s.categoryState()
+	list := field
 	for i, n := range names {
-		field := fmt.Sprintf("categories[%d]", i)
+		field := fmt.Sprintf("%s[%d]", list, i)
 		if !categories.ValidName(n) {
 			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("invalid category name %q", n)}
 		}
@@ -221,7 +223,7 @@ func (s *Server) validateCategories(names []string) error {
 		case !ok:
 			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("unknown category %q", n)}
 		case c.Type == "white":
-			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is an allow list, not a category to block", n)}
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is an allow list, not a category", n)}
 		}
 	}
 	return nil

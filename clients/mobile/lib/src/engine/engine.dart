@@ -67,6 +67,11 @@ abstract class Engine {
   /// Reconnect after boot (only used when always-on VPN is off).
   Future<void> setConnectOnBoot(bool enabled);
 
+  /// Transport preference (ADR-0056): `auto` (UDP, TCP 443 when UDP is blocked) or `tcp`
+  /// (always TCP 443). Saved by the core.
+  Future<String> transportMode();
+  Future<void> setTransportMode(String mode);
+
   /// Starts a verified self-update on platforms that support it (Windows desktop).
   Future<void> installUpdate();
 

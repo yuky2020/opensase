@@ -102,6 +102,12 @@ class MethodChannelEngine implements Engine {
   Future<void> setConnectOnBoot(bool enabled) => _call<void>('setConnectOnBoot', {'enabled': enabled});
 
   @override
+  Future<String> transportMode() => _call<String>('transport');
+
+  @override
+  Future<void> setTransportMode(String mode) => _call<void>('setTransport', {'mode': mode});
+
+  @override
   Future<void> installUpdate() {
     throw UnsupportedError('installUpdate is not supported on this platform');
   }

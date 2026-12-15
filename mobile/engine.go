@@ -110,9 +110,10 @@ type Engine struct {
 	postureMu sync.RWMutex
 	posture   *api.Posture
 
-	meshBypass atomic.Pointer[meshBypassFunc]
-	localAddrs atomic.Pointer[[]netip.Addr]
-	socketMark atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
+	meshBypass   atomic.Pointer[meshBypassFunc]
+	localAddrs   atomic.Pointer[[]netip.Addr]
+	socketMark   atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
+	transportTCP atomic.Bool   // "always TCP 443" (SetTransport, ADR-0056)
 
 	// enrollHook edits the enrolment request before it is sent (SetEnrollRequestHook).
 	enrollHook atomic.Pointer[func(*api.EnrollRequest)]
@@ -200,6 +201,7 @@ func NewEngine(stateDir string, platform Platform) (*Engine, error) {
 	default:
 		return nil, err
 	}
+	e.loadTransport()
 	return e, nil
 }
 
@@ -385,6 +387,7 @@ func (e *Engine) SetNetworkType(networkType string) {
 	e.network.Store(&nt)
 	if rs := e.running.Load(); rs != nil {
 		rs.fw.SetNetwork(nt)
+		rs.notifyTransport() // a new network: try UDP first again
 	}
 }
 
@@ -572,6 +575,9 @@ type runState struct {
 	meshTUN    *meshTUN
 	meshRouter *swapMeshRouter
 	meshNotify chan struct{}
+
+	tb              *transportBind // UDP or TCP 443 to the Edge (ADR-0056)
+	transportNotify chan struct{}  // network or preference changed
 }
 
 func (rs *runState) notifyMesh() {
@@ -675,6 +681,8 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		sessSince:     now,
 		postureNotify: make(chan struct{}, 1),
 		meshNotify:    make(chan struct{}, 1),
+
+		transportNotify: make(chan struct{}, 1),
 	}
 	rs.dns = dnsfilter.New(dnsfilter.Config{})
 	var dnsServers []netip.Addr
@@ -723,7 +731,13 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	edgeDevTUN := &edgeTUN{fw: rs.fw, router: rs.meshRouter, mesh: rs.meshTUN}
 
 	wgLog := e.log.With("component", "wireguard")
-	rs.dev = device.NewDevice(edgeDevTUN, newProtectedBind(e.protect, wgLog), &device.Logger{
+	rs.tb = newTransportBind(newProtectedBind(e.protect, wgLog), func(ctx context.Context) (net.Conn, error) {
+		return e.dialTunnel(ctx, rs)
+	}, wgLog)
+	if e.transportTCP.Load() {
+		rs.tb.SetMode(modeTCP)
+	}
+	rs.dev = device.NewDevice(edgeDevTUN, rs.tb, &device.Logger{
 		Verbosef: device.DiscardLogf,
 		Errorf:   func(format string, args ...any) { wgLog.Warn(fmt.Sprintf(format, args...)) },
 	})
@@ -744,7 +758,8 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	e.lastFW.Store(rs.fw)
 	e.lastDNS.Store(rs.dns)
 
-	rs.wg.Add(9)
+	rs.wg.Add(10)
+	go e.transportLoop(rs)
 	go e.edgesLoop(rs)
 	go e.snapshotLoop(rs)
 	go e.flowLoop(rs)
@@ -993,6 +1008,7 @@ type statusJSON struct {
 	TxBytes         uint64            `json:"txBytes"`
 	RxBytes         uint64            `json:"rxBytes"`
 	MeshDirectPeers int               `json:"meshDirectPeers,omitempty"`
+	Transport       string            `json:"transport,omitempty"` // "udp" or "tcp" while running (ADR-0056)
 	Update          *api.ClientUpdate `json:"update,omitempty"`
 }
 
@@ -1029,6 +1045,7 @@ func (e *Engine) Status() string {
 		}
 		rs.sessMu.Unlock()
 		st.LastHandshake, st.TxBytes, st.RxBytes = peerStats(rs.dev)
+		st.Transport = rs.tb.Mode().String()
 		if rs.meshRouter != nil {
 			st.MeshDirectPeers = rs.meshRouter.directPeers()
 		}

@@ -33,6 +33,10 @@ interface CoreEngine {
     /** Step-up re-authentication (ADR-0048): POST /v1/device/reauth; returns URL to open. */
     fun startReauth(returnTo: String): String
 
+    /** ADR-0056: tunnel transport preference, "auto" (UDP, TCP 443 when blocked) or "tcp". */
+    fun transport(): String
+    fun setTransport(mode: String)
+
     /** JSON [Snapshot] or "". */
     fun snapshot(): String
 

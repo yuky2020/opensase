@@ -49,6 +49,8 @@ type Engine interface {
 	SetPosture(postureJSON string) error
 	SetSocketMark(mark uint32)
 	StartReauth(returnTo string) (string, error)
+	Transport() string
+	SetTransport(mode string) error
 }
 
 // NetworkManager abstracts TUN creation and network/route configuration.
@@ -397,6 +399,8 @@ func (d *Daemon) Handler() http.Handler {
 
 	mux.HandleFunc("GET /v1/status", d.handleStatus)
 	mux.HandleFunc("POST /v1/connect", d.handleConnect)
+	mux.HandleFunc("GET /v1/transport", d.handleTransport)
+	mux.HandleFunc("POST /v1/transport", d.handleSetTransport)
 	mux.HandleFunc("POST /v1/disconnect", d.handleDisconnect)
 	mux.HandleFunc("POST /v1/enroll", d.handleEnroll)
 	mux.HandleFunc("POST /v1/unenroll", d.handleUnenroll)
@@ -464,6 +468,29 @@ func (d *Daemon) handleStatus(w http.ResponseWriter, _ *http.Request) {
 	}
 	stMap["connected"] = d.IsConnected()
 	writeJSON(w, http.StatusOK, stMap)
+}
+
+// handleTransport returns the transport preference (ADR-0056): {"mode":"auto"|"tcp"}.
+func (d *Daemon) handleTransport(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"mode": d.eng.Transport()})
+}
+
+// handleSetTransport sets the transport preference: body {"mode":"auto"|"tcp"}.
+func (d *Daemon) handleSetTransport(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if err := d.eng.SetTransport(req.Mode); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"mode": d.eng.Transport()})
 }
 
 func (d *Daemon) handleConnect(w http.ResponseWriter, r *http.Request) {

@@ -33,6 +33,10 @@
 #  14. End-to-end IPv6 (issue #74): fd7a:5a5e:: tunnel address, ip -6 route via $TUN, Edge
 #      IPv6 DNS (allowed + blocked AAAA), IPv6 HTTPS egress (when Edge has IPv6 WAN), IPv6
 #      TCP/25 policy block, third-party IPv6 DNS/DoT block, and IPv6 device mesh (icmpv6).
+#  15. TCP 443 fallback (ADR-0056): with UDP to the Edge's WireGuard port dropped in the client
+#      container, the client switches to WireGuard over TLS on the session port within
+#      udpStaleAfter (135 s), reports "transport":"tcp", HTTPS still works, and the Edge logs
+#      the TCP tunnel. The return to UDP (probe every 5 min) is covered by unit tests.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.
@@ -866,6 +870,40 @@ done
 # Informational: the client firewall may already block these before they reach the Edge.
 [ "$has_builtin" = yes ] && echo "info: Edge builtin-deny / builtin-dns-bypass records present" || echo "info: no Edge builtin-* records (blocked on the device first?)"
 ctl flows -tenant "$TENANT" -limit 15 || true
+
+# 15. TCP 443 fallback (ADR-0056): drop UDP to and from the Edge's WireGuard port.
+log "TCP fallback: dropping UDP to the Edge's WireGuard port in the client container"
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Both families: the dev network has IPv6 and the client may reach the Edge over either.
+for ipt in iptables ip6tables; do
+  cexec "$ipt" -I OUTPUT -p udp --dport 51820 -j DROP
+  cexec "$ipt" -I INPUT -p udp --sport 51820 -j DROP
+done
+i=0
+until docker compose --profile e2e logs --since "$since" client 2>/dev/null | grep -q '"transport":"tcp"'; do
+  i=$((i + 1))
+  if [ "$i" -ge 200 ]; then break; fi
+  sleep 1
+done
+if [ "$i" -lt 200 ]; then ok "client switched to TCP after ${i}s with UDP blocked"; else ko "client did not switch to TCP within 200s"; fi
+code=""
+for _ in 1 2 3 4 5; do
+  code="$(cexec curl -sS -m 20 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  sleep 3
+done
+case "$code" in
+  2??|3??) ok "TCP fallback: curl https://example.com -> HTTP $code" ;;
+  *) ko "TCP fallback: curl https://example.com: $code" ;;
+esac
+if docker compose logs --since "$since" edge 2>/dev/null | grep -q 'TCP tunnel open'; then
+  ok "edge accepted the TCP tunnel"
+else
+  ko "edge did not log a TCP tunnel"
+fi
+for ipt in iptables ip6tables; do
+  cexec "$ipt" -D OUTPUT -p udp --dport 51820 -j DROP || true
+  cexec "$ipt" -D INPUT -p udp --sport 51820 -j DROP || true
+done
 
 # 9. Private Edge offline operation (ADR-0014). Last: it stops the Control Plane.
 log "offline: stopping the control plane and restarting the edge from its state cache"

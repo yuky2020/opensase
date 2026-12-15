@@ -141,6 +141,9 @@ class EngineChannel(
                 graph.prefs.connectOnBoot = call.arg<Boolean>("enabled") ?: true
                 null
             }
+            // ADR-0056: "auto" or "tcp"; the Go core validates, saves and applies it.
+            "transport" -> io { e.transport() }
+            "setTransport" -> io { e.setTransport(call.arg<String>("mode")!!); null }
             else -> throw NotImplementedError()
         }
     }

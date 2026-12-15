@@ -43,7 +43,7 @@ func (e *Edge) sessionTLSConfig() *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{e.cfg.Cert},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
-		NextProtos:   []string{"h2", "http/1.1"},
+		NextProtos:   []string{"h2", "http/1.1", api.WGOverTLSALPN}, // the last: TCP tunnel (ADR-0056)
 	})
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		c := base.Clone()

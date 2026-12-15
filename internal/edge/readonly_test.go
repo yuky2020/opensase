@@ -221,7 +221,7 @@ func TestInspectionNotReadOnly(t *testing.T) {
 // with FailOpen allowed and recorded (ADR-0057).
 func TestHostDecisionReadOnly(t *testing.T) {
 	for _, failOpen := range []bool{false, true} {
-		fx := newFixture(t)
+		fx := newFixtureCfg(t, func(c *Config) { c.InspectListen = "127.0.0.1:0" })
 		fx.web = policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
 			Rules:         []policy.WebRule{{ID: "ro", Domains: []string{"*.example"}, Action: policy.ActionReadOnly}},
 			CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
@@ -259,6 +259,7 @@ func TestHostDecisionReadOnly(t *testing.T) {
 			if failOpen && tc.block == uninspected {
 				wantBlock, wantAllow = "", tc.allow
 			}
+			tc.flow.SrcIP = "100.64.0.2"
 			dec, block := f.hostDecision(c, tc.flow, dst)
 			switch {
 			case wantBlock != "" && (!block || dec.RuleID != wantBlock):
@@ -309,8 +310,9 @@ func TestInspectionReadOnlyBypassed(t *testing.T) {
 // the same way (review findings I1, I2).
 func TestFilterReadOnlyUninspected(t *testing.T) {
 	for _, failOpen := range []bool{false, true} {
-		fx := newFixture(t)
-		fx.web = policy.WebPolicy{Inspect: true, Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
+		fx := newFixtureCfg(t, func(c *Config) { c.InspectListen = "127.0.0.1:0" })
+		fx.web = policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
+			Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}, FailOpenUninspected: failOpen}
 		fx.setPeer("d1", 1)
 		if err := fx.e.syncPeers(context.Background()); err != nil {
 			t.Fatal(err)
@@ -347,7 +349,7 @@ func TestFilterReadOnlyUninspected(t *testing.T) {
 					n++
 				}
 			}
-			return n >= 3 // UDP 8443, TCP 8443, nameless TCP 443
+			return n >= 4 // UDP 8443, TCP 8443, nameless TCP 443, bypassed SNI
 		}
 		pass := failOpen // what an uninspected read-only flow does
 		if got := write(ipv4(me, ro, packet.ProtoUDP, udpDgram(40000, 8443))); got != pass {
@@ -365,6 +367,18 @@ func TestFilterReadOnlyUninspected(t *testing.T) {
 		}
 		if got := write(ipv4(me, ro, packet.ProtoTCP, tcpData(40003, 443, 1001, []byte("\x00\x01binary, no name\r\n\r\n")))); got != pass {
 			t.Errorf("failOpen=%v: nameless data on 443 to read-only passed=%v", failOpen, got)
+		}
+		// TCP 443 to the read-only address with an SNI that is not inspected (a bypassed name):
+		// the name the device resolved decides (review R, I1).
+		if !write(ipv4(me, ro, packet.ProtoTCP, tcpSeg(40004, 443, packet.FlagSYN))) {
+			t.Fatalf("failOpen=%v: SYN 443 dropped", failOpen)
+		}
+		ch := clientHello(t, "x.bank.example")
+		if !write(ipv4(me, ro, packet.ProtoTCP, tcpData(40004, 443, 1001, ch[:1000]))) {
+			t.Fatalf("failOpen=%v: first ClientHello segment dropped", failOpen)
+		}
+		if got := write(ipv4(me, ro, packet.ProtoTCP, tcpData(40004, 443, 1001+1000, ch[1000:]))); got != pass {
+			t.Errorf("failOpen=%v: bypassed SNI to a read-only address passed=%v", failOpen, got)
 		}
 		if failOpen && !record(policy.ActionAllow) {
 			t.Errorf("fail-open: no allow record")
@@ -464,4 +478,21 @@ func testCategoriesWith(t *testing.T, files map[string]string) *categories.DB {
 		t.Fatal(err)
 	}
 	return db
+}
+
+// TestReadOnlyNoInspector: on an Edge without an inspection listener nothing reaches the
+// inspected path, so a read-only host is uninspected even on 443 and 80 (review R, I2).
+func TestReadOnlyNoInspector(t *testing.T) {
+	fx, c := readOnlyFixture(t, policy.WebPolicy{Inspect: true,
+		Rules: []policy.WebRule{{ID: "ro", Domains: []string{"news.example"}, Action: policy.ActionReadOnly}}})
+	if fx.e.insp != nil {
+		t.Fatal("fixture has an inspector")
+	}
+	f := &Filter{e: fx.e}
+	for _, port := range []uint16{443, 80} {
+		flow := policy.Flow{Protocol: "tcp", SrcIP: "100.64.0.2", DstPort: port, Domain: "news.example"}
+		if dec, block := f.hostDecision(c, flow, netip.MustParseAddr("198.51.100.7")); !block || dec.RuleID != "readonly:uninspected" {
+			t.Errorf("port %d: %+v %v, want readonly:uninspected", port, dec, block)
+		}
+	}
 }

@@ -318,11 +318,13 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 	default:
 		// A read-only host must not get past uninspected (ADR-0057); hostDecision normally
 		// stopped it already.
-		name := host
-		if name == "" { // no SNI or Host header: the name the device resolved
-			name = e.snoop.lookup(d.id, dst.Addr())
+		// Both the wire name (SNI or Host) and the name the device resolved count: a bypassed
+		// or literal wire name must not carry a read-only host past read-only.
+		_, ro := e.readOnlyHost(cp, host)
+		if !ro {
+			_, ro = e.readOnlyHost(cp, e.snoop.lookup(d.id, dst.Addr()))
 		}
-		if _, ro := e.readOnlyHost(cp, name); ro {
+		if ro {
 			if !cp.FailOpenUninspected() {
 				w.block(ruleReadOnlyUninspected, "")
 				resetClose(c)

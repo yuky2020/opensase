@@ -12,9 +12,6 @@ import (
 // maxCategoryRules bounds WebPolicy.CategoryRules (the same bound as Snapshot.Categories).
 const maxCategoryRules = 256
 
-// reservedCategories are category names kept for remote browser isolation; not accepted yet.
-var reservedCategories = map[string]bool{"unknown": true, "newly-registered": true}
-
 type compiledCategoryRules struct {
 	readOnly []string // categories with the readonly outcome, in policy order
 	failOpen bool
@@ -35,8 +32,6 @@ func compileCategoryRules(w *WebPolicy) (compiledCategoryRules, error) {
 		switch {
 		case !categoryName.MatchString(r.Category):
 			return cc, verr(field+".category", "invalid category name %q", r.Category)
-		case reservedCategories[r.Category]:
-			return cc, verr(field+".category", "%q is not supported yet", r.Category)
 		case seen[r.Category]:
 			return cc, verr(field+".category", "duplicate %q", r.Category)
 		case r.Action == ActionIsolate:

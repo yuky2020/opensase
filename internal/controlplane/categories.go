@@ -215,8 +215,8 @@ func (s *Server) validateCategories(field string, names []string) error {
 		if !categories.ValidName(n) {
 			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("invalid category name %q", n)}
 		}
-		if st == nil {
-			continue
+		if st == nil || n == catUnknown || n == catNewlyRegistd {
+			continue // risk categories exist without the category list
 		}
 		c, ok := st.db.Get(n)
 		switch {

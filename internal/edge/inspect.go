@@ -72,6 +72,9 @@ const (
 	ruleQUIC          = "web:quic"
 	ruleIPv6          = "web:ipv6"
 	ruleNotRedirected = "web:not-redirected" // inspected device, redirect rule not (yet) installed
+
+	ruleReadOnlyDownload    = "readonly:download"    // file download from a read-only host (ADR-0057)
+	ruleReadOnlyUninspected = "readonly:uninspected" // read-only host the Edge cannot inspect
 )
 
 // inspector issues interception certificates. It holds, per tenant, the Edge's inspection
@@ -428,6 +431,7 @@ type webFlow struct {
 	dst    netip.AddrPort
 	host   string // SNI (or first Host header for plain HTTP), lowercase
 	scheme string
+	ro     string // read-only rule for host (ADR-0057), "" when the host is not read-only
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -466,6 +470,7 @@ func (w *webFlow) intercept(ctx context.Context, c net.Conn) {
 
 // serveHTTP proxies the HTTP/1.1 requests on c.
 func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
+	w.ro, _ = w.e.readOnlyHost(w.c, w.host)
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.dst.String())
@@ -556,6 +561,13 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 	if cat, ok := w.e.categoryURL(w.c, w.host, r.URL.Path, r.URL.RawQuery); ok {
 		w.block("cat:"+cat+":url", r.URL.Path)
 		blockPage(rw, http.StatusForbidden, w.host, "this page is in a category your organisation blocks ("+cat+")")
+		return
+	}
+	// Read-only browsing (ADR-0057): nothing but reads leaves the device. Any body counts,
+	// whatever the method, and so does an upgrade (WebSocket carries data once open).
+	if w.ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
+		w.block(w.ro, r.URL.Path)
+		readOnlyPage(rw, w.host, w.ro)
 		return
 	}
 	checks, av := w.c.DLPChecks(w.host), w.c.Malware().Uploads
@@ -652,6 +664,15 @@ func fileDownload(resp *http.Response) bool {
 // scanDownload scans a file download and replaces the response with a block page when it
 // must not reach the device.
 func (w *webFlow) scanDownload(resp *http.Response) error {
+	if w.ro != "" && fileDownload(resp) {
+		w.block(ruleReadOnlyDownload, resp.Request.URL.Path)
+		_ = resp.Body.Close()
+		var page bytes.Buffer
+		rec := &bufferWriter{h: http.Header{}, b: &page}
+		readOnlyPage(rec, w.host, w.ro)
+		replaceResponse(resp, rec.h, &page)
+		return nil
+	}
 	av := w.c.Malware().Downloads
 	var dl []policy.DLPCheck
 	for _, ch := range w.c.DLPChecks(w.host) {
@@ -711,13 +732,29 @@ func (w *webFlow) scanDownload(resp *http.Response) error {
 		why = "the download contains data your organisation's policy does not allow (rule " + rule + ")"
 	}
 	blockPage(rec, http.StatusForbidden, w.host, why)
+	replaceResponse(resp, rec.h, &page)
+	return nil
+}
+
+// replaceResponse turns resp into a 403 with header h and body page.
+func replaceResponse(resp *http.Response, h http.Header, page *bytes.Buffer) {
 	resp.StatusCode, resp.Status = http.StatusForbidden, "403 Forbidden"
-	resp.Header = rec.h
-	resp.Body = io.NopCloser(&page)
+	resp.Header = h
 	resp.ContentLength = int64(page.Len())
 	resp.Header.Set("Content-Length", fmt.Sprint(page.Len()))
+	resp.Body = io.NopCloser(page)
 	resp.TransferEncoding = nil
-	return nil
+}
+
+// readOnlyMethod reports whether method only reads (ADR-0057). Methods are case-sensitive.
+func readOnlyMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
+}
+
+// readOnlyPage answers a request refused by read-only browsing.
+func readOnlyPage(rw http.ResponseWriter, host, rule string) {
+	blockPage(rw, http.StatusForbidden, host, "this site is open in read-only mode: you can read it, but not send data or download files (rule "+
+		rule+"). Ask your administrator if you need more")
 }
 
 // bufferWriter is a minimal http.ResponseWriter into a buffer.

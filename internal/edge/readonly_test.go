@@ -1,8 +1,14 @@
 package edge
 
 import (
+	"bufio"
 	"context"
+	"crypto/tls"
+	"io"
+	"net"
+	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -71,5 +77,119 @@ func TestWantedCategoriesReadOnly(t *testing.T) {
 	fx, _ := readOnlyFixture(t, policy.ReadOnlyPolicy{Categories: []string{"gambling"}}, "adult")
 	if got := fx.e.wantedCategories(); !slices.Equal(got, []string{"adult", "gambling"}) {
 		t.Fatalf("wanted %v", got)
+	}
+}
+
+var readOnlyWeb = policy.WebPolicy{
+	Inspect:  true,
+	Rules:    []policy.WebRule{{ID: "ok-all", Domains: []string{"example.com"}, PathPrefixes: []string{"/ok"}, Action: policy.ActionAllow}, {ID: "no-admin", Domains: []string{"example.com"}, PathPrefixes: []string{"/admin"}, Action: policy.ActionBlock}},
+	ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"example.com"}},
+}
+
+// TestInspectionReadOnly checks read-only browsing (ADR-0057) on HTTP/1.1 and HTTP/2: only
+// GET, HEAD and OPTIONS without a body reach the server, and file downloads are blocked.
+func TestInspectionReadOnly(t *testing.T) {
+	for _, h2 := range []bool{false, true} {
+		z := newInspectFixtureH2(t, readOnlyWeb, true)
+		protos := new(http.Protocols)
+		if h2 {
+			protos.SetHTTP2(true)
+		} else {
+			protos.SetHTTP1(true)
+		}
+		tr := &http.Transport{
+			Protocols:       protos,
+			TLSClientConfig: &tls.Config{ServerName: "example.com", RootCAs: z.root, MinVersion: tls.VersionTLS12},
+			DialContext:     func(context.Context, string, string) (net.Conn, error) { return z.dial(), nil },
+		}
+		t.Cleanup(tr.CloseIdleConnections)
+		do := func(method, path, body string) (int, string) {
+			t.Helper()
+			var rd io.Reader
+			if body != "" {
+				rd = strings.NewReader(body)
+			}
+			req, _ := http.NewRequest(method, "https://example.com"+path, rd)
+			resp, err := tr.RoundTrip(req)
+			if err != nil {
+				t.Fatalf("h2=%v %s %s: %v", h2, method, path, err)
+			}
+			defer resp.Body.Close()
+			b, _ := io.ReadAll(resp.Body)
+			return resp.StatusCode, string(b)
+		}
+		for _, tc := range []struct {
+			method, path, body string
+			code               int
+			rule               string
+		}{
+			{"GET", "/", "", 200, ""},
+			{"HEAD", "/", "", 200, ""},
+			{"OPTIONS", "/", "", 200, ""},
+			{"GET", "/page", "", 200, ""}, // text/html is a page, not a download
+			{"GET", "/ok/x", "", 200, ""}, // an allow rule does not lift read-only, but GET is fine
+			{"POST", "/ok/x", "a=1", 403, "readonly:domain:example.com"},
+			{"POST", "/", "user=a&pass=b", 403, "readonly:domain:example.com"},
+			{"PUT", "/", "x", 403, "readonly:domain:example.com"},
+			{"PATCH", "/", "x", 403, "readonly:domain:example.com"},
+			{"DELETE", "/", "", 403, "readonly:domain:example.com"},
+			{"PROPFIND", "/", "", 403, "readonly:domain:example.com"},
+			{"GET", "/", "smuggled", 403, "readonly:domain:example.com"},
+			{"GET", "/dl/attachment", "", 403, "readonly:download"},
+			{"GET", "/dl/clean", "", 403, "readonly:download"},
+			{"GET", "/dl/range", "", 403, "readonly:download"},
+			{"GET", "/admin", "", 403, "url:no-admin"}, // an explicit block still wins
+		} {
+			code, body := do(tc.method, tc.path, tc.body)
+			if code != tc.code {
+				t.Errorf("h2=%v %s %s: %d %q", h2, tc.method, tc.path, code, body)
+				continue
+			}
+			if tc.rule != "" && !z.hasRecord(tc.rule) {
+				t.Errorf("h2=%v %s %s: no record %s", h2, tc.method, tc.path, tc.rule)
+			}
+			if strings.HasPrefix(tc.rule, "readonly:") && tc.method != "HEAD" && !strings.Contains(body, "read-only mode") {
+				t.Errorf("h2=%v %s %s: page %q", h2, tc.method, tc.path, body)
+			}
+		}
+	}
+}
+
+// TestInspectionReadOnlyRaw sends requests a client library would not: an upgrade, an empty
+// POST, a lower-case method.
+func TestInspectionReadOnlyRaw(t *testing.T) {
+	z := newInspectFixtureH2(t, readOnlyWeb, false)
+	for name, req := range map[string]string{
+		"websocket":   "GET /ws HTTP/1.1\r\nHost: example.com\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+		"empty post":  "POST / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 0\r\n\r\n",
+		"lower post":  "post / HTTP/1.1\r\nHost: example.com\r\nContent-Length: 0\r\n\r\n",
+		"chunked get": "GET / HTTP/1.1\r\nHost: example.com\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n",
+	} {
+		c := tls.Client(z.dial(), &tls.Config{ServerName: "example.com", RootCAs: z.root, MinVersion: tls.VersionTLS12})
+		if _, err := io.WriteString(c, req); err != nil {
+			t.Fatal(err)
+		}
+		resp, err := http.ReadResponse(bufio.NewReader(c), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode == http.StatusSwitchingProtocols || resp.StatusCode == 200 {
+			t.Errorf("%s: %d", name, resp.StatusCode)
+		}
+	}
+}
+
+// TestInspectionNotReadOnly: hosts outside the read-only policy behave as before.
+func TestInspectionNotReadOnly(t *testing.T) {
+	web := readOnlyWeb
+	web.ReadOnly = policy.ReadOnlyPolicy{Domains: []string{"other.example"}}
+	z := newInspectFixtureH2(t, web, false)
+	c := tls.Client(z.dial(), &tls.Config{ServerName: "example.com", RootCAs: z.root, MinVersion: tls.VersionTLS12})
+	if code, _ := get(t, c, "DELETE", "example.com", "/"); code != 200 {
+		t.Fatalf("DELETE on a normal host: %d", code)
+	}
+	if code, _ := get(t, c, "GET", "example.com", "/dl/clean"); code != 200 {
+		t.Fatalf("download on a normal host: %d", code)
 	}
 }

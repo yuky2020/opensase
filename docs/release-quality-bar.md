@@ -1,13 +1,13 @@
-# Release quality bar (v1.0)
+# Release quality bar
 
-This document defines the release quality bar for OpenSASE v1.0. It is written for maintainers preparing releases and for users deciding whether a release is production-ready. The quality criteria record the decisions taken in planning issue #37 of the [roadmap map](https://github.com/yuky2020/opensase/issues/36).
+This document defines the release quality bar every OpenSASE release meets since 1.0. It is written for maintainers preparing releases and for users deciding whether a release is production-ready. The quality criteria record the decisions taken in planning issue #37 (1.0 [roadmap map](https://github.com/yuky2020/opensase/issues/36)) and the 1.1 roadmap ([issue #111](https://github.com/yuky2020/opensase/issues/111)).
 
-!!! note "Production readiness baseline"
-    This quality bar defines the stability, security, test, and packaging guarantees for OpenSASE v1.0. Pre-releases in the 0.x series do not yet meet all of these criteria.
+!!! note "Release candidates"
+    Release candidates (`X.Y.0-rc.N`) are for testing. Only final releases meet every criterion on this page.
 
 ## Stable contracts
 
-Starting at 1.0, OpenSASE commits to semantic versioning. Any breaking change to a stable public contract requires a major release (2.0).
+Since 1.0, OpenSASE commits to semantic versioning. Any breaking change to a stable public contract requires a major release (2.0).
 
 Stable public contracts under semantic versioning:
 
@@ -23,19 +23,19 @@ Internal implementation details (may change across any release):
 
 ## Upgrade path
 
-- **In-place upgrade to 1.0**: Upgrades to 1.0 proceed in place from the last 0.x release (0.9) without re-enrolling devices and without losing policy configuration or PKI state.
-- **Automated verification in CI**: An automated upgrade test in CI proves this path: install 0.9, enrol a device, upgrade to 1.0, and verify the device keeps working without intervention.
+- **In-place upgrade**: Every 1.x release upgrades in place from the previous minor's latest release (1.1 from 1.0.3) without re-enrolling devices and without losing policy configuration or PKI state.
+- **Automated verification in CI**: The `e2e` workflow installs the baseline release, enrols a device, upgrades, and checks the device keeps working without intervention. Historically, 0.9 was the baseline for 1.0.
 - **Early releases**: There is no upgrade compatibility promise from early releases 0.1 through 0.8.
 
 ## Security assurance
 
-The following security assurance gates are required for 1.0:
+The following security assurance gates are required for every release:
 
 - **Security test suite**: The automated security test suite (`test/security`) must pass completely.
 - **Fuzzing**: Continuous fuzz testing across input parsers and protocol handlers.
 - **Threat model**: A published threat model documenting trust boundaries and attack surfaces.
 
-An independent community review is planned for 2.0 and is not a gate for 1.0.
+An independent community review is planned for 2.0 and is not a gate for 1.x.
 
 ## Test matrix
 
@@ -46,6 +46,7 @@ Every release must satisfy both automated continuous integration and a manual pl
 - End-to-end (`e2e`) tests and the security test suite running on the Compose stack.
 - A Helm install test against a local cluster.
 - Builds of the Android, Windows, and Linux client applications.
+- Install, start and uninstall of the Linux packages in containers of Debian, Ubuntu, Fedora, Rocky Linux, openSUSE, Arch Linux and Alpine.
 - Microbenchmark regression gate on `pkg/policy`, `pkg/dnsfilter`, `pkg/firewall`, and `pkg/packet` (ADR-0037).
 
 ### Manual checklist
@@ -57,6 +58,7 @@ A manual checklist executed by the maintainer on one machine prior to release:
     - Fedora in a virtual machine
     - Windows in a virtual machine
     - Arch Linux natively
+    - Alpine Linux in a container or virtual machine
     - Android on the emulator
 - **Verification steps** (executed on each environment):
     1. **Install**: Install the platform package.
@@ -64,32 +66,42 @@ A manual checklist executed by the maintainer on one machine prior to release:
     3. **Tunnel up**: Bring the tunnel up and verify traffic flow.
     4. **Kill switch**: Trigger the kill switch and verify that non-tunnel traffic is blocked.
     5. **Uninstall**: Uninstall the package cleanly.
-- **Pre-release load test**: Run `test/tools/loadgen` against the dev stack and record the measured numbers in `docs/testing/manual-checklist.md` against the 1.0 Edge targets (ADR-0037).
+- **Pre-release load test**: Run `test/tools/loadgen` against the dev stack and record the measured numbers in `docs/testing/manual-checklist.md` against the Edge targets (ADR-0037).
 
-## Known limits to resolve before 1.0
+## Resolved for 1.0
 
-The following known limitations must be resolved before tagging 1.0:
+The following items were resolved before tagging 1.0 (latest 1.0.3, 2026-12-06):
 
 - **Release signatures** (done, issue #72): Sign container images and `SHA256SUMS` with keyless cosign, and publish an SBOM and build provenance. Windows code signing is not required for 1.0: the MSI ships unsigned, so SmartScreen warns, and is verified through the signed `SHA256SUMS`.
 - **Android APK signing** (done, issue #82): release APKs are signed with the project key kept as repository secrets; the release fails if the APK carries the debug certificate.
 - **Windows kill switch** (done, issue #78): dynamic WFP filters, verified on Windows 11.
 - **Real install testing** (done, issue #54): the manual checklist passed on Debian 13, Fedora 45 and Windows 11 after the fixes it found.
-- **Linux display driver defect** (worked around, issue #32: the `opensase-app` launcher uses the Mesa EGL driver when installed; the upstream fix is pending): Resolve the Linux app drawing only part of the window on the NVIDIA EGL driver.
+- **Linux display driver defect** (issue #32, closed for now: the test environment that reproduced it was not valid; the `opensase-app` launcher still uses the Mesa EGL driver when installed).
 - **Edge high availability** (done, issues #70 #71: failover measured at about 25 s in the dev failover test): Deploy at least two Edges with client failover within 30 seconds, and Edge selection by region and latency.
 - **Control Plane availability** (done, issues #65 #66, ADR-0033): Support several Control Plane replicas on PostgreSQL. A single Control Plane on SQLite stays the default for single-node installs, with backup and restore tested.
 
-## Packages for 1.0
+## Open for 1.1
 
-The 1.0 release produces the following packages:
+The following items remain open before tagging 1.1.0:
+
+- **Roadmap features**: Every feature of issue #111 has an accepted ADR and ships in a 1.1 release. Read-only browsing (ADR-0057) is in progress. Read-only browsing is not browser isolation; remote browser isolation is a later feature.
+- **Alpine package signing**: The Alpine package is signed with a temporary key in the release candidates; the final release needs the project signing key as a repository secret. Until then, users verify the package against the signed `SHA256SUMS` before installing it with `--allow-untrusted`.
+- **Android network changes on Android 10 and 11** (issue #128): Fixed and verified on Android 15; Android 10 and 11 still need a test on a device or emulator.
+- **TCP 443 fallback on a real Windows PC** (ADR-0056): Verified on the dev stack and Android; a test on a real Windows PC is pending.
+
+## Packages
+
+Every release produces the following packages:
 
 - **Linux client**: Packaged as `.deb`, `.rpm`, and an Arch Linux package.
-- **Windows client**: Windows MSI (not code-signed in 1.0), listed in the signed `SHA256SUMS`.
+- **Alpine Linux client**: `.apk` package (from 1.1).
+- **Windows client**: Windows MSI (not code-signed), listed in the signed `SHA256SUMS`.
 - **Android client**: Signed Android release APK.
 - **Container images**: Container images for the central components and the all-in-one quick start.
 
 ## Required documentation
 
-The following documentation must be published and current for 1.0:
+The following documentation must be published and current for every release:
 
 - **Installation guides**: Install guides for Compose and Helm.
 - **Admin guide**: Operational documentation for tenant, PKI, and policy administration.
@@ -113,13 +125,15 @@ Every release must adhere to the following release rules:
 The release gate verifies commit integrity before publication:
 
 - The release workflow publishes artifacts only when the CI and e2e workflows (where e2e includes the security suite) have succeeded on the tagged commit.
-- This gate is already enforced and applies to all releases, not only 1.0.
+- This gate applies to every release, release candidates included.
 
 ## Version sequence
 
-The roadmap to 1.0 follows this version sequence:
+Each minor release follows this sequence:
 
-1. **`0.x` feature releases**: Incremental pre-releases delivering features and platform support.
-2. **`0.9` feature freeze**: Complete feature freeze establishing the upgrade baseline.
-3. **`1.0.0-rc.N`**: Release candidates dedicated to testing and stabilization.
-4. **`1.0.0`**: Final release meeting all quality bar criteria.
+1. **`X.Y.0-rc.N`**: Release candidates dedicated to testing and stabilisation.
+2. **`X.Y.0`**: Final minor release meeting every criterion on this page.
+3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
+
+- **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
+- **Current**: `1.1.0-rc.1` was released on 2026-12-12; `1.1.0` follows when "Open for 1.1" is empty.

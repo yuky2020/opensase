@@ -63,7 +63,7 @@ func (h *hostPeek) add(p *packet.Packet) bool {
 // inspect feeds an outbound segment of cn to its hostPeek. It returns false when the
 // segment must not be forwarded: out of order while peeking, or the flow was just blocked
 // (then the device has been sent a reset).
-func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []byte, dst netip.Addr, now time.Time) bool {
+func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Packet, pkt []byte, dst netip.Addr, now time.Time) bool {
 	h := cn.peek
 	h.mu.Lock()
 	if h.done {
@@ -82,15 +82,22 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 	h.done, h.buf = true, nil
 	h.mu.Unlock()
 	if r != peek.Found || host == "" {
-		// Not TLS or HTTP, or no name: the decision on the address stands, unless the name the
-		// device resolved is read-only (ADR-0057): such a flow is never inspected.
+		// Not TLS or HTTP, or no name: the name the device resolved decides (categories on
+		// the destination, design 2026-12-15, and read-only, ADR-0057: such a flow is never
+		// inspected); without one, a web flow to a public address is unknown.
 		cn.mu.Lock()
-		name := cn.flow.Domain
+		name, port := cn.flow.Domain, cn.flow.DstPort
 		cn.mu.Unlock()
-		if _, ro := f.e.readOnlyHost(c, name); !ro {
-			return true
+		dec, block := policy.Decision{}, false
+		if namedWebFlow(packet.ProtoTCP, port) {
+			dec, block = f.namelessCategory(c, d, name, dst)
 		}
-		dec, block := readOnlyUninspected(c)
+		if !block {
+			if _, ro := f.e.readOnlyHost(c, name); !ro {
+				return true
+			}
+			dec, block = readOnlyUninspected(c)
+		}
 		cn.mu.Lock()
 		cn.decision = dec
 		cn.mu.Unlock()
@@ -107,7 +114,7 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 	cn.flow.Domain = host
 	flow := cn.flow
 	cn.mu.Unlock()
-	dec, block := f.hostDecision(c, flow, dst)
+	dec, block := f.hostDecisionFor(c, d, flow, dst)
 	// A wire name that is not inspected (a bypassed name, an IP literal) must not carry a flow
 	// to a read-only name the device resolved past read-only (ADR-0057).
 	if !block && resolved != "" && resolved != host && !f.readOnlyIntercepted(c, flow) {
@@ -136,6 +143,12 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 // Only blocks matter: an "ask" or "allow" here leaves the flow as it was decided, except a
 // logged allow (a fail-open read-only host), which replaces the flow's decision for its record.
 func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Addr) (policy.Decision, bool) {
+	return f.hostDecisionFor(c, nil, flow, dst)
+}
+
+// hostDecisionFor is hostDecision for a flow of device dev (nil: unknown), whose private app
+// names are never unknown.
+func (f *Filter) hostDecisionFor(c *policy.Compiled, dev *device, flow policy.Flow, dst netip.Addr) (policy.Decision, bool) {
 	if d, builtin := f.e.guard.check(dst, flow); builtin && d.Action != policy.ActionAllow {
 		return d, true
 	}
@@ -149,8 +162,8 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 	if d, block := f.e.safeSearchDecision(c, flow.Domain, dst); block {
 		return d, true
 	}
-	if cat, ok := f.e.category(c, flow.Domain); ok {
-		return policy.Decision{Action: policy.ActionBlock, RuleID: "cat:" + cat, Layer: LayerWeb, Log: true}, true
+	if cat, ok := f.e.categoryFor(c, dev, flow.Domain, false); ok {
+		return catBlock(cat), true
 	}
 	var failOpen policy.Decision
 	if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {

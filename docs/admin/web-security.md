@@ -78,6 +78,43 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
 | **Data loss prevention** | Rules that scan uploads, and file downloads where enabled. See below. |
 | **Scan uploads / file downloads for malware** | ClamAV on the Edge, up to 20 MiB. Downloads cover attachments and file types such as archives, executables and documents; web pages and streamed media are not held back. **Block what cannot be scanned** also blocks files over 20 MiB, partial downloads, and everything while no scanner is reachable ([ADR-0020](../adr/0020-malware-scanning.md)). |
 
+### Read-only browsing
+
+Read-only browsing lets users read chosen sites but not send anything to them
+(ADR-0057, proposed in [#130](https://github.com/yuky2020/opensase/pull/130)). On a read-only site, the Edge lets
+through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
+methods and WebSocket get a page that explains read-only mode. File downloads are blocked
+whatever their type: attachments, and files opened as a page (an archive, an executable, a
+PDF). What the page loads for itself (scripts, images, media, fonts, JSON and XML data,
+WebAssembly, streaming manifests) passes; other content fetched by scripts, such as
+`application/octet-stream`, is blocked.
+
+Read-only is an outcome, like allow and block:
+
+| Where | How |
+|---|---|
+| **URL rules** | Set the action of a rule to `readonly`. The rule's domains are read-only; rules are still checked in order, and the first one that matches a request decides. A `readonly` rule for a domain also makes that domain read-only on connections the Edge cannot inspect. |
+| **Read-only categories** | Web categories from the **Web categories** page (`web.categoryRules` with action `readonly`). A category you block stays blocked (block wins). A URL rule for a whole host (no paths, no methods) decides before its category: an `allow` rule exempts that host from a read-only category. DNS allow domains do not exempt a site. |
+| **Allow sites that cannot be inspected** | `web.failOpenUninspected`, off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, TLS on a port other than 443, or any UDP traffic (QUIC on another port included). When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. The setting covers every outcome that needs inspection. |
+
+!!! warning "Read-only browsing is not browser isolation"
+    Pages still run on the device, so it does not protect against browser exploits that run
+    when a page loads. Data can still leave in URLs of GET requests. The Edge knows a site
+    by the server name and by the device's DNS lookups through the Edge: traffic to a hard-coded
+    address with no server name is not seen as read-only.
+
+Read-only categories apply once the Edge has the category list; until then only `readonly`
+URL rules apply. Open connections keep the policy they started with.
+
+Read-only browsing needs **Inspect TLS**; the Control Plane refuses a policy with a `readonly`
+rule or a read-only category when inspection is off, and a `readonly` rule whose domain is also
+in **Never decrypt**. The names `unknown` and `newly-registered` are reserved for later
+outcomes and are refused for now.
+
+Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
+`readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
+flows like the other web rules.
+
 ### Data loss prevention rules
 
 **Add DLP rule** creates a rule with the following settings:

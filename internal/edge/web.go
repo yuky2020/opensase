@@ -82,14 +82,45 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 	h.done, h.buf = true, nil
 	h.mu.Unlock()
 	if r != peek.Found || host == "" {
-		return true // not TLS or HTTP, or no name: the decision on the address stands
+		// Not TLS or HTTP, or no name: the decision on the address stands, unless the name the
+		// device resolved is read-only (ADR-0057): such a flow is never inspected.
+		cn.mu.Lock()
+		name := cn.flow.Domain
+		cn.mu.Unlock()
+		if _, ro := f.e.readOnlyHost(c, name); !ro {
+			return true
+		}
+		dec, block := readOnlyUninspected(c)
+		cn.mu.Lock()
+		cn.decision = dec
+		cn.mu.Unlock()
+		if !block {
+			return true
+		}
+		cn.blocked.Store(true)
+		f.e.flows.add(cn.record(now))
+		f.reject(p, pkt)
+		return false
 	}
 	cn.mu.Lock()
+	resolved := cn.flow.Domain // the name the device resolved, before the wire name replaces it
 	cn.flow.Domain = host
 	flow := cn.flow
 	cn.mu.Unlock()
 	dec, block := f.hostDecision(c, flow, dst)
+	// A wire name that is not inspected (a bypassed name, an IP literal) must not carry a flow
+	// to a read-only name the device resolved past read-only (ADR-0057).
+	if !block && resolved != "" && resolved != host && !f.readOnlyIntercepted(c, flow) {
+		if _, ro := f.e.readOnlyHost(c, resolved); ro {
+			dec, block = readOnlyUninspected(c)
+		}
+	}
 	if !block {
+		if dec.Log { // fail-open read-only host (ADR-0057): the flow record says so
+			cn.mu.Lock()
+			cn.decision = dec
+			cn.mu.Unlock()
+		}
 		return true
 	}
 	cn.mu.Lock()
@@ -102,7 +133,8 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 }
 
 // hostDecision re-applies policy to flow, whose Domain is now the hostname seen on the wire.
-// Only blocks matter: an "ask" or "allow" here leaves the flow as it was decided.
+// Only blocks matter: an "ask" or "allow" here leaves the flow as it was decided, except a
+// logged allow (a fail-open read-only host), which replaces the flow's decision for its record.
 func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Addr) (policy.Decision, bool) {
 	if d, builtin := f.e.guard.check(dst, flow); builtin && d.Action != policy.ActionAllow {
 		return d, true
@@ -120,6 +152,14 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 	if cat, ok := f.e.category(c, flow.Domain); ok {
 		return policy.Decision{Action: policy.ActionBlock, RuleID: "cat:" + cat, Layer: LayerWeb, Log: true}, true
 	}
+	var failOpen policy.Decision
+	if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
+		d, block := readOnlyUninspected(c)
+		if block {
+			return d, true
+		}
+		failOpen = d
+	}
 	if flow.DstIP == "" && dst.IsValid() {
 		flow.DstIP = dst.Unmap().String()
 	}
@@ -135,5 +175,32 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 		}
 		return policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}, true
 	}
-	return policy.Decision{}, false
+	return failOpen, false
+}
+
+// readOnlyUninspected is the decision for a flow to a read-only host that the Edge will not
+// inspect (ADR-0057): a block, or with FailOpen a logged allow (block false).
+func readOnlyUninspected(c *policy.Compiled) (policy.Decision, bool) {
+	d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
+	if c.FailOpenUninspected() {
+		d.Action = policy.ActionAllow
+		return d, false
+	}
+	return d, true
+}
+
+// readOnlyIntercepted reports whether a flow to a read-only host goes through the inspected
+// path (ADR-0057): this Edge runs an inspection listener, the flow's source is redirected to
+// it, and the flow is TLS on 443 to an inspected host or plain HTTP on 80 (read-only counts as
+// a web rule, so port 80 is redirected). Anything else, a flow without a valid source
+// included, is uninspected.
+func (f *Filter) readOnlyIntercepted(c *policy.Compiled, flow policy.Flow) bool {
+	if flow.Protocol != "tcp" || f.e.insp == nil {
+		return false
+	}
+	src, err := netip.ParseAddr(flow.SrcIP)
+	if err != nil || !f.e.redir.redirected(src) {
+		return false
+	}
+	return (flow.DstPort == 443 && c.Inspects(flow.Domain)) || flow.DstPort == 80
 }

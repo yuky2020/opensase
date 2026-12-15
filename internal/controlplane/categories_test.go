@@ -164,3 +164,31 @@ func TestFlowCategories(t *testing.T) {
 		t.Errorf("spoofed categories kept: %v", got["other.example"])
 	}
 }
+
+// TestReadOnlyCategories: read-only categories (ADR-0057) are checked against the loaded list
+// like blocked ones, and read-only browsing needs inspection.
+func TestReadOnlyCategories(t *testing.T) {
+	e := newEnv(t)
+	e.setupTenant(1)
+	file := filepath.Join(t.TempDir(), "categories.tar.gz")
+	if err := os.WriteFile(file, testCategoryArchive(t), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.loadCategoryFile(file); err != nil {
+		t.Fatal(err)
+	}
+	tp := examplePolicy()
+	tp.Web = policy.WebPolicy{Inspect: true, CategoryRules: []policy.CategoryRule{{Category: "gambling", Action: policy.ActionReadOnly}},
+		Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}}
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 204)
+	for _, bad := range [][]string{{"nope"}, {"liste_blanche"}, {"Bad Name"}} {
+		tp.Web.CategoryRules = []policy.CategoryRule{{Category: bad[0], Action: policy.ActionReadOnly}}
+		if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.categoryRules[0]") {
+			t.Errorf("%v: %s", bad, b)
+		}
+	}
+	tp.Web = policy.WebPolicy{Rules: []policy.WebRule{{ID: "news", Domains: []string{"*.news.example"}, Action: policy.ActionReadOnly}}}
+	if b := e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 400); !strings.Contains(string(b), "web.rules[0].action") {
+		t.Errorf("read-only without inspection: %s", b)
+	}
+}

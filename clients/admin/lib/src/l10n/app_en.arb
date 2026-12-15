@@ -1576,5 +1576,37 @@
   "policyLocalNetworksPublicWarning": "Traffic to public networks in this list leaves without protection.",
   "@policyLocalNetworksPublicWarning": {
     "description": "Warning shown when an excluded network lies outside private and link-local ranges"
+  },
+  "webReadOnly": "Read-only browsing",
+  "@webReadOnly": {
+    "description": "Section title for read-only browsing settings on the Web inspection screen"
+  },
+  "webActionReadOnly": "Read-only",
+  "@webActionReadOnly": {
+    "description": "Chip label for a web rule with the readonly action"
+  },
+  "webReadOnlyHelp": "Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.",
+  "@webReadOnlyHelp": {
+    "description": "Subtitle explaining how read-only browsing works and its scope"
+  },
+  "webReadOnlyNeedsInspect": "Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.",
+  "@webReadOnlyNeedsInspect": {
+    "description": "Warning shown when read-only browsing is configured while TLS inspection is off"
+  },
+  "webReadOnlyCategories": "Read-only categories",
+  "@webReadOnlyCategories": {
+    "description": "Field label for web categories restricted to read-only browsing"
+  },
+  "webReadOnlyCategoriesHelp": "Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.",
+  "@webReadOnlyCategoriesHelp": {
+    "description": "Helper text for the read-only categories field"
+  },
+  "webReadOnlyFailOpen": "Allow sites that cannot be inspected",
+  "@webReadOnlyFailOpen": {
+    "description": "Switch title controlling whether uninspectable read-only sites are allowed"
+  },
+  "webReadOnlyFailOpenHelp": "Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.",
+  "@webReadOnlyFailOpenHelp": {
+    "description": "Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites"
   }
 }

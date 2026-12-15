@@ -709,5 +709,13 @@
   "policyLocalNetworksDefaultList": "Elenco predefinito",
   "policyLocalNetworksInputLabel": "Rete CIDR",
   "policyLocalNetworksRestoreDefaults": "Ripristina predefiniti",
-  "policyLocalNetworksPublicWarning": "Il traffico verso reti pubbliche in questo elenco esce senza protezione."
+  "policyLocalNetworksPublicWarning": "Il traffico verso reti pubbliche in questo elenco esce senza protezione.",
+  "webReadOnly": "Navigazione in sola lettura",
+  "webActionReadOnly": "Sola lettura",
+  "webReadOnlyHelp": "I siti in sola lettura si possono leggere ma non si può inviare nulla: solo GET, HEAD e OPTIONS, niente form, login, upload, WebSocket o download di file. Le pagine girano comunque sul dispositivo: non è browser isolation. Si imposta per sito con l'azione \"readonly\" in una regola URL, o per categoria qui sotto.",
+  "webReadOnlyNeedsInspect": "La navigazione in sola lettura richiede l'ispezione TLS. Attiva l'ispezione, altrimenti la policy verrà rifiutata.",
+  "webReadOnlyCategories": "Categorie in sola lettura",
+  "webReadOnlyCategoriesHelp": "Nomi delle categorie dalla pagina Categorie, uno per riga. Una categoria bloccata resta bloccata, e una regola URL per un host decide prima della sua categoria.",
+  "webReadOnlyFailOpen": "Lascia passare i siti non ispezionabili",
+  "webReadOnlyFailOpenHelp": "Spento (predefinito): un sito il cui esito richiede l'ispezione (sola lettura) viene bloccato quando l'Edge non può ispezionarlo. Acceso: passa senza restrizioni e viene registrato."
 }

@@ -24,7 +24,8 @@
 #      the tenant's inspection root (trusted only with that root), a URL rule blocks one path
 #      with 403, a DLP rule refuses an upload with a card number (ADR-0019), the EICAR test
 #      file is refused by the ClamAV scan (ADR-0020), a bypassed
-#      domain keeps the server's own certificate; then the example
+#      domain keeps the server's own certificate; read-only browsing (ADR-0057) lets a GET
+#      through and refuses a form POST, a file download and an HTTP/2 PUT; then the example
 #      policy is restored.
 #  13. Web categories (ADR-0022): with "gambling" blocked, a UT1 gambling domain fails DNS at
 #      the Edge and is reset by SNI; the block is recorded. SafeSearch (ADR-0025): Google
@@ -709,6 +710,30 @@ while :; do
   sleep 3
 done
 if [ "$i" -lt 10 ]; then ok "URL and DLP blocks recorded (rules url:e2e-no-blocked, dlp:e2e-pci)"; else ko "no url:e2e-no-blocked or dlp:e2e-pci flow record"; fi
+# 12b. Read-only browsing (ADR-0057): example.com read-only; reading works, sending and
+# downloading files do not.
+log "read-only browsing: example.com"
+jq '.web = {inspect: true, rules: [{id: "e2e-ro", domains: ["example.com"], action: "readonly"}]}' policy.example.json >.e2e-policy-ro.json
+ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ro.json
+i=0
+while :; do
+  out="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -w '\n%{http_code}' --data 'user=a&pass=b' https://example.com/login 2>/dev/null || true)"
+  [ "${out##*$'\n'}" = 403 ] && break
+  i=$((i + 1))
+  [ "$i" -ge 20 ] && break
+  sleep 2
+done
+case "$out" in
+  *"read-only mode"*403) ok "read-only: form POST refused with the read-only page" ;;
+  *) ko "read-only: form POST not refused (${out##*$'\n'})" ;;
+esac
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' https://example.com/ 2>/dev/null || true)"
+if [ "$code" = 200 ]; then ok "read-only: GET allowed"; else ko "read-only: GET: HTTP $code"; fi
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' 'https://example.com/bytes?n=4096' 2>/dev/null || true)"
+if [ "$code" = 403 ]; then ok "read-only: file download refused"; else ko "read-only: file download: HTTP $code"; fi
+code="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' -X PUT --data x https://example.com/ 2>/dev/null || true)"
+if [ "$code" = 403 ]; then ok "read-only: HTTP/2 PUT refused"; else ko "read-only: HTTP/2 PUT: HTTP $code"; fi
+rm -f .e2e-policy-ro.json
 ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 rm -f .e2e-policy-web.json .e2e-inspect.crt
 # Wait until the Edge enforces the restored policy (and caches it, for the offline section):

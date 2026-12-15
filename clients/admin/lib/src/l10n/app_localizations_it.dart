@@ -2314,4 +2314,32 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get policyLocalNetworksPublicWarning =>
       'Il traffico verso reti pubbliche in questo elenco esce senza protezione.';
+
+  @override
+  String get webReadOnly => 'Navigazione in sola lettura';
+
+  @override
+  String get webActionReadOnly => 'Sola lettura';
+
+  @override
+  String get webReadOnlyHelp =>
+      'I siti in sola lettura si possono leggere ma non si può inviare nulla: solo GET, HEAD e OPTIONS, niente form, login, upload, WebSocket o download di file. Le pagine girano comunque sul dispositivo: non è browser isolation. Si imposta per sito con l\'azione \"readonly\" in una regola URL, o per categoria qui sotto.';
+
+  @override
+  String get webReadOnlyNeedsInspect =>
+      'La navigazione in sola lettura richiede l\'ispezione TLS. Attiva l\'ispezione, altrimenti la policy verrà rifiutata.';
+
+  @override
+  String get webReadOnlyCategories => 'Categorie in sola lettura';
+
+  @override
+  String get webReadOnlyCategoriesHelp =>
+      'Nomi delle categorie dalla pagina Categorie, uno per riga. Una categoria bloccata resta bloccata, e una regola URL per un host decide prima della sua categoria.';
+
+  @override
+  String get webReadOnlyFailOpen => 'Lascia passare i siti non ispezionabili';
+
+  @override
+  String get webReadOnlyFailOpenHelp =>
+      'Spento (predefinito): un sito il cui esito richiede l\'ispezione (sola lettura) viene bloccato quando l\'Edge non può ispezionarlo. Acceso: passa senza restrizioni e viene registrato.';
 }

@@ -502,7 +502,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: alpine
-          path: dist/opensase-*-r*.apk
+          path: dist/opensase-*-r[0-9]*.apk
 
       - name: Smoke-test Linux packages in distro containers
         run: sh scripts/test-linux-packages.sh dist
@@ -688,7 +688,7 @@ jobs:
           DEB_FILE="$(basename "$(ls dist/*.deb | head -1)")"
           RPM_FILE="$(basename "$(ls dist/*.rpm | head -1)")"
           ARCH_FILE="$(basename "$(ls dist/*.pkg.tar.zst | head -1)")"
-          ALPINE_FILE="$(basename "$(ls dist/opensase-*-r*.apk | head -1)")"
+          ALPINE_FILE="$(basename "$(ls dist/opensase-*-r[0-9]*.apk | head -1)")"
 
           cat << EOF > release-notes.md
           ### Container Images

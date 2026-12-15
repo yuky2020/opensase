@@ -163,7 +163,13 @@ The Alpine package holds the daemon and the command-line client only: the Flutte
 built against glibc and does not run on musl. The service uses OpenRC.
 
 #### Installation
-The package is signed with a throwaway key in CI, so `apk` needs `--allow-untrusted`:
+The package is signed with a throwaway key in CI, so `apk` needs `--allow-untrusted` and does
+not check who built it. Verify the file first against the release's `SHA256SUMS`, whose cosign
+signature [Verify a download](https://github.com/yuky2020/opensase/blob/main/docs/verify.md) checks:
+```bash
+sha256sum --ignore-missing -c SHA256SUMS
+```
+Then install:
 ```bash
 apk add --allow-untrusted ./opensase-<v>-r0.apk
 rc-update add opensased default

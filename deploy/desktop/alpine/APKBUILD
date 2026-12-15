@@ -1,7 +1,8 @@
 # Maintainer: OpenSASE project <noreply@opensase.invalid>
 pkgname=opensase
 _ver="${OPENSASE_VERSION:-0.0.0}"
-pkgver="$(printf '%s' "$_ver" | sed 's/-rc\./_rc/; s/-/_/g')"
+# 1.1.0-rc.1 -> 1.1.0_rc1 (also alpha, beta, pre); any other suffix makes abuild reject pkgver.
+pkgver="$(printf '%s' "$_ver" | sed -E 's/-(alpha|beta|pre|rc)\.?([0-9]*)$/_\1\2/')"
 pkgrel=0
 pkgdesc="OpenSASE client daemon and CLI"
 url="https://github.com/yuky2020/opensase"

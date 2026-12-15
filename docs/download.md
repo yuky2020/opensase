@@ -31,7 +31,8 @@ signed: see [Verify a download](verify.md).
 
 From the next release, an Alpine Linux package (`opensase-<version>-r0.apk`, x86_64) carries the
 daemon with an OpenRC service and the `opensase` CLI, without the desktop app:
-`apk add --allow-untrusted ./opensase-<version>-r0.apk`. See
+`apk add --allow-untrusted ./opensase-<version>-r0.apk`. The package is not signed with a trusted
+key yet, so check it against `SHA256SUMS` first (below). See
 [Desktop packages](https://github.com/yuky2020/opensase/blob/main/deploy/desktop/README.md#alpine-linux).
 
 Android cannot update an older debug-signed build with a release-signed

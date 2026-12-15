@@ -297,11 +297,28 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: opensase-alpine
-          path: dist/opensase-*-r*.apk
+          path: dist/opensase-*-r[0-9]*.apk
 
       - name: Smoke-test Linux packages in distro containers
-        # Install, start the daemon, query it with the CLI and uninstall on each distro.
-        run: sh scripts/test-linux-packages.sh dist
+        # Install, start the daemon, query it with the CLI and uninstall on each distro. About
+        # 3.5 minutes (seven images), so a pull request runs it only when it touches packaging,
+        # a push only on main (a branch push is covered by its pull request run), and the release
+        # workflow always does.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          if [ -n "$PR" ]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename')"
+            if ! printf '%s\n' "$files" | grep -qE '^(scripts/(package-|test-linux-packages)|deploy/desktop/|\.github/workflows/|cmd/opensased/|cmd/opensase/)'; then
+              echo "No packaging changes in this pull request: smoke tests skipped."
+              exit 0
+            fi
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "Branch push: smoke tests run on main and in pull requests that touch packaging."
+            exit 0
+          fi
+          sh scripts/test-linux-packages.sh dist
 
   lint:
     name: Lint

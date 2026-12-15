@@ -14,6 +14,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   client, `GET/POST /v1/transport` in the desktop daemon, `"transport"` in `Status()`.
   Publish the Edge session port and the Control Plane on 443 to use it.
 
+### Fixed
+
+- Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
+  underlying network on the VPN. It followed its own VPN as default network and missed every
+  change, so per-network rules kept the network seen at connect time (#128).
+
 ## [1.1.0-rc.1] - 2026-12-12
 
 First release candidate for 1.1. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges and the clients to the same release: clients older than 1.1 ignore the local network settings and keep blocking the LAN while connected.

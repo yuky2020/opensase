@@ -25,9 +25,14 @@ signed: see [Verify a download](verify.md).
 |---|---|---|
 | Windows (x64) | [`opensase-1.0.3-x64.msi`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-x64.msi) | Installs the `OpenSASE` service, Wintun, the desktop app and `opensase-cli.exe`. Not code-signed yet: SmartScreen warns. |
 | Debian, Ubuntu (amd64) | [`opensase_1.0.3_amd64.deb`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase_1.0.3_amd64.deb) | Installs the `opensased` service, the `opensase` group, the `opensase` CLI and the desktop app (`opensase-app`). `sudo apt install ./opensase_1.0.3_amd64.deb` |
-| Fedora (x86_64) | [`opensase-1.0.3-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.3-1.x86_64.rpm` |
+| Fedora, RHEL 9 + EPEL, openSUSE (x86_64) | [`opensase-1.0.3-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.3-1.x86_64.rpm` |
 | Arch Linux (x86_64) | [`opensase-1.0.3-1-x86_64.pkg.tar.zst`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-1-x86_64.pkg.tar.zst) | Same contents as the `.deb`. `sudo pacman -U ./opensase-1.0.3-1-x86_64.pkg.tar.zst` |
 | Android | [`opensase-1.0.3-android.apk`](https://github.com/yuky2020/opensase/releases/download/v1.0.3/opensase-1.0.3-android.apk) | Signed with the project's release key. |
+
+From the next release, an Alpine Linux package (`opensase-<version>-r0.apk`, x86_64) carries the
+daemon with an OpenRC service and the `opensase` CLI, without the desktop app:
+`apk add --allow-untrusted ./opensase-<version>-r0.apk`. See
+[Desktop packages](https://github.com/yuky2020/opensase/blob/main/deploy/desktop/README.md#alpine-linux).
 
 Android cannot update an older debug-signed build with a release-signed
 one: uninstall the debug build first (this removes its enrolment; enrol again afterwards).

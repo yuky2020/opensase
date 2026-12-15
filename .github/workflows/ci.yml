@@ -279,6 +279,30 @@ jobs:
           name: opensase-arch
           path: dist/*.pkg.tar.zst
 
+      - name: Build Alpine package
+        # Daemon and CLI only: the Flutter app is built against glibc. Static binaries run on musl.
+        run: |
+          VERSION=$(grep '^version:' clients/mobile/pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1 | tr -d '\r')
+          mkdir -p dist/static
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/static/opensased ./cmd/opensased
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o dist/static/opensase-cli ./cmd/opensase
+          docker run --rm -v "$PWD:/src" -w /src -e VERSION="$VERSION" alpine:3 sh -c '
+            set -eu
+            apk add -q alpine-sdk
+            sh scripts/package-apk.sh "$VERSION" dist/static/opensased dist dist/static/opensase-cli
+          '
+          rm -rf dist/static
+
+      - name: Upload Alpine package
+        uses: actions/upload-artifact@v7
+        with:
+          name: opensase-alpine
+          path: dist/opensase-*-r*.apk
+
+      - name: Smoke-test Linux packages in distro containers
+        # Install, start the daemon, query it with the CLI and uninstall on each distro.
+        run: sh scripts/test-linux-packages.sh dist
+
   lint:
     name: Lint
     runs-on: ubuntu-latest

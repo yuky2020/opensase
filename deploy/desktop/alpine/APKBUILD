@@ -1,0 +1,20 @@
+# Maintainer: OpenSASE project <noreply@opensase.invalid>
+pkgname=opensase
+_ver="${OPENSASE_VERSION:-0.0.0}"
+pkgver="$(printf '%s' "$_ver" | sed 's/-rc\./_rc/; s/-/_/g')"
+pkgrel=0
+pkgdesc="OpenSASE client daemon and CLI"
+url="https://github.com/yuky2020/opensase"
+arch="x86_64"
+license="Apache-2.0"
+depends="nftables"
+install="$pkgname.pre-install"
+options="!check !strip !fhs"
+source=""
+
+package() {
+    install -Dm755 "$OPENSASE_DAEMON" "$pkgdir"/usr/bin/opensased
+    install -Dm755 "$OPENSASE_CLI" "$pkgdir"/usr/bin/opensase
+    install -Dm755 "$OPENSASE_ALPINE_DIR"/opensased.initd "$pkgdir"/etc/init.d/opensased
+    install -Dm644 "$OPENSASE_ALPINE_DIR"/opensased.confd "$pkgdir"/etc/conf.d/opensased
+}

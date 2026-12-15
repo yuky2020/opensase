@@ -50,7 +50,7 @@ type Category struct {
 	Name        string
 	Title       string // English display name
 	Description string // English description
-	Type        string // "black" (meant to be blocked) or "white" (allow lists)
+	Type        string // "black" (meant to be blocked), "white" (allow lists) or TypeKnown
 	Aliases     []string
 	hashes      []uint64 // domains: sorted, unique
 	urls        []uint64 // URL entries (host/path prefixes): sorted, unique
@@ -120,14 +120,21 @@ func (db *DB) Lookup(host string, names []string) (string, bool) {
 			break
 		}
 		s = s[i+1:]
-		if !strings.Contains(s, ".") {
-			// A bare TLD is never an entry worth matching.
+		if !strings.Contains(s, ".") || isIPv4(s) {
+			// A bare TLD is never an entry worth matching, and the tail of a numeric name
+			// must not match an address entry.
 			break
 		}
 	}
 	for _, n := range names {
 		c, ok := db.Get(n)
 		if !ok {
+			continue
+		}
+		if c.Type == TypeKnown {
+			if knownCandidate(host) && !slices.ContainsFunc(hs, c.has) {
+				return n, true
+			}
 			continue
 		}
 		for _, h := range hs {
@@ -410,8 +417,13 @@ func (db *DB) Encode(w io.Writer, names []string) error {
 		if !ok {
 			continue
 		}
-		// Under the requested name, so that aliases in a policy match.
-		_ = bw.WriteByte(byte(len(n)))
+		// Under the requested name, so that aliases in a policy match. The high bit of the
+		// length byte marks a known-set category (names are at most 64 bytes).
+		l := byte(len(n))
+		if c.Type == TypeKnown {
+			l |= knownFlag
+		}
+		_ = bw.WriteByte(l)
 		_, _ = bw.WriteString(n)
 		for _, list := range [][]uint64{c.hashes, c.urls} {
 			binary.LittleEndian.PutUint32(b[:4], uint32(len(list))) //nolint:gosec // G115: bounded by maxPerCategory
@@ -443,6 +455,10 @@ func Decode(r io.Reader) (*DB, error) {
 		if err != nil {
 			return nil, err
 		}
+		typ := "black"
+		if l&knownFlag != 0 {
+			typ, l = TypeKnown, l&^knownFlag
+		}
 		name := make([]byte, l)
 		if _, err := io.ReadFull(br, name); err != nil || !ValidName(string(name)) {
 			return nil, errors.New("categories: bad name")
@@ -450,7 +466,7 @@ func Decode(r io.Reader) (*DB, error) {
 		if len(db.cats) >= maxCategories {
 			return nil, errors.New("categories: too large")
 		}
-		c := &Category{Name: string(name), Type: "black"}
+		c := &Category{Name: string(name), Type: typ}
 		for _, dst := range []*[]uint64{&c.hashes, &c.urls} {
 			if err := readHashes(br, dst); err != nil {
 				return nil, err

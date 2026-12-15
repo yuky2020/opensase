@@ -1,0 +1,218 @@
+package categories
+
+import (
+	"archive/zip"
+	"bufio"
+	"compress/gzip"
+	_ "embed"
+	"encoding/csv"
+	"errors"
+	"fmt"
+	"io"
+	"net/netip"
+	"net/url"
+	"slices"
+	"strings"
+
+	"golang.org/x/net/publicsuffix"
+)
+
+// Risk categories (newly-registered, unknown): built by the Control Plane from daily lists and
+// served to the Edges like the other categories.
+
+// TypeKnown marks the "unknown" category: its set holds every known domain, and Lookup
+// matches a host that is NOT in it (nor any of its parents).
+const TypeKnown = "known"
+
+// knownFlag is the high bit of the wire name length that marks a TypeKnown category.
+const knownFlag = 0x80
+
+//go:embed infra.txt
+var infraTxt string
+
+// InfraDomains returns the built-in infrastructure domains (operating systems, browsers,
+// common apps and CDNs) that are never "unknown".
+func InfraDomains() []string {
+	var out []string
+	for line := range strings.Lines(infraTxt) {
+		if n := normalizeEntry(line); n != "" {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// knownCandidate reports whether host can be "unknown": a name with a dot, not an address.
+func knownCandidate(host string) bool {
+	if !strings.Contains(host, ".") || isIPv4(host) {
+		return false
+	}
+	if _, err := netip.ParseAddr(strings.Trim(host, "[]")); err == nil {
+		return false
+	}
+	return normalizeEntry(host) != ""
+}
+
+// NewCategory builds a category from domain names; entries that are not names are skipped.
+func NewCategory(name, title, typ string, domains []string) (*Category, error) {
+	if !ValidName(name) {
+		return nil, fmt.Errorf("categories: invalid name %q", name)
+	}
+	c := &Category{Name: name, Title: title, Type: typ}
+	for _, d := range domains {
+		if n := normalizeEntry(d); n != "" {
+			c.hashes = append(c.hashes, Hash(n))
+		}
+	}
+	if len(c.hashes) > maxPerCategory {
+		return nil, fmt.Errorf("categories: %s has too many entries", name)
+	}
+	slices.Sort(c.hashes)
+	c.hashes = slices.Compact(c.hashes)
+	return c, nil
+}
+
+// LookupIP returns the first category of names (in that order) with an entry equal to the
+// address (exact match; IPv4-mapped addresses are unmapped). Known-set categories never match.
+func (db *DB) LookupIP(a netip.Addr, names []string) (string, bool) {
+	if db == nil || !a.IsValid() {
+		return "", false
+	}
+	h := Hash(a.Unmap().String())
+	for _, n := range names {
+		if c, ok := db.Get(n); ok && c.Type != TypeKnown && c.has(h) {
+			return n, true
+		}
+	}
+	return "", false
+}
+
+// BuildKnown returns the "unknown" category: every domain of every category of db (known-set
+// categories excluded) plus the extra lists.
+func BuildKnown(db *DB, extra ...[]string) *Category {
+	c := &Category{Name: "unknown", Title: "Unknown", Type: TypeKnown}
+	if db != nil {
+		n := 0
+		for _, cat := range db.cats {
+			if cat.Type != TypeKnown {
+				n += len(cat.hashes)
+			}
+		}
+		c.hashes = make([]uint64, 0, n)
+		for _, cat := range db.cats {
+			if cat.Type != TypeKnown {
+				c.hashes = append(c.hashes, cat.hashes...)
+			}
+		}
+	}
+	for _, list := range extra {
+		for _, d := range list {
+			if n := normalizeEntry(d); n != "" {
+				c.hashes = append(c.hashes, Hash(n))
+			}
+		}
+	}
+	slices.Sort(c.hashes)
+	c.hashes = slices.Compact(c.hashes)
+	return c
+}
+
+// ParseNRD reads one WhoisDS daily zip of newly registered domains (text files, one domain
+// per line) and returns the normalized names.
+func ParseNRD(r io.ReaderAt, size int64) ([]string, error) {
+	if size > maxListBytes {
+		return nil, errors.New("categories: NRD archive too large")
+	}
+	zr, err := zip.NewReader(r, size)
+	if err != nil {
+		return nil, fmt.Errorf("categories: NRD archive: %w", err)
+	}
+	var out []string
+	var total int64
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return nil, fmt.Errorf("categories: NRD archive: %w", err)
+		}
+		lr := &io.LimitedReader{R: rc, N: maxListBytes - total + 1}
+		sc := bufio.NewScanner(lr)
+		sc.Buffer(make([]byte, 0, 4096), maxLine)
+		for sc.Scan() {
+			if n := normalizeEntry(sc.Text()); n != "" {
+				out = append(out, n)
+			}
+		}
+		total += maxListBytes - total + 1 - lr.N
+		err = sc.Err()
+		_ = rc.Close()
+		if err != nil && !errors.Is(err, bufio.ErrTooLong) {
+			return nil, fmt.Errorf("categories: NRD archive: %w", err)
+		}
+		if total > maxListBytes {
+			return nil, errors.New("categories: NRD archive too large")
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) == 0 {
+		return nil, errors.New("categories: NRD archive has no domain")
+	}
+	return out, nil
+}
+
+// ParseCrUX reads a gzipped CrUX top list (CSV "origin,rank") and returns the registrable
+// domains of its origins (public suffix list), unique. Addresses and bad rows are skipped.
+func ParseCrUX(r io.Reader) ([]string, error) {
+	zr, err := gzip.NewReader(r)
+	if err != nil {
+		return nil, fmt.Errorf("categories: CrUX list: %w", err)
+	}
+	lr := &io.LimitedReader{R: zr, N: maxListBytes + 1}
+	cr := csv.NewReader(lr)
+	cr.FieldsPerRecord = -1
+	cr.ReuseRecord = true
+	var out []string
+	for {
+		rec, err := cr.Read()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			var pe *csv.ParseError
+			if errors.As(err, &pe) {
+				continue
+			}
+			return nil, fmt.Errorf("categories: CrUX list: %w", err)
+		}
+		if lr.N <= 0 {
+			return nil, errors.New("categories: CrUX list too large")
+		}
+		if len(rec) == 0 {
+			continue
+		}
+		u, err := url.Parse(strings.TrimSpace(rec[0]))
+		if err != nil || u.Host == "" {
+			continue
+		}
+		host := strings.ToLower(u.Hostname())
+		if _, err := netip.ParseAddr(host); err == nil {
+			continue
+		}
+		d, err := publicsuffix.EffectiveTLDPlusOne(host)
+		if err != nil {
+			continue
+		}
+		if n := normalizeEntry(d); n != "" {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) == 0 {
+		return nil, errors.New("categories: CrUX list has no origin")
+	}
+	return out, nil
+}

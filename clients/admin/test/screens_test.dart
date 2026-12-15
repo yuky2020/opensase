@@ -393,6 +393,50 @@ void main() {
     expect((put! as Map)['safeSearch'], true);
   });
 
+  testWidgets('Web categories: risk categories are listed apart, say when their lists are missing, and are saved', (
+    t,
+  ) async {
+    Object? put;
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/policy', {'defaultAction': 'allow', 'decideDefault': 'allow'})
+      ..json('GET /v1/admin/categories', {
+        'source': 'UT1 blacklists, Université Toulouse Capitole',
+        'licence': 'CC BY-SA 4.0',
+        'url': 'https://dsi.ut-capitole.fr/blacklists/',
+        'version': 'abc',
+        'loadedAt': '2026-11-21T19:00:00Z',
+        'categories': [
+          {'name': 'gambling', 'title': 'Gambling', 'type': 'black', 'domains': 95194},
+          {'name': 'newly-registered', 'title': 'Newly registered domains', 'type': 'black', 'domains': 0},
+          {'name': 'unknown', 'title': 'Unknown', 'type': 'known', 'domains': 1200000},
+        ],
+      })
+      ..json('GET /v1/admin/tenants/acme/flows', {'records': []});
+    cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+      put = jsonDecode(r.body);
+      return http204();
+    };
+    await _pump(t, cp, const CategoriesScreen());
+    expect(find.text('Risk'), findsOneWidget);
+    expect(find.text('Newly registered domains'), findsOneWidget);
+    expect(find.text('Unknown sites'), findsOneWidget);
+    expect(find.textContaining('Lists not downloaded yet'), findsOneWidget); // newly-registered only
+    expect(find.textContaining('built from 1,200,000 known domains'), findsOneWidget);
+    // Typing a filter hides normal categories but not the risk ones.
+    await t.enterText(find.byKey(const Key('cat_filter')), 'zzz');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('cat_gambling')), findsNothing);
+    expect(find.byKey(const Key('cat_unknown')), findsOneWidget);
+    await t.tap(find.byKey(const Key('cat_unknown')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('cat_newly-registered')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('cat_save')));
+    await t.pumpAndSettle();
+    expect((put! as Map)['categories'], ['newly-registered', 'unknown']);
+  });
+
   testWidgets('security events list DLP and category blocks and filter by kind', (t) async {
     Map<String, Object> flow(String rule, String host, String action) => {
       'start': '2026-11-22T06:00:00Z',

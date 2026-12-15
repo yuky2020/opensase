@@ -412,6 +412,21 @@
       }
     }
   },
+  "categoriesRiskTitle": "Risk",
+  "categoriesRiskHelp": "Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.",
+  "categoriesNewlyRegistered": "Newly registered domains",
+  "categoriesNewlyRegisteredHelp": "Domains registered in the last 30 days, from daily public lists.",
+  "categoriesUnknown": "Unknown sites",
+  "categoriesUnknownHelp": "Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.",
+  "categoriesKnownDomains": "built from {n} known domains",
+  "@categoriesKnownDomains": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "categoriesRiskNotLoaded": "Lists not downloaded yet: this category matches nothing for now.",
   "safeSearch": "Force SafeSearch",
   "safeSearchHelp": "Search engines (Google, Bing, DuckDuckGo) answer with their safe results and YouTube runs in restricted mode, through DNS at the Edge; connections that try to reach them another way are reset.",
   "adminTokensFieldRole": "Role",

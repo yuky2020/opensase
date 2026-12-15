@@ -135,6 +135,21 @@ type WebPolicy struct {
 	DLP []DLPRule `json:"dlp,omitempty"`
 	// Malware scans uploads and file downloads on the inspected path (ADR-0020).
 	Malware MalwarePolicy `json:"malware,omitzero"`
+	// ReadOnly browses matching hosts in read-only mode on the inspected path (ADR-0057):
+	// only GET, HEAD and OPTIONS, no WebSocket, no file downloads. Requires Inspect.
+	ReadOnly ReadOnlyPolicy `json:"readOnly,omitzero"`
+}
+
+// ReadOnlyPolicy selects the hosts browsed read-only. It is not browser isolation: page code
+// still runs on the device.
+type ReadOnlyPolicy struct {
+	Domains    []string `json:"domains,omitempty"`    // same syntax as Match.Domains
+	Categories []string `json:"categories,omitempty"` // web categories (ADR-0022), by name
+	// Except lists domains never read-only even when a category matches (same syntax).
+	Except []string `json:"except,omitempty"`
+	// FailOpen lets a read-only host through unrestricted when the Edge cannot inspect it
+	// (bypassed, no SNI, a port other than 80/443). Default false: such flows are blocked.
+	FailOpen bool `json:"failOpen,omitempty"`
 }
 
 // MalwarePolicy turns malware scanning on. The Edge scans with a ClamAV daemon.

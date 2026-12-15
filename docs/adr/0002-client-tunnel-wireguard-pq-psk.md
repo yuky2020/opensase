@@ -69,6 +69,8 @@ psk = TLS-Exporter(
 - The session-setup channel becomes security-critical. It gets its own threat model section and fuzzing.
 - Clients on networks that block UDP still need the fallback transport (MASQUE, Phase 2).
   MASQUE runs over the same hybrid TLS, so it is quantum safe as well.
+  *Amended by ADR-0056:* the fallback is WireGuard over the same hybrid TLS on TCP 443,
+  because MASQUE over QUIC is UDP and does not help where UDP is blocked.
 - Extra effort: about **+1–1.5 person-months** in Phase 0/1 (exporter, rotation, UAPI
   integration, interop and downgrade tests).
 

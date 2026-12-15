@@ -185,6 +185,8 @@ class _StatusCard extends StatelessWidget {
               const SizedBox(height: 8),
             ],
             kv(l.homeEdge, st.edge.isEmpty ? '—' : st.edge),
+            if (st.isActive && st.transport.isNotEmpty)
+              kv(l.homeTransport, st.transport == EngineStatus.transportTcp ? l.homeTransportTcp : l.homeTransportUdp),
             kv(l.homeSnapshotVersion, st.snapshotVersion > 0 ? 'v${st.snapshotVersion}' : '—'),
             if (st.network.isNotEmpty) kv(l.homeNetwork, st.network),
             if (st.isConnected) kv(l.homeLastHandshake, handshake()),

@@ -59,6 +59,26 @@ type fakeEngine struct {
 	lastReturnTo string
 	reauthURL    string
 	reauthErr    error
+	transport    string
+}
+
+func (f *fakeEngine) Transport() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.transport == "" {
+		return "auto"
+	}
+	return f.transport
+}
+
+func (f *fakeEngine) SetTransport(mode string) error {
+	if mode != "auto" && mode != "tcp" {
+		return errors.New("transport must be auto or tcp")
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.transport = mode
+	return nil
 }
 
 func (f *fakeEngine) IsEnrolled() bool {
@@ -828,5 +848,41 @@ func TestReapplyNetworkOnSnapshot(t *testing.T) {
 	d.reapplyNetwork() // not connected: no-op
 	if netMgr.configCalls != 3 {
 		t.Fatalf("configure calls %d", netMgr.configCalls)
+	}
+}
+
+func TestTransportEndpoints(t *testing.T) {
+	eng := &fakeEngine{enrolled: true}
+	d := setupTestDaemon(t, eng, nil)
+	do := func(method, body string) (int, string) {
+		var r io.Reader
+		if body != "" {
+			r = strings.NewReader(body)
+		}
+		w := httptest.NewRecorder()
+		d.Handler().ServeHTTP(w, httptest.NewRequest(method, "http://localhost/v1/transport", r))
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	tests := []struct {
+		name     string
+		method   string
+		body     string
+		wantCode int
+		wantBody string
+	}{
+		{"default", http.MethodGet, "", http.StatusOK, `{"mode":"auto"}`},
+		{"set tcp", http.MethodPost, `{"mode":"tcp"}`, http.StatusOK, `{"mode":"tcp"}`},
+		{"read back", http.MethodGet, "", http.StatusOK, `{"mode":"tcp"}`},
+		{"invalid mode", http.MethodPost, `{"mode":"udp"}`, http.StatusBadRequest, ""},
+		{"unknown field", http.MethodPost, `{"mode":"auto","x":1}`, http.StatusBadRequest, ""},
+		{"unchanged after errors", http.MethodGet, "", http.StatusOK, `{"mode":"tcp"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			code, body := do(tt.method, tt.body)
+			if code != tt.wantCode || (tt.wantBody != "" && body != tt.wantBody) {
+				t.Fatalf("%s: %d %s", tt.method, code, body)
+			}
+		})
 	}
 }

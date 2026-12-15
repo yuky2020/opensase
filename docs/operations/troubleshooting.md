@@ -144,6 +144,11 @@ components, with symptoms, log messages from the codebase, diagnostic checks, an
 3. **Check UDP port reachability:**
    WireGuard requires UDP communication on port `51820`. Ensure firewalls, network security groups,
    and cloud load balancers permit UDP ingress to the Edge `-wg-endpoint`.
+   Where a client network blocks UDP, the client switches to WireGuard over TLS on the Edge
+   session port (ADR-0056): its status shows `"transport":"tcp"` and the Edge logs
+   `TCP tunnel open`. Publish the session port and the Control Plane on TCP 443 so that this
+   works on networks that allow only 443. Networks that force an HTTP proxy or inspect TLS
+   are not supported: the post-quantum handshake cannot pass them.
 
 4. **Verify device revocation status:**
    Check if the device was revoked by an administrator:

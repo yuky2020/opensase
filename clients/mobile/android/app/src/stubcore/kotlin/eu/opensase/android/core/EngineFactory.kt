@@ -27,5 +27,7 @@ class StubCoreEngine : CoreEngine {
     override fun setPosture(json: String) {}
     override fun postureFailing() = "[]"
     override fun startReauth(returnTo: String): String = missing()
+    override fun transport() = "auto"
+    override fun setTransport(mode: String) {}
     override fun status() = """{"state":"stopped","error":"Go core not bundled"}"""
 }

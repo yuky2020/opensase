@@ -128,6 +128,7 @@ class FakeEngine implements Engine {
       certExpiresAt: _enrolled ? _clock().toUtc().add(const Duration(days: 30)).toIso8601String() : '',
       kex: _state == EngineStatus.connected ? 'X25519MLKEM768' : '',
       postureFailing: postureFailing,
+      transport: _state == EngineStatus.stopped ? '' : (transportPref == 'tcp' ? 'tcp' : 'udp'),
     ).toJson(),
   );
 
@@ -245,6 +246,17 @@ class FakeEngine implements Engine {
 
   @override
   Future<void> setConnectOnBoot(bool enabled) async => calls.add('setConnectOnBoot:$enabled');
+
+  String transportPref = 'auto';
+
+  @override
+  Future<String> transportMode() async => transportPref;
+
+  @override
+  Future<void> setTransportMode(String mode) async {
+    calls.add('setTransportMode:$mode');
+    transportPref = mode;
+  }
 
   @override
   Future<void> installUpdate() {

@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"slices"
 	"strings"
 	"testing"
@@ -191,5 +192,90 @@ func TestInspectionNotReadOnly(t *testing.T) {
 	}
 	if code, _ := get(t, c, "GET", "example.com", "/dl/clean"); code != 200 {
 		t.Fatalf("download on a normal host: %d", code)
+	}
+}
+
+// TestHostDecisionReadOnly: a read-only host that the Edge will not intercept is blocked, or
+// with FailOpen allowed and recorded (ADR-0057).
+func TestHostDecisionReadOnly(t *testing.T) {
+	for _, failOpen := range []bool{false, true} {
+		fx := newFixture(t)
+		fx.web = policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
+			ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.example"}, Categories: []string{"gambling"}, FailOpen: failOpen}}
+		fx.cats = []string{"adult"}
+		fx.setPeer("d1", 1)
+		if err := fx.e.syncPeers(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		fx.cp.mu.Lock()
+		fx.cp.categories = testCategories(t)
+		fx.cp.mu.Unlock()
+		if err := fx.e.syncCategories(context.Background(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		c := fx.e.reg.get("d1").compiled.Load()
+		f := &Filter{e: fx.e}
+		dst := netip.MustParseAddr("198.51.100.7")
+		uninspected := "readonly:uninspected"
+		for _, tc := range []struct {
+			name  string
+			flow  policy.Flow
+			block string // expected blocking rule, "" for none
+			allow string // expected non-blocking rule recorded (fail-open)
+		}{
+			{"inspected 443", policy.Flow{Protocol: "tcp", DstPort: 443, Domain: "news.example"}, "", ""},
+			{"plain 80", policy.Flow{Protocol: "tcp", DstPort: 80, Domain: "news.example"}, "", ""},
+			{"tls 8443", policy.Flow{Protocol: "tcp", DstPort: 8443, Domain: "news.example"}, uninspected, uninspected},
+			{"udp", policy.Flow{Protocol: "udp", DstPort: 4433, Domain: "news.example"}, uninspected, uninspected},
+			{"bypassed", policy.Flow{Protocol: "tcp", DstPort: 443, Domain: "www.bank.example"}, uninspected, uninspected},
+			{"category on 8443", policy.Flow{Protocol: "tcp", DstPort: 8443, Domain: "casino.example"}, uninspected, uninspected},
+			{"blocked category wins", policy.Flow{Protocol: "tcp", DstPort: 8443, Domain: "adult.example"}, "cat:adult", ""},
+			{"not read-only", policy.Flow{Protocol: "tcp", DstPort: 8443, Domain: "other.org"}, "", ""},
+		} {
+			wantBlock, wantAllow := tc.block, ""
+			if failOpen && tc.block == uninspected {
+				wantBlock, wantAllow = "", tc.allow
+			}
+			dec, block := f.hostDecision(c, tc.flow, dst)
+			switch {
+			case wantBlock != "" && (!block || dec.RuleID != wantBlock):
+				t.Errorf("failOpen=%v %s: %+v %v, want block %s", failOpen, tc.name, dec, block, wantBlock)
+			case wantBlock == "" && block:
+				t.Errorf("failOpen=%v %s: blocked %+v", failOpen, tc.name, dec)
+			case wantBlock == "" && dec.RuleID != wantAllow:
+				t.Errorf("failOpen=%v %s: rule %q, want %q", failOpen, tc.name, dec.RuleID, wantAllow)
+			case wantAllow != "" && (dec.Action != policy.ActionAllow || !dec.Log):
+				t.Errorf("failOpen=%v %s: fail-open decision %+v", failOpen, tc.name, dec)
+			}
+		}
+	}
+}
+
+// TestInspectionReadOnlyBypassed: a bypassed read-only host reaching the inspection listener
+// is not spliced through (defence in depth behind hostDecision).
+func TestInspectionReadOnlyBypassed(t *testing.T) {
+	for _, failOpen := range []bool{false, true} {
+		web := policy.WebPolicy{Inspect: true, Bypass: []string{"*.bank.example"},
+			ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.example"}, FailOpen: failOpen}}
+		z := newInspectFixtureH2(t, web, false)
+		c := tls.Client(z.dial(), &tls.Config{ServerName: "www.bank.example", InsecureSkipVerify: true}) //nolint:gosec // upstream test cert; only reachability matters
+		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
+		err := c.Handshake()
+		_ = c.Close()
+		if failOpen {
+			if err != nil {
+				t.Errorf("fail-open: handshake through the splice failed: %v", err)
+			}
+			if !z.hasRecordAction("readonly:uninspected", policy.ActionAllow) {
+				t.Error("fail-open: no allow record")
+			}
+			continue
+		}
+		if err == nil {
+			t.Error("fail-closed: bypassed read-only host reached the server")
+		}
+		if !z.hasRecord("readonly:uninspected") {
+			t.Error("fail-closed: no block record")
+		}
 	}
 }

@@ -90,6 +90,11 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 	cn.mu.Unlock()
 	dec, block := f.hostDecision(c, flow, dst)
 	if !block {
+		if dec.Log { // fail-open read-only host (ADR-0057): the flow record says so
+			cn.mu.Lock()
+			cn.decision = dec
+			cn.mu.Unlock()
+		}
 		return true
 	}
 	cn.mu.Lock()
@@ -102,7 +107,8 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 }
 
 // hostDecision re-applies policy to flow, whose Domain is now the hostname seen on the wire.
-// Only blocks matter: an "ask" or "allow" here leaves the flow as it was decided.
+// Only blocks matter: an "ask" or "allow" here leaves the flow as it was decided, except a
+// logged allow (a fail-open read-only host), which replaces the flow's decision for its record.
 func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Addr) (policy.Decision, bool) {
 	if d, builtin := f.e.guard.check(dst, flow); builtin && d.Action != policy.ActionAllow {
 		return d, true
@@ -120,6 +126,15 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 	if cat, ok := f.e.category(c, flow.Domain); ok {
 		return policy.Decision{Action: policy.ActionBlock, RuleID: "cat:" + cat, Layer: LayerWeb, Log: true}, true
 	}
+	var failOpen policy.Decision
+	if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !readOnlyIntercepted(c, flow) {
+		d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
+		if !c.ReadOnlyFailOpen() {
+			return d, true
+		}
+		d.Action = policy.ActionAllow
+		failOpen = d
+	}
 	if flow.DstIP == "" && dst.IsValid() {
 		flow.DstIP = dst.Unmap().String()
 	}
@@ -135,5 +150,15 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 		}
 		return policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}, true
 	}
-	return policy.Decision{}, false
+	return failOpen, false
+}
+
+// readOnlyIntercepted reports whether a flow to a read-only host goes through the inspected
+// path (ADR-0057): TLS on 443 to an inspected host, or plain HTTP on 80 (read-only counts as a
+// web rule, so port 80 is redirected).
+func readOnlyIntercepted(c *policy.Compiled, flow policy.Flow) bool {
+	if flow.Protocol != "tcp" {
+		return false
+	}
+	return (flow.DstPort == 443 && c.Inspects(flow.Domain)) || flow.DstPort == 80
 }

@@ -316,6 +316,16 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 		w.scheme = "http"
 		w.serveHTTP(ctx, &prefixConn{Conn: c, head: head})
 	default:
+		// A read-only host must not get past uninspected (ADR-0057); hostDecision normally
+		// stopped it already.
+		if _, ro := e.readOnlyHost(cp, host); ro {
+			if !cp.ReadOnlyFailOpen() {
+				w.block(ruleReadOnlyUninspected, "")
+				resetClose(c)
+				return
+			}
+			w.record(policy.ActionAllow, ruleReadOnlyUninspected)
+		}
 		e.spliceTo(ctx, c, head, w.tenant, dst)
 	}
 }

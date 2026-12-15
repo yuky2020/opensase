@@ -1576,5 +1576,49 @@
   "policyLocalNetworksPublicWarning": "Traffic to public networks in this list leaves without protection.",
   "@policyLocalNetworksPublicWarning": {
     "description": "Warning shown when an excluded network lies outside private and link-local ranges"
+  },
+  "webReadOnly": "Read-only browsing",
+  "@webReadOnly": {
+    "description": "Section title for read-only browsing settings on the Web inspection screen"
+  },
+  "webReadOnlyHelp": "Users can read these sites but not send anything to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this does not protect against browser exploits.",
+  "@webReadOnlyHelp": {
+    "description": "Subtitle explaining how read-only browsing works and its scope"
+  },
+  "webReadOnlyNeedsInspect": "Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.",
+  "@webReadOnlyNeedsInspect": {
+    "description": "Warning shown when read-only browsing is configured while TLS inspection is off"
+  },
+  "webReadOnlyDomains": "Read-only domains",
+  "@webReadOnlyDomains": {
+    "description": "Field label for domains restricted to read-only browsing"
+  },
+  "webReadOnlyDomainsHelp": "One per line, for example news.example or *.example.org",
+  "@webReadOnlyDomainsHelp": {
+    "description": "Helper text for the read-only domains field"
+  },
+  "webReadOnlyCategories": "Read-only categories",
+  "@webReadOnlyCategories": {
+    "description": "Field label for web categories restricted to read-only browsing"
+  },
+  "webReadOnlyCategoriesHelp": "Category names from the Categories page, one per line. A category you block stays blocked.",
+  "@webReadOnlyCategoriesHelp": {
+    "description": "Helper text for the read-only categories field"
+  },
+  "webReadOnlyExcept": "Exceptions",
+  "@webReadOnlyExcept": {
+    "description": "Field label for domains excluded from read-only browsing"
+  },
+  "webReadOnlyExceptHelp": "Domains never read-only, even when a category matches",
+  "@webReadOnlyExceptHelp": {
+    "description": "Helper text for the read-only exceptions field"
+  },
+  "webReadOnlyFailOpen": "Allow sites that cannot be inspected",
+  "@webReadOnlyFailOpen": {
+    "description": "Switch title controlling whether uninspectable read-only sites are allowed"
+  },
+  "webReadOnlyFailOpenHelp": "Off (default): a read-only site the Edge cannot inspect is blocked. On: it is allowed without restrictions and logged.",
+  "@webReadOnlyFailOpenHelp": {
+    "description": "Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites"
   }
 }

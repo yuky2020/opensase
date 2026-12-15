@@ -462,6 +462,61 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
               ),
             ),
           ),
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l.webReadOnly, style: text.titleMedium),
+                  Text(l.webReadOnlyHelp, style: text.bodySmall),
+                  if (!_p.inspect && !_p.readOnly.isEmpty) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      key: const Key('web_readonly_needs_inspect'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+                      child: Text(l.webReadOnlyNeedsInspect, style: TextStyle(color: scheme.onErrorContainer)),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  LinesField(
+                    key: const Key('web_readonly_domains'),
+                    label: l.webReadOnlyDomains,
+                    helper: l.webReadOnlyDomainsHelp,
+                    value: _p.readOnly.domains,
+                    onChanged: (v) => _edit(() => _p.readOnly.domains = v),
+                  ),
+                  const SizedBox(height: 8),
+                  LinesField(
+                    key: const Key('web_readonly_categories'),
+                    label: l.webReadOnlyCategories,
+                    helper: l.webReadOnlyCategoriesHelp,
+                    value: _p.readOnly.categories,
+                    onChanged: (v) => _edit(() => _p.readOnly.categories = v),
+                  ),
+                  const SizedBox(height: 8),
+                  LinesField(
+                    key: const Key('web_readonly_except'),
+                    label: l.webReadOnlyExcept,
+                    helper: l.webReadOnlyExceptHelp,
+                    value: _p.readOnly.exceptDomains,
+                    onChanged: (v) => _edit(() => _p.readOnly.exceptDomains = v),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    key: const Key('web_readonly_fail_open'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.webReadOnlyFailOpen),
+                    subtitle: Text(l.webReadOnlyFailOpenHelp),
+                    value: _p.readOnly.failOpen,
+                    onChanged: (v) => _edit(() => _p.readOnly.failOpen = v),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ],
       ),
     );

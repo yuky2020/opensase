@@ -2294,4 +2294,41 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get policyLocalNetworksPublicWarning => 'Traffic to public networks in this list leaves without protection.';
+
+  @override
+  String get webReadOnly => 'Read-only browsing';
+
+  @override
+  String get webReadOnlyHelp =>
+      'Users can read these sites but not send anything to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this does not protect against browser exploits.';
+
+  @override
+  String get webReadOnlyNeedsInspect =>
+      'Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.';
+
+  @override
+  String get webReadOnlyDomains => 'Read-only domains';
+
+  @override
+  String get webReadOnlyDomainsHelp => 'One per line, for example news.example or *.example.org';
+
+  @override
+  String get webReadOnlyCategories => 'Read-only categories';
+
+  @override
+  String get webReadOnlyCategoriesHelp =>
+      'Category names from the Categories page, one per line. A category you block stays blocked.';
+
+  @override
+  String get webReadOnlyExcept => 'Exceptions';
+
+  @override
+  String get webReadOnlyExceptHelp => 'Domains never read-only, even when a category matches';
+
+  @override
+  String get webReadOnlyFailOpen => 'Allow sites that cannot be inspected';
+
+  @override
+  String get webReadOnlyFailOpenHelp =>
+      'Off (default): a read-only site the Edge cannot inspect is blocked. On: it is allowed without restrictions and logged.';
 }

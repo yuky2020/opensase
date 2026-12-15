@@ -86,11 +86,11 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 		// the destination, design 2026-12-15, and read-only, ADR-0057: such a flow is never
 		// inspected); without one, a web flow to a public address is unknown.
 		cn.mu.Lock()
-		name, port := cn.flow.Domain, cn.flow.DstPort
+		name, port, first := cn.flow.Domain, cn.flow.DstPort, cn.decision
 		cn.mu.Unlock()
 		dec, block := policy.Decision{}, false
 		if namedWebFlow(packet.ProtoTCP, port) {
-			dec, block = f.namelessCategory(c, d, name, dst)
+			dec, block = f.namelessCategory(c, d, name, dst, first)
 		}
 		if !block {
 			if _, ro := f.e.readOnlyHost(c, name); !ro {

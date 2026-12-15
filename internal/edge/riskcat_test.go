@@ -148,10 +148,11 @@ func udpPayload(sport, dport uint16, payload []byte) []byte {
 
 // destFixture is an Edge with the risk categories plus "malware" (with an IP entry) loaded,
 // a device d1 whose policy blocks cats, and a packet filter.
-func destFixture(t *testing.T, cats []string) (*fixture, string, func([]byte) bool, func(string) bool) {
+func destFixture(t *testing.T, cats []string, rules ...policy.Rule) (*fixture, string, func([]byte) bool, func(string) bool) {
 	t.Helper()
 	fx := newFixtureCfg(t, func(c *Config) { c.AllowPrivate = true })
 	fx.cats = cats
+	fx.rules = rules
 	fx.setPeer("d1", 1)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
@@ -288,5 +289,29 @@ func TestFilterNamelessWithoutUnknown(t *testing.T) {
 	}
 	if !write(ipv4(me, "198.51.100.41", packet.ProtoUDP, udpPayload(42001, 443, bytes.Repeat([]byte{0x41}, 1200)))) {
 		t.Error("unreadable UDP 443 dropped without unknown in the policy")
+	}
+}
+
+// TestFilterNamelessAddressRule: an admin allow rule for the destination addresses exempts a
+// nameless web flow from unknown; a rule that allows by port only does not.
+func TestFilterNamelessAddressRule(t *testing.T) {
+	_, me, write, _ := destFixture(t, []string{"unknown"},
+		policy.Rule{ID: "voip-servers", Source: policy.SourceTenant, Priority: 0, Action: policy.ActionAllow, Match: policy.Match{CIDRs: []string{"198.51.100.128/25"}}},
+		policy.Rule{ID: "https", Source: policy.SourceTenant, Priority: 0, Action: policy.ActionAllow, Match: policy.Match{Protocols: []string{"tcp"}, Ports: []policy.PortRange{{From: 443}}}})
+	nameless := []byte("\x00\x01no name here\r\n\r\n")
+	if !write(ipv4(me, "198.51.100.200", packet.ProtoTCP, tcpSeg(43000, 443, packet.FlagSYN))) {
+		t.Fatal("SYN dropped")
+	}
+	if !write(ipv4(me, "198.51.100.200", packet.ProtoTCP, tcpData(43000, 443, 1001, nameless))) {
+		t.Error("nameless data to an address the admin allowed dropped")
+	}
+	if !write(ipv4(me, "198.51.100.200", packet.ProtoUDP, udpPayload(43001, 443, bytes.Repeat([]byte{0x41}, 1200)))) {
+		t.Error("unreadable UDP 443 to an address the admin allowed dropped")
+	}
+	if !write(ipv4(me, "198.51.100.40", packet.ProtoTCP, tcpSeg(43002, 443, packet.FlagSYN))) {
+		t.Fatal("SYN dropped")
+	}
+	if write(ipv4(me, "198.51.100.40", packet.ProtoTCP, tcpData(43002, 443, 1001, nameless))) {
+		t.Error("nameless data allowed by a port-only rule passed")
 	}
 }

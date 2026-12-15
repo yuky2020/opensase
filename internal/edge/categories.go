@@ -57,14 +57,39 @@ func (e *Edge) categoryURL(c *policy.Compiled, host, path, query string) (string
 	return cs.db.LookupURL(host, path, query, want)
 }
 
-// wantedCategories is the sorted union of the categories in the devices' policies.
+// readOnlyHost reports whether name is browsed read-only (ADR-0057) and the rule that makes it
+// so: "readonly:domain:<pattern>" or "readonly:cat:<category>". ReadOnly.Except wins; DNS
+// AllowDomains do not exempt a host (they lift blocks, not read-only mode).
+func (e *Edge) readOnlyHost(c *policy.Compiled, name string) (string, bool) {
+	if name == "" || c.ReadOnlyExcept(name) {
+		return "", false
+	}
+	if p, ok := c.ReadOnlyDomain(name); ok {
+		return "readonly:domain:" + p, true
+	}
+	want := c.ReadOnlyCategories()
+	if len(want) == 0 {
+		return "", false
+	}
+	cs := e.cats.Load()
+	if cs == nil {
+		return "", false
+	}
+	if cat, ok := cs.db.Lookup(name, want); ok {
+		return "readonly:cat:" + cat, true
+	}
+	return "", false
+}
+
+// wantedCategories is the sorted union of the categories in the devices' policies, blocked
+// and read-only.
 func (e *Edge) wantedCategories() []string {
 	e.reg.mu.Lock()
 	defer e.reg.mu.Unlock()
 	var out []string
 	for _, d := range e.reg.devices {
 		if c := d.compiled.Load(); c != nil {
-			for _, n := range c.Categories() {
+			for _, n := range slices.Concat(c.Categories(), c.ReadOnlyCategories()) {
 				if !slices.Contains(out, n) {
 					out = append(out, n)
 				}

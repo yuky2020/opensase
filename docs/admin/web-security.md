@@ -81,7 +81,7 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
 ### Read-only browsing
 
 Read-only browsing lets users read chosen sites but not send anything to them
-([ADR-0057](../adr/0057-remote-browser-isolation.md)). On a read-only site, the Edge lets
+(ADR-0057, proposed in [#130](https://github.com/yuky2020/opensase/pull/130)). On a read-only site, the Edge lets
 through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
 methods and WebSocket get a page that explains read-only mode. File downloads are blocked
 whatever their type: attachments, and files opened as a page (an archive, an executable, a

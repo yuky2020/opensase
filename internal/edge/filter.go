@@ -283,6 +283,14 @@ func (f *Filter) outbound(pkt []byte) bool {
 			dec = policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}
 		}
 	}
+	// Read-only browsing (ADR-0057): a flow to a read-only name (from DNS) that will not reach
+	// the inspected path is blocked here, or allowed and logged with FailOpen. TCP 443 and 80
+	// are checked again on their first bytes (Filter.inspect).
+	if dec.Action == policy.ActionAllow {
+		if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !readOnlyIntercepted(c, flow) {
+			dec, _ = readOnlyUninspected(c)
+		}
+	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)

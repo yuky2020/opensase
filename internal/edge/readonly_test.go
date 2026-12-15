@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
@@ -175,9 +176,20 @@ func TestInspectionReadOnlyRaw(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusSwitchingProtocols || resp.StatusCode == 200 {
+		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("%s: %d", name, resp.StatusCode)
 		}
+	}
+	z.e.flows.mu.Lock()
+	n := 0
+	for _, r := range z.e.flows.recs {
+		if r.Decision.RuleID == "readonly:domain:example.com" {
+			n++
+		}
+	}
+	z.e.flows.mu.Unlock()
+	if n != 4 {
+		t.Errorf("read-only records: %d, want 4", n)
 	}
 }
 
@@ -276,6 +288,125 @@ func TestInspectionReadOnlyBypassed(t *testing.T) {
 		}
 		if !z.hasRecord("readonly:uninspected") {
 			t.Error("fail-closed: no block record")
+		}
+	}
+}
+
+// TestFilterReadOnlyUninspected drives packets through the filter: flows to a read-only name
+// (known from DNS) that will not be inspected are blocked on their first packet, or allowed and
+// recorded with FailOpen; a TCP 443 flow whose first bytes carry no server name is treated
+// the same way (review findings I1, I2).
+func TestFilterReadOnlyUninspected(t *testing.T) {
+	for _, failOpen := range []bool{false, true} {
+		fx := newFixture(t)
+		fx.web = policy.WebPolicy{Inspect: true, ReadOnly: policy.ReadOnlyPolicy{Domains: []string{"*.news.example"}, FailOpen: failOpen}}
+		fx.setPeer("d1", 1)
+		if err := fx.e.syncPeers(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		d := fx.e.reg.get("d1")
+		fx.e.reg.mu.Lock()
+		_ = fx.e.reg.allocateLocked(d)
+		fx.e.reg.mu.Unlock()
+		me, ro, other := d.ip4.String(), "198.51.100.7", "198.51.100.8"
+		fx.e.snoop.add("d1", netip.MustParseAddr(ro), "www.news.example", time.Hour, time.Now())
+		fx.e.snoop.add("d1", netip.MustParseAddr(other), "other.example", time.Hour, time.Now())
+
+		ft := newFakeTUN()
+		f := newFilter(ft, fx.e)
+		rd := startReader(f)
+		_ = rd
+		write := func(pkt []byte) bool {
+			t.Helper()
+			before := ft.nWrites()
+			if _, err := f.Write([][]byte{pkt}, 0); err != nil {
+				t.Fatal(err)
+			}
+			return ft.nWrites() > before
+		}
+		record := func(act policy.Action) bool {
+			// Allowed flows are reported when they end: expire them all.
+			recs := fx.e.ct.sweep(time.Now().Add(time.Hour), fx.e.owner)
+			fx.e.flows.mu.Lock()
+			recs = append(recs, fx.e.flows.recs...)
+			fx.e.flows.mu.Unlock()
+			n := 0
+			for _, r := range recs {
+				if r.Decision.RuleID == "readonly:uninspected" && r.Decision.Action == act {
+					n++
+				}
+			}
+			return n >= 3 // UDP 8443, TCP 8443, nameless TCP 443
+		}
+		pass := failOpen // what an uninspected read-only flow does
+		if got := write(ipv4(me, ro, packet.ProtoUDP, udpDgram(40000, 8443))); got != pass {
+			t.Errorf("failOpen=%v: UDP 8443 to read-only passed=%v", failOpen, got)
+		}
+		if got := write(ipv4(me, ro, packet.ProtoTCP, tcpSeg(40001, 8443, packet.FlagSYN))); got != pass {
+			t.Errorf("failOpen=%v: TCP 8443 to read-only passed=%v", failOpen, got)
+		}
+		if !write(ipv4(me, other, packet.ProtoUDP, udpDgram(40002, 8443))) {
+			t.Errorf("failOpen=%v: UDP to a normal host dropped", failOpen)
+		}
+		// TCP 443: the SYN passes (the flow may be inspected); data with no server name does not.
+		if !write(ipv4(me, ro, packet.ProtoTCP, tcpSeg(40003, 443, packet.FlagSYN))) {
+			t.Fatalf("failOpen=%v: SYN 443 dropped", failOpen)
+		}
+		if got := write(ipv4(me, ro, packet.ProtoTCP, tcpData(40003, 443, 1001, []byte("\x00\x01binary, no name\r\n\r\n")))); got != pass {
+			t.Errorf("failOpen=%v: nameless data on 443 to read-only passed=%v", failOpen, got)
+		}
+		if failOpen && !record(policy.ActionAllow) {
+			t.Errorf("fail-open: no allow record")
+		}
+		if !failOpen && !record(policy.ActionBlock) {
+			t.Errorf("fail-closed: no block record")
+		}
+		_ = f.Close()
+	}
+}
+
+// TestReadOnlyDownload: on read-only hosts, attachments and files opened as pages are blocked;
+// data fetched by the page (JSON variants, WebAssembly, streaming manifests) and sub-resources
+// are not (review finding I3).
+func TestReadOnlyDownload(t *testing.T) {
+	for _, tc := range []struct {
+		name, ct, disp, dest string
+		status               int
+		want                 bool
+	}{
+		{"attachment from fetch", "application/json", "attachment; filename=a.json", "empty", 200, true},
+		{"zip opened as page", "application/zip", "", "document", 200, true},
+		{"exe in iframe", "application/x-msdownload", "", "iframe", 200, true},
+		{"pdf opened as page", "application/pdf", "", "document", 200, true},
+		{"html page", "text/html", "", "document", 200, false},
+		{"api json", "application/vnd.api+json", "", "empty", 200, false},
+		{"problem json", "application/problem+json", "", "empty", 200, false},
+		{"rss", "application/rss+xml", "", "empty", 200, false},
+		{"wasm", "application/wasm", "", "script", 200, false},
+		{"hls", "application/vnd.apple.mpegurl", "", "empty", 200, false},
+		{"dash", "application/dash+xml", "", "video", 200, false},
+		{"protobuf from fetch", "application/x-protobuf", "", "empty", 200, false},
+		{"octet-stream from fetch", "application/octet-stream", "", "empty", 200, true},
+		{"octet-stream video segment", "application/octet-stream", "", "video", 200, false},
+		{"no browser headers zip", "application/zip", "", "", 200, true},
+		{"no browser headers json-ld", "application/ld+json", "", "", 200, false},
+		{"no content type page", "", "", "document", 200, true},
+		{"redirect", "application/zip", "", "document", 302, false},
+		{"partial zip", "application/zip", "", "", 206, true},
+	} {
+		req, _ := http.NewRequest("GET", "https://example.com/x", nil)
+		if tc.dest != "" {
+			req.Header.Set("Sec-Fetch-Dest", tc.dest)
+		}
+		resp := &http.Response{StatusCode: tc.status, Header: http.Header{}, Request: req}
+		if tc.ct != "" {
+			resp.Header.Set("Content-Type", tc.ct)
+		}
+		if tc.disp != "" {
+			resp.Header.Set("Content-Disposition", tc.disp)
+		}
+		if got := readOnlyDownload(resp); got != tc.want {
+			t.Errorf("%s: readOnlyDownload = %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

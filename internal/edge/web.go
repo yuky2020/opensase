@@ -82,7 +82,25 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, p *packet.Packet, pkt []b
 	h.done, h.buf = true, nil
 	h.mu.Unlock()
 	if r != peek.Found || host == "" {
-		return true // not TLS or HTTP, or no name: the decision on the address stands
+		// Not TLS or HTTP, or no name: the decision on the address stands, unless the name the
+		// device resolved is read-only (ADR-0057): such a flow is never inspected.
+		cn.mu.Lock()
+		name := cn.flow.Domain
+		cn.mu.Unlock()
+		if _, ro := f.e.readOnlyHost(c, name); !ro {
+			return true
+		}
+		dec, block := readOnlyUninspected(c)
+		cn.mu.Lock()
+		cn.decision = dec
+		cn.mu.Unlock()
+		if !block {
+			return true
+		}
+		cn.blocked.Store(true)
+		f.e.flows.add(cn.record(now))
+		f.reject(p, pkt)
+		return false
 	}
 	cn.mu.Lock()
 	cn.flow.Domain = host
@@ -128,11 +146,10 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 	}
 	var failOpen policy.Decision
 	if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !readOnlyIntercepted(c, flow) {
-		d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
-		if !c.ReadOnlyFailOpen() {
+		d, block := readOnlyUninspected(c)
+		if block {
 			return d, true
 		}
-		d.Action = policy.ActionAllow
 		failOpen = d
 	}
 	if flow.DstIP == "" && dst.IsValid() {
@@ -151,6 +168,17 @@ func (f *Filter) hostDecision(c *policy.Compiled, flow policy.Flow, dst netip.Ad
 		return policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}, true
 	}
 	return failOpen, false
+}
+
+// readOnlyUninspected is the decision for a flow to a read-only host that the Edge will not
+// inspect (ADR-0057): a block, or with FailOpen a logged allow (block false).
+func readOnlyUninspected(c *policy.Compiled) (policy.Decision, bool) {
+	d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
+	if c.ReadOnlyFailOpen() {
+		d.Action = policy.ActionAllow
+		return d, false
+	}
+	return d, true
 }
 
 // readOnlyIntercepted reports whether a flow to a read-only host goes through the inspected

@@ -84,20 +84,26 @@ Read-only browsing lets users read chosen sites but not send anything to them
 ([ADR-0057](../adr/0057-remote-browser-isolation.md)). On a read-only site, the Edge lets
 through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
 methods and WebSocket get a page that explains read-only mode. File downloads are blocked
-whatever their type (attachments and every content type that is not a web page, image, media,
-font or script).
+whatever their type: attachments, and files opened as a page (an archive, an executable, a
+PDF). What the page loads for itself (scripts, images, media, fonts, JSON and XML data,
+WebAssembly, streaming manifests) passes; other content fetched by scripts, such as
+`application/octet-stream`, is blocked.
 
 | Setting | Description |
 |---|---|
 | **Read-only domains** | One domain per line, same syntax as other domain lists. |
 | **Read-only categories** | Web categories from the **Web categories** page. A category you block stays blocked (block wins). |
 | **Exceptions** | Domains that are never read-only, even when a category matches. DNS allow domains do not exempt a site. |
-| **Allow sites that cannot be inspected** | Off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, or TLS on a port other than 443. When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. |
+| **Allow sites that cannot be inspected** | Off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, TLS on a port other than 443, or any UDP traffic (QUIC on another port included). When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. |
 
 !!! warning "Read-only browsing is not browser isolation"
     Pages still run on the device, so it does not protect against browser exploits that run
-    when a page loads. Data can still leave in URLs of GET requests. Traffic to the site's
-    address that is not HTTP or TLS is not seen as read-only.
+    when a page loads. Data can still leave in URLs of GET requests. The Edge knows a site
+    by the server name and by the device's DNS lookups through the Edge: traffic to a hard-coded
+    address with no server name is not seen as read-only.
+
+Read-only categories apply once the Edge has the category list; until then only read-only
+domains apply. Open connections keep the policy they started with.
 
 Read-only browsing needs **Inspect TLS**; the Control Plane refuses a policy with read-only
 domains or categories when inspection is off, and a domain that is both read-only and in

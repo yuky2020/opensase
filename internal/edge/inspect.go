@@ -318,7 +318,11 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 	default:
 		// A read-only host must not get past uninspected (ADR-0057); hostDecision normally
 		// stopped it already.
-		if _, ro := e.readOnlyHost(cp, host); ro {
+		name := host
+		if name == "" { // no SNI or Host header: the name the device resolved
+			name = e.snoop.lookup(d.id, dst.Addr())
+		}
+		if _, ro := e.readOnlyHost(cp, name); ro {
 			if !cp.ReadOnlyFailOpen() {
 				w.block(ruleReadOnlyUninspected, "")
 				resetClose(c)
@@ -674,7 +678,7 @@ func fileDownload(resp *http.Response) bool {
 // scanDownload scans a file download and replaces the response with a block page when it
 // must not reach the device.
 func (w *webFlow) scanDownload(resp *http.Response) error {
-	if w.ro != "" && fileDownload(resp) {
+	if w.ro != "" && readOnlyDownload(resp) {
 		w.block(ruleReadOnlyDownload, resp.Request.URL.Path)
 		_ = resp.Body.Close()
 		var page bytes.Buffer
@@ -754,6 +758,43 @@ func replaceResponse(resp *http.Response, h http.Header, page *bytes.Buffer) {
 	resp.Header.Set("Content-Length", fmt.Sprint(page.Len()))
 	resp.Body = io.NopCloser(page)
 	resp.TransferEncoding = nil
+}
+
+// readOnlyDownload reports whether resp, on a read-only host (ADR-0057), is a file reaching the
+// device: an attachment, or a file opened as a page (Sec-Fetch-Dest document, frame, embed or
+// object; no header: not a browser, judged the same way). Sub-resources (scripts, media,
+// fonts, workers) and data the page fetches (JSON and XML variants, WebAssembly, streaming
+// manifests) pass; other fetched content, such as application/octet-stream, does not.
+func readOnlyDownload(resp *http.Response) bool {
+	if !fileDownload(resp) {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(resp.Header.Get("Content-Disposition")), "attachment") {
+		return true
+	}
+	ct := strings.ToLower(strings.TrimSpace(strings.Split(resp.Header.Get("Content-Type"), ";")[0]))
+	dest := ""
+	if resp.Request != nil {
+		dest = strings.ToLower(resp.Request.Header.Get("Sec-Fetch-Dest"))
+	}
+	switch dest {
+	case "document", "iframe", "frame", "embed", "object":
+		return true
+	case "", "empty": // not a browser; fetch or XHR
+		return !webData(ct)
+	default: // script, style, image, font, audio, video, track, manifest, worker, ...
+		return false
+	}
+}
+
+// webData reports whether ct is data a page loads for itself rather than a file for the user.
+func webData(ct string) bool {
+	switch ct {
+	case "application/wasm", "application/vnd.apple.mpegurl", "application/x-mpegurl",
+		"application/x-protobuf", "application/protobuf", "application/grpc-web", "application/grpc-web+proto":
+		return true
+	}
+	return strings.HasSuffix(ct, "+json") || strings.HasSuffix(ct, "+xml")
 }
 
 // readOnlyMethod reports whether method only reads (ADR-0057). Methods are case-sensitive.

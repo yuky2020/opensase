@@ -87,7 +87,7 @@ blocking, not from read-only). A host in a *blocked* category stays blocked: blo
    page. Rule ID `readonly:domain:<pattern>` or `readonly:cat:<category>`.
 4. DLP and malware on the body (unchanged; read-only requests have no body worth scanning).
 
-On the response: when the host is read-only and `fileDownload(resp)` is true, the response is
+On the response (revised after review, finding I3): when the host is read-only and `readOnlyDownload(resp)` is true (an attachment, or a file opened as a page by `Sec-Fetch-Dest`; data the page fetches such as `+json`/`+xml`, WebAssembly and streaming manifests passes), the response is
 replaced by the block page, before any malware/DLP scan. `fileDownload` is the same test
 ADR-0020 uses (attachment disposition, or a content type that is not page content).
 

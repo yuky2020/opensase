@@ -13,10 +13,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   when it works again. "Always use TCP 443" in the app settings, `-transport` in the Linux
   client, `GET/POST /v1/transport` in the desktop daemon, `"transport"` in `Status()`.
   Publish the Edge session port and the Control Plane on 443 to use it.
-- Read-only browsing (ADR-0057): `web.readOnly` opens chosen domains and web categories in
-  read-only mode on the inspected path: only GET, HEAD and OPTIONS without a body, no
-  WebSocket, no file downloads. A read-only site the Edge cannot inspect is blocked unless
-  `failOpen` is set. It is not browser isolation: pages still run on the device.
+- Read-only browsing (ADR-0057): `readonly` is a new outcome for web URL rules and, through
+  `web.categoryRules`, for web categories. On the inspected path a read-only site gets only
+  GET, HEAD and OPTIONS without a body, no WebSocket and no file downloads. A read-only site
+  the Edge cannot inspect is blocked unless `web.failOpenUninspected` is set. It is not
+  browser isolation: pages still run on the device.
 
 ### Fixed
 

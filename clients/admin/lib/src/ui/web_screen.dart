@@ -112,7 +112,7 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
           'action',
           l.webAction,
           initial: 'block',
-          validator: (s) => s == 'block' || s == 'allow' ? null : 'allow | block',
+          validator: (s) => const {'allow', 'block', 'readonly'}.contains(s) ? null : 'allow | block | readonly',
         ),
       ],
     );
@@ -339,8 +339,16 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                       key: Key('web_rule_${r.id}'),
                       contentPadding: EdgeInsets.zero,
                       leading: StatusChip(
-                        label: r.action == 'allow' ? l.statusAllowed : l.statusBlocked,
-                        color: r.action == 'allow' ? context.verdicts.allow : context.verdicts.block,
+                        label: switch (r.action) {
+                          'allow' => l.statusAllowed,
+                          'readonly' => l.webActionReadOnly,
+                          _ => l.statusBlocked,
+                        },
+                        color: switch (r.action) {
+                          'allow' => context.verdicts.allow,
+                          'readonly' => context.verdicts.ask,
+                          _ => context.verdicts.block,
+                        },
                       ),
                       title: Text('${r.id} · ${r.domains.join(', ')}'),
                       subtitle: Text(
@@ -471,7 +479,7 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                 children: [
                   Text(l.webReadOnly, style: text.titleMedium),
                   Text(l.webReadOnlyHelp, style: text.bodySmall),
-                  if (!_p.inspect && !_p.readOnly.isEmpty) ...[
+                  if (!_p.inspect && _p.usesReadOnly) ...[
                     const SizedBox(height: 8),
                     Container(
                       key: const Key('web_readonly_needs_inspect'),
@@ -482,27 +490,17 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                   ],
                   const SizedBox(height: 8),
                   LinesField(
-                    key: const Key('web_readonly_domains'),
-                    label: l.webReadOnlyDomains,
-                    helper: l.webReadOnlyDomainsHelp,
-                    value: _p.readOnly.domains,
-                    onChanged: (v) => _edit(() => _p.readOnly.domains = v),
-                  ),
-                  const SizedBox(height: 8),
-                  LinesField(
                     key: const Key('web_readonly_categories'),
                     label: l.webReadOnlyCategories,
                     helper: l.webReadOnlyCategoriesHelp,
-                    value: _p.readOnly.categories,
-                    onChanged: (v) => _edit(() => _p.readOnly.categories = v),
-                  ),
-                  const SizedBox(height: 8),
-                  LinesField(
-                    key: const Key('web_readonly_except'),
-                    label: l.webReadOnlyExcept,
-                    helper: l.webReadOnlyExceptHelp,
-                    value: _p.readOnly.exceptDomains,
-                    onChanged: (v) => _edit(() => _p.readOnly.exceptDomains = v),
+                    value: _p.readOnlyCategories,
+                    onChanged: (v) => _edit(
+                      () => _p.categoryRules = [
+                        for (final r in _p.categoryRules)
+                          if (r.action != 'readonly') r,
+                        for (final c in v) CategoryRule(category: c),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 8),
                   SwitchListTile(
@@ -510,8 +508,8 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                     contentPadding: EdgeInsets.zero,
                     title: Text(l.webReadOnlyFailOpen),
                     subtitle: Text(l.webReadOnlyFailOpenHelp),
-                    value: _p.readOnly.failOpen,
-                    onChanged: (v) => _edit(() => _p.readOnly.failOpen = v),
+                    value: _p.failOpenUninspected,
+                    onChanged: (v) => _edit(() => _p.failOpenUninspected = v),
                   ),
                 ],
               ),

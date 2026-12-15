@@ -4358,10 +4358,16 @@ abstract class AppLocalizations {
   /// **'Read-only browsing'**
   String get webReadOnly;
 
+  /// Chip label for a web rule with the readonly action
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only'**
+  String get webActionReadOnly;
+
   /// Subtitle explaining how read-only browsing works and its scope
   ///
   /// In en, this message translates to:
-  /// **'Users can read these sites but not send anything to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this does not protect against browser exploits.'**
+  /// **'Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.'**
   String get webReadOnlyHelp;
 
   /// Warning shown when read-only browsing is configured while TLS inspection is off
@@ -4369,18 +4375,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.'**
   String get webReadOnlyNeedsInspect;
-
-  /// Field label for domains restricted to read-only browsing
-  ///
-  /// In en, this message translates to:
-  /// **'Read-only domains'**
-  String get webReadOnlyDomains;
-
-  /// Helper text for the read-only domains field
-  ///
-  /// In en, this message translates to:
-  /// **'One per line, for example news.example or *.example.org'**
-  String get webReadOnlyDomainsHelp;
 
   /// Field label for web categories restricted to read-only browsing
   ///
@@ -4391,20 +4385,8 @@ abstract class AppLocalizations {
   /// Helper text for the read-only categories field
   ///
   /// In en, this message translates to:
-  /// **'Category names from the Categories page, one per line. A category you block stays blocked.'**
+  /// **'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.'**
   String get webReadOnlyCategoriesHelp;
-
-  /// Field label for domains excluded from read-only browsing
-  ///
-  /// In en, this message translates to:
-  /// **'Exceptions'**
-  String get webReadOnlyExcept;
-
-  /// Helper text for the read-only exceptions field
-  ///
-  /// In en, this message translates to:
-  /// **'Domains never read-only, even when a category matches'**
-  String get webReadOnlyExceptHelp;
 
   /// Switch title controlling whether uninspectable read-only sites are allowed
   ///
@@ -4415,7 +4397,7 @@ abstract class AppLocalizations {
   /// Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites
   ///
   /// In en, this message translates to:
-  /// **'Off (default): a read-only site the Edge cannot inspect is blocked. On: it is allowed without restrictions and logged.'**
+  /// **'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.'**
   String get webReadOnlyFailOpenHelp;
 }
 

@@ -893,9 +893,10 @@ class WebPolicy {
     List<WebHeader>? headers,
     List<DlpRule>? dlp,
     MalwarePolicy? malware,
-    ReadOnlyPolicy? readOnly,
+    List<CategoryRule>? categoryRules,
+    this.failOpenUninspected = false,
   }) : malware = malware ?? MalwarePolicy(),
-       readOnly = readOnly ?? ReadOnlyPolicy(),
+       categoryRules = categoryRules ?? [],
        bypass = bypass ?? [],
        rules = rules ?? [],
        headers = headers ?? [],
@@ -920,8 +921,20 @@ class WebPolicy {
   /// Malware scanning (ADR-0020).
   MalwarePolicy malware;
 
-  /// Read-only browsing on the inspected path.
-  ReadOnlyPolicy readOnly;
+  /// Category outcomes other than block (read-only browsing, ADR-0057).
+  List<CategoryRule> categoryRules;
+
+  /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
+  bool failOpenUninspected;
+
+  /// Categories with the read-only outcome.
+  List<String> get readOnlyCategories => [
+    for (final r in categoryRules)
+      if (r.action == 'readonly') r.category,
+  ];
+
+  /// Whether any URL rule or category has the read-only outcome.
+  bool get usesReadOnly => rules.any((r) => r.action == 'readonly') || readOnlyCategories.isNotEmpty;
 
   bool get isEmpty =>
       !inspect &&
@@ -931,7 +944,8 @@ class WebPolicy {
       headers.isEmpty &&
       dlp.isEmpty &&
       malware.isEmpty &&
-      readOnly.isEmpty;
+      categoryRules.isEmpty &&
+      !failOpenUninspected;
 
   factory WebPolicy.fromJson(Json j) => WebPolicy(
     inspect: boolean(j, 'inspect'),
@@ -941,7 +955,8 @@ class WebPolicy {
     headers: objList(j, 'headers', WebHeader.fromJson),
     dlp: objList(j, 'dlp', DlpRule.fromJson),
     malware: MalwarePolicy.fromJson(objOrEmpty(j, 'malware')),
-    readOnly: ReadOnlyPolicy.fromJson(objOrEmpty(j, 'readOnly')),
+    categoryRules: objList(j, 'categoryRules', CategoryRule.fromJson),
+    failOpenUninspected: boolean(j, 'failOpenUninspected'),
   );
 
   Json toJson() {
@@ -953,7 +968,8 @@ class WebPolicy {
     putOmit(j, 'headers', [for (final h in headers) h.toJson()]);
     putOmit(j, 'dlp', [for (final d in dlp) d.toJson()]);
     if (!malware.isEmpty) j['malware'] = malware.toJson();
-    if (!readOnly.isEmpty) j['readOnly'] = readOnly.toJson();
+    putOmit(j, 'categoryRules', [for (final r in categoryRules) r.toJson()]);
+    if (failOpenUninspected) j['failOpenUninspected'] = true;
     return j;
   }
 
@@ -965,7 +981,8 @@ class WebPolicy {
     List<WebHeader>? headers,
     List<DlpRule>? dlp,
     MalwarePolicy? malware,
-    ReadOnlyPolicy? readOnly,
+    List<CategoryRule>? categoryRules,
+    bool? failOpenUninspected,
   }) => WebPolicy(
     inspect: inspect ?? this.inspect,
     blockEch: blockEch ?? this.blockEch,
@@ -974,7 +991,8 @@ class WebPolicy {
     headers: headers ?? this.headers,
     dlp: dlp ?? this.dlp,
     malware: malware ?? this.malware,
-    readOnly: readOnly ?? this.readOnly,
+    categoryRules: categoryRules ?? this.categoryRules,
+    failOpenUninspected: failOpenUninspected ?? this.failOpenUninspected,
   );
 }
 
@@ -995,7 +1013,7 @@ class WebRule {
   List<String> pathPrefixes;
   List<String> methods;
 
-  /// allow | block.
+  /// allow | block | readonly (ADR-0057).
   String action;
 
   factory WebRule.fromJson(Json j) => WebRule(
@@ -1116,38 +1134,18 @@ class MalwarePolicy {
   };
 }
 
-/// policy.ReadOnlyPolicy: read-only browsing on the inspected path.
-class ReadOnlyPolicy {
-  ReadOnlyPolicy({
-    List<String>? domains,
-    List<String>? categories,
-    List<String>? exceptDomains,
-    this.failOpen = false,
-  }) : domains = domains ?? [],
-       categories = categories ?? [],
-       exceptDomains = exceptDomains ?? [];
+/// policy.CategoryRule: an outcome other than block for a web category (ADR-0057).
+class CategoryRule {
+  CategoryRule({required this.category, this.action = 'readonly'});
 
-  List<String> domains;
-  List<String> categories;
-  List<String> exceptDomains;
-  bool failOpen;
+  String category;
 
-  bool get isEmpty => domains.isEmpty && categories.isEmpty && exceptDomains.isEmpty && !failOpen;
+  /// readonly (isolate later).
+  String action;
 
-  factory ReadOnlyPolicy.fromJson(Json j) => ReadOnlyPolicy(
-    domains: strList(j, 'domains'),
-    categories: strList(j, 'categories'),
-    exceptDomains: strList(j, 'except'),
-    failOpen: boolean(j, 'failOpen'),
-  );
+  factory CategoryRule.fromJson(Json j) => CategoryRule(category: str(j, 'category'), action: str(j, 'action'));
 
-  Json toJson() {
-    final j = <String, dynamic>{if (failOpen) 'failOpen': true};
-    putOmit(j, 'domains', domains);
-    putOmit(j, 'categories', categories);
-    putOmit(j, 'except', exceptDomains);
-    return j;
-  }
+  Json toJson() => {'category': category, 'action': action};
 }
 
 /// api.CategoryCatalog: the web category list loaded by the Control Plane (ADR-0022).

@@ -713,7 +713,7 @@ if [ "$i" -lt 10 ]; then ok "URL and DLP blocks recorded (rules url:e2e-no-block
 # 12b. Read-only browsing (ADR-0057): example.com read-only; reading works, sending and
 # downloading files do not.
 log "read-only browsing: example.com"
-jq '.web = {inspect: true, readOnly: {domains: ["example.com"]}}' policy.example.json >.e2e-policy-ro.json
+jq '.web = {inspect: true, rules: [{id: "e2e-ro", domains: ["example.com"], action: "readonly"}]}' policy.example.json >.e2e-policy-ro.json
 ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ro.json
 i=0
 while :; do

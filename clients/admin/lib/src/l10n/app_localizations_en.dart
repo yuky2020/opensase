@@ -2299,36 +2299,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get webReadOnly => 'Read-only browsing';
 
   @override
+  String get webActionReadOnly => 'Read-only';
+
+  @override
   String get webReadOnlyHelp =>
-      'Users can read these sites but not send anything to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this does not protect against browser exploits.';
+      'Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.';
 
   @override
   String get webReadOnlyNeedsInspect =>
       'Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.';
 
   @override
-  String get webReadOnlyDomains => 'Read-only domains';
-
-  @override
-  String get webReadOnlyDomainsHelp => 'One per line, for example news.example or *.example.org';
-
-  @override
   String get webReadOnlyCategories => 'Read-only categories';
 
   @override
   String get webReadOnlyCategoriesHelp =>
-      'Category names from the Categories page, one per line. A category you block stays blocked.';
-
-  @override
-  String get webReadOnlyExcept => 'Exceptions';
-
-  @override
-  String get webReadOnlyExceptHelp => 'Domains never read-only, even when a category matches';
+      'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.';
 
   @override
   String get webReadOnlyFailOpen => 'Allow sites that cannot be inspected';
 
   @override
   String get webReadOnlyFailOpenHelp =>
-      'Off (default): a read-only site the Edge cannot inspect is blocked. On: it is allowed without restrictions and logged.';
+      'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.';
 }

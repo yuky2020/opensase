@@ -89,12 +89,13 @@ PDF). What the page loads for itself (scripts, images, media, fonts, JSON and XM
 WebAssembly, streaming manifests) passes; other content fetched by scripts, such as
 `application/octet-stream`, is blocked.
 
-| Setting | Description |
+Read-only is an outcome, like allow and block:
+
+| Where | How |
 |---|---|
-| **Read-only domains** | One domain per line, same syntax as other domain lists. |
-| **Read-only categories** | Web categories from the **Web categories** page. A category you block stays blocked (block wins). |
-| **Exceptions** | Domains that are never read-only, even when a category matches. DNS allow domains do not exempt a site. |
-| **Allow sites that cannot be inspected** | Off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, TLS on a port other than 443, or any UDP traffic (QUIC on another port included). When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. |
+| **URL rules** | Set the action of a rule to `readonly`. The rule's domains are read-only; rules are still checked in order, and the first one that matches a request decides. A `readonly` rule for a domain also makes that domain read-only on connections the Edge cannot inspect. |
+| **Read-only categories** | Web categories from the **Web categories** page (`web.categoryRules` with action `readonly`). A category you block stays blocked (block wins). A URL rule for a whole host (no paths, no methods) decides before its category: an `allow` rule exempts that host from a read-only category. DNS allow domains do not exempt a site. |
+| **Allow sites that cannot be inspected** | `web.failOpenUninspected`, off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, TLS on a port other than 443, or any UDP traffic (QUIC on another port included). When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. The setting covers every outcome that needs inspection. |
 
 !!! warning "Read-only browsing is not browser isolation"
     Pages still run on the device, so it does not protect against browser exploits that run
@@ -102,14 +103,15 @@ WebAssembly, streaming manifests) passes; other content fetched by scripts, such
     by the server name and by the device's DNS lookups through the Edge: traffic to a hard-coded
     address with no server name is not seen as read-only.
 
-Read-only categories apply once the Edge has the category list; until then only read-only
-domains apply. Open connections keep the policy they started with.
+Read-only categories apply once the Edge has the category list; until then only `readonly`
+URL rules apply. Open connections keep the policy they started with.
 
-Read-only browsing needs **Inspect TLS**; the Control Plane refuses a policy with read-only
-domains or categories when inspection is off, and a domain that is both read-only and in
-**Never decrypt**.
+Read-only browsing needs **Inspect TLS**; the Control Plane refuses a policy with a `readonly`
+rule or a read-only category when inspection is off, and a `readonly` rule whose domain is also
+in **Never decrypt**. The names `unknown` and `newly-registered` are reserved for later
+outcomes and are refused for now.
 
-Rule IDs recorded are `readonly:domain:<pattern>`, `readonly:cat:<category>`,
+Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
 `readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
 flows like the other web rules.
 

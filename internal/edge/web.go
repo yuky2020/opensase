@@ -93,7 +93,8 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 			dec, block = f.namelessCategory(c, d, name, dst, first)
 		}
 		if !block {
-			if _, ro := f.e.readOnlyHost(c, name); !ro {
+			_, ro := f.e.readOnlyHost(c, name)
+			if !ro && (!namedWebFlow(packet.ProtoTCP, port) || !f.namelessReadOnly(c, name, dst, first)) {
 				return true
 			}
 			dec, block = readOnlyUninspected(c)
@@ -112,9 +113,17 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 	cn.mu.Lock()
 	resolved := cn.flow.Domain // the name the device resolved, before the wire name replaces it
 	cn.flow.Domain = host
-	flow := cn.flow
+	flow, first := cn.flow, cn.decision
 	cn.mu.Unlock()
 	dec, block := f.hostDecisionFor(c, d, flow, dst)
+	// A wire name that is an address or has no dot names no site: the name the device resolved
+	// decides, and without one a flow to a public address is unknown (design 2026-12-15).
+	if !block && notAName(host) {
+		dec, block = f.namelessCategory(c, d, resolved, dst, first)
+		if !block && f.namelessReadOnly(c, resolved, dst, first) {
+			dec, block = readOnlyUninspected(c)
+		}
+	}
 	// A wire name that is not inspected (a bypassed name, an IP literal) must not carry a flow
 	// to a read-only name the device resolved past read-only (ADR-0057).
 	if !block && resolved != "" && resolved != host && !f.readOnlyIntercepted(c, flow) {

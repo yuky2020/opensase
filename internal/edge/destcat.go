@@ -3,6 +3,7 @@ package edge
 import (
 	"net/netip"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -81,6 +82,26 @@ func (f *Filter) namelessCategory(c *policy.Compiled, d *device, resolved string
 	return catBlock(categories.UnknownName), true
 }
 
+// namelessReadOnly reports whether a web flow that carried no server name and resolved none
+// goes to a public address under read-only unknown (ADR-0057: such a flow cannot be inspected),
+// unless the flow was allowed (first) by an admin rule for its destination addresses.
+func (f *Filter) namelessReadOnly(c *policy.Compiled, resolved string, dst netip.Addr, first policy.Decision) bool {
+	if resolved != "" || !slices.Contains(c.ReadOnlyCategories(), categories.UnknownName) || f.e.cats.Load() == nil || !publicAddr(dst) {
+		return false
+	}
+	return first.Action != policy.ActionAllow || first.Layer != "tenant" || !c.AddressAllowRule(first.RuleID)
+}
+
+// notAName reports whether a server name seen on the wire does not name a site: an address
+// literal or a name without a dot. Such a flow is decided as one that carried no name.
+func notAName(host string) bool {
+	h := strings.Trim(host, "[]")
+	if _, err := netip.ParseAddr(h); err == nil {
+		return true
+	}
+	return !strings.Contains(strings.TrimSuffix(h, "."), ".")
+}
+
 // publicAddr reports whether a is a public unicast address: not private (RFC 1918, ULA),
 // shared (CGNAT, which holds the tunnel, ZTNA and mesh addresses), link-local or loopback.
 func publicAddr(a netip.Addr) bool {
@@ -119,10 +140,15 @@ func (f *Filter) inspectQUIC(cn *conn, c *policy.Compiled, d *device, p *packet.
 	cn.mu.Unlock()
 	var dec policy.Decision
 	var block bool
-	if r == peek.Found && sni != "" {
+	named := r == peek.Found && sni != ""
+	if named {
 		dec, block = f.hostDecisionFor(c, d, flow, dst)
-	} else {
+	}
+	if !block && (!named || notAName(sni)) {
 		dec, block = f.namelessCategory(c, d, resolved, dst, first)
+		if !block && f.namelessReadOnly(c, resolved, dst, first) {
+			dec, block = readOnlyUninspected(c)
+		}
 	}
 	if !block {
 		if dec.Log { // fail-open read-only host: the flow record says so

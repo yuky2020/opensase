@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"net"
 	"net/netip"
+	"slices"
 	"testing"
 	"time"
 
@@ -56,6 +57,8 @@ func TestCategoryForUnknown(t *testing.T) {
 		s.PrivateApps = []policy.PrivateApp{{ID: "wiki", Domains: []string{"*.wiki.acme-corp.example"}, Ports: []policy.PortRange{{From: 443}}}}
 		s.DNS.Forwarders = []policy.DNSForwarder{{Zone: "corp.acme-corp.example", Servers: []string{"10.0.0.53"}}}
 		s.DNS.AllowDomains = []string{"partner-portal.example"}
+		s.DNS.Zone = "acme.internal"
+		s.DNS.Records = []policy.DNSRecord{{Name: "portal.acme-corp.example", Type: "A", Value: "203.0.113.9"}}
 	})
 	d := &device{id: "d1"}
 	d.ztna.Store(newZTNAView("acme", c))
@@ -71,6 +74,8 @@ func TestCategoryForUnknown(t *testing.T) {
 		{"docs.wiki.acme-corp.example", false, ""},
 		{"host1.corp.acme-corp.example", false, ""},
 		{"partner-portal.example", false, ""},
+		{"laptop.alice.acme.internal", false, ""}, // the tenant zone
+		{"portal.acme-corp.example", false, ""},   // an admin record
 		{"edge-123.unknown-cdn.example", true, ""},
 		{"fresh-scam.example", true, "newly-registered"},
 		{"casino.example", true, "gambling-not-wanted"}, // not in the policy: no category
@@ -150,9 +155,16 @@ func udpPayload(sport, dport uint16, payload []byte) []byte {
 // a device d1 whose policy blocks cats, and a packet filter.
 func destFixture(t *testing.T, cats []string, rules ...policy.Rule) (*fixture, string, func([]byte) bool, func(string) bool) {
 	t.Helper()
+	return destFixtureWeb(t, policy.WebPolicy{}, cats, rules...)
+}
+
+// destFixtureWeb is destFixture with a web policy (read-only category rules).
+func destFixtureWeb(t *testing.T, web policy.WebPolicy, cats []string, rules ...policy.Rule) (*fixture, string, func([]byte) bool, func(string) bool) {
+	t.Helper()
 	fx := newFixtureCfg(t, func(c *Config) { c.AllowPrivate = true })
 	fx.cats = cats
 	fx.rules = rules
+	fx.web = web
 	fx.setPeer("d1", 1)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
@@ -162,7 +174,11 @@ func destFixture(t *testing.T, cats []string, rules ...policy.Rule) (*fixture, s
 		t.Fatal(err)
 	}
 	db := riskDB(t).With(mal)
-	fx.e.cats.Store(&catSet{db: db, names: cats})
+	names := slices.Clone(cats)
+	for _, r := range web.CategoryRules {
+		names = append(names, r.Category)
+	}
+	fx.e.cats.Store(&catSet{db: db, names: names})
 	d := fx.e.reg.get("d1")
 	fx.e.reg.mu.Lock()
 	_ = fx.e.reg.allocateLocked(d)
@@ -313,5 +329,106 @@ func TestFilterNamelessAddressRule(t *testing.T) {
 	}
 	if write(ipv4(me, "198.51.100.40", packet.ProtoTCP, tcpData(43002, 443, 1001, nameless))) {
 		t.Error("nameless data allowed by a port-only rule passed")
+	}
+}
+
+// TestFilterWireNameNotAName: a wire name that is an address or has no dot (HTTP Host, TLS or
+// QUIC SNI) does not make a flow named: a never-resolved public destination is unknown, and a
+// resolved name still decides.
+func TestFilterWireNameNotAName(t *testing.T) {
+	fx, me, write, recorded := destFixture(t, []string{"unknown"})
+	fx.e.snoop.add("d1", netip.MustParseAddr("198.51.100.55"), "www.popular.example", time.Hour, time.Now())
+	httpHost := func(h string) []byte { return []byte("GET / HTTP/1.1\r\nHost: " + h + "\r\n\r\n") }
+	tests := []struct {
+		name   string
+		dst    string
+		port   uint16
+		data   []byte
+		passes bool
+	}{
+		{"HTTP Host address", "198.51.100.50", 80, httpHost("198.51.100.50"), false},
+		{"HTTP Host dotless", "198.51.100.51", 80, httpHost("intranet"), false},
+		{"TLS SNI dotless", "198.51.100.52", 443, clientHello(t, "intranet"), false},
+		{"HTTP Host address, resolved popular", "198.51.100.55", 80, httpHost("198.51.100.55"), true},
+	}
+	for i, tc := range tests {
+		sport := uint16(44000 + i)
+		if !write(ipv4(me, tc.dst, packet.ProtoTCP, tcpSeg(sport, tc.port, packet.FlagSYN))) {
+			t.Fatalf("%s: SYN dropped", tc.name)
+		}
+		if got := write(ipv4(me, tc.dst, packet.ProtoTCP, tcpData(sport, tc.port, 1001, tc.data))); got != tc.passes {
+			t.Errorf("%s: forwarded=%v, want %v", tc.name, got, tc.passes)
+		}
+	}
+	dcid := []byte{1, 2, 3, 4, 5, 6, 7, 8}
+	q := peektest.SealInitial(t, peektest.V1, dcid, 0, peektest.CryptoFrame(0, peektest.ClientHello(t, "intranet")), true)
+	if write(ipv4(me, "198.51.100.53", packet.ProtoUDP, udpPayload(44100, 443, q))) {
+		t.Error("QUIC with a dotless SNI to a never-resolved public address passed")
+	}
+	if !recorded("cat:unknown") {
+		t.Error("no cat:unknown record")
+	}
+}
+
+// TestFilterQUICGivesUp: a QUIC flow whose ClientHello never completes is decided after a few
+// datagrams (as nameless), not forwarded for ever.
+func TestFilterQUICGivesUp(t *testing.T) {
+	_, me, write, _ := destFixture(t, []string{"unknown"})
+	dcid := []byte{1, 2, 3, 4, 5, 6, 7, 9}
+	// CRYPTO data that never starts at offset 0.
+	first := peektest.SealInitial(t, peektest.V1, dcid, 0, peektest.CryptoFrame(100, []byte("tail")), true)
+	if !write(ipv4(me, "198.51.100.60", packet.ProtoUDP, udpPayload(45000, 443, first))) {
+		t.Fatal("first datagram dropped")
+	}
+	// Handshake-type long-header packets after that.
+	hs := append([]byte{0xe0, 0, 0, 0, 1, 8}, dcid...)
+	hs = append(hs, 0, 0x44, 0x00)
+	hs = append(hs, bytes.Repeat([]byte{0x55}, 0x400)...)
+	passed := 0
+	for range 20 {
+		if write(ipv4(me, "198.51.100.60", packet.ProtoUDP, udpPayload(45000, 443, hs))) {
+			passed++
+		}
+	}
+	if passed > 4 {
+		t.Errorf("%d of 20 datagrams forwarded before the flow was decided", passed)
+	}
+}
+
+// TestReadOnlyUnknownExemptions: read-only unknown keeps the exemptions of unknown (DNS allow
+// domains, the tenant zone and records), and a nameless web flow to a public address gets the
+// read-only outcome.
+func TestReadOnlyUnknownExemptions(t *testing.T) {
+	web := policy.WebPolicy{Inspect: true, CategoryRules: []policy.CategoryRule{{Category: "unknown", Action: policy.ActionReadOnly}}}
+	fx, me, write, recorded := destFixtureWeb(t, web, nil)
+	c := riskCompiled(t, func(s *policy.Snapshot) {
+		s.Categories = nil
+		s.Web = web
+		s.DNS.AllowDomains = []string{"idp.example"}
+		s.DNS.Zone = "acme.internal"
+		s.DNS.Records = []policy.DNSRecord{{Name: "portal.acme-corp.example", Type: "A", Value: "203.0.113.9"}}
+	})
+	for _, tc := range []struct {
+		name string
+		ro   bool
+	}{
+		{"random-xyz.example", true},
+		{"idp.example", false},
+		{"laptop.alice.acme.internal", false},
+		{"portal.acme-corp.example", false},
+		{"www.popular.example", false},
+	} {
+		if _, ro := fx.e.readOnlyHost(c, tc.name); ro != tc.ro {
+			t.Errorf("readOnlyHost(%s) = %v, want %v", tc.name, ro, tc.ro)
+		}
+	}
+	if !write(ipv4(me, "198.51.100.70", packet.ProtoTCP, tcpSeg(46000, 443, packet.FlagSYN))) {
+		t.Fatal("SYN dropped")
+	}
+	if write(ipv4(me, "198.51.100.70", packet.ProtoTCP, tcpData(46000, 443, 1001, []byte("\x00\x01no name here\r\n\r\n")))) {
+		t.Error("nameless data to a never-resolved public address passed with read-only unknown")
+	}
+	if !recorded(ruleReadOnlyUninspected) {
+		t.Error("no read-only record for the nameless flow")
 	}
 }

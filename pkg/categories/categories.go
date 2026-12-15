@@ -132,7 +132,7 @@ func (db *DB) Lookup(host string, names []string) (string, bool) {
 			continue
 		}
 		if c.Type == TypeKnown {
-			if knownCandidate(host) && !slices.ContainsFunc(hs, c.has) {
+			if knownCandidate(host) && !slices.ContainsFunc(knownHashes(host, hs), c.has) {
 				return n, true
 			}
 			continue

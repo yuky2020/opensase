@@ -24,6 +24,12 @@ const (
 	maxQUICPackets = 3
 	// maxQUICCrypto bounds the CRYPTO data QUICPeek buffers.
 	maxQUICCrypto = 8 << 10
+	// maxQUICDatagrams bounds the datagrams QUICPeek reads, whatever they hold: a flow whose
+	// ClientHello is not complete by then is not readable (it counts as nameless).
+	maxQUICDatagrams = 4
+	// minInitialDatagram is the smallest datagram a client may send an Initial in (RFC 9000
+	// section 14.1); servers drop smaller ones.
+	minInitialDatagram = 1200
 	// maxCIDLen is the longest connection ID in QUIC v1 and v2.
 	maxCIDLen = 20
 )
@@ -43,6 +49,8 @@ type QUICPeek struct {
 	version uint32
 	keys    *quicKeys
 	packets int
+	dgrams  int    // datagrams read
+	recv    int    // bytes of the datagrams read
 	buf     []byte // CRYPTO data by offset
 	filled  []bool // which bytes of buf arrived
 }
@@ -56,10 +64,16 @@ func (q *QUICPeek) Add(datagram []byte) (string, Result) {
 	if q.done {
 		return q.sni, q.res
 	}
+	q.dgrams++
+	q.recv += len(datagram)
 	if err := q.read(datagram); err != nil {
 		return q.finish("", NotApplicable)
 	}
-	return q.check()
+	sni, r := q.check()
+	if r == NeedMore && q.dgrams >= maxQUICDatagrams {
+		return q.finish("", NotApplicable)
+	}
+	return sni, r
 }
 
 func (q *QUICPeek) finish(sni string, r Result) (string, Result) {
@@ -72,7 +86,7 @@ var errQUIC = errors.New("not a QUIC client Initial")
 
 // read processes the packets coalesced in one datagram.
 func (q *QUICPeek) read(d []byte) error {
-	initials := 0
+	initials, size := 0, len(d)
 	for first := true; len(d) > 0; first = false {
 		if d[0]&0x80 == 0 { // short header: only valid after the long-header packets
 			if first {
@@ -90,6 +104,9 @@ func (q *QUICPeek) read(d []byte) error {
 		d = d[n:]
 	}
 	if initials == 0 && q.keys == nil {
+		return errQUIC
+	}
+	if initials > 0 && size < minInitialDatagram {
 		return errQUIC
 	}
 	return nil
@@ -195,7 +212,9 @@ func (q *QUICPeek) frames(p []byte) error {
 		case 0x06: // CRYPTO
 			off := r.varint()
 			n := r.varint()
-			if r.bad || n > uint64(r.len()) || off > maxQUICCrypto || off+n > maxQUICCrypto {
+			// Buffered data grows with the bytes received (at most twice), not with the
+			// offsets a packet claims.
+			if r.bad || n > uint64(r.len()) || off > maxQUICCrypto || off+n > maxQUICCrypto || off+n > 2*uint64(q.recv) {
 				return errQUIC
 			}
 			q.store(int(off), r.bytes(int(n)))

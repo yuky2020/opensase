@@ -65,9 +65,16 @@ func (e *Edge) categoryFor(c *policy.Compiled, d *device, name string, viaCNAME 
 	return cs.db.Lookup(name, want)
 }
 
-// tenantName reports whether name is one the tenant defines: a private app name or a name in
-// a conditional forwarder zone.
+// tenantName reports whether name is one the tenant defines: a name in its internal zone, an
+// admin DNS record, a private app name or a name in a conditional forwarder zone.
 func tenantName(c *policy.Compiled, d *device, name string) bool {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	if z := c.Zone(); z != "" && (name == z || strings.HasSuffix(name, "."+z)) {
+		return true
+	}
+	if len(c.Records(name)) > 0 {
+		return true
+	}
 	if _, ok := c.Forwarder(name); ok {
 		return true
 	}
@@ -122,6 +129,11 @@ func (e *Edge) readOnlyCategory(c *policy.Compiled, name string) (string, bool) 
 	cs := e.cats.Load()
 	if cs == nil {
 		return "", false
+	}
+	// Read-only unknown keeps the exemptions of unknown: DNS allow domains (where the Control
+	// Plane puts its own, the Edge and the identity provider hosts) and the tenant's names.
+	if slices.Contains(want, categories.UnknownName) && (c.DNSAllows(name) || tenantName(c, nil, name)) {
+		want = slices.DeleteFunc(slices.Clone(want), func(n string) bool { return n == categories.UnknownName })
 	}
 	if cat, ok := cs.db.Lookup(name, want); ok {
 		return "readonly:cat:" + cat, true

@@ -316,3 +316,42 @@ func TestSnapshotUnknownExemptHosts(t *testing.T) {
 		t.Error("exempt hosts without unknown")
 	}
 }
+
+// TestCatalogRiskCategories: the admin catalogue lists the two risk categories, with whether
+// their data is loaded, so the console can offer them and warn while they are empty.
+func TestCatalogRiskCategories(t *testing.T) {
+	src := newRiskSource(t, map[string]string{"2026-12-14": "fresh-phish.com\nnew-shop.net\n"}, "origin,rank\nhttps://www.popular.example,1000\n")
+	e := riskEnv(t, src)
+	catalog := func() map[string]api.WebCategory {
+		var c api.CategoryCatalog
+		_ = json.Unmarshal(e.adminDo("GET", "/v1/admin/categories", nil, 200), &c)
+		out := map[string]api.WebCategory{}
+		for _, wc := range c.Categories {
+			out[wc.Name] = wc
+		}
+		return out
+	}
+	before := catalog()
+	nrd, unk := before["newly-registered"], before["unknown"]
+	if nrd.Type != "black" || nrd.Domains != 0 || !strings.Contains(nrd.Description, "not downloaded yet") {
+		t.Errorf("newly-registered before download: %+v", nrd)
+	}
+	if unk.Type != categories.TypeKnown || unk.Domains != 0 || !strings.Contains(unk.Description, "not downloaded yet") {
+		t.Errorf("unknown before download: %+v", unk)
+	}
+	ctx := context.Background()
+	if err := e.s.downloadRiskLists(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.s.reloadRisk(ctx); err != nil {
+		t.Fatal(err)
+	}
+	after := catalog()
+	nrd, unk = after["newly-registered"], after["unknown"]
+	if nrd.Domains != 2 || !strings.Contains(nrd.Description, "2026-12-14") {
+		t.Errorf("newly-registered after download: %+v", nrd)
+	}
+	if unk.Domains == 0 || strings.Contains(unk.Description, "not downloaded yet") {
+		t.Errorf("unknown after download: %+v", unk)
+	}
+}

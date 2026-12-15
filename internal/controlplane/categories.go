@@ -169,6 +169,7 @@ func (s *Server) handleCategories(w http.ResponseWriter, _ *http.Request) {
 			out.Categories = append(out.Categories, api.WebCategory{Name: c.Name, Title: c.Title, Description: c.Description, Type: c.Type, Domains: c.Len(), URLs: c.URLs(), Aliases: c.Aliases})
 		}
 	}
+	out.Categories = append(out.Categories, s.riskCatalog()...)
 	writeJSON(w, http.StatusOK, out)
 }
 

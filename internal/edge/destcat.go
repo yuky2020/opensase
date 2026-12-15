@@ -63,8 +63,9 @@ func (f *Filter) firstPacketCategory(c *policy.Compiled, d *device, flow policy.
 }
 
 // namelessCategory decides a web flow that carried no server name: on the name the device
-// resolved (resolved), or as unknown when there is none and dst is a public address.
-func (f *Filter) namelessCategory(c *policy.Compiled, d *device, resolved string, dst netip.Addr) (policy.Decision, bool) {
+// resolved (resolved), or as unknown when there is none and dst is a public address, unless
+// the flow was allowed (first) by an admin rule for its destination addresses.
+func (f *Filter) namelessCategory(c *policy.Compiled, d *device, resolved string, dst netip.Addr, first policy.Decision) (policy.Decision, bool) {
 	if resolved != "" {
 		if name, ok := f.e.categoryFor(c, d, resolved, false); ok {
 			return catBlock(name), true
@@ -72,6 +73,9 @@ func (f *Filter) namelessCategory(c *policy.Compiled, d *device, resolved string
 		return policy.Decision{}, false
 	}
 	if !slices.Contains(c.Categories(), categories.UnknownName) || f.e.cats.Load() == nil || !publicAddr(dst) {
+		return policy.Decision{}, false
+	}
+	if first.Action == policy.ActionAllow && first.Layer == "tenant" && c.AddressAllowRule(first.RuleID) {
 		return policy.Decision{}, false
 	}
 	return catBlock(categories.UnknownName), true
@@ -107,7 +111,7 @@ func (f *Filter) inspectQUIC(cn *conn, c *policy.Compiled, d *device, p *packet.
 	q.done = true
 	q.mu.Unlock()
 	cn.mu.Lock()
-	resolved := cn.flow.Domain
+	resolved, first := cn.flow.Domain, cn.decision
 	if r == peek.Found && sni != "" {
 		cn.flow.Domain = sni
 	}
@@ -118,7 +122,7 @@ func (f *Filter) inspectQUIC(cn *conn, c *policy.Compiled, d *device, p *packet.
 	if r == peek.Found && sni != "" {
 		dec, block = f.hostDecisionFor(c, d, flow, dst)
 	} else {
-		dec, block = f.namelessCategory(c, d, resolved, dst)
+		dec, block = f.namelessCategory(c, d, resolved, dst, first)
 	}
 	if !block {
 		if dec.Log { // fail-open read-only host: the flow record says so

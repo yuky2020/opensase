@@ -44,8 +44,8 @@ const (
 	popularRefresh  = 7 * 24 * time.Hour
 	riskReload      = 10 * time.Minute
 	riskDownload    = 5 * time.Minute
-	catNewlyRegistd = "newly-registered"
-	catUnknown      = "unknown"
+	catNewlyRegistd = categories.NewlyRegisteredName
+	catUnknown      = categories.UnknownName
 )
 
 // maxRiskBytes bounds one downloaded list (a variable for tests).

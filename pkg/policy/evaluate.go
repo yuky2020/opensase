@@ -346,7 +346,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 		return nil, err
 	}
 	if s.Web.Inspect || s.Web.BlockECH || len(s.Web.Bypass) > 0 || len(s.Web.Rules) > 0 || len(s.Web.Headers) > 0 || len(s.Web.DLP) > 0 || s.Web.Malware != (MalwarePolicy{}) ||
-		len(s.Web.ReadOnly.Domains) > 0 || len(s.Web.ReadOnly.Categories) > 0 || len(s.Web.ReadOnly.Except) > 0 || s.Web.ReadOnly.FailOpen {
+		len(s.Web.CategoryRules) > 0 || s.Web.FailOpenUninspected {
 		w, err := compileWeb(&s.Web)
 		if err != nil {
 			return nil, err

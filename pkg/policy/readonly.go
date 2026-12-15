@@ -5,99 +5,110 @@ import (
 	"slices"
 )
 
-// Read-only browsing (ADR-0057, option D): hosts browsed with GET, HEAD and OPTIONS only on
-// the inspected path. It is not browser isolation: page code still runs on the device.
+// Read-only browsing (ADR-0057) is an outcome of web rules and category rules: hosts browsed
+// with GET, HEAD and OPTIONS only on the inspected path. It is not browser isolation: page code
+// still runs on the device.
 
-// Limits of a ReadOnlyPolicy.
-const (
-	maxReadOnlyDomains    = 1000
-	maxReadOnlyCategories = 256
-)
+// maxCategoryRules bounds WebPolicy.CategoryRules (the same bound as Snapshot.Categories).
+const maxCategoryRules = 256
 
-type compiledReadOnly struct {
-	domains    domainSet // value: the pattern as written, for the rule ID
-	except     domainSet
-	categories []string
-	failOpen   bool
+// reservedCategories are category names kept for remote browser isolation; not accepted yet.
+var reservedCategories = map[string]bool{"unknown": true, "newly-registered": true}
+
+type compiledCategoryRules struct {
+	readOnly []string // categories with the readonly outcome, in policy order
+	failOpen bool
 }
 
-// compileReadOnly validates r. bypass is the compiled WebPolicy.Bypass: a pattern in both lists
-// would be read-only but never inspected, so it is rejected.
-func compileReadOnly(r *ReadOnlyPolicy, inspect bool, bypass []string) (compiledReadOnly, error) {
-	var cr compiledReadOnly
-	if (len(r.Domains) > 0 || len(r.Categories) > 0) && !inspect {
-		return cr, verr("web.readOnly", "requires inspect")
+// compileCategoryRules validates the category rules of w.
+func compileCategoryRules(w *WebPolicy) (compiledCategoryRules, error) {
+	var cc compiledCategoryRules
+	if len(w.CategoryRules) > 0 && !w.Inspect {
+		return cc, verr("web.categoryRules", "requires inspect")
 	}
-	if len(r.Domains) > maxReadOnlyDomains {
-		return cr, verr("web.readOnly.domains", "more than %d domains", maxReadOnlyDomains)
+	if len(w.CategoryRules) > maxCategoryRules {
+		return cc, verr("web.categoryRules", "more than %d rules", maxCategoryRules)
 	}
-	if len(r.Except) > maxReadOnlyDomains {
-		return cr, verr("web.readOnly.except", "more than %d domains", maxReadOnlyDomains)
+	seen := map[string]bool{}
+	for i, r := range w.CategoryRules {
+		field := fmt.Sprintf("web.categoryRules[%d]", i)
+		switch {
+		case !categoryName.MatchString(r.Category):
+			return cc, verr(field+".category", "invalid category name %q", r.Category)
+		case reservedCategories[r.Category]:
+			return cc, verr(field+".category", "%q is not supported yet", r.Category)
+		case seen[r.Category]:
+			return cc, verr(field+".category", "duplicate %q", r.Category)
+		case r.Action == ActionIsolate:
+			return cc, verr(field+".action", "isolate is not supported yet")
+		case r.Action != ActionReadOnly:
+			return cc, verr(field+".action", "must be readonly, got %q (blocked categories go in categories)", r.Action)
+		}
+		seen[r.Category] = true
+		cc.readOnly = append(cc.readOnly, r.Category)
 	}
-	if len(r.Categories) > maxReadOnlyCategories {
-		return cr, verr("web.readOnly.categories", "more than %d categories", maxReadOnlyCategories)
+	cc.failOpen = w.FailOpenUninspected
+	return cc, nil
+}
+
+// checkReadOnlyRule validates the read-only parts of web rule r (index i): it needs inspection,
+// and a domain that is also a Bypass pattern could never be inspected.
+func checkReadOnlyRule(r *WebRule, i int, w *WebPolicy) error {
+	if !w.Inspect {
+		return verr(fmt.Sprintf("web.rules[%d].action", i), "readonly requires inspect")
 	}
 	bypassed := map[string]bool{}
-	for _, b := range bypass {
+	for _, b := range w.Bypass {
 		if name, wild, err := normalizePattern(b); err == nil {
 			bypassed[fmt.Sprint(wild, name)] = true
 		}
 	}
-	cr.domains = domainSet{exact: map[string]string{}, suffix: map[string]string{}}
-	for i, d := range r.Domains {
-		field := fmt.Sprintf("web.readOnly.domains[%d]", i)
-		if err := cr.domains.add(d, d, field); err != nil {
-			return cr, err
-		}
-		if name, wild, _ := normalizePattern(d); bypassed[fmt.Sprint(wild, name)] {
-			return cr, verr(field, "%q is also in web.bypass: it could never be inspected", d)
+	for j, d := range r.Domains {
+		if name, wild, err := normalizePattern(d); err == nil && bypassed[fmt.Sprint(wild, name)] {
+			return verr(fmt.Sprintf("web.rules[%d].domains[%d]", i, j), "%q is also in web.bypass: it could never be inspected", d)
 		}
 	}
-	var err error
-	if cr.except, err = buildSet(r.Except, "", "web.readOnly.except"); err != nil {
-		return cr, err
-	}
-	for i, n := range r.Categories {
-		if !categoryName.MatchString(n) {
-			return cr, verr(fmt.Sprintf("web.readOnly.categories[%d]", i), "invalid category name %q", n)
-		}
-	}
-	cr.categories = slices.Clone(r.Categories)
-	cr.failOpen = r.FailOpen
-	return cr, nil
+	return nil
 }
 
-func (r *compiledReadOnly) active() bool {
-	return len(r.domains.exact)+len(r.domains.suffix) > 0 || len(r.categories) > 0
-}
-
-// ReadOnlyDomain reports the ReadOnly.Domains pattern that host matches. A host in
-// ReadOnly.Except never matches. Categories are looked up by the Edge (ReadOnlyCategories).
-func (c *Compiled) ReadOnlyDomain(host string) (string, bool) {
-	if c == nil || c.web == nil || c.ReadOnlyExcept(host) {
+// ReadOnlyRule reports the first readonly web rule whose domains match host, whatever its paths
+// and methods: such a host must be inspected.
+func (c *Compiled) ReadOnlyRule(host string) (string, bool) {
+	if c == nil || c.web == nil {
 		return "", false
 	}
-	var nb nameBuf
-	if !nb.load(host) {
-		return "", false
+	for i := range c.web.rules {
+		if r := &c.web.rules[i]; r.action == ActionReadOnly && r.hosts.has(host) {
+			return r.id, true
+		}
 	}
-	return c.web.readOnly.domains.lookup(&nb)
+	return "", false
 }
 
-// ReadOnlyExcept reports whether host is in ReadOnly.Except.
-func (c *Compiled) ReadOnlyExcept(host string) bool {
-	return c != nil && c.web != nil && c.web.readOnly.except.has(host)
+// HostRule reports the first web rule for the whole host (no paths, no methods) that matches
+// host: its action decides every request to host.
+func (c *Compiled) HostRule(host string) (Action, string, bool) {
+	if c == nil || c.web == nil {
+		return "", "", false
+	}
+	for i := range c.web.rules {
+		if r := &c.web.rules[i]; len(r.prefixes) == 0 && len(r.methods) == 0 && r.hosts.has(host) {
+			return r.action, r.id, true
+		}
+	}
+	return "", "", false
 }
 
-// ReadOnlyCategories returns the web categories browsed read-only (ADR-0022 names).
+// ReadOnlyCategories returns the web categories with the readonly outcome (ADR-0022 names).
 func (c *Compiled) ReadOnlyCategories() []string {
 	if c == nil || c.web == nil {
 		return nil
 	}
-	return slices.Clone(c.web.readOnly.categories)
+	return slices.Clone(c.web.categoryRules.readOnly)
 }
 
-// ReadOnlyFailOpen reports whether a read-only host the Edge cannot inspect passes unrestricted.
-func (c *Compiled) ReadOnlyFailOpen() bool {
-	return c != nil && c.web != nil && c.web.readOnly.failOpen
+// FailOpenUninspected reports whether a host whose outcome needs inspection passes,
+// unrestricted and logged, when the Edge cannot inspect it.
+func (c *Compiled) FailOpenUninspected() bool {
+	return c != nil && c.web != nil && c.web.categoryRules.failOpen
 }

@@ -485,7 +485,8 @@
                 "type": "string",
                 "enum": [
                   "allow",
-                  "block"
+                  "block",
+                  "readonly"
                 ]
               }
             },
@@ -581,37 +582,33 @@
           },
           "additionalProperties": false
         },
-        "readOnly": {
-          "type": "object",
-          "description": "Read-only browsing on the inspected path (ADR-0057): only GET, HEAD and OPTIONS, no WebSocket, no file downloads. Requires inspect. Not browser isolation.",
-          "properties": {
-            "domains": {
-              "type": "array",
-              "maxItems": 1000,
-              "items": {
+        "categoryRules": {
+          "type": "array",
+          "maxItems": 256,
+          "description": "Outcomes other than block for web categories on the inspected path (ADR-0057). URL rules win over them. Requires inspect.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
                 "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "readonly"
+                ]
               }
             },
-            "categories": {
-              "type": "array",
-              "maxItems": 256,
-              "items": {
-                "type": "string"
-              }
-            },
-            "except": {
-              "type": "array",
-              "maxItems": 1000,
-              "items": {
-                "type": "string"
-              }
-            },
-            "failOpen": {
-              "type": "boolean",
-              "description": "Let a read-only host through unrestricted when the Edge cannot inspect it. Default: block."
-            }
-          },
-          "additionalProperties": false
+            "required": [
+              "category",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "failOpenUninspected": {
+          "type": "boolean",
+          "description": "Let a host whose outcome needs inspection (readonly) through, unrestricted and logged, when the Edge cannot inspect it. Default: block."
         }
       },
       "additionalProperties": false

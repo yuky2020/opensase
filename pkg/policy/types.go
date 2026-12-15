@@ -18,6 +18,13 @@ const (
 	// ActionAsk defers the decision to the Control Plane decision API (POST /v1/decide).
 	// It is never returned by the decision API itself.
 	ActionAsk Action = "ask"
+	// ActionReadOnly is read-only browsing on the inspected path (ADR-0057): only GET, HEAD and
+	// OPTIONS without a body, no WebSocket, no file downloads. Web rules and category rules only.
+	// It is not browser isolation: page code still runs on the device.
+	ActionReadOnly Action = "readonly"
+	// ActionIsolate is reserved for remote browser isolation (web rules and category rules);
+	// not accepted yet.
+	ActionIsolate Action = "isolate"
 )
 
 // NetworkType is the kind of network the device is currently using.
@@ -135,21 +142,20 @@ type WebPolicy struct {
 	DLP []DLPRule `json:"dlp,omitempty"`
 	// Malware scans uploads and file downloads on the inspected path (ADR-0020).
 	Malware MalwarePolicy `json:"malware,omitzero"`
-	// ReadOnly browses matching hosts in read-only mode on the inspected path (ADR-0057):
-	// only GET, HEAD and OPTIONS, no WebSocket, no file downloads. Requires Inspect.
-	ReadOnly ReadOnlyPolicy `json:"readOnly,omitzero"`
+	// CategoryRules give web categories (ADR-0022) an outcome on the inspected path other than
+	// block (Snapshot.Categories still blocks): readonly. URL rules win over them. The names
+	// "unknown" and "newly-registered" are reserved and not accepted yet. Requires Inspect.
+	CategoryRules []CategoryRule `json:"categoryRules,omitempty"`
+	// FailOpenUninspected lets a host whose outcome needs inspection (readonly) through,
+	// unrestricted and logged, when the Edge cannot inspect it (bypassed, no server name, UDP,
+	// a port other than 80/443). Default false: such flows are blocked.
+	FailOpenUninspected bool `json:"failOpenUninspected,omitempty"`
 }
 
-// ReadOnlyPolicy selects the hosts browsed read-only. It is not browser isolation: page code
-// still runs on the device.
-type ReadOnlyPolicy struct {
-	Domains    []string `json:"domains,omitempty"`    // same syntax as Match.Domains
-	Categories []string `json:"categories,omitempty"` // web categories (ADR-0022), by name
-	// Except lists domains never read-only even when a category matches (same syntax).
-	Except []string `json:"except,omitempty"`
-	// FailOpen lets a read-only host through unrestricted when the Edge cannot inspect it
-	// (bypassed, no SNI, a port other than 80/443). Default false: such flows are blocked.
-	FailOpen bool `json:"failOpen,omitempty"`
+// CategoryRule gives one web category an outcome on the inspected path (ADR-0057).
+type CategoryRule struct {
+	Category string `json:"category"`
+	Action   Action `json:"action"` // readonly
 }
 
 // MalwarePolicy turns malware scanning on. The Edge scans with a ClamAV daemon.
@@ -189,7 +195,7 @@ type WebRule struct {
 	// duplicate slashes collapsed, case-insensitive). Empty matches every path.
 	PathPrefixes []string `json:"pathPrefixes,omitempty"`
 	Methods      []string `json:"methods,omitempty"` // empty matches every method
-	Action       Action   `json:"action"`            // allow or block
+	Action       Action   `json:"action"`            // allow, block or readonly (ADR-0057)
 }
 
 // WebHeader is a request header the Edge sets for matching hosts.

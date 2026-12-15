@@ -42,6 +42,8 @@ func run() error {
 	retention := flag.Duration("flow-retention", controlplane.DefaultFlowRetention, "delete flow records older than this")
 	flowRate := flag.Int("flow-rate", controlplane.DefaultFlowRate, "flow records accepted per device per minute")
 	catFile := flag.String("categories-file", "", "web category archive (UT1 blacklists.tar.gz) to load and cache downloads in (ADR-0022)")
+	nrdURL := flag.String("nrd-url", controlplane.DefaultNRDURL, "newly registered domain lists for the newly-registered category; {file} becomes base64(YYYY-MM-DD.zip); empty disables (you accept the source's terms)")
+	popularURL := flag.String("popular-url", controlplane.DefaultPopularURL, "popular-site list (CrUX CSV, gzip) for the unknown category; empty disables (you accept the source's terms)")
 	catURL := flag.String("categories-url", "", "download the category archive from this URL and refresh it daily (e.g. "+categories.DefaultURL+")")
 	geoCountryURL := flag.String("geo-country-url", "", "download DB-IP Country Lite CSV (.csv or .csv.gz) and refresh weekly; {month} is replaced with YYYY-MM (ADR-0044)")
 	geoASNURL := flag.String("geo-asn-url", "", "download DB-IP ASN Lite CSV (.csv or .csv.gz) and refresh weekly; {month} is replaced with YYYY-MM (ADR-0044)")
@@ -134,7 +136,7 @@ func run() error {
 	srv, err := controlplane.New(controlplane.Config{
 		Store: st, Authority: auth, SigningKey: sk, SigningKeyID: keyID,
 		AdminToken: token, Edges: edges, ControlURL: *controlURL, Logger: log,
-		MaxConns: *maxConns, FlowRetention: *retention, FlowRate: *flowRate, PortalDir: *portalDir, CategoriesFile: *catFile, CategoriesURL: *catURL,
+		MaxConns: *maxConns, FlowRetention: *retention, FlowRate: *flowRate, PortalDir: *portalDir, CategoriesFile: *catFile, CategoriesURL: *catURL, NRDURL: *nrdURL, PopularURL: *popularURL,
 		GeoCountryURL: *geoCountryURL, GeoASNURL: *geoASNURL,
 		BackupDir: *backupDir, BackupEvery: *backupEvery, BackupKeep: *backupKeep, PKIDir: *pkiDir,
 		ServerCertNotAfter: certNotAfter(cert), ExportAllowPrivate: *exportAllowPrivate,

@@ -56,6 +56,7 @@ type riskState struct {
 	mu      sync.Mutex
 	version string               // of the Store rows; "" before the first load
 	nrd     *categories.Category // nil without NRD data
+	newest  string               // newest NRD day loaded
 	popular []uint64             // nil without the popular list
 	known   *categories.Category // cached "unknown" category
 	knownOf string               // the input key of known
@@ -252,8 +253,12 @@ func (s *Server) reloadRisk(ctx context.Context) (bool, error) {
 			popular = lists[len(lists)-1].Hashes
 		}
 	}
+	newest := ""
+	if len(nrdDays) > 0 {
+		newest = nrdDays[len(nrdDays)-1]
+	}
 	r.mu.Lock()
-	r.version, r.nrd, r.popular = version, nrd, popular
+	r.version, r.nrd, r.newest, r.popular = version, nrd, newest, popular
 	r.mu.Unlock()
 	s.publishCategories()
 	return true, nil
@@ -288,6 +293,29 @@ func (s *Server) riskCategories(base *catState, builtins []*categories.Category)
 		r.knownOf = key
 	}
 	return append(out, r.known), "r" + r.version
+}
+
+// riskCatalog describes the two risk categories for the admin catalogue, with whether their
+// data is loaded: a category without data matches nothing.
+func (s *Server) riskCatalog() []api.WebCategory {
+	r := s.risk
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	nrd := api.WebCategory{Name: catNewlyRegistd, Title: "Newly registered domains", Type: "black", Aliases: []string{}}
+	if r.nrd != nil {
+		nrd.Domains = r.nrd.Len()
+		nrd.Description = fmt.Sprintf("Domains registered in the last %d days. Newest list: %s.", nrdWindowDays, r.newest)
+	} else {
+		nrd.Description = fmt.Sprintf("Domains registered in the last %d days. The lists are not downloaded yet: the category matches nothing.", nrdWindowDays)
+	}
+	unk := api.WebCategory{Name: catUnknown, Title: "Unknown", Type: categories.TypeKnown, Aliases: []string{}}
+	if r.known != nil {
+		unk.Domains = r.known.Len()
+		unk.Description = "Domains in no category, not among the popular sites and not infrastructure, and web traffic that carries no name. The count is of known domains."
+	} else {
+		unk.Description = "Domains in no category, not among the popular sites and not infrastructure. The popular-site list or the category list is not downloaded yet: the category matches nothing."
+	}
+	return []api.WebCategory{nrd, unk}
 }
 
 // usesUnknown reports whether a tenant policy names the unknown category.

@@ -24,6 +24,12 @@ import (
 // matches a host that is NOT in it (nor any of its parents).
 const TypeKnown = "known"
 
+// Names of the two risk categories.
+const (
+	UnknownName         = "unknown"
+	NewlyRegisteredName = "newly-registered"
+)
+
 // knownFlag is the high bit of the wire name length that marks a TypeKnown category.
 const knownFlag = 0x80
 
@@ -87,30 +93,65 @@ func (db *DB) LookupIP(a netip.Addr, names []string) (string, bool) {
 	return "", false
 }
 
+// HashDomains returns the hashes of the domain names (entries that are not names are
+// skipped), sorted and unique: the form risk lists are stored in.
+func HashDomains(domains []string) []uint64 {
+	out := make([]uint64, 0, len(domains))
+	for _, d := range domains {
+		if n := normalizeEntry(d); n != "" {
+			out = append(out, Hash(n))
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// NewCategoryFromHashes builds a category from domain hashes (any order, duplicates allowed).
+func NewCategoryFromHashes(name, title, typ string, hashes ...[]uint64) (*Category, error) {
+	if !ValidName(name) {
+		return nil, fmt.Errorf("categories: invalid name %q", name)
+	}
+	n := 0
+	for _, h := range hashes {
+		n += len(h)
+	}
+	c := &Category{Name: name, Title: title, Type: typ, hashes: make([]uint64, 0, n)}
+	for _, h := range hashes {
+		c.hashes = append(c.hashes, h...)
+	}
+	slices.Sort(c.hashes)
+	c.hashes = slices.Compact(c.hashes)
+	if len(c.hashes) > maxPerCategory {
+		return nil, fmt.Errorf("categories: %s has too many entries", name)
+	}
+	return c, nil
+}
+
 // BuildKnown returns the "unknown" category: every domain of every category of db (known-set
-// categories excluded) plus the extra lists.
-func BuildKnown(db *DB, extra ...[]string) *Category {
-	c := &Category{Name: "unknown", Title: "Unknown", Type: TypeKnown}
+// categories excluded) plus the extra hash lists (see HashDomains).
+func BuildKnown(db *DB, extra ...[]uint64) *Category {
+	c := &Category{Name: UnknownName, Title: "Unknown", Type: TypeKnown}
+	n := 0
 	if db != nil {
-		n := 0
 		for _, cat := range db.cats {
 			if cat.Type != TypeKnown {
 				n += len(cat.hashes)
 			}
 		}
-		c.hashes = make([]uint64, 0, n)
+	}
+	for _, h := range extra {
+		n += len(h)
+	}
+	c.hashes = make([]uint64, 0, n)
+	if db != nil {
 		for _, cat := range db.cats {
 			if cat.Type != TypeKnown {
 				c.hashes = append(c.hashes, cat.hashes...)
 			}
 		}
 	}
-	for _, list := range extra {
-		for _, d := range list {
-			if n := normalizeEntry(d); n != "" {
-				c.hashes = append(c.hashes, Hash(n))
-			}
-		}
+	for _, h := range extra {
+		c.hashes = append(c.hashes, h...)
 	}
 	slices.Sort(c.hashes)
 	c.hashes = slices.Compact(c.hashes)

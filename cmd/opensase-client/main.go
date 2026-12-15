@@ -49,6 +49,7 @@ type options struct {
 	gateway, gatewayMap                                      string
 	geneveListen, geneveCIDRs, healthListen                  string
 	site, wan                                                string
+	transport                                                string
 	enroll, routes, verbose, renewNow                        bool
 	gatewayRouted                                            bool
 	killSwitch                                               bool
@@ -78,6 +79,7 @@ func main() {
 	flag.StringVar(&o.name, "name", hostname(), "device name sent at enrollment")
 	flag.StringVar(&o.ca, "ca", "", "PEM file trusted for the enrollment request (copied to <state>/bootstrap-ca.pem)")
 	flag.StringVar(&o.network, "network", "ethernet", "network type: wifi, cellular, roaming, ethernet, unknown")
+	flag.StringVar(&o.transport, "transport", "", "tunnel transport (ADR-0056): auto (UDP, TCP 443 when UDP is blocked) or tcp (always TCP 443); empty keeps the saved choice")
 	flag.StringVar(&o.tunName, "tun", clientnet.DefaultTUNName(), "TUN interface name")
 	flag.BoolVar(&o.routes, "routes", false, "configure the TUN address and default routes with ip(8) (needs NET_ADMIN)")
 	flag.BoolVar(&o.killSwitch, "kill-switch", true, "enable the OS kill switch when permitted by tenant policy (set -kill-switch=false in container environments without nftables)")
@@ -255,6 +257,11 @@ func run(o options, log *slog.Logger) error {
 		return err
 	}
 	eng.SetLogHandler(log.Handler())
+	if o.transport != "" {
+		if err := eng.SetTransport(o.transport); err != nil {
+			return err
+		}
+	}
 	if o.site != "" {
 		site := strings.TrimSpace(o.site)
 		eng.SetEnrollRequestHook(func(r *api.EnrollRequest) { r.Site = site })

@@ -604,6 +604,10 @@ func (e *Engine) install(rs *runState, next *session) error {
 	rs.sess, rs.sessSince = next, time.Now()
 	rs.closeProbeLocked() // a new session may use a renewed certificate or another Edge
 	rs.sessMu.Unlock()
+	if rs.tb != nil {
+		rs.tb.ResetLink() // the TCP tunnel too: it may lead to the old Edge
+		rs.notifyTransport()
+	}
 	if old.resp.TunnelIPv4 != next.resp.TunnelIPv4 || old.resp.TunnelIPv6 != next.resp.TunnelIPv6 {
 		// The TUN interface keeps the old addresses; the app must rebuild it. With a
 		// Control Plane that assigns tunnel offsets (issue #70) this does not happen.

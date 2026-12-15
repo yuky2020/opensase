@@ -164,7 +164,11 @@ type Edge struct {
 	cp    controlPlane
 	wg    wgConfigurer
 	wgPub [32]byte
-	ipv6  bool
+	// wgBind carries WireGuard over UDP and over TCP tunnel connections (ADR-0056); tunnels
+	// tracks those connections. wgBind is nil until Run creates the WireGuard device.
+	wgBind  *edgeBind
+	tunnels tunnelConns
+	ipv6    bool
 
 	reg           *registry
 	trust         atomic.Pointer[trust]
@@ -354,7 +358,9 @@ func (e *Edge) run(ctx context.Context) error {
 		Verbosef: func(f string, a ...any) { e.log.Debug("wireguard: " + fmt.Sprintf(f, a...)) },
 		Errorf:   func(f string, a ...any) { e.log.Warn("wireguard: " + fmt.Sprintf(f, a...)) },
 	}
-	wgdev := wgdevice.NewDevice(filter, wgconn.NewDefaultBind(), wglog)
+	// UDP plus TCP tunnel connections from the session server (ADR-0056).
+	e.wgBind = newEdgeBind(wgconn.NewDefaultBind())
+	wgdev := wgdevice.NewDevice(filter, e.wgBind, wglog)
 	defer wgdev.Close()
 	var b bytes.Buffer
 	b.Grow(256)
@@ -429,14 +435,8 @@ func (e *Edge) run(ctx context.Context) error {
 	}
 
 	// 6. Session-setup server.
-	srv := &http.Server{
-		Addr:              e.cfg.ListenAddr,
-		Handler:           (&sessionServer{e: e}).handler(),
-		TLSConfig:         e.sessionTLSConfig(),
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		ErrorLog:          slog.NewLogLogger(e.log.Handler(), slog.LevelDebug),
-	}
+	srv := e.newSessionServer(e.cfg.ListenAddr)
+	srv.ErrorLog = slog.NewLogLogger(e.log.Handler(), slog.LevelDebug)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServeTLS("", "") }()
 	e.log.Info("built-in deny active", "prefixes", len(e.guard.deny), "allowPrivate", e.cfg.AllowPrivate, "dohBlock", e.guard.blockDoH)

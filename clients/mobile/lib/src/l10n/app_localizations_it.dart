@@ -168,6 +168,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String get homeEdge => 'Edge';
 
   @override
+  String get homeTransport => 'Trasporto';
+
+  @override
+  String get homeTransportUdp => 'UDP';
+
+  @override
+  String get homeTransportTcp => 'TCP 443';
+
+  @override
   String get homeSnapshotVersion => 'Versione della policy';
 
   @override
@@ -512,6 +521,13 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsConnectOnBootDesc => 'Usato solo quando la VPN sempre attiva è disattivata';
+
+  @override
+  String get settingsTransportTcp => 'Usa sempre TCP 443';
+
+  @override
+  String get settingsTransportTcpDesc =>
+      'Per le reti che bloccano il traffico VPN. Più lento; di norma l\'app passa a TCP 443 solo quando UDP è bloccato.';
 
   @override
   String get settingsPolicy => 'Policy';

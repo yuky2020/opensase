@@ -40,6 +40,9 @@ service:
   ipFamilies: []            # e.g. [IPv4, IPv6]
   annotations: {}
   wgPort: 51820
+  # Recommended: 443 (with the session URL from `opensasectl pki init -session-url
+  # https://edge1.example.com`). Clients on networks that allow only TCP 443 then reach
+  # the Edge over WireGuard-over-TLS on this port (ADR-0056).
   sessionPort: 8443
   brokerPort: 8444
 

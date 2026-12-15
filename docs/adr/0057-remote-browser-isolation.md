@@ -71,7 +71,9 @@ without putting company data or hostile page code on their own machines.
   uncategorised or risky categories:
   - Block form submissions and uploads (`POST`, `PUT`, `PATCH` with a body).
   - Block downloads of executable and archive content types (with malware scanning as a second
-    layer).
+    layer). This part is new: `WebRule` matches host, path and method only, and the existing
+    download controls (`MalwarePolicy.Downloads`, `DLPRule.Downloads`) scan content rather than
+    block a file type. It needs a field in `pkg/policy/types.go` (a contract change).
   - Show a block page explaining read-only mode so an admin can allow the domain if needed.
 - **Security.** Stops credential phishing and data exfiltration to unknown hosts, and blocks risky
   downloads. It does not stop browser exploits that run on page load. Current browsers with

@@ -58,28 +58,7 @@ func pqTransport(base *tls.Config, protect protectFunc, hosts *hostCache, keepAl
 	}
 	return &http.Transport{
 		DialTLSContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
-			host, _, err := net.SplitHostPort(addr)
-			if err != nil {
-				return nil, err
-			}
-			raw, err := dial(ctx, network, addr)
-			if err != nil {
-				return nil, err
-			}
-			cfg := pqsession.Harden(base.Clone())
-			if cfg.ServerName == "" {
-				cfg.ServerName = host
-			}
-			tc := tls.Client(raw, cfg)
-			if err := tc.HandshakeContext(ctx); err != nil {
-				raw.Close()
-				return nil, err
-			}
-			if err := pqsession.CheckPostQuantum(tc.ConnectionState()); err != nil {
-				tc.Close()
-				return nil, err
-			}
-			return tc, nil
+			return dialPQTLS(ctx, dial, base, network, addr)
 		},
 		DisableKeepAlives:     !keepAlive,
 		MaxIdleConns:          4,
@@ -87,6 +66,33 @@ func pqTransport(base *tls.Config, protect protectFunc, hosts *hostCache, keepAl
 		ResponseHeaderTimeout: 0, // long-poll; per-request contexts bound the time
 		ForceAttemptHTTP2:     false,
 	}
+}
+
+// dialPQTLS dials addr and runs a TLS 1.3 handshake restricted to X25519MLKEM768
+// (pqsession.Harden), verified with pqsession.CheckPostQuantum before it is returned.
+func dialPQTLS(ctx context.Context, dial func(ctx context.Context, network, addr string) (net.Conn, error), base *tls.Config, network, addr string) (*tls.Conn, error) {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := dial(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	cfg := pqsession.Harden(base.Clone())
+	if cfg.ServerName == "" {
+		cfg.ServerName = host
+	}
+	tc := tls.Client(raw, cfg)
+	if err := tc.HandshakeContext(ctx); err != nil {
+		raw.Close()
+		return nil, err
+	}
+	if err := pqsession.CheckPostQuantum(tc.ConnectionState()); err != nil {
+		tc.Close()
+		return nil, err
+	}
+	return tc, nil
 }
 
 // bootstrapTLS returns the TLS config used for POST /v1/enroll, before the device has the

@@ -126,3 +126,48 @@
 - [ ] **Step 2:** Add the e2e section; run the full e2e on a clean dev stack → 0 FAIL.
 - [ ] **Step 3:** `go test -race ./...`, `golangci-lint run`, `make sectest-unit` → clean.
 - [ ] **Step 4: Commit** `docs: read-only browsing`; ask the lead before pushing / opening the PR.
+
+---
+
+## Revision R (2026-12-15): read-only as an outcome
+
+The lead approved replacing `WebPolicy.ReadOnly` with an outcome model (spec "Contract change",
+revised). Enforcement code and its tests stay; what decides "this request/host is read-only"
+changes. Tasks 1–6 above are done; these replace their policy-facing parts.
+
+### Task R1: contract and `pkg/policy`
+
+- Remove `ReadOnly`/`ReadOnlyPolicy` and `pkg/policy/readonly.go` accessors `ReadOnlyDomain`,
+  `ReadOnlyExcept`, `ReadOnlyFailOpen`; keep `ReadOnlyCategories() []string` (now from
+  `CategoryRules` with action readonly).
+- Add `ActionReadOnly`, `ActionIsolate` (reserved), `WebPolicy.CategoryRules []CategoryRule`,
+  `WebPolicy.FailOpenUninspected`, schema entries.
+- `compileWeb`: rule action allow|block|readonly; isolate → "not supported yet"; readonly rule
+  or category rules require inspect; readonly rule domain identical to a Bypass pattern rejected;
+  category rules: valid name, not `unknown`/`newly-registered`, action readonly, no duplicates,
+  ≤256.
+- New: `(c) ReadOnlyRule(host) (id string, ok bool)` — first readonly URL rule whose domains
+  match host; `(c) HostRule(host) (Action, id string, ok bool)` — first URL rule for the whole
+  host (no paths, no methods) matching host; `(c) FailOpenUninspected() bool`;
+  `HasWebRules` true with category rules.
+- Tests: `TestReadOnlyPolicy`, `TestReadOnlyValidation`, `TestReadOnlyJSON` rewritten for the
+  new fields; `WebDecide` returns `readonly` for a readonly rule.
+
+### Task R2: Edge
+
+- `readOnlyHost(c, host)`: readonly rule → `readonly:url:<id>`; else a host-wide rule with
+  another action → not read-only; else read-only category → `readonly:cat:<cat>`.
+- `webFlow`: replace the per-connection `ro` with `readOnlyFor(r) string`: `WebDecide` readonly
+  → `readonly:url:<id>`; allow → ""; no match → category (`readonly:cat:`); used by `handle`
+  and `scanDownload`.
+- Fail-open: `c.FailOpenUninspected()`.
+- Tests: fixtures move to the new fields; `/ok` POST with an earlier allow rule now passes
+  (URL rules win); a host-wide allow rule exempts a read-only category.
+
+### Task R3: Control Plane, admin UI, docs, e2e
+
+- `validateCategories("web.categoryRules", names of CategoryRules)`.
+- agy: admin model (`CategoryRule`, `categoryRules`, `failOpenUninspected`, `readonly` in the
+  rule action menu), web screen (category outcomes card, fail-open switch in the inspection
+  card), strings, model test; docs and CHANGELOG to the new names and rule IDs.
+- e2e policy: `rules: [{id: "e2e-ro", domains: ["example.com"], action: "readonly"}]`.

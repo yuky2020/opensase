@@ -14,7 +14,7 @@ may make it harder.
 
 ## Goals
 
-- An admin can put domains and web categories in **read-only mode**.
+- An admin can give URL rules and web categories the **read-only** outcome.
 - On a read-only host, only reading works: `GET`, `HEAD` and `OPTIONS` go through. Everything
   else (form posts, logins, uploads, API writes) gets a block page that explains read-only mode.
 - File downloads from a read-only host are blocked, whatever the file type.
@@ -25,15 +25,16 @@ may make it harder.
 
 - Protection against browser exploits that run on page load. That needs option A.
 - Stopping data sent out in URLs (query strings, path) with `GET`. Documented as a limit.
-- An "uncategorised" or "newly registered domain" trigger. The Edge only loads the categories
-  a policy names, so it cannot tell "in no category" today. Left for later.
+- The "unknown" and "newly-registered" categories: the names are reserved now and arrive with
+  remote browser isolation (the Edge cannot tell "in no category" today, and newly registered
+  needs a data source).
 - Read-only on the device without the Edge (the device has no TLS inspection).
 
 ## Anti-goals
 
 - A read-only host that is silently reachable but **not** read-only. When the Edge cannot apply
   read-only mode (host bypassed, no SNI), it blocks the host by default (fail-closed). The admin
-  can choose fail-open in the read-only section; the flow is then logged as such.
+  can choose fail-open (`FailOpenUninspected`); the flow is then logged as such.
 - Any classic-TLS path or a new trust anchor: read-only rides on the existing inspection
   (ADR-0018) and its tenant CA.
 
@@ -48,65 +49,83 @@ may make it harder.
 
 The lead picked D, with A to be designed next.
 
-## Contract change (approved by the lead, 2026-12-15)
+## Contract change (approved by the lead, 2026-12-15; revised the same day)
 
-`pkg/policy/types.go`, in `WebPolicy`:
+Read-only is an **outcome** of the URL filtering policy, next to allow and block, so that remote
+browser isolation can later add `isolate` the same way (the lead's model: "allow, block or
+isolate" per URL rule and per category). The first version (a separate `WebPolicy.ReadOnly`
+section) was replaced before any release.
+
+`pkg/policy/types.go`:
 
 ```go
-// ReadOnly browses matching hosts in read-only mode on the inspected path (ADR-0057):
-// only GET, HEAD and OPTIONS, no WebSocket, no file downloads.
-ReadOnly ReadOnlyPolicy `json:"readOnly,omitzero"`
+// ActionReadOnly: read-only browsing on the inspected path (web rules and category rules only).
+ActionReadOnly Action = "readonly"
+// ActionIsolate is reserved for remote browser isolation; not accepted yet.
+ActionIsolate Action = "isolate"
 
-// ReadOnlyPolicy selects the hosts browsed read-only.
-type ReadOnlyPolicy struct {
-    Domains    []string `json:"domains,omitempty"`    // same syntax as Match.Domains
-    Categories []string `json:"categories,omitempty"` // web categories (ADR-0022), by name
-    // Except lists domains never read-only even when a category matches (same syntax).
-    Except []string `json:"except,omitempty"`
-    // FailOpen lets a read-only host through unrestricted when the Edge cannot inspect it
-    // (bypassed, no SNI). Default false: such flows are blocked.
-    FailOpen bool `json:"failOpen,omitempty"`
+// In WebPolicy:
+// CategoryRules give web categories (ADR-0022) an outcome on the inspected path other than
+// block (Snapshot.Categories still blocks): readonly. The names "unknown" and
+// "newly-registered" are reserved and not accepted yet.
+CategoryRules []CategoryRule `json:"categoryRules,omitempty"`
+// FailOpenUninspected lets a host whose outcome needs inspection (readonly) through,
+// unrestricted and logged, when the Edge cannot inspect it. Default false: blocked.
+FailOpenUninspected bool `json:"failOpenUninspected,omitempty"`
+
+type CategoryRule struct {
+    Category string `json:"category"`
+    Action   Action `json:"action"` // readonly
 }
 ```
 
-No change to `pkg/api/types.go` (the snapshot already carries `Web`), `mobile/api.go` or
-`pkg/pqsession`.
+`WebRule.Action` accepts `allow`, `block` and `readonly`. Firewall rules keep `allow`, `block`
+and `ask`. `Snapshot.Categories` (released in 1.0) is unchanged. No change to
+`pkg/api/types.go`, `mobile/api.go` or `pkg/pqsession`.
 
 ## Behaviour
 
-**Matching.** A host is read-only when it matches `Domains`, or it is in one of `Categories`,
-and it does not match `Except`. Tenant DNS allow domains do not exempt it (they exempt from
-blocking, not from read-only). A host in a *blocked* category stays blocked: block wins.
+**Precedence.** URL rules win over categories: they are matched in order and the first match
+decides (an `allow` rule exempts a host or path from a read-only category). With no matching
+URL rule, the most restrictive category outcome applies: block (DNS and hostname, as today) >
+readonly. Rule IDs: `readonly:url:<ruleId>`, `readonly:cat:<category>`.
+
+**Host level** (used where only the host is known: hostname stage, uninspected flows). A host is
+read-only when a `readonly` URL rule's domains match it (whatever its paths and methods), or
+when it is in a read-only category and no URL rule for the whole host (no paths, no methods)
+matches it first with another action.
 
 **Order on the inspected path** (`webFlow.handle`), after the host-mismatch check:
 
-1. `WebRules` (`WebDecide`): an explicit `block` still wins. An explicit `allow` rule does **not**
-   lift read-only mode (rules pick URLs; read-only is about the host). `Except` is the way out.
+1. URL rules (`WebDecide`): `block` blocks; `readonly` makes the request read-only; `allow`
+   lets it through (no category outcome).
 2. Category URL blocks (unchanged).
-3. Read-only check: method not in {GET, HEAD, OPTIONS}, or an `Upgrade` header → 403 block
-   page. Rule ID `readonly:domain:<pattern>` or `readonly:cat:<category>`.
-4. DLP and malware on the body (unchanged; read-only requests have no body worth scanning).
+3. No URL rule matched: a read-only category of the host makes the request read-only.
+4. Read-only request: method not in {GET, HEAD, OPTIONS}, an `Upgrade` header, or a body → 403
+   read-only page.
+5. DLP and malware on the body (unchanged).
 
-On the response (revised after review, finding I3): when the host is read-only and `readOnlyDownload(resp)` is true (an attachment, or a file opened as a page by `Sec-Fetch-Dest`; data the page fetches such as `+json`/`+xml`, WebAssembly and streaming manifests passes), the response is
-replaced by the block page, before any malware/DLP scan. `fileDownload` is the same test
-ADR-0020 uses (attachment disposition, or a content type that is not page content).
+On the response the same decision is taken again for the request; for a read-only request,
+`readOnlyDownload(resp)` (an attachment, or a file opened as a page by `Sec-Fetch-Dest`; data
+the page fetches such as `+json`/`+xml`, WebAssembly and streaming manifests passes) replaces
+the response with the read-only page, rule `readonly:download`.
 
-**When the Edge cannot apply it** (hostname stage, `hostDecision`): a flow to a read-only host
-that will not be inspected is blocked with rule `readonly:uninspected`, or, with `FailOpen`,
-allowed and recorded with action `allow` and the same rule. That covers: inspection
-off, host in `Bypass`, connections without SNI, and plain HTTP when no web rules are active
-(today port 80 is only redirected with inspection or web rules; read-only counts as a web rule
-for `HasWebRules`). QUIC to inspected hosts is already blocked (`ruleQUIC`).
+**When the Edge cannot apply it**: a flow to a read-only host (host level) that will not be
+inspected is blocked with rule `readonly:uninspected`, or with `FailOpenUninspected` allowed and
+recorded with action `allow` and the same rule. The Edge checks the name on the first packet
+(from the device's DNS lookups through the Edge), on the first bytes (SNI or Host; with none,
+the DNS name), and on the inspection listener. Inspected means TCP 443 to a host not in
+`Bypass`, or TCP 80.
 
-**Categories.** `wantedCategories` takes the union of `Categories()` and the read-only
+**Categories.** `wantedCategories` takes the union of `Categories()` and the category-rule
 categories, so the Edge loads them. A read-only category is not added to the DNS or hostname
 block.
 
-**Validation** (`policy.Validate` and the Control Plane): `ReadOnly` non-empty requires
-`Inspect: true` (otherwise everything matching would be blocked, which is never what an admin
-meant); patterns follow `Match.Domains` rules; limits like the other web lists (at most 1000
-domains, 100 categories); categories must exist in the loaded list (as for `Categories`).
-A pattern in both `ReadOnly.Domains` and `Bypass` is rejected.
+**Validation** (`policy.Validate` and the Control Plane): a `readonly` URL rule or any category
+rule requires `Inspect: true`; `isolate` and the reserved category names are refused ("not
+supported yet"); at most 256 category rules, no duplicate category; category names must exist in
+the loaded list (as for `Categories`). A `readonly` rule domain identical to a `Bypass` pattern
+is rejected.
 
 **Block page.** Same page as today, new text: "`<host>` is open in read-only mode: you can read
 it, but not send data or download files (rule …). Ask your administrator if you need more."
@@ -115,10 +134,10 @@ it, but not send data or download files (rule …). Ask your administrator if yo
 
 **Devices.** Validate the field and ignore it (as for the rest of `Web`).
 
-**Admin UI** (`clients/admin`, web screen): a "Read-only browsing" card with domains,
-categories (picker from the category list) and exceptions; a "When a site cannot be inspected"
-choice: block (default) or allow; a note that it needs TLS inspection and a warning when
-inspection is off.
+**Admin UI** (`clients/admin`, web screen): "Read-only" in the action menu of URL rules; a
+"Category outcomes" card listing read-only categories (one per line); the "Allow sites that
+cannot be inspected" switch next to the inspection settings; a warning when a read-only outcome
+is set and inspection is off.
 
 ## Security notes
 
@@ -133,13 +152,12 @@ inspection is off.
 
 ## Tests
 
-- `pkg/policy`: table tests for matching (domains, wildcard, categories, `Except`, block wins),
+- `pkg/policy`: table tests for matching (readonly rules, wildcard, category rules, URL rules over categories, block wins),
   validation errors, JSON round-trip, and fuzz on the new compile path via the existing policy
   fuzz target.
 - `internal/edge`: table tests through `webFlow.handle` for each method, `Upgrade`, bodies,
   downloads (attachment, `application/zip`, `text/html` passes), the uninspected cases with and
-  without `FailOpen`, and the
-  category loading union.
+  without `FailOpenUninspected`, and the category loading union.
 - e2e (dev stack): a read-only domain, GET 200, POST 403 with the read-only page, download 403.
 
 ## Work split
@@ -151,11 +169,11 @@ inspection is off.
 
 ## Calls I made (check these)
 
-1. All file downloads blocked on read-only hosts, not only executables and archives: content
-   types are set by the server and easy to fake, so a type list would be a false promise.
+1. File downloads blocked on read-only hosts whatever their type (revised after review: page
+   data fetched by scripts passes, see Behaviour).
 2. WebSocket blocked.
-3. An `allow` web rule does not lift read-only; `Except` does.
-4. Read-only requires inspection; without it the policy is rejected (`FailOpen` does not
-   change this: with inspection off nothing would be read-only).
+3. URL rules win over categories: an `allow` rule lifts a read-only category (approved).
+4. Read-only requires inspection; without it the policy is rejected (`FailOpenUninspected`
+   does not change this).
 5. No "uncategorised" trigger in 1.1.
 6. ADR-0057 becomes the decision record (status Accepted, option D for 1.1); no new ADR.

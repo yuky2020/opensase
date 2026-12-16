@@ -320,17 +320,18 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 		// stopped it already.
 		// Both the wire name (SNI or Host) and the name the device resolved count: a bypassed
 		// or literal wire name must not carry a read-only host past read-only.
-		_, ro := e.readOnlyHost(cp, host)
+		act, _, ro := e.inspectedHost(cp, host)
 		if !ro {
-			_, ro = e.readOnlyHost(cp, e.snoop.lookup(d.id, dst.Addr()))
+			act, _, ro = e.inspectedHost(cp, e.snoop.lookup(d.id, dst.Addr()))
 		}
 		if ro {
-			if !cp.FailOpenUninspected() {
-				w.block(ruleReadOnlyUninspected, "")
+			dec, block := uninspected(cp, act)
+			if block {
+				w.block(dec.RuleID, "")
 				resetClose(c)
 				return
 			}
-			w.record(policy.ActionAllow, ruleReadOnlyUninspected)
+			w.record(policy.ActionAllow, dec.RuleID)
 		}
 		e.spliceTo(ctx, c, head, w.tenant, dst)
 	}
@@ -578,6 +579,11 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		blockPage(rw, http.StatusForbidden, w.host, "this page is in a category your organisation blocks ("+cat+")")
 		return
 	}
+	// Isolation (ADR-0059): the page runs in a remote browser; nothing goes upstream from here.
+	if iso := w.isolate(act, rule); iso != "" {
+		w.serveIsolated(rw, r, iso)
+		return
+	}
 	// Read-only browsing (ADR-0057): nothing but reads leaves the device. Any body counts,
 	// whatever the method, and so does an upgrade (WebSocket carries data once open).
 	if ro := w.readOnly(act, rule); ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
@@ -771,7 +777,7 @@ func (w *webFlow) readOnly(act policy.Action, rule string) string {
 	case rule != "":
 		return ""
 	}
-	cat, _ := w.e.readOnlyCategory(w.c, w.host)
+	cat, _ := w.e.categoryOutcome(w.c, w.host, w.c.ReadOnlyCategories(), "readonly")
 	return cat
 }
 

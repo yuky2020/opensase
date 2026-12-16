@@ -418,8 +418,8 @@ func TestReadOnlyUnknownExemptions(t *testing.T) {
 		{"portal.acme-corp.example", false},
 		{"www.popular.example", false},
 	} {
-		if _, ro := fx.e.readOnlyHost(c, tc.name); ro != tc.ro {
-			t.Errorf("readOnlyHost(%s) = %v, want %v", tc.name, ro, tc.ro)
+		if _, _, ro := fx.e.inspectedHost(c, tc.name); ro != tc.ro {
+			t.Errorf("inspectedHost(%s) = %v, want %v", tc.name, ro, tc.ro)
 		}
 	}
 	if !write(ipv4(me, "198.51.100.70", packet.ProtoTCP, tcpSeg(46000, 443, packet.FlagSYN))) {

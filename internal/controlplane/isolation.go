@@ -292,7 +292,7 @@ func (s *Server) clientVersion(ctx context.Context, deviceID string) (string, er
 	if errors.Is(err, store.ErrNotFound) {
 		return "", nil
 	}
-	return dp.Posture.ClientVersion, err
+	return dp.ClientVersion, err
 }
 
 // isolationReport is one node as reported by one Edge.

@@ -82,14 +82,22 @@ func (f *Filter) namelessCategory(c *policy.Compiled, d *device, resolved string
 	return catBlock(categories.UnknownName), true
 }
 
-// namelessReadOnly reports whether a web flow that carried no server name and resolved none
-// goes to a public address under read-only unknown (ADR-0057: such a flow cannot be inspected),
-// unless the flow was allowed (first) by an admin rule for its destination addresses.
-func (f *Filter) namelessReadOnly(c *policy.Compiled, resolved string, dst netip.Addr, first policy.Decision) bool {
-	if resolved != "" || !slices.Contains(c.ReadOnlyCategories(), categories.UnknownName) || f.e.cats.Load() == nil || !publicAddr(dst) {
-		return false
+// namelessInspected reports whether a web flow that carried no server name and resolved none
+// goes to a public address under isolate or read-only unknown (ADR-0059, ADR-0057: such a flow
+// cannot be inspected), and which outcome, isolate first, unless the flow was allowed (first)
+// by an admin rule for its destination addresses.
+func (f *Filter) namelessInspected(c *policy.Compiled, resolved string, dst netip.Addr, first policy.Decision) (policy.Action, bool) {
+	act := policy.ActionIsolate
+	if !slices.Contains(c.IsolateCategories(), categories.UnknownName) {
+		act = policy.ActionReadOnly
+		if !slices.Contains(c.ReadOnlyCategories(), categories.UnknownName) {
+			return "", false
+		}
 	}
-	return first.Action != policy.ActionAllow || first.Layer != "tenant" || !c.AddressAllowRule(first.RuleID)
+	if resolved != "" || f.e.cats.Load() == nil || !publicAddr(dst) {
+		return "", false
+	}
+	return act, first.Action != policy.ActionAllow || first.Layer != "tenant" || !c.AddressAllowRule(first.RuleID)
 }
 
 // notAName reports whether a server name seen on the wire does not name a site: an address
@@ -146,8 +154,10 @@ func (f *Filter) inspectQUIC(cn *conn, c *policy.Compiled, d *device, p *packet.
 	}
 	if !block && (!named || notAName(sni)) {
 		dec, block = f.namelessCategory(c, d, resolved, dst, first)
-		if !block && f.namelessReadOnly(c, resolved, dst, first) {
-			dec, block = readOnlyUninspected(c)
+		if !block {
+			if act, ro := f.namelessInspected(c, resolved, dst, first); ro {
+				dec, block = uninspected(c, act)
+			}
 		}
 	}
 	if !block {

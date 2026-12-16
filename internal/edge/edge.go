@@ -181,6 +181,7 @@ type Edge struct {
 	hub           *connectorHub             // live Connector broker connections
 	udp           *udpBroker                // ZTNA UDP broker over TPROXY (ADR-0049)
 	insp          *inspector                // TLS inspection (ADR-0018); nil when InspectListen is off
+	tickets       *ticketSigner             // isolation viewer tickets (ADR-0059); nil without inspection
 	av            scanner                   // malware scanner (ADR-0020)
 	cats          atomic.Pointer[catSet]    // web categories (ADR-0022)
 	geo           atomic.Pointer[geoSet]    // country/ASN subset (ADR-0044)
@@ -255,6 +256,9 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		e.insp = newInspector(cp, cfg.InspectRoots)
 		e.insp.onIssued = e.saveInspection
 		e.redir = &inspectRedirect{ipt: runIPTables, ipt6: runIP6Tables}
+		if e.tickets, err = newTicketSigner(); err != nil {
+			return nil, fmt.Errorf("edge: isolation tickets: %w", err)
+		}
 	}
 	e.av = clamd{addr: cfg.ClamdAddr}
 	if cfg.ICAPURL != "" {

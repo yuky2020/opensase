@@ -491,7 +491,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			return nil, fmt.Errorf("load posture for device %s: %w", d.ID, err)
 		} else {
 			failing = postureFailing(tp.Posture, &dp.Posture)
-			clientVersion = dp.Posture.ClientVersion
+			clientVersion = dp.ClientVersion
 		}
 		compliant := len(failing) == 0
 

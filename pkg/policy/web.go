@@ -92,17 +92,15 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 		}
 		seen[r.ID] = true
 		switch r.Action {
-		case ActionAllow, ActionBlock, ActionReadOnly:
-		case ActionIsolate:
-			return nil, verr(field+".action", "isolate is not supported yet")
+		case ActionAllow, ActionBlock, ActionReadOnly, ActionIsolate:
 		default:
-			return nil, verr(field+".action", "must be allow, block or readonly, got %q", r.Action)
+			return nil, verr(field+".action", "must be allow, block, readonly or isolate, got %q", r.Action)
 		}
 		if len(r.Domains) == 0 {
 			return nil, verr(field+".domains", "at least one domain required")
 		}
-		if r.Action == ActionReadOnly {
-			if err := checkReadOnlyRule(&w.Rules[i], i, w); err != nil {
+		if r.Action == ActionReadOnly || r.Action == ActionIsolate {
+			if err := checkInspectedRule(&w.Rules[i], i, w); err != nil {
 				return nil, err
 			}
 		}

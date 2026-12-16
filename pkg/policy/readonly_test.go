@@ -118,13 +118,10 @@ func TestReadOnlyValidation(t *testing.T) {
 	}{
 		"rule no inspect":     {WebPolicy{Rules: []WebRule{roRule("r", []string{"a.example"})}}, "web.rules[0].action"},
 		"category no inspect": {WebPolicy{CategoryRules: cr("gambling")}, "web.categoryRules"},
-		"isolate rule":        {WebPolicy{Inspect: true, Rules: []WebRule{{ID: "r", Domains: []string{"a.example"}, Action: ActionIsolate}}}, "web.rules[0].action"},
 		"ask rule":            {WebPolicy{Inspect: true, Rules: []WebRule{{ID: "r", Domains: []string{"a.example"}, Action: ActionAsk}}}, "web.rules[0].action"},
 		"bypass overlap":      {WebPolicy{Inspect: true, Bypass: []string{"*.Bank.example"}, Rules: []WebRule{roRule("r", []string{"*.bank.example."})}}, "web.rules[0].domains[0]"},
 		"bad category":        {WebPolicy{Inspect: true, CategoryRules: cr("Bad Cat")}, "web.categoryRules[0].category"},
-		"unknown isolate":     {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "unknown", Action: ActionIsolate}}}, "web.categoryRules[0].action"},
 		"duplicate category":  {WebPolicy{Inspect: true, CategoryRules: cr("gambling", "gambling")}, "web.categoryRules[1].category"},
-		"category isolate":    {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "gambling", Action: ActionIsolate}}}, "web.categoryRules[0].action"},
 		"category block":      {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "gambling", Action: ActionBlock}}}, "web.categoryRules[0].action"},
 		"too many categories": {WebPolicy{Inspect: true, CategoryRules: cr(many...)}, "web.categoryRules"},
 	} {

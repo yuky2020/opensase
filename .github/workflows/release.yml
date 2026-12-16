@@ -405,7 +405,7 @@ jobs:
           path: dist/*.msi
 
   deb:
-    name: Linux packages (DEB, RPM, Arch)
+    name: Linux packages (DEB, RPM, Arch, Alpine)
     needs: gate
     runs-on: ubuntu-latest
     steps:
@@ -484,6 +484,28 @@ jobs:
         with:
           name: arch
           path: dist/*.pkg.tar.zst
+
+      - name: Build Alpine package
+        # Daemon and CLI only: the Flutter app is built against glibc. Static binaries run on musl.
+        run: |
+          mkdir -p dist/static
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/static/opensased ./cmd/opensased
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${VERSION}" -o dist/static/opensase-cli ./cmd/opensase
+          docker run --rm -v "$PWD:/src" -w /src -e VERSION="$VERSION" alpine:3 sh -c '
+            set -eu
+            apk add -q alpine-sdk
+            sh scripts/package-apk.sh "$VERSION" dist/static/opensased dist dist/static/opensase-cli
+          '
+          rm -rf dist/static
+
+      - name: Upload Alpine package
+        uses: actions/upload-artifact@v7
+        with:
+          name: alpine
+          path: dist/opensase-*-r[0-9]*.apk
+
+      - name: Smoke-test Linux packages in distro containers
+        run: sh scripts/test-linux-packages.sh dist
 
   apk:
     name: Android APK
@@ -615,7 +637,7 @@ jobs:
         with:
           path: dist
           # Only the packages: build-push-action also uploads .dockerbuild records.
-          pattern: "{binaries,msi,deb,apk,rpm,arch}"
+          pattern: "{binaries,msi,deb,apk,rpm,arch,alpine}"
           merge-multiple: true
 
       - name: Install cosign
@@ -666,6 +688,7 @@ jobs:
           DEB_FILE="$(basename "$(ls dist/*.deb | head -1)")"
           RPM_FILE="$(basename "$(ls dist/*.rpm | head -1)")"
           ARCH_FILE="$(basename "$(ls dist/*.pkg.tar.zst | head -1)")"
+          ALPINE_FILE="$(basename "$(ls dist/opensase-*-r[0-9]*.apk | head -1)")"
 
           cat << EOF > release-notes.md
           ### Container Images
@@ -685,8 +708,9 @@ jobs:
           |---|---|---|
           | \`opensase-${VERSION}-x64.msi\` | Windows (x64) | Windows installer (service and desktop app) |
           | \`${DEB_FILE}\` | Linux (amd64) | Debian package (systemd service and desktop app) |
-          | \`${RPM_FILE}\` | Fedora (x86_64) | Fedora .rpm package (systemd service and desktop app) |
+          | \`${RPM_FILE}\` | Fedora, RHEL 9 + EPEL, openSUSE (x86_64) | .rpm package (systemd service and desktop app) |
           | \`${ARCH_FILE}\` | Arch Linux (x86_64) | Arch Linux package (systemd service and desktop app) |
+          | \`${ALPINE_FILE}\` | Alpine Linux (x86_64) | Alpine package (OpenRC service and CLI, no desktop app; \`apk add --allow-untrusted\`) |
           ${APK_ROW}
           | \`opensase-${VERSION}-<os>-<arch>.*\` | Linux (amd64, arm64), Windows (amd64) | Standalone command-line binaries and tools |
 

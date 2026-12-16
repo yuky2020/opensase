@@ -95,7 +95,7 @@ Summary:        OpenSASE client and daemon
 License:        Apache-2.0
 URL:            https://github.com/yuky2020/opensase
 BuildArch:      x86_64
-Requires:       gtk3, libayatana-appindicator-gtk3, systemd, nftables
+Requires:       libgtk-3.so.0()(64bit), libayatana-appindicator3.so.1()(64bit), systemd, nftables
 
 %global debug_package %{nil}
 %global __os_install_post %{nil}

@@ -264,6 +264,7 @@ nav:
       - "0055 iOS client (proposed, deferred)": adr/0055-ios-client.md
       - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
       - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
+      - "0058 Local names while connected": adr/0058-local-names-while-connected.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

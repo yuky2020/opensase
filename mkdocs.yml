@@ -262,6 +262,7 @@ nav:
       - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
       - "0054 Local networks outside the tunnel": adr/0054-local-networks-outside-the-tunnel.md
       - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
+      - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

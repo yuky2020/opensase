@@ -55,3 +55,4 @@ Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-
 | 0053 | Reach hosts in a site | **Accepted** (2026-12-08) | `MeshSelector.Sites`; `MeshGrant.Site`; Edge mesh path for routed destinations; connector accepts tunnel flows to routed subnets |
 | 0054 | Local networks outside the tunnel | **Accepted** (2026-12-09) | `excludedNetworks` and `enforceFullTunnel`; snapshot `tunnelNetworks`; kill switch permits local networks; Android routes from the core |
 | 0056 | WireGuard over TLS on TCP 443 | **Accepted** (2026-12-13) | ALPN `opensase-wg/1` on the Edge session port; length-prefixed WireGuard packets in PQ TLS; automatic fallback when UDP is blocked, UDP probes with back-off; "Always use TCP 443" setting |
+| 0057 | Remote browser isolation | Proposed (2026-12-15) | No isolation in v1.1; read-only browsing proposed as follow-up; pixel streaming on a separate node if revisited |

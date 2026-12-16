@@ -185,6 +185,11 @@ func TestParseURI(t *testing.T) {
 		{"spiffe://opensase/tenant/t", 0, false},
 		{"spiffe://opensase/tenant/t/device/d/x", 0, false},
 		{"spiffe://opensase/tenant/../device/d", 0, false},
+		{"spiffe://opensase/isolation-node/n1", PeerIsolationNode, true},
+		{"spiffe://opensase/isolation-node/", 0, false},
+		{"spiffe://opensase/isolation-node/..", 0, false},
+		{"spiffe://opensase/isolation-node/n1/x", 0, false},
+		{"spiffe://opensase/tenant/t/isolation-node/n1", 0, false},
 	}
 	for _, tc := range tests {
 		id, err := ParseURI(tc.in)
@@ -310,5 +315,51 @@ func TestVerifyPeerChainsLeafOnly(t *testing.T) {
 	_, rleaf, _ := rogue.SignDeviceCSR(newCSR(t, elliptic.P256()), "acme", "d1", 0)
 	if _, err := VerifyPeerChains([][]*x509.Certificate{{rleaf, rogue.Cert}}, root.Cert); err == nil {
 		t.Fatal("rogue CA accepted")
+	}
+}
+
+func TestParseURIIsolationNodeID(t *testing.T) {
+	id, err := ParseURI("spiffe://opensase/isolation-node/n1")
+	if err != nil || id.Kind != PeerIsolationNode || id.NodeID != "n1" || id.TenantID != "" {
+		t.Fatalf("id=%+v err=%v", id, err)
+	}
+	if got := IsolationNodeURI("n1").String(); got != "spiffe://opensase/isolation-node/n1" {
+		t.Fatalf("IsolationNodeURI = %q", got)
+	}
+}
+
+func TestSignIsolationNodeCSR(t *testing.T) {
+	root, _ := NewRootCA("r")
+	ten, _ := root.NewTenantCA("acme")
+	certPEM, cert, err := root.SignIsolationNodeCSR(newCSR(t, elliptic.P256()), "n1", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(certPEM) == 0 || len(cert.URIs) != 1 || cert.URIs[0].String() != "spiffe://opensase/isolation-node/n1" {
+		t.Fatalf("uris=%v", cert.URIs)
+	}
+	id, err := VerifyPeer([]*x509.Certificate{cert, root.Cert}, root.Cert)
+	if err != nil || id.Kind != PeerIsolationNode || id.NodeID != "n1" {
+		t.Fatalf("VerifyPeer: id=%+v err=%v", id, err)
+	}
+	// A node certificate under a tenant CA is not a node.
+	if _, err := VerifyPeer([]*x509.Certificate{cert, ten.Cert, root.Cert}, root.Cert); err == nil {
+		t.Fatal("node chain through a tenant CA accepted")
+	}
+	for name, tc := range map[string]struct {
+		ca  *CA
+		csr []byte
+		id  string
+	}{
+		"tenant CA":   {ten, newCSR(t, elliptic.P256()), "n1"},
+		"bad id":      {root, newCSR(t, elliptic.P256()), "../x"},
+		"wrong curve": {root, newCSR(t, elliptic.P384()), "n1"},
+		"garbage":     {root, []byte("nope"), "n1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, _, err := tc.ca.SignIsolationNodeCSR(tc.csr, tc.id, 0); err == nil {
+				t.Fatal("expected error")
+			}
+		})
 	}
 }

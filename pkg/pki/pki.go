@@ -11,6 +11,7 @@
 package pki
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -126,6 +127,44 @@ func (ca *CA) SignConnectorCSR(csrPEM []byte, tenantID, connectorID string, vali
 		return nil, nil, errors.New("pki: invalid tenant or connector id")
 	}
 	return ca.signTenantLeaf(csrPEM, tenantID, "connector-"+connectorID, ConnectorURI(tenantID, connectorID), validity)
+}
+
+// SignIsolationNodeCSR issues an isolation node certificate (ADR-0059): a client certificate
+// issued directly by the root CA (nodes belong to the deployment, not to a tenant), with URI
+// spiffe://opensase/isolation-node/<id>. Names in the CSR are ignored. ca must be the root CA.
+// The returned PEM holds the leaf only.
+func (ca *CA) SignIsolationNodeCSR(csrPEM []byte, nodeID string, validity time.Duration) ([]byte, *x509.Certificate, error) {
+	if !ValidID(nodeID) {
+		return nil, nil, errors.New("pki: invalid isolation node id")
+	}
+	if !ca.Cert.IsCA || !bytes.Equal(ca.Cert.RawIssuer, ca.Cert.RawSubject) {
+		return nil, nil, errors.New("pki: isolation node certificates are issued by the root CA")
+	}
+	csr, err := ParseCSR(csrPEM)
+	if err != nil {
+		return nil, nil, err
+	}
+	pub, ok := csr.PublicKey.(*ecdsa.PublicKey)
+	if !ok || pub.Curve != elliptic.P256() {
+		return nil, nil, errors.New("pki: isolation node key must be ECDSA P-256")
+	}
+	if validity <= 0 {
+		validity = DeviceValidity
+	}
+	now := time.Now()
+	tmpl := &x509.Certificate{
+		Subject:     pkix.Name{CommonName: "isolation-node-" + nodeID},
+		NotBefore:   now.Add(-clockSkew),
+		NotAfter:    minTime(now.Add(validity), ca.Cert.NotAfter),
+		KeyUsage:    x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+		URIs:        []*url.URL{IsolationNodeURI(nodeID)},
+	}
+	cert, err := sign(tmpl, pub, ca.Cert, ca.Key)
+	if err != nil {
+		return nil, nil, err
+	}
+	return EncodeCertPEM(cert), cert, nil
 }
 
 func (ca *CA) signTenantLeaf(csrPEM []byte, tenantID, cn string, uri *url.URL, validity time.Duration) ([]byte, *x509.Certificate, error) {
@@ -303,6 +342,11 @@ func ConnectorURI(tenantID, connectorID string) *url.URL {
 // EdgeURI returns spiffe://opensase/edge/<id>.
 func EdgeURI(edgeID string) *url.URL {
 	return &url.URL{Scheme: "spiffe", Host: TrustDomain, Path: "/edge/" + edgeID}
+}
+
+// IsolationNodeURI returns spiffe://opensase/isolation-node/<id>.
+func IsolationNodeURI(nodeID string) *url.URL {
+	return &url.URL{Scheme: "spiffe", Host: TrustDomain, Path: "/isolation-node/" + nodeID}
 }
 
 // ControlPlaneURI returns spiffe://opensase/controlplane.

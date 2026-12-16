@@ -204,7 +204,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libdbus-1-dev rpm
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev libdbus-1-dev rpm
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -376,6 +376,12 @@ jobs:
           # Pinned: a newer stable regenerates app_localizations.dart differently and dirties the tree.
           flutter-version: 3.50.2
           cache: true
+
+      # tray_manager's native library (cnativeapi) builds in flutter test on Linux: it needs these headers.
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-3-dev libx11-dev libxi-dev libdbus-1-dev
 
       - name: Flutter analyze and test
         run: make app-test

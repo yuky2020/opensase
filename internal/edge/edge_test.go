@@ -233,6 +233,7 @@ type fixture struct {
 	safe   bool                    // SafeSearch of the snapshots setPeer publishes
 	redir  bool                    // dns.redirectQueries of the snapshots setPeer publishes
 	dnsMod func(*policy.DNSPolicy) // adjusts the DNS policy setPeer publishes
+	rules  []policy.Rule           // extra tenant rules of the snapshots setPeer publishes
 }
 
 func newFixture(t *testing.T) *fixture { t.Helper(); return newFixtureCfg(t, nil) }
@@ -274,12 +275,12 @@ func newFixtureCfg(t *testing.T, mod func(*Config)) *fixture {
 func (fx *fixture) tenantPolicy() policy.FirewallPolicy {
 	return policy.FirewallPolicy{
 		DefaultAction: policy.ActionAllow,
-		Rules: []policy.Rule{
+		Rules: append([]policy.Rule{
 			{ID: "no-smtp", Source: policy.SourceTenant, Priority: 1, Action: policy.ActionBlock, Match: policy.Match{Protocols: []string{"tcp"}, Ports: []policy.PortRange{{From: 25}}}},
 			{ID: "app-only", Source: policy.SourceTenant, Priority: 2, Action: policy.ActionBlock, Match: policy.Match{Apps: []string{"com.x"}}},
 			{ID: "no-tracker", Source: policy.SourceTenant, Priority: 3, Action: policy.ActionBlock, Match: policy.Match{Domains: []string{"*.tracker.test"}}},
 			{ID: "ask-net", Source: policy.SourceTenant, Priority: 4, Action: policy.ActionAsk, Match: policy.Match{CIDRs: []string{"203.0.113.0/24"}}},
-		},
+		}, fx.rules...),
 	}
 }
 

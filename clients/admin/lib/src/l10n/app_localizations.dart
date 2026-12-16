@@ -1712,6 +1712,54 @@ abstract class AppLocalizations {
   /// **'{n} pages (blocked on inspected traffic)'**
   String categoriesUrls(String n);
 
+  /// No description provided for @categoriesRiskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Risk'**
+  String get categoriesRiskTitle;
+
+  /// No description provided for @categoriesRiskHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.'**
+  String get categoriesRiskHelp;
+
+  /// No description provided for @categoriesNewlyRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Newly registered domains'**
+  String get categoriesNewlyRegistered;
+
+  /// No description provided for @categoriesNewlyRegisteredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains registered in the last 30 days, from daily public lists.'**
+  String get categoriesNewlyRegisteredHelp;
+
+  /// No description provided for @categoriesUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown sites'**
+  String get categoriesUnknown;
+
+  /// No description provided for @categoriesUnknownHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.'**
+  String get categoriesUnknownHelp;
+
+  /// No description provided for @categoriesKnownDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'built from {n} known domains'**
+  String categoriesKnownDomains(String n);
+
+  /// No description provided for @categoriesRiskNotLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists not downloaded yet: this category matches nothing for now.'**
+  String get categoriesRiskNotLoaded;
+
   /// No description provided for @safeSearch.
   ///
   /// In en, this message translates to:

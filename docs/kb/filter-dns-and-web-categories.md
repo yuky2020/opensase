@@ -65,6 +65,7 @@ Block malicious or unwanted domains and whole web categories for every device in
 - **Categories are saved but not blocked:** Open **Web categories** or run `opensasectl categories`. If no category list is loaded, ask the operator to start the Control Plane with `-categories-file` or `-categories-url`.
 - **Single-page entries in a category are not blocked:** Page-level URL entries in the category list apply only when TLS inspection is on. See [How to turn on TLS inspection](turn-on-tls-inspection.md).
 - **A legitimate domain is blocked by a list or category:** Add the domain to **Allowed domains** on the **DNS** screen (`dns.allowDomains`). The allow list overrides blocklists and web categories.
+- **A site or app is blocked with `cat:unknown`:** No category or popular-site list knows its domain, or the connection carried no site name. Add the domain to the DNS allow list, or, for an app that connects to bare addresses, add an allow rule with those addresses (CIDRs) in Policy.
 - **Changes do not apply on a device:** Wait a few seconds for the device snapshot to recompile, or check that the device is connected to an Edge.
 
 ## Related

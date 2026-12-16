@@ -114,9 +114,15 @@ class _CategoriesEditorState extends ConsumerState<_CategoriesEditor> {
         seen[c] = (seen[c] ?? 0) + 1;
       }
     }
+    final risk = [
+      for (final c in cat.categories)
+        if (c.name == 'newly-registered' || c.name == 'unknown') c,
+    ];
     final shown = [
       for (final c in cat.categories)
         if (c.type != 'white' &&
+            c.name != 'newly-registered' &&
+            c.name != 'unknown' &&
             (_filter.isEmpty ||
                 c.name.contains(_filter) ||
                 c.title.toLowerCase().contains(_filter) ||
@@ -203,6 +209,41 @@ class _CategoriesEditorState extends ConsumerState<_CategoriesEditor> {
                       key: Key('cat_seen_${e.key}'),
                       label: Text('${e.key} · ${e.value}'),
                       onPressed: () => setState(() => _filter = e.key),
+                    ),
+                ],
+              ),
+            ),
+          if (risk.isNotEmpty)
+            Card(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                children: [
+                  ListTile(title: Text(l.categoriesRiskTitle), subtitle: Text(l.categoriesRiskHelp)),
+                  for (final c in risk)
+                    SwitchListTile(
+                      key: Key('cat_${c.name}'),
+                      title: Text(c.name == 'unknown' ? l.categoriesUnknown : l.categoriesNewlyRegistered),
+                      subtitle: Text(
+                        [
+                          c.name == 'unknown' ? l.categoriesUnknownHelp : l.categoriesNewlyRegisteredHelp,
+                          if (seen[c.name] != null) l.saasSeen(seen[c.name]!),
+                          if (c.domains == 0)
+                            l.categoriesRiskNotLoaded
+                          else if (c.type == 'known')
+                            l.categoriesKnownDomains(num.format(c.domains))
+                          else
+                            l.categoriesDomains(num.format(c.domains)),
+                        ].join(' — '),
+                      ),
+                      secondary: _blocked.contains(c.name)
+                          ? StatusChip(label: l.statusBlocked, color: context.verdicts.block)
+                          : StatusChip(label: l.statusAllowed, color: context.verdicts.allow),
+                      value: _blocked.contains(c.name),
+                      onChanged: (v) => setState(() {
+                        _blocked.remove(c.name);
+                        if (v) _blocked.add(c.name);
+                        _dirty = true;
+                      }),
                     ),
                 ],
               ),

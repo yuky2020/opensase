@@ -63,7 +63,7 @@ func TestWebCategories(t *testing.T) {
 	}
 	var cat api.CategoryCatalog
 	_ = json.Unmarshal(e.adminDo("GET", "/v1/admin/categories", nil, 200), &cat)
-	if cat.Version == "" || len(cat.Categories) != 2 || cat.Categories[0].Name != "gambling" || cat.Categories[0].Domains != 1 || cat.Licence != "CC BY-SA 4.0" {
+	if cat.Version == "" || len(cat.Categories) != 4 || cat.Categories[2].Name != "newly-registered" || cat.Categories[3].Name != "unknown" || cat.Categories[0].Name != "gambling" || cat.Categories[0].Domains != 1 || cat.Licence != "CC BY-SA 4.0" {
 		t.Fatalf("catalog %+v", cat)
 	}
 	for _, bad := range [][]string{{"nope"}, {"liste_blanche"}, {"Bad Name"}} {

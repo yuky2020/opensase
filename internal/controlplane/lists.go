@@ -264,6 +264,15 @@ func (s *Server) publishCategories() {
 		names = append(names, n+"@"+e.fetched.UTC().Format(time.RFC3339))
 	}
 	s.lists.mu.Unlock()
+	var builtins []*categories.Category
+	for _, c := range extra {
+		if !strings.HasPrefix(c.Name, "t-") {
+			builtins = append(builtins, c)
+		}
+	}
+	risk, rv := s.riskCategories(base, builtins)
+	extra = append(extra, risk...)
+	names = append(names, rv)
 	if base == nil && len(extra) == 0 {
 		s.edgeCats.Store(nil)
 		return

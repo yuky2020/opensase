@@ -880,6 +880,34 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get categoriesRiskTitle => 'Risk';
+
+  @override
+  String get categoriesRiskHelp =>
+      'Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.';
+
+  @override
+  String get categoriesNewlyRegistered => 'Newly registered domains';
+
+  @override
+  String get categoriesNewlyRegisteredHelp => 'Domains registered in the last 30 days, from daily public lists.';
+
+  @override
+  String get categoriesUnknown => 'Unknown sites';
+
+  @override
+  String get categoriesUnknownHelp =>
+      'Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.';
+
+  @override
+  String categoriesKnownDomains(String n) {
+    return 'built from $n known domains';
+  }
+
+  @override
+  String get categoriesRiskNotLoaded => 'Lists not downloaded yet: this category matches nothing for now.';
+
+  @override
   String get safeSearch => 'Force SafeSearch';
 
   @override

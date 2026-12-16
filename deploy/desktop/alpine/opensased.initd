@@ -1,0 +1,21 @@
+#!/sbin/openrc-run
+
+name="opensased"
+description="OpenSASE client daemon"
+
+command="/usr/bin/opensased"
+command_args="${OPENSASED_ARGS:-}"
+command_background=true
+pidfile="/run/${RC_SVCNAME}.pid"
+output_log="/var/log/opensased.log"
+error_log="/var/log/opensased.log"
+
+depend() {
+    need net
+    after firewall
+}
+
+start_pre() {
+    checkpath -d -m 0750 -o root:opensase /run/opensase
+    checkpath -d -m 0700 -o root:root /var/lib/opensase
+}

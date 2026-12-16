@@ -1,0 +1,2 @@
+# Extra arguments passed to /usr/bin/opensased, e.g. OPENSASED_ARGS="-v"
+#OPENSASED_ARGS="-v"

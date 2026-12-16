@@ -106,6 +106,7 @@ type Compiled struct {
 	mesh        []compiledGrant             // ADR-0034
 	meshDirect  bool                        // ADR-0034
 	userID      string
+	addrAllow   map[string]bool // IDs of tenant allow rules with destination addresses
 }
 
 // compiledPrivateApp is a PrivateApp with normalized ports and a precomputed rule ID.
@@ -183,6 +184,13 @@ func (c *Compiled) SafeSearch() bool { return c.safeSearch }
 // instead of being blocked (issue #63).
 func (c *Compiled) RedirectDNS() bool { return c.redirectDNS }
 
+// AddressAllowRule reports whether id is a tenant allow rule with destination addresses
+// (Match.CIDRs): the admin allowed those addresses explicitly. The Edge does not count a web
+// flow it allowed as "unknown" when it carries no name (design 2026-12-15).
+func (c *Compiled) AddressAllowRule(id string) bool {
+	return c != nil && id != "" && c.addrAllow[id]
+}
+
 // Categories returns the web categories the device's tenant blocks (ADR-0022).
 func (c *Compiled) Categories() []string { return c.categories }
 
@@ -253,6 +261,12 @@ func Compile(s *Snapshot) (*Compiled, error) {
 		switch r.Source {
 		case SourceTenant:
 			tenant = append(tenant, cr)
+			if cr.action == ActionAllow && len(cr.prefixes) > 0 {
+				if c.addrAllow == nil {
+					c.addrAllow = map[string]bool{}
+				}
+				c.addrAllow[r.ID] = true
+			}
 		case SourceUser:
 			user = append(user, cr)
 		default:
@@ -345,7 +359,8 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	if err := compileMesh(c, s.MeshInbound); err != nil {
 		return nil, err
 	}
-	if s.Web.Inspect || s.Web.BlockECH || len(s.Web.Bypass) > 0 || len(s.Web.Rules) > 0 || len(s.Web.Headers) > 0 || len(s.Web.DLP) > 0 || s.Web.Malware != (MalwarePolicy{}) {
+	if s.Web.Inspect || s.Web.BlockECH || len(s.Web.Bypass) > 0 || len(s.Web.Rules) > 0 || len(s.Web.Headers) > 0 || len(s.Web.DLP) > 0 || s.Web.Malware != (MalwarePolicy{}) ||
+		len(s.Web.CategoryRules) > 0 || s.Web.FailOpenUninspected {
 		w, err := compileWeb(&s.Web)
 		if err != nil {
 			return nil, err

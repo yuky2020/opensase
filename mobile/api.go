@@ -75,3 +75,8 @@ type Platform interface {
 //	func (e *Engine) RecentFlows(limit int) string     // JSON []api.FlowRecord, newest first
 //	func (e *Engine) AppStats() string                 // JSON [{"app":..,"bytesIn":..,"bytesOut":..,"allowed":..,"blocked":..}]
 //	func (e *Engine) Status() string                   // JSON {"state":"connected|connecting|stopped|error","edge":..,"snapshotVersion":..,"stale":bool,"pq":true,"kex":"X25519MLKEM768","meshDirectPeers":..,"update":{"version":..,"releaseUrl":..,"autoUpdate":..} (api.ClientUpdate, omitted when none; ADR-0043)}
+//	    While running, "transport" is "udp" or "tcp" (WireGuard over TLS on TCP 443, ADR-0056).
+//	func (e *Engine) SetTransport(mode string) error
+//	    ADR-0056: "auto" (default: UDP first, TCP 443 when UDP is blocked) or "tcp" (always
+//	    TCP 443). Saved in stateDir; applies at once to a running tunnel.
+//	func (e *Engine) Transport() string                // the saved preference: "auto" or "tcp"

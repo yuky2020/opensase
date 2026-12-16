@@ -560,12 +560,16 @@ opensasectl store migrate -from DB_FILE [-to POSTGRES_URL]
 | `-flow-rate N` | `1000` | Maximum flow records accepted per device per minute. |
 | `-categories-file PATH` | | Cached UT1 category archive file (`blacklists.tar.gz`) ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
 | `-categories-url URL` | | URL from which to download and refresh the UT1 category archive daily. |
+| `-nrd-url URL` | `https://www.whoisds.com//whois-database/newly-registered-domains/{file}/nrd` | Daily newly-registered-domains list (`{file}` is base64 of `YYYY-MM-DD.zip`); empty turns it off; downloaded by the leader only and stored as hashes in the database. |
+| `-popular-url URL` | `https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz` | Weekly popular-site list for the `unknown` category; empty turns it off; downloaded by the leader only and stored as hashes in the database. |
 | `-portal-dir PATH` | `$OPENSASE_PORTAL_DIR` | Directory containing the static Flutter web admin portal (`index.html`) served at `/admin/`. |
 | `-backup-dir PATH` | | Directory where scheduled SQLite backups (database copy and PKI archive) are written. Empty disables automated backups. |
 | `-backup-every DUR` | `24h0m0s` | Interval between scheduled backups. |
 | `-backup-keep N` | `7` | Number of scheduled backups to retain. |
 | `-ops-listen ADDR` | | Plain HTTP listen address for `/metrics`, `/healthz`, and `/readyz` ([Monitoring](../operations/monitoring.md)). |
 | `-debug` | `false` | Enable verbose debug-level logging. |
+
+OpenSASE ships no list data for `-nrd-url` or `-popular-url`: WhoisDS allows commercial use of its free lists but forbids redistribution and the CrUX derived list has no stated licence, so check their terms before using them in production or point the flags at a source you have a licence for.
 
 ---
 

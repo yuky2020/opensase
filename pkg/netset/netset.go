@@ -84,11 +84,12 @@ func halves(p netip.Prefix) (netip.Prefix, netip.Prefix) {
 
 // Normalize masks the prefixes, drops the ones contained in another, merges adjacent
 // siblings into their parent and sorts the result (IPv4 first, then by address and length).
+// IPv4-mapped IPv6 prefixes (::ffff:0:0/96) stay IPv6, like in Subtract.
 func Normalize(in []netip.Prefix) []netip.Prefix {
 	ps := make([]netip.Prefix, 0, len(in))
 	for _, p := range in {
 		if p.IsValid() {
-			ps = append(ps, netip.PrefixFrom(p.Addr().Unmap().WithZone(""), p.Bits()).Masked())
+			ps = append(ps, netip.PrefixFrom(p.Addr().WithZone(""), p.Bits()).Masked())
 		}
 	}
 	for {

@@ -26,6 +26,7 @@ var copyTables = []struct{ name, identity, order string }{
 	{"admin_audit", "id", "id"},
 	{"audit_anchor", "", "id"},
 	{"dlp_datasets", "", "tenant_id, name"},
+	{"risk_lists", "", "name, day"},
 	{"tenant_oidc", "", "tenant_id"},
 	{"device_routes", "", "device_id, cidr"},
 	{"oidc_pending", "", "state"},

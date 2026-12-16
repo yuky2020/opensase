@@ -485,7 +485,8 @@
                 "type": "string",
                 "enum": [
                   "allow",
-                  "block"
+                  "block",
+                  "readonly"
                 ]
               }
             },
@@ -580,6 +581,34 @@
             }
           },
           "additionalProperties": false
+        },
+        "categoryRules": {
+          "type": "array",
+          "maxItems": 256,
+          "description": "Outcomes other than block for web categories on the inspected path (ADR-0057). URL rules win over them. Requires inspect.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "category": {
+                "type": "string"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "readonly"
+                ]
+              }
+            },
+            "required": [
+              "category",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "failOpenUninspected": {
+          "type": "boolean",
+          "description": "Let a host whose outcome needs inspection (readonly) through, unrestricted and logged, when the Edge cannot inspect it. Default: block."
         }
       },
       "additionalProperties": false

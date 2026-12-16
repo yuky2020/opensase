@@ -880,6 +880,34 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get categoriesRiskTitle => 'Risk';
+
+  @override
+  String get categoriesRiskHelp =>
+      'Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.';
+
+  @override
+  String get categoriesNewlyRegistered => 'Newly registered domains';
+
+  @override
+  String get categoriesNewlyRegisteredHelp => 'Domains registered in the last 30 days, from daily public lists.';
+
+  @override
+  String get categoriesUnknown => 'Unknown sites';
+
+  @override
+  String get categoriesUnknownHelp =>
+      'Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.';
+
+  @override
+  String categoriesKnownDomains(String n) {
+    return 'built from $n known domains';
+  }
+
+  @override
+  String get categoriesRiskNotLoaded => 'Lists not downloaded yet: this category matches nothing for now.';
+
+  @override
   String get safeSearch => 'Force SafeSearch';
 
   @override
@@ -2294,4 +2322,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get policyLocalNetworksPublicWarning => 'Traffic to public networks in this list leaves without protection.';
+
+  @override
+  String get webReadOnly => 'Read-only browsing';
+
+  @override
+  String get webActionReadOnly => 'Read-only';
+
+  @override
+  String get webReadOnlyHelp =>
+      'Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.';
+
+  @override
+  String get webReadOnlyNeedsInspect =>
+      'Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.';
+
+  @override
+  String get webReadOnlyCategories => 'Read-only categories';
+
+  @override
+  String get webReadOnlyCategoriesHelp =>
+      'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.';
+
+  @override
+  String get webReadOnlyFailOpen => 'Allow sites that cannot be inspected';
+
+  @override
+  String get webReadOnlyFailOpenHelp =>
+      'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.';
 }

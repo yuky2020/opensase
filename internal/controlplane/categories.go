@@ -169,6 +169,7 @@ func (s *Server) handleCategories(w http.ResponseWriter, _ *http.Request) {
 			out.Categories = append(out.Categories, api.WebCategory{Name: c.Name, Title: c.Title, Description: c.Description, Type: c.Type, Domains: c.Len(), URLs: c.URLs(), Aliases: c.Aliases})
 		}
 	}
+	out.Categories = append(out.Categories, s.riskCatalog()...)
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -205,23 +206,25 @@ func (s *Server) handleEdgeCategories(w http.ResponseWriter, r *http.Request) {
 }
 
 // validateCategories checks a tenant's category names against the loaded list, when there is
-// one: unknown names and allow lists ("white") are refused.
-func (s *Server) validateCategories(names []string) error {
+// one: unknown names and allow lists ("white") are refused. field names the list in errors
+// ("categories", "web.readOnly.categories").
+func (s *Server) validateCategories(field string, names []string) error {
 	st := s.categoryState()
+	list := field
 	for i, n := range names {
-		field := fmt.Sprintf("categories[%d]", i)
+		field := fmt.Sprintf("%s[%d]", list, i)
 		if !categories.ValidName(n) {
 			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("invalid category name %q", n)}
 		}
-		if st == nil {
-			continue
+		if st == nil || n == catUnknown || n == catNewlyRegistd {
+			continue // risk categories exist without the category list
 		}
 		c, ok := st.db.Get(n)
 		switch {
 		case !ok:
 			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("unknown category %q", n)}
 		case c.Type == "white":
-			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is an allow list, not a category to block", n)}
+			return &policy.ValidationError{Field: field, Msg: fmt.Sprintf("%q is an allow list, not a category", n)}
 		}
 	}
 	return nil

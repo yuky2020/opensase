@@ -395,6 +395,24 @@ abstract class AppLocalizations {
   /// **'Edge'**
   String get homeEdge;
 
+  /// No description provided for @homeTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport'**
+  String get homeTransport;
+
+  /// No description provided for @homeTransportUdp.
+  ///
+  /// In en, this message translates to:
+  /// **'UDP'**
+  String get homeTransportUdp;
+
+  /// No description provided for @homeTransportTcp.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP 443'**
+  String get homeTransportTcp;
+
   /// No description provided for @homeSnapshotVersion.
   ///
   /// In en, this message translates to:
@@ -1042,6 +1060,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Used only when always-on VPN is off'**
   String get settingsConnectOnBootDesc;
+
+  /// No description provided for @settingsTransportTcp.
+  ///
+  /// In en, this message translates to:
+  /// **'Always use TCP 443'**
+  String get settingsTransportTcp;
+
+  /// No description provided for @settingsTransportTcpDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'For networks that block VPN traffic. Slower; by default the app switches to TCP 443 only when UDP is blocked.'**
+  String get settingsTransportTcpDesc;
 
   /// No description provided for @settingsPolicy.
   ///

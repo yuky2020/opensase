@@ -82,6 +82,11 @@ type Config struct {
 	CategoriesFile    string
 	CategoriesURL     string
 	CategoriesRefresh time.Duration
+	// NRDURL and PopularURL are the newly registered domain lists and the popular-site list
+	// behind the newly-registered and unknown categories. In NRDURL "{file}" becomes
+	// base64("YYYY-MM-DD.zip"). Empty disables that download. OpenSASE ships no list data.
+	NRDURL     string
+	PopularURL string
 	// Country and ASN geolocation databases (ADR-0044). URLs may contain "{month}", replaced
 	// with the current UTC YYYY-MM (falling back to the previous month on 404). Empty = off.
 	GeoCountryURL string
@@ -127,6 +132,7 @@ type Server struct {
 	edgeCats   atomic.Pointer[catState] // cats plus downloaded blocklists, served to Edges (issue #63)
 	geo        atomic.Pointer[geoState] // country/ASN geolocation data (ADR-0044)
 	lists      *listState
+	risk       *riskState
 	listClient *http.Client
 
 	obs     *observer    // metrics (issue #73)
@@ -202,6 +208,7 @@ func New(cfg Config) (*Server, error) {
 	s.pool.Store(cfg.Authority.ClientCAPool())
 	s.auditOK.Store(-1)
 	s.lists = newListState()
+	s.risk = newRiskState()
 	s.listClient = cfg.ListClient
 	if s.listClient == nil {
 		s.listClient = publicListClient()
@@ -413,6 +420,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.categoriesLoop(ctx)
 	go s.geoLoop(ctx)
 	go s.listsLoop(ctx)
+	go s.riskLoop(ctx)
 	go s.exportLoop(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(netutil.LimitListener(ln, s.cfg.MaxConns), "", "") }()

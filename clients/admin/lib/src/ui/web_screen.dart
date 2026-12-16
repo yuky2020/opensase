@@ -112,7 +112,7 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
           'action',
           l.webAction,
           initial: 'block',
-          validator: (s) => s == 'block' || s == 'allow' ? null : 'allow | block',
+          validator: (s) => const {'allow', 'block', 'readonly'}.contains(s) ? null : 'allow | block | readonly',
         ),
       ],
     );
@@ -339,8 +339,16 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                       key: Key('web_rule_${r.id}'),
                       contentPadding: EdgeInsets.zero,
                       leading: StatusChip(
-                        label: r.action == 'allow' ? l.statusAllowed : l.statusBlocked,
-                        color: r.action == 'allow' ? context.verdicts.allow : context.verdicts.block,
+                        label: switch (r.action) {
+                          'allow' => l.statusAllowed,
+                          'readonly' => l.webActionReadOnly,
+                          _ => l.statusBlocked,
+                        },
+                        color: switch (r.action) {
+                          'allow' => context.verdicts.allow,
+                          'readonly' => context.verdicts.ask,
+                          _ => context.verdicts.block,
+                        },
                       ),
                       title: Text('${r.id} · ${r.domains.join(', ')}'),
                       subtitle: Text(
@@ -458,6 +466,51 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                         onPressed: () => _edit(() => _p.headers.removeAt(i)),
                       ),
                     ),
+                ],
+              ),
+            ),
+          ),
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(l.webReadOnly, style: text.titleMedium),
+                  Text(l.webReadOnlyHelp, style: text.bodySmall),
+                  if (!_p.inspect && _p.usesReadOnly) ...[
+                    const SizedBox(height: 8),
+                    Container(
+                      key: const Key('web_readonly_needs_inspect'),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+                      child: Text(l.webReadOnlyNeedsInspect, style: TextStyle(color: scheme.onErrorContainer)),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  LinesField(
+                    key: const Key('web_readonly_categories'),
+                    label: l.webReadOnlyCategories,
+                    helper: l.webReadOnlyCategoriesHelp,
+                    value: _p.readOnlyCategories,
+                    onChanged: (v) => _edit(
+                      () => _p.categoryRules = [
+                        for (final r in _p.categoryRules)
+                          if (r.action != 'readonly') r,
+                        for (final c in v) CategoryRule(category: c),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SwitchListTile(
+                    key: const Key('web_readonly_fail_open'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l.webReadOnlyFailOpen),
+                    subtitle: Text(l.webReadOnlyFailOpenHelp),
+                    value: _p.failOpenUninspected,
+                    onChanged: (v) => _edit(() => _p.failOpenUninspected = v),
+                  ),
                 ],
               ),
             ),

@@ -1,4 +1,4 @@
-# ADR-0056: Local names while connected
+# ADR-0058: Local names while connected
 
 Status: Proposed (2026-12-12). Needs the lead's approval for the contract changes
 (`pkg/api/types.go`, `pkg/policy/types.go`).

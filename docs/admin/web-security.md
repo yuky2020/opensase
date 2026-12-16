@@ -54,6 +54,51 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
   restricted mode, through DNS at the Edge. Connections that try to reach the search engines
   another way are reset ([ADR-0025](../adr/0025-safesearch.md)).
 
+### Newly registered and unknown sites
+
+Two risk categories, `newly-registered` and `unknown`, can be chosen like any other category in
+**Web categories** (block) or in `web.categoryRules` (read-only):
+
+- `newly-registered`: domains registered in the last 30 days. The Control Plane downloads the
+  daily lists of newly registered domains from WhoisDS (`-nrd-url`). The free lists cover about
+  the last 4 days; the Control Plane keeps up to 30 days as it downloads them.
+- `unknown`: a domain in no category, not in the popular-site list (Chrome UX Report top 1
+  million, via `github.com/zakird/crux-top-lists`, updated weekly, `-popular-url`) and not in a
+  built-in list of infrastructure domains (operating systems, app stores, common CDNs and SaaS).
+  A subdomain of a popular or categorised domain is known.
+
+Until its lists are downloaded, a risk category matches nothing; the **Web categories** screen
+says "Lists not downloaded yet". Only the leader Control Plane downloads the lists; they are
+stored in the database as hashes and every replica reads them from there. OpenSASE ships no list
+data. The operator chooses the sources and must accept their terms: WhoisDS states the free lists
+may be used commercially, but its terms of use forbid redistribution; the CrUX derived list has
+no stated licence. Check the terms before using them in production, or point the flags at a
+source you have a licence for.
+
+The following are never `unknown`:
+
+- names in the tenant's DNS allow list;
+- private app names;
+- conditional forwarder zones;
+- CNAME targets (CDN host names);
+- when a tenant uses `unknown`, the Control Plane, Edge and identity provider host names (added
+  to the snapshot automatically).
+
+Categories are enforced on the destination of every connection, not only on DNS:
+
+- DNS answers (the queried name and CNAME targets);
+- TLS server name, HTTP `Host`, and the server name in the QUIC Initial packet (HTTP/3), read
+  without TLS inspection;
+- other protocols and ports: the name the device resolved for that address;
+- list entries that are IP addresses block every connection to that address;
+- a web connection (TCP 80 or 443, UDP 443) that carries no name and goes to a public address
+  the device never resolved counts as `unknown`, unless an admin allow rule with those
+  destination addresses (CIDRs) in **Policy** allowed it; on other ports such a connection gets
+  no category (calls, games and peer-to-peer use addresses learnt elsewhere); private, CGNAT
+  and tunnel addresses are never `unknown`.
+
+The rule ID recorded is `cat:<category>`, for example `cat:unknown`.
+
 ## Web inspection
 
 **Web inspection** turns on TLS inspection at the Edge for the tenant's devices
@@ -78,6 +123,42 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
 | **Data loss prevention** | Rules that scan uploads, and file downloads where enabled. See below. |
 | **Scan uploads / file downloads for malware** | ClamAV on the Edge, up to 20 MiB. Downloads cover attachments and file types such as archives, executables and documents; web pages and streamed media are not held back. **Block what cannot be scanned** also blocks files over 20 MiB, partial downloads, and everything while no scanner is reachable ([ADR-0020](../adr/0020-malware-scanning.md)). |
 
+### Read-only browsing
+
+Read-only browsing lets users read chosen sites but not send anything to them
+(ADR-0057, proposed in [#130](https://github.com/yuky2020/opensase/pull/130)). On a read-only site, the Edge lets
+through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
+methods and WebSocket get a page that explains read-only mode. File downloads are blocked
+whatever their type: attachments, and files opened as a page (an archive, an executable, a
+PDF). What the page loads for itself (scripts, images, media, fonts, JSON and XML data,
+WebAssembly, streaming manifests) passes; other content fetched by scripts, such as
+`application/octet-stream`, is blocked.
+
+Read-only is an outcome, like allow and block:
+
+| Where | How |
+|---|---|
+| **URL rules** | Set the action of a rule to `readonly`. The rule's domains are read-only; rules are still checked in order, and the first one that matches a request decides. A `readonly` rule for a domain also makes that domain read-only on connections the Edge cannot inspect. |
+| **Read-only categories** | Web categories from the **Web categories** page (`web.categoryRules` with action `readonly`). A category you block stays blocked (block wins). A URL rule for a whole host (no paths, no methods) decides before its category: an `allow` rule exempts that host from a read-only category. DNS allow domains do not exempt a site. |
+| **Allow sites that cannot be inspected** | `web.failOpenUninspected`, off by default: a read-only site the Edge cannot inspect is blocked, for example a site in **Never decrypt**, a connection without a server name, TLS on a port other than 443, or any UDP traffic (QUIC on another port included). When on, it passes without restrictions and the flow is recorded with rule `readonly:uninspected`. The setting covers every outcome that needs inspection. |
+
+!!! warning "Read-only browsing is not browser isolation"
+    Pages still run on the device, so it does not protect against browser exploits that run
+    when a page loads. Data can still leave in URLs of GET requests. The Edge knows a site
+    by the server name and by the device's DNS lookups through the Edge: traffic to a hard-coded
+    address with no server name is not seen as read-only.
+
+Read-only categories apply once the Edge has the category list; until then only `readonly`
+URL rules apply. Open connections keep the policy they started with.
+
+Read-only browsing needs **Inspect TLS**; the Control Plane refuses a policy with a `readonly`
+rule or a read-only category when inspection is off, and a `readonly` rule whose domain is also
+in **Never decrypt**. `unknown` and `newly-registered` can be read-only like other categories.
+
+Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
+`readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
+flows like the other web rules.
+
 ### Data loss prevention rules
 
 **Add DLP rule** creates a rule with the following settings:
@@ -94,6 +175,27 @@ hosting and paste sites) ([ADR-0017](../adr/0017-web-saas-control-sni.md)).
 The scanner reads up to 8 MiB per body, including the text inside Office documents, PDF files
 and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
 [ADR-0024](../adr/0024-dlp-legacy-office-ocr.md)). Matches are recorded, never the data.
+
+## Default policy for new tenants
+
+A new tenant starts with the policy below. Existing tenants are not changed. An admin edits it
+like any policy.
+
+| Part | Default |
+|---|---|
+| Firewall default action | block |
+| default-dns | allow UDP and TCP 53 (answered by the Edge resolver) |
+| default-web-tcp | allow TCP 80, 443 |
+| default-web-quic | allow UDP 443 |
+| default-email | allow TCP 465, 587, 993 |
+| default-calls | allow UDP 3478-3481, 19302 |
+| default-ntp | allow UDP 123 |
+| Users' own rules | not allowed |
+| DNS | queries to other resolvers redirected to the Edge resolver |
+| Web | inspection off; ECH removed from DNS answers |
+| Categories blocked | `newly-registered`, `unknown` |
+
+To open another service (for example SSH or a VPN), add an allow rule in Policy.
 
 ## Where to see the results
 

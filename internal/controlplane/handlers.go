@@ -696,6 +696,15 @@ func (s *Server) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "tenant CA", err)
 		return
 	}
+	if _, err := s.cfg.Store.UpdateTenantPolicy(r.Context(), t.ID, func(cur api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
+		if exists {
+			return cur, nil
+		}
+		return defaultTenantPolicy(), nil
+	}); err != nil {
+		s.internalErr(w, r, "default policy", err)
+		return
+	}
 	s.pool.Store(s.cfg.Authority.ClientCAPool())
 	s.log.InfoContext(r.Context(), "tenant created", "tenant", t.ID)
 	writeJSON(w, http.StatusCreated, t)
@@ -794,7 +803,14 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	normalizePrivateApps(tp.PrivateApps)
 	err := validateTenantPolicy(tp)
 	if err == nil {
-		err = s.validateCategories(tp.Categories)
+		err = s.validateCategories("categories", tp.Categories)
+	}
+	if err == nil {
+		names := make([]string, len(tp.Web.CategoryRules))
+		for i, r := range tp.Web.CategoryRules {
+			names[i] = r.Category
+		}
+		err = s.validateCategories("web.categoryRules", names)
 	}
 	if err == nil {
 		err = validateLists(tp)

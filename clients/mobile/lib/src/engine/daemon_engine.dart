@@ -216,6 +216,24 @@ class DaemonEngine implements Engine {
   Future<void> setConnectOnBoot(bool enabled) async {}
 
   @override
+  Future<String> transportMode() async {
+    final resp = await transport.request('GET', '/v1/transport');
+    if (resp.statusCode != 200) {
+      throw EngineException('Reading the transport failed (HTTP ${resp.statusCode})');
+    }
+    final map = jsonDecode(resp.body) as Map<String, dynamic>;
+    return map['mode'] as String? ?? 'auto';
+  }
+
+  @override
+  Future<void> setTransportMode(String mode) async {
+    final resp = await transport.request('POST', '/v1/transport', body: jsonEncode({'mode': mode}));
+    if (resp.statusCode != 200) {
+      throw EngineException('Setting the transport failed (HTTP ${resp.statusCode})');
+    }
+  }
+
+  @override
   Future<void> installUpdate() async {
     final resp = await transport.request('POST', '/v1/update/install');
     if (resp.statusCode == 200 || resp.statusCode == 202 || resp.statusCode == 204) {

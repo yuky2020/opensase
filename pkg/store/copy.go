@@ -22,6 +22,8 @@ var copyTables = []struct{ name, identity, order string }{
 	{"edge_sessions", "", "edge_id, device_id"},
 	{"connectors", "", "rowid"},
 	{"connector_provisioning_keys", "", "key_hash"},
+	{"isolation_nodes", "", "id"},
+	{"isolation_provisioning_keys", "", "key_hash"},
 	{"admin_tokens", "", "id"},
 	{"admin_audit", "id", "id"},
 	{"audit_anchor", "", "id"},

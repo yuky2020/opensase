@@ -8,6 +8,45 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- TCP 443 fallback (ADR-0056): when UDP to the Edge is blocked, the client carries WireGuard
+  over post-quantum TLS on the Edge session port (ALPN `opensase-wg/1`) and returns to UDP
+  when it works again. "Always use TCP 443" in the app settings, `-transport` in the Linux
+  client, `GET/POST /v1/transport` in the desktop daemon, `"transport"` in `Status()`.
+  Publish the Edge session port and the Control Plane on 443 to use it.
+- Read-only browsing (ADR-0057): `readonly` is a new outcome for web URL rules and, through
+  `web.categoryRules`, for web categories. On the inspected path a read-only site gets only
+  GET, HEAD and OPTIONS without a body, no WebSocket and no file downloads. A read-only site
+  the Edge cannot inspect is blocked unless `web.failOpenUninspected` is set. It is not
+  browser isolation: pages still run on the device.
+- Newly registered and unknown web categories: `newly-registered` (domains registered in the
+  last 30 days, Control Plane flag `-nrd-url`, default WhoisDS) and `unknown` (domains in no
+  category, popular-site list `-popular-url` default CrUX top 1 million, or built-in
+  infrastructure list), usable for block or read-only. Only the leader downloads the lists and
+  stores them as hashes in the database; OpenSASE ships no list data, so check the source terms
+  (WhoisDS forbids redistribution; the CrUX derived list has no stated licence) or point the
+  flags at a licensed source. Categories are now enforced on the destination of every
+  connection, including the QUIC Initial server name (HTTP/3) without TLS inspection, resolved
+  names on other ports, IP list entries, and unnamed public web connections (`cat:unknown`,
+  unless an admin allow rule with those destination addresses allowed them).
+- Default policy for new tenants: new tenants start with default-block firewall rules opening
+  DNS (UDP/TCP 53), web (TCP 80, 443 and UDP 443), email (TCP 465, 587, 993), calls (UDP
+  3478-3481, 19302) and NTP (UDP 123), DNS redirected to the Edge resolver, ECH removed,
+  users' own rules off, and `newly-registered` and `unknown` blocked; existing tenants are
+  unchanged.
+
+### Fixed
+
+- Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
+  underlying network on the VPN. It followed its own VPN as default network and missed every
+  change, so per-network rules kept the network seen at connect time (#128).
+
+## [1.1.0-rc.1] - 2026-12-12
+
+First release candidate for 1.1. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges and the clients to the same release: clients older than 1.1 ignore the local network settings and keep blocking the LAN while connected.
+
+### Added
+
+- Local networks outside the tunnel (ADR-0054): connected devices reach their own network by default; `excludedNetworks` and `enforceFullTunnel` in the tenant policy, editable in the portal.
 - Theme toggle in the client app (Settings > Theme) and in the admin portal (top bar): System,
   Light or Dark. The dark theme of both apps now uses the Dracula palette. The documentation
   shows each screenshot in both themes.
@@ -41,7 +80,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The kill switch no longer blocks private and link-local networks unless the tenant enforces a full tunnel.
 - IPS `detect` is the default when a tenant sets no mode; set `off` to disable (ADR-0046).
+
+### Security
+
+- `golang.org/x/net` 0.64.0 (GO-2026-7051: excessive CPU in IDNA processing, reachable from the client's HTTP transport) and `golang.org/x/crypto` 0.60.0.
 
 ### Fixed
 
@@ -218,7 +262,9 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...HEAD
+[1.1.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.1.0-rc.1
+[1.0.3]: https://github.com/yuky2020/opensase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/yuky2020/opensase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/yuky2020/opensase/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/yuky2020/opensase/compare/v1.0.0-rc.5...v1.0.0

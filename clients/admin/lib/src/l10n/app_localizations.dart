@@ -1712,6 +1712,54 @@ abstract class AppLocalizations {
   /// **'{n} pages (blocked on inspected traffic)'**
   String categoriesUrls(String n);
 
+  /// No description provided for @categoriesRiskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Risk'**
+  String get categoriesRiskTitle;
+
+  /// No description provided for @categoriesRiskHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.'**
+  String get categoriesRiskHelp;
+
+  /// No description provided for @categoriesNewlyRegistered.
+  ///
+  /// In en, this message translates to:
+  /// **'Newly registered domains'**
+  String get categoriesNewlyRegistered;
+
+  /// No description provided for @categoriesNewlyRegisteredHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains registered in the last 30 days, from daily public lists.'**
+  String get categoriesNewlyRegisteredHelp;
+
+  /// No description provided for @categoriesUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown sites'**
+  String get categoriesUnknown;
+
+  /// No description provided for @categoriesUnknownHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.'**
+  String get categoriesUnknownHelp;
+
+  /// No description provided for @categoriesKnownDomains.
+  ///
+  /// In en, this message translates to:
+  /// **'built from {n} known domains'**
+  String categoriesKnownDomains(String n);
+
+  /// No description provided for @categoriesRiskNotLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists not downloaded yet: this category matches nothing for now.'**
+  String get categoriesRiskNotLoaded;
+
   /// No description provided for @safeSearch.
   ///
   /// In en, this message translates to:
@@ -4303,6 +4351,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dark'**
   String get themeDark;
+
+  /// Section title for local networks excluded from the tunnel (ADR-0054)
+  ///
+  /// In en, this message translates to:
+  /// **'Local networks'**
+  String get policyLocalNetworks;
+
+  /// Subtitle explaining local networks left outside the tunnel
+  ///
+  /// In en, this message translates to:
+  /// **'Devices reach these networks directly, outside the tunnel: printers, file shares, the home router. Company sites stay in the tunnel even inside these ranges.'**
+  String get policyLocalNetworksHelp;
+
+  /// Switch title to send all traffic including local networks into the tunnel
+  ///
+  /// In en, this message translates to:
+  /// **'Enforce full tunnel'**
+  String get policyLocalNetworksEnforceFullTunnel;
+
+  /// Switch subtitle explaining full tunnel enforcement
+  ///
+  /// In en, this message translates to:
+  /// **'Send everything into the tunnel, local networks included. Devices cannot reach printers, file shares or other hosts on their own network.'**
+  String get policyLocalNetworksEnforceFullTunnelHelp;
+
+  /// Caption above the default excluded networks shown when the custom list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Default list'**
+  String get policyLocalNetworksDefaultList;
+
+  /// Input label for adding an excluded network CIDR
+  ///
+  /// In en, this message translates to:
+  /// **'CIDR network'**
+  String get policyLocalNetworksInputLabel;
+
+  /// Button label to clear the custom excluded networks list and use the defaults
+  ///
+  /// In en, this message translates to:
+  /// **'Restore defaults'**
+  String get policyLocalNetworksRestoreDefaults;
+
+  /// Warning shown when an excluded network lies outside private and link-local ranges
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic to public networks in this list leaves without protection.'**
+  String get policyLocalNetworksPublicWarning;
+
+  /// Section title for read-only browsing settings on the Web inspection screen
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only browsing'**
+  String get webReadOnly;
+
+  /// Chip label for a web rule with the readonly action
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only'**
+  String get webActionReadOnly;
+
+  /// Subtitle explaining how read-only browsing works and its scope
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.'**
+  String get webReadOnlyHelp;
+
+  /// Warning shown when read-only browsing is configured while TLS inspection is off
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.'**
+  String get webReadOnlyNeedsInspect;
+
+  /// Field label for web categories restricted to read-only browsing
+  ///
+  /// In en, this message translates to:
+  /// **'Read-only categories'**
+  String get webReadOnlyCategories;
+
+  /// Helper text for the read-only categories field
+  ///
+  /// In en, this message translates to:
+  /// **'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.'**
+  String get webReadOnlyCategoriesHelp;
+
+  /// Switch title controlling whether uninspectable read-only sites are allowed
+  ///
+  /// In en, this message translates to:
+  /// **'Allow sites that cannot be inspected'**
+  String get webReadOnlyFailOpen;
+
+  /// Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites
+  ///
+  /// In en, this message translates to:
+  /// **'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.'**
+  String get webReadOnlyFailOpenHelp;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

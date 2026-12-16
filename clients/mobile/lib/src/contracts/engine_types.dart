@@ -28,6 +28,7 @@ class EngineStatus {
     this.rxBytes = 0,
     this.certExpiresAt = '',
     this.postureFailing = const [],
+    this.transport = '',
   });
 
   factory EngineStatus.fromJson(Map<String, dynamic> json) => _$EngineStatusFromJson(json);
@@ -89,6 +90,13 @@ class EngineStatus {
   /// Failing posture checks reported by the Go core.
   @JsonKey(defaultValue: <String>[])
   final List<String> postureFailing;
+
+  /// How the tunnel reaches the Edge while running: "udp", or "tcp" for WireGuard over
+  /// TLS on TCP 443 when UDP is blocked (ADR-0056). Empty when stopped.
+  @JsonKey(defaultValue: '')
+  final String transport;
+
+  static const String transportTcp = 'tcp';
 
   bool get isConnected => state == connected;
 

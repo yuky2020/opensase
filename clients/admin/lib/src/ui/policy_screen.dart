@@ -272,6 +272,8 @@ class PolicyForm extends StatelessWidget {
               children: [
                 _general(context),
                 gap,
+                _localNetworks(context),
+                gap,
                 _ips(context),
                 gap,
                 _rules(context),
@@ -321,6 +323,34 @@ class PolicyForm extends StatelessWidget {
           value: p.lockdown,
           onChanged: (v) => _set(() => p.lockdown = v),
         ),
+      ],
+    );
+  }
+
+  Widget _localNetworks(BuildContext context) {
+    final l = context.l10n;
+    final on = editor.canEditForm;
+    return SectionCard(
+      key: const Key('policy_local_networks_card'),
+      title: l.policyLocalNetworks,
+      subtitle: l.policyLocalNetworksHelp,
+      children: [
+        SwitchListTile(
+          key: const Key('enforce_full_tunnel'),
+          contentPadding: EdgeInsets.zero,
+          title: Text(l.policyLocalNetworksEnforceFullTunnel),
+          subtitle: Text(l.policyLocalNetworksEnforceFullTunnelHelp),
+          value: p.enforceFullTunnel,
+          onChanged: on ? (v) => _set(() => p.enforceFullTunnel = v) : null,
+        ),
+        if (!p.enforceFullTunnel) ...[
+          const SizedBox(height: 12),
+          _ExcludedNetworksEditor(
+            networks: p.excludedNetworks,
+            enabled: on,
+            onChanged: (v) => _set(() => p.excludedNetworks = v),
+          ),
+        ],
       ],
     );
   }
@@ -819,6 +849,111 @@ class PolicyForm extends StatelessWidget {
           domains: p.posture.remediationDomains,
           enabled: on,
           onChanged: (v) => _set(() => p.posture.remediationDomains = v),
+        ),
+      ],
+    );
+  }
+}
+
+class _ExcludedNetworksEditor extends StatefulWidget {
+  const _ExcludedNetworksEditor({required this.networks, required this.enabled, required this.onChanged});
+
+  final List<String> networks;
+  final bool enabled;
+  final ValueChanged<List<String>> onChanged;
+
+  @override
+  State<_ExcludedNetworksEditor> createState() => _ExcludedNetworksEditorState();
+}
+
+class _ExcludedNetworksEditorState extends State<_ExcludedNetworksEditor> {
+  final _c = TextEditingController();
+
+  void _add() {
+    final v = _c.text.trim();
+    if (v.isNotEmpty && !widget.networks.contains(v)) {
+      widget.onChanged([...widget.networks, v]);
+      _c.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.networks.isEmpty) ...[
+          Text(l.policyLocalNetworksDefaultList, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [for (final cidr in defaultExcludedNetworks) Chip(label: Text(cidr))],
+          ),
+        ] else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final cidr in widget.networks)
+                InputChip(
+                  key: ValueKey('excluded_network_chip_$cidr'),
+                  label: Text(cidr),
+                  onDeleted: widget.enabled
+                      ? () {
+                          final next = List<String>.from(widget.networks)..remove(cidr);
+                          widget.onChanged(next);
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        if (hasPublicExcludedNetwork(widget.networks)) ...[
+          const SizedBox(height: 8),
+          Text(
+            l.policyLocalNetworksPublicWarning,
+            key: const Key('excluded_network_public_warning'),
+            style: tt.bodySmall?.copyWith(color: scheme.error),
+          ),
+        ],
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('excluded_network_input'),
+                controller: _c,
+                enabled: widget.enabled,
+                decoration: InputDecoration(
+                  labelText: l.policyLocalNetworksInputLabel,
+                  hintText: '192.168.1.0/24',
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: widget.enabled ? (_) => _add() : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              key: const Key('excluded_network_add'),
+              onPressed: widget.enabled ? _add : null,
+              child: Text(l.actionAdd),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('excluded_network_defaults'),
+              onPressed: widget.enabled && widget.networks.isNotEmpty ? () => widget.onChanged([]) : null,
+              child: Text(l.policyLocalNetworksRestoreDefaults),
+            ),
+          ],
         ),
       ],
     );

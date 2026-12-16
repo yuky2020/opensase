@@ -29,14 +29,18 @@ See [Troubleshooting — Tunnel down](operations/troubleshooting.md#3-tunnel-dow
 
 ## Why is the kill switch blocking everything?
 
-The desktop kill switch is enabled by default on Linux and Windows while connected so traffic
-cannot leave outside the tunnel. Disconnect normally with `opensase disconnect` to remove the
-rules. If the Linux daemon stopped unexpectedly and left its `nftables` table behind, restart
-`opensased` or run `sudo nft delete table inet opensase_killswitch`. On Windows, run
-`sc stop OpenSASE` from an elevated prompt to flush the dynamic filters. To turn off the kill
-switch for a tenant, set `"disableKillSwitch": true` in the tenant policy.
+The desktop kill switch is enabled by default on Linux and Windows while connected so Internet
+traffic cannot leave outside the tunnel. Local private and link-local networks (`10.0.0.0/8`,
+`172.16.0.0/12`, `192.168.0.0/16`, `fe80::/10` by default) are permitted outside the tunnel unless
+your tenant sets `"enforceFullTunnel": true` (DNS queries to local networks still stay blocked).
+Disconnect normally with `opensase disconnect` to remove the rules. If the Linux daemon stopped
+unexpectedly and left its `nftables` table behind, restart `opensased` or run
+`sudo nft delete table inet opensase_killswitch`. On Windows, run `sc stop OpenSASE` from an
+elevated prompt to flush the dynamic filters. To turn off the kill switch for a tenant, set
+`"disableKillSwitch": true` in the tenant policy.
 
 See [Troubleshooting — Kill switch blocking traffic](operations/troubleshooting.md#5-kill-switch-blocking-traffic),
+[Policy editor — Local networks](admin/policy.md#local-networks),
 [Linux client — Kill switch](user/linux.md#kill-switch), and
 [Windows client — Kill switch](user/windows.md#kill-switch).
 

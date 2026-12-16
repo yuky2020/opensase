@@ -144,7 +144,7 @@ func (rs *resolver) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		}
 	}
 	// Web categories (ADR-0022), unless the tenant allowed the name explicitly.
-	if cat, ok := rs.e.category(c, name); ok {
+	if cat, ok := rs.e.categoryFor(c, d, name, false); ok {
 		rs.block(w, req, c, d, client, name, "cat:"+cat, q)
 		return
 	}
@@ -187,7 +187,7 @@ func (rs *resolver) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 				rs.block(w, req, c, d, client, name, "dns:"+list, q)
 				return
 			}
-			if cat, ok := rs.e.category(c, target); ok {
+			if cat, ok := rs.e.categoryFor(c, d, target, true); ok {
 				rs.block(w, req, c, d, client, name, "cat:"+cat, q)
 				return
 			}

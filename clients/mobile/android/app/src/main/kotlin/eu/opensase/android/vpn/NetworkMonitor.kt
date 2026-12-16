@@ -4,6 +4,10 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import eu.opensase.android.core.NetworkType
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,8 +36,13 @@ fun filterLocalAddrs(addrs: List<InetAddress>): List<String> {
 }
 
 /**
- * Tracks the default network of this app. The app is excluded from its own VPN
- * (addDisallowedApplication), so this is the underlying physical network.
+ * Tracks the best physical (non-VPN) network: the one the core's sockets use and the type
+ * reported to the core.
+ *
+ * Not registerDefaultNetworkCallback: although the app is excluded from its own VPN
+ * (addDisallowedApplication), Android can make that VPN the app's default network once it is
+ * up, and then the callback only ever sees the VPN (which this class ignores), so Wi-Fi to
+ * cellular changes never reached the core (issue #128).
  */
 class NetworkMonitor(private val cm: ConnectivityManager) {
     data class Current(
@@ -77,7 +86,18 @@ class NetworkMonitor(private val cm: ConnectivityManager) {
         if (active != null && caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
             _current.value = Current(active, caps.toNetworkType(), localAddrsFor(active))
         }
-        cm.registerDefaultNetworkCallback(callback)
+        // INTERNET and NOT_VPN: the same capabilities as the system default request, without VPNs.
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            .build()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Follows the best matching network without asking the system to bring one up.
+            cm.registerBestMatchingNetworkCallback(request, callback, Handler(Looper.getMainLooper()))
+        } else {
+            // API 29-30: requestNetwork is satisfied by the existing default physical network.
+            cm.requestNetwork(request, callback)
+        }
         registered = true
     }
 

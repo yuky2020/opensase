@@ -17,6 +17,52 @@ class PolicyIssue {
 const minAuthMaxAge = 300;
 const maxAuthMaxAge = 30 * 24 * 3600;
 
+/// Default excluded networks when TenantPolicy.excludedNetworks is empty (ADR-0054).
+const defaultExcludedNetworks = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fe80::/10'];
+
+/// Maximum entries in TenantPolicy.excludedNetworks (ADR-0054).
+const maxExcludedNetworks = 64;
+
+final _tunnelPrefixes = [parseCidr('100.64.0.0/10')!, parseCidr('fd7a:5a5e::/32')!];
+
+final _privateAndLinkLocalPrefixes = [
+  parseCidr('10.0.0.0/8')!,
+  parseCidr('172.16.0.0/12')!,
+  parseCidr('192.168.0.0/16')!,
+  parseCidr('169.254.0.0/16')!,
+  parseCidr('fc00::/7')!,
+  parseCidr('fe80::/10')!,
+];
+
+/// Checks one TenantPolicy.excludedNetworks entry, mirroring the Control Plane (ADR-0054).
+String? excludedNetworkError(String entry) {
+  final p = parseCidr(entry);
+  if (p == null) {
+    if (entry.contains('%')) return 'zone not allowed in "$entry"';
+    return 'invalid CIDR "$entry"';
+  }
+  if (p.is4In6) return 'IPv4-mapped IPv6 prefix "$entry" not allowed';
+  final masked = p.masked();
+  if (masked.canonical != entry) return '"$entry" is not in canonical form (want ${masked.canonical})';
+  if (!p.isV6 && p.bits < 8) return 'IPv4 prefix "$entry" must be at least /8';
+  if (p.isV6 && p.bits < 7) return 'IPv6 prefix "$entry" must be at least /7';
+  for (final tp in _tunnelPrefixes) {
+    if (tp.contains(masked)) return '"$entry" is inside the tunnel prefix ${tp.canonical}';
+  }
+  return null;
+}
+
+/// True when any valid entry in [cidrs] reaches outside private and link-local ranges (ADR-0054).
+bool hasPublicExcludedNetwork(List<String> cidrs) {
+  for (final entry in cidrs) {
+    final p = parseCidr(entry);
+    if (p == null || p.is4In6) continue;
+    final masked = p.masked();
+    if (!_privateAndLinkLocalPrefixes.any((r) => r.contains(masked))) return true;
+  }
+  return false;
+}
+
 /// Client-side mirror of the Control Plane's validateTenantPolicy plus the PrivateApp rules of
 /// ADR-0013. The server stays authoritative; this only catches mistakes before the PUT.
 List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
@@ -31,6 +77,13 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
   }
   if (p.ips.mode.isNotEmpty && !IpsModes.all.contains(p.ips.mode)) {
     add('ips.mode', 'invalid mode "${p.ips.mode}" (off, detect, prevent)');
+  }
+  if (p.excludedNetworks.length > maxExcludedNetworks) {
+    add('excludedNetworks', 'at most $maxExcludedNetworks entries');
+  }
+  for (var i = 0; i < p.excludedNetworks.length; i++) {
+    final e = excludedNetworkError(p.excludedNetworks[i]);
+    if (e != null) add('excludedNetworks[$i]', e);
   }
 
   final ruleIds = <String>{};

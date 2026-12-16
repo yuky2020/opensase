@@ -412,6 +412,21 @@
       }
     }
   },
+  "categoriesRiskTitle": "Risk",
+  "categoriesRiskHelp": "Sites that no list knows yet. Newly registered domains and unknown sites are where new phishing and malware appear first. Blocked at DNS and on the destination of every connection.",
+  "categoriesNewlyRegistered": "Newly registered domains",
+  "categoriesNewlyRegisteredHelp": "Domains registered in the last 30 days, from daily public lists.",
+  "categoriesUnknown": "Unknown sites",
+  "categoriesUnknownHelp": "Domains in no category and not among the popular sites, and web connections that carry no site name. Your DNS allow list, private apps and internal zones are never unknown.",
+  "categoriesKnownDomains": "built from {n} known domains",
+  "@categoriesKnownDomains": {
+    "placeholders": {
+      "n": {
+        "type": "String"
+      }
+    }
+  },
+  "categoriesRiskNotLoaded": "Lists not downloaded yet: this category matches nothing for now.",
   "safeSearch": "Force SafeSearch",
   "safeSearchHelp": "Search engines (Google, Bing, DuckDuckGo) answer with their safe results and YouTube runs in restricted mode, through DNS at the Edge; connections that try to reach them another way are reset.",
   "adminTokensFieldRole": "Role",
@@ -1544,5 +1559,69 @@
   "themeDark": "Dark",
   "@themeDark": {
     "description": "Theme mode label for the dark color scheme"
+  },
+  "policyLocalNetworks": "Local networks",
+  "@policyLocalNetworks": {
+    "description": "Section title for local networks excluded from the tunnel (ADR-0054)"
+  },
+  "policyLocalNetworksHelp": "Devices reach these networks directly, outside the tunnel: printers, file shares, the home router. Company sites stay in the tunnel even inside these ranges.",
+  "@policyLocalNetworksHelp": {
+    "description": "Subtitle explaining local networks left outside the tunnel"
+  },
+  "policyLocalNetworksEnforceFullTunnel": "Enforce full tunnel",
+  "@policyLocalNetworksEnforceFullTunnel": {
+    "description": "Switch title to send all traffic including local networks into the tunnel"
+  },
+  "policyLocalNetworksEnforceFullTunnelHelp": "Send everything into the tunnel, local networks included. Devices cannot reach printers, file shares or other hosts on their own network.",
+  "@policyLocalNetworksEnforceFullTunnelHelp": {
+    "description": "Switch subtitle explaining full tunnel enforcement"
+  },
+  "policyLocalNetworksDefaultList": "Default list",
+  "@policyLocalNetworksDefaultList": {
+    "description": "Caption above the default excluded networks shown when the custom list is empty"
+  },
+  "policyLocalNetworksInputLabel": "CIDR network",
+  "@policyLocalNetworksInputLabel": {
+    "description": "Input label for adding an excluded network CIDR"
+  },
+  "policyLocalNetworksRestoreDefaults": "Restore defaults",
+  "@policyLocalNetworksRestoreDefaults": {
+    "description": "Button label to clear the custom excluded networks list and use the defaults"
+  },
+  "policyLocalNetworksPublicWarning": "Traffic to public networks in this list leaves without protection.",
+  "@policyLocalNetworksPublicWarning": {
+    "description": "Warning shown when an excluded network lies outside private and link-local ranges"
+  },
+  "webReadOnly": "Read-only browsing",
+  "@webReadOnly": {
+    "description": "Section title for read-only browsing settings on the Web inspection screen"
+  },
+  "webActionReadOnly": "Read-only",
+  "@webActionReadOnly": {
+    "description": "Chip label for a web rule with the readonly action"
+  },
+  "webReadOnlyHelp": "Read-only sites can be read but nothing can be sent to them: only GET, HEAD and OPTIONS, no forms, logins, uploads, WebSocket or file downloads. Pages still run on the device: this is not browser isolation. Set it per site with the \"readonly\" action in a URL rule, or per category below.",
+  "@webReadOnlyHelp": {
+    "description": "Subtitle explaining how read-only browsing works and its scope"
+  },
+  "webReadOnlyNeedsInspect": "Read-only browsing needs TLS inspection. Turn inspection on, or the policy will be refused.",
+  "@webReadOnlyNeedsInspect": {
+    "description": "Warning shown when read-only browsing is configured while TLS inspection is off"
+  },
+  "webReadOnlyCategories": "Read-only categories",
+  "@webReadOnlyCategories": {
+    "description": "Field label for web categories restricted to read-only browsing"
+  },
+  "webReadOnlyCategoriesHelp": "Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.",
+  "@webReadOnlyCategoriesHelp": {
+    "description": "Helper text for the read-only categories field"
+  },
+  "webReadOnlyFailOpen": "Allow sites that cannot be inspected",
+  "@webReadOnlyFailOpen": {
+    "description": "Switch title controlling whether uninspectable read-only sites are allowed"
+  },
+  "webReadOnlyFailOpenHelp": "Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.",
+  "@webReadOnlyFailOpenHelp": {
+    "description": "Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites"
   }
 }

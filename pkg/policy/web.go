@@ -31,13 +31,14 @@ var reservedHeaders = map[string]bool{
 }
 
 type compiledWeb struct {
-	inspect  bool
-	blockECH bool
-	bypass   domainSet
-	rules    []compiledWebRule
-	headers  []compiledWebHeader
-	dlp      []compiledDLP
-	malware  MalwarePolicy
+	inspect       bool
+	blockECH      bool
+	bypass        domainSet
+	rules         []compiledWebRule
+	headers       []compiledWebHeader
+	dlp           []compiledDLP
+	malware       MalwarePolicy
+	categoryRules compiledCategoryRules
 }
 
 type compiledDLP struct {
@@ -90,11 +91,20 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 			return nil, verr(field+".id", "duplicate %q", r.ID)
 		}
 		seen[r.ID] = true
-		if r.Action != ActionAllow && r.Action != ActionBlock {
-			return nil, verr(field+".action", "must be allow or block, got %q", r.Action)
+		switch r.Action {
+		case ActionAllow, ActionBlock, ActionReadOnly:
+		case ActionIsolate:
+			return nil, verr(field+".action", "isolate is not supported yet")
+		default:
+			return nil, verr(field+".action", "must be allow, block or readonly, got %q", r.Action)
 		}
 		if len(r.Domains) == 0 {
 			return nil, verr(field+".domains", "at least one domain required")
+		}
+		if r.Action == ActionReadOnly {
+			if err := checkReadOnlyRule(&w.Rules[i], i, w); err != nil {
+				return nil, err
+			}
 		}
 		cr := compiledWebRule{id: r.ID, action: r.Action}
 		if cr.hosts, err = buildSet(r.Domains, "", field+".domains"); err != nil {
@@ -172,6 +182,9 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 			return nil, err
 		}
 		cw.dlp = append(cw.dlp, cd)
+	}
+	if cw.categoryRules, err = compileCategoryRules(w); err != nil {
+		return nil, err
 	}
 	return cw, nil
 }
@@ -253,11 +266,11 @@ func (c *Compiled) InspectEnabled() bool { return c.web != nil && c.web.inspect 
 // BlockECH reports whether ECH configurations should be removed from DNS HTTPS/SVCB answers (ADR-0030).
 func (c *Compiled) BlockECH() bool { return c != nil && c.web != nil && c.web.blockECH }
 
-// HasWebRules reports whether requests need to be evaluated at all (any rule, header or DLP
-// rule).
+// HasWebRules reports whether requests need to be evaluated at all (any rule, header, DLP
+// rule, malware scan or category rule).
 func (c *Compiled) HasWebRules() bool {
 	return c.web != nil && (len(c.web.rules) > 0 || len(c.web.headers) > 0 || len(c.web.dlp) > 0 ||
-		c.web.malware.Uploads || c.web.malware.Downloads)
+		c.web.malware.Uploads || c.web.malware.Downloads || len(c.web.categoryRules.readOnly) > 0)
 }
 
 // WebDecide returns the action for one request and the ID of the rule that decided it ("" if

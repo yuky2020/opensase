@@ -29,6 +29,9 @@ Diagnose and fix an OpenSASE client that stays in **Connecting…**, shows **Err
         ```
 
    - Confirm UDP port `51820` is open on firewalls between the client and the Edge (`-wg-endpoint`).
+     If it cannot be opened, the client uses TCP on the session port after about 5 seconds
+     (ADR-0056; the app shows **Transport: TCP 443**). To skip UDP altogether, turn on
+     **Settings > Always use TCP 443** (Linux CLI: `-transport tcp`).
    - Check Edge readiness (`curl -i http://<edge-ops-listen>/readyz`) and confirm the Edge is registered (`opensasectl edge list`).
    - On the Edge host, verify `sysctl net.ipv4.ip_forward` is `1` and `/dev/net/tun` is available.
 

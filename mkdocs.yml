@@ -108,6 +108,7 @@ nav:
           - "Create a provisioning key": kb/create-a-provisioning-key.md
           - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
           - "Revoke a lost or stolen device": kb/revoke-a-device.md
+          - "Remove a device and revoke it": kb/remove-a-device.md
           - "Manage client updates": kb/manage-client-updates.md
           - "Check device posture": kb/check-device-posture.md
       - "Access policy":
@@ -119,6 +120,7 @@ nav:
           - "Control apps per network on Android": kb/control-apps-per-network.md
           - "Let users add their own rules": kb/let-users-add-their-own-rules.md
           - "Allow device-to-device traffic": kb/allow-device-to-device-traffic.md
+          - "Reach printers and file shares while connected": kb/reach-printers-and-shares-while-connected.md
       - "DNS and web security":
           - "Filter DNS and block web categories": kb/filter-dns-and-web-categories.md
           - "Enforce SafeSearch and restricted video modes": kb/enforce-safesearch.md
@@ -258,7 +260,9 @@ nav:
       - "0051 Site address mapping": adr/0051-site-address-mapping.md
       - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
       - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
+      - "0054 Local networks outside the tunnel": adr/0054-local-networks-outside-the-tunnel.md
       - "0055 iOS client (proposed, deferred)": adr/0055-ios-client.md
+      - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

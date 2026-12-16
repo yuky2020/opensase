@@ -24,7 +24,8 @@
 #      the tenant's inspection root (trusted only with that root), a URL rule blocks one path
 #      with 403, a DLP rule refuses an upload with a card number (ADR-0019), the EICAR test
 #      file is refused by the ClamAV scan (ADR-0020), a bypassed
-#      domain keeps the server's own certificate; then the example
+#      domain keeps the server's own certificate; read-only browsing (ADR-0057) lets a GET
+#      through and refuses a form POST, a file download and an HTTP/2 PUT; then the example
 #      policy is restored.
 #  13. Web categories (ADR-0022): with "gambling" blocked, a UT1 gambling domain fails DNS at
 #      the Edge and is reset by SNI; the block is recorded. SafeSearch (ADR-0025): Google
@@ -33,6 +34,15 @@
 #  14. End-to-end IPv6 (issue #74): fd7a:5a5e:: tunnel address, ip -6 route via $TUN, Edge
 #      IPv6 DNS (allowed + blocked AAAA), IPv6 HTTPS egress (when Edge has IPv6 WAN), IPv6
 #      TCP/25 policy block, third-party IPv6 DNS/DoT block, and IPv6 device mesh (icmpv6).
+#  15. TCP 443 fallback (ADR-0056): with UDP to the Edge's WireGuard port dropped in the client
+#      container, the client switches to WireGuard over TLS on the session port within
+#      udpStaleAfter (135 s), reports "transport":"tcp", HTTPS still works, and the Edge logs
+#      the TCP tunnel. The return to UDP (probe every 5 min) is covered by unit tests.
+#  16. Risk categories (design 2026-12-15): once the Control Plane has the newly registered and
+#      popular-site lists, a new tenant starts with the default policy; under it a never-seen
+#      domain fails DNS (unknown), a popular site works, a newly registered domain fails DNS
+#      and is reset by SNI, HTTPS to a bare public address is reset, and the blocks are
+#      recorded. Then the example policy is restored.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.
@@ -705,6 +715,30 @@ while :; do
   sleep 3
 done
 if [ "$i" -lt 10 ]; then ok "URL and DLP blocks recorded (rules url:e2e-no-blocked, dlp:e2e-pci)"; else ko "no url:e2e-no-blocked or dlp:e2e-pci flow record"; fi
+# 12b. Read-only browsing (ADR-0057): example.com read-only; reading works, sending and
+# downloading files do not.
+log "read-only browsing: example.com"
+jq '.web = {inspect: true, rules: [{id: "e2e-ro", domains: ["example.com"], action: "readonly"}]}' policy.example.json >.e2e-policy-ro.json
+ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ro.json
+i=0
+while :; do
+  out="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -w '\n%{http_code}' --data 'user=a&pass=b' https://example.com/login 2>/dev/null || true)"
+  [ "${out##*$'\n'}" = 403 ] && break
+  i=$((i + 1))
+  [ "$i" -ge 20 ] && break
+  sleep 2
+done
+case "$out" in
+  *"read-only mode"*403) ok "read-only: form POST refused with the read-only page" ;;
+  *) ko "read-only: form POST not refused (${out##*$'\n'})" ;;
+esac
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' https://example.com/ 2>/dev/null || true)"
+if [ "$code" = 200 ]; then ok "read-only: GET allowed"; else ko "read-only: GET: HTTP $code"; fi
+code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' 'https://example.com/bytes?n=4096' 2>/dev/null || true)"
+if [ "$code" = 403 ]; then ok "read-only: file download refused"; else ko "read-only: file download: HTTP $code"; fi
+code="$(cexec curl -s -m 15 --http2 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' -X PUT --data x https://example.com/ 2>/dev/null || true)"
+if [ "$code" = 403 ]; then ok "read-only: HTTP/2 PUT refused"; else ko "read-only: HTTP/2 PUT: HTTP $code"; fi
+rm -f .e2e-policy-ro.json
 ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 rm -f .e2e-policy-web.json .e2e-inspect.crt
 # Wait until the Edge enforces the restored policy (and caches it, for the offline section):
@@ -793,32 +827,129 @@ else
   rm -f .e2e-policy-cat.json
 fi
 
-# 14. Local networks outside the tunnel (ADR-0054). The headless client applies the cached
-# snapshot at start: wait for the new snapshot, then restart it until the kill switch matches.
-restart_client_until() { # $1: grep -E pattern the kill switch table must (yes) or must not (no) match, $2: yes|no
-  for _ in 1 2 3 4; do
-    sleep 8
-    docker compose --profile e2e restart client >/dev/null 2>&1
+# 16. Risk categories and the default policy (design 2026-12-15). The Control Plane downloads
+# the newly registered domain lists (WhoisDS) and the popular-site list (CrUX) from the
+# internet with its default -nrd-url and -popular-url, like the UT1 list above.
+log "risk categories: waiting for the newly registered and popular-site lists"
+i=0
+until ctl categories -json 2>/dev/null | jq -e '[.categories[] | select((.name == "newly-registered" or .name == "unknown") and .domains > 0)] | length == 2' >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -ge 120 ] && break
+  sleep 5
+done
+if [ "$i" -ge 120 ]; then
+  ko "risk categories: lists not loaded on the Control Plane within 10 minutes"
+else
+  ok "risk categories: newly-registered and unknown loaded"
+  # A new tenant starts with the default policy.
+  deftenant="e2e-default-$(date +%s)"
+  ctl bootstrap -tenant "$deftenant" -user-id u1 -email u1@e2e.test >/dev/null 2>&1 || true
+  ctl policy get -tenant "$deftenant" >.e2e-policy-def.json 2>/dev/null || true
+  if jq -e '.defaultAction == "block" and (.allowUserRules | not) and .dns.redirectQueries and .web.blockECH
+      and (.categories == ["newly-registered", "unknown"])
+      and ([.rules[].id] == ["default-dns", "default-web-tcp", "default-web-quic", "default-email", "default-calls", "default-ntp"])' .e2e-policy-def.json >/dev/null 2>&1; then
+    ok "default policy: new tenant $deftenant starts with it"
+  else
+    ko "default policy: new tenant $deftenant has $(jq -c '{defaultAction, categories, rules: [.rules[]?.id]}' .e2e-policy-def.json 2>/dev/null)"
+  fi
+  # Run this device under the default policy.
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-def.json
+  rnd="e2e-$(date +%s)-$RANDOM-zq.com"
+  i=0
+  until cexec dig +time=3 +tries=1 @100.64.0.1 "$rnd" A 2>/dev/null | tr '\n' ' ' | grep -q 'status: NXDOMAIN.*AUTHORITY: 0,'; do
+    i=$((i + 1))
+    [ "$i" -ge 30 ] && break
+    sleep 2
+  done
+  if [ "$i" -lt 30 ]; then ok "unknown: never-seen $rnd -> NXDOMAIN at the Edge resolver"; else ko "unknown: never-seen domain not blocked by DNS"; fi
+  code=""
+  for _ in 1 2 3; do
+    code="$(cexec curl -s -m 15 -o /dev/null -w '%{http_code}' https://www.wikipedia.org/ 2>/dev/null || true)"
+    case "$code" in 2??|3??) break ;; esac
+    sleep 2
+  done
+  case "$code" in 2??|3??) ok "default policy: popular site www.wikipedia.org works (HTTP $code)" ;; *) ko "default policy: www.wikipedia.org HTTP $code" ;; esac
+  if cexec dig +time=3 +tries=1 @100.64.0.1 example.com A 2>/dev/null | grep -q 'status: NOERROR'; then ok "default policy: DNS to the Edge resolver works"; else ko "default policy: DNS to the Edge resolver fails"; fi
+  # A newly registered domain from the source the Control Plane uses: blocked on DNS and on the
+  # SNI of a connection to another address.
+  nrd=""
+  nrdzip="$(mktemp)"
+  day="$(date -u -d '2 days ago' +%F)"
+  if curl -sf -m 60 -o "$nrdzip" "https://www.whoisds.com//whois-database/newly-registered-domains/$(printf '%s.zip' "$day" | base64)/nrd"; then
+    nrd="$(python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    for line in z.read(n).decode("utf-8", "replace").split():
+        line = line.strip().lower()
+        if line.count(".") == 1 and line.endswith(".com") and line.isascii():
+            print(line)
+            sys.exit(0)' "$nrdzip" 2>/dev/null || true)"
+  fi
+  rm -f "$nrdzip"
+  if [ -z "$nrd" ]; then
+    ko "newly-registered: could not fetch a domain from the $day list"
+  else
     i=0
-    until cexec ip -4 addr show "$TUN" 2>/dev/null | grep -q 'inet 100\.'; do
+    until cexec dig +time=3 +tries=1 @100.64.0.1 "$nrd" A 2>/dev/null | tr '\n' ' ' | grep -q 'status: NXDOMAIN.*AUTHORITY: 0,'; do
       i=$((i + 1))
-      [ "$i" -ge 60 ] && break
-      sleep 1
+      [ "$i" -ge 10 ] && break
+      sleep 2
     done
-    cexec sh -c 'grep -q "^nameserver 100.64.0.1" /etc/resolv.conf || echo "nameserver 100.64.0.1" >/etc/resolv.conf' || true
+    if [ "$i" -lt 10 ]; then ok "newly-registered: $nrd -> NXDOMAIN at the Edge resolver"; else ko "newly-registered: $nrd not blocked by DNS"; fi
+    check_sni_block "$nrd" \
+      "newly-registered: TLS to $nrd over origin reset (SNI)" \
+      "newly-registered: SNI $nrd not blocked"
+  fi
+  # A web connection with no name to a public address the device never resolved: unknown.
+  wip="$(getent ahostsv4 www.debian.org 2>/dev/null | awk 'NR == 1 { print $1 }')"
+  if [ -n "$wip" ]; then
+    res="$(cexec curl -sk -m 10 -o /dev/null -w '%{http_code} %{time_total}' "https://$wip/" 2>/dev/null || true)"
+    if [ "${res%% *}" = 000 ]; then ok "unknown: HTTPS to bare address $wip reset"; else ko "unknown: HTTPS to bare address $wip: $res"; fi
+  else
+    ko "unknown: could not resolve www.debian.org on the host"
+  fi
+  for rule in cat:unknown cat:newly-registered; do
+    i=0
+    until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | grep -q "\"ruleId\": \"$rule\""; do
+      i=$((i + 1))
+      [ "$i" -ge 40 ] && break
+      sleep 3
+    done
+    if [ "$i" -lt 40 ]; then ok "risk categories: blocks recorded (rule $rule)"; else ko "risk categories: no $rule flow record"; fi
+  done
+  ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+  rm -f .e2e-policy-def.json
+fi
+
+# 14. Local networks outside the tunnel (ADR-0054). The client follows snapshot changes:
+# wait until its kill switch matches.
+wait_killswitch() { # $1: grep -E pattern, $2: yes (must match) or no (must not match)
+  for _ in $(seq 1 30); do
     t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
     if printf '%s\n' "$t" | grep -Eq "$1"; then [ "$2" = yes ] && return 0; else [ "$2" = no ] && return 0; fi
+    sleep 2
   done
   return 1
 }
 log "local networks: default list (RFC 1918, fe80::/10)"
 LAN_GW="$(cexec ip -4 route show default 2>/dev/null | awk '/ via / && $0 !~ /dev '"$TUN"'/ {print $3; exit}')"
 LAN_GW="${LAN_GW:-172.31.250.1}"
-if restart_client_until '172\.16\.0\.0/12' yes; then
+if wait_killswitch '172\.16\.0\.0/12' yes; then
   ok "local networks: kill switch permits the default list"
   t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
   if printf '%s\n' "$t" | grep -q 'th dport 53 reject'; then ok "local networks: DNS to local networks still blocked"; else ko "local networks: no DNS reject rule"; fi
-  if cexec ip route get 10.30.0.10 2>/dev/null | grep -q "dev $TUN"; then ok "local networks: site subnet 10.30.0.0/24 stays in the tunnel"; else ko "local networks: 10.30.0.10 not via $TUN: $(cexec ip route get 10.30.0.10 2>&1)"; fi
+  # A subnet the tenant routes (the gateway's) stays in the tunnel inside 10.0.0.0/8.
+  if [ -n "$gw_dev" ]; then
+    ctl device-routes set -tenant "$TENANT" -device "$gw_dev" -cidr 10.30.0.0/24 >/dev/null
+    i=0
+    until cexec ip route get 10.30.0.10 2>/dev/null | grep -q "dev $TUN"; do
+      i=$((i + 1))
+      [ "$i" -ge 30 ] && break
+      sleep 2
+    done
+    if [ "$i" -lt 30 ]; then ok "local networks: routed subnet 10.30.0.0/24 stays in the tunnel"; else ko "local networks: 10.30.0.10 not via $TUN: $(cexec ip route get 10.30.0.10 2>&1)"; fi
+    ctl device-routes set -tenant "$TENANT" -device "$gw_dev" >/dev/null
+  fi
   if cexec ip route get 10.99.0.1 2>/dev/null | grep -q "dev $TUN"; then ko "local networks: 10.99.0.1 still via $TUN"; else ok "local networks: 10.99.0.1 leaves outside the tunnel"; fi
   if cexec ping -c 1 -W 3 "$LAN_GW" >/dev/null 2>&1; then ok "local networks: client reaches its LAN ($LAN_GW) while connected"; else ko "local networks: ping $LAN_GW failed"; fi
   if cexec ip route get 1.1.1.1 | grep -q "dev $TUN"; then ok "local networks: internet still via $TUN"; else ko "local networks: internet not via $TUN"; fi
@@ -829,7 +960,7 @@ fi
 log "local networks: enforceFullTunnel"
 jq '.enforceFullTunnel = true' policy.example.json >.e2e-policy-full.json
 ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-full.json
-if restart_client_until '172\.16\.0\.0/12' no; then
+if wait_killswitch '172\.16\.0\.0/12' no; then
   ok "local networks: enforceFullTunnel removes the local networks from the kill switch"
   if cexec ping -c 1 -W 3 "$LAN_GW" >/dev/null 2>&1; then ko "local networks: LAN $LAN_GW reachable with enforceFullTunnel"; else ok "local networks: LAN blocked with enforceFullTunnel"; fi
 else
@@ -837,7 +968,7 @@ else
 fi
 ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 rm -f .e2e-policy-full.json
-restart_client_until '172\.16\.0\.0/12' yes || ko "local networks: default list not restored"
+wait_killswitch '172\.16\.0\.0/12' yes || ko "local networks: default list not restored"
 
 # 4. Flows: device records, Edge records and the port-25 block. Edge flows are reported when
 # they close (plus a few seconds of batching), so poll.
@@ -863,6 +994,40 @@ done
 # Informational: the client firewall may already block these before they reach the Edge.
 [ "$has_builtin" = yes ] && echo "info: Edge builtin-deny / builtin-dns-bypass records present" || echo "info: no Edge builtin-* records (blocked on the device first?)"
 ctl flows -tenant "$TENANT" -limit 15 || true
+
+# 15. TCP 443 fallback (ADR-0056): drop UDP to and from the Edge's WireGuard port.
+log "TCP fallback: dropping UDP to the Edge's WireGuard port in the client container"
+since="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# Both families: the dev network has IPv6 and the client may reach the Edge over either.
+for ipt in iptables ip6tables; do
+  cexec "$ipt" -I OUTPUT -p udp --dport 51820 -j DROP
+  cexec "$ipt" -I INPUT -p udp --sport 51820 -j DROP
+done
+i=0
+until docker compose --profile e2e logs --since "$since" client 2>/dev/null | grep -q '"transport":"tcp"'; do
+  i=$((i + 1))
+  if [ "$i" -ge 200 ]; then break; fi
+  sleep 1
+done
+if [ "$i" -lt 200 ]; then ok "client switched to TCP after ${i}s with UDP blocked"; else ko "client did not switch to TCP within 200s"; fi
+code=""
+for _ in 1 2 3 4 5; do
+  code="$(cexec curl -sS -m 20 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  sleep 3
+done
+case "$code" in
+  2??|3??) ok "TCP fallback: curl https://example.com -> HTTP $code" ;;
+  *) ko "TCP fallback: curl https://example.com: $code" ;;
+esac
+if docker compose logs --since "$since" edge 2>/dev/null | grep -q 'TCP tunnel open'; then
+  ok "edge accepted the TCP tunnel"
+else
+  ko "edge did not log a TCP tunnel"
+fi
+for ipt in iptables ip6tables; do
+  cexec "$ipt" -D OUTPUT -p udp --dport 51820 -j DROP || true
+  cexec "$ipt" -D INPUT -p udp --sport 51820 -j DROP || true
+done
 
 # 9. Private Edge offline operation (ADR-0014). Last: it stops the Control Plane.
 log "offline: stopping the control plane and restarting the edge from its state cache"

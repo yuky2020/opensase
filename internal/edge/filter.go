@@ -223,7 +223,10 @@ func (f *Filter) outbound(pkt []byte) bool {
 			return false
 		}
 		// Web control (ADR-0017): the first bytes of an allowed TCP flow name its host.
-		if cn.peek != nil && len(p.Payload) > 0 && !f.inspect(cn, c, &p, pkt, dst, now) {
+		if cn.peek != nil && len(p.Payload) > 0 && !f.inspect(cn, c, d, &p, pkt, dst, now) {
+			return false
+		}
+		if cn.quic != nil && !f.inspectQUIC(cn, c, d, &p, pkt, dst, now) {
 			return false
 		}
 		cn.touch(now, len(pkt), true, &p)
@@ -283,6 +286,21 @@ func (f *Filter) outbound(pkt []byte) bool {
 			dec = policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}
 		}
 	}
+	// Categories on the destination (design 2026-12-15): IP entries, and the resolved name of
+	// flows that carry none on the wire.
+	if dec.Action == policy.ActionAllow {
+		if cd, block := f.firstPacketCategory(c, d, flow, p.Protocol, dst); block {
+			dec = cd
+		}
+	}
+	// Read-only browsing (ADR-0057): a flow to a read-only name (from DNS) that will not reach
+	// the inspected path is blocked here, or allowed and logged with FailOpen. TCP 443 and 80
+	// are checked again on their first bytes (Filter.inspect).
+	if dec.Action == policy.ActionAllow {
+		if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
+			dec, _ = readOnlyUninspected(c)
+		}
+	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)
@@ -295,7 +313,18 @@ func (f *Filter) outbound(pkt []byte) bool {
 	if p.Protocol == packet.ProtoTCP {
 		cn.peek = newHostPeek(&p)
 	}
-	return f.ct.add(key, cn, now, len(pkt), &p)
+	if p.Protocol == packet.ProtoUDP && p.DstPort == 443 {
+		cn.quic = &quicPeek{} // the QUIC server name (design 2026-12-15)
+	}
+	if !f.ct.add(key, cn, now, len(pkt), &p) {
+		return false
+	}
+	if cn.quic != nil {
+		if cur := f.ct.get(key); cur == cn && !f.inspectQUIC(cn, c, d, &p, pkt, dst, now) {
+			return false
+		}
+	}
+	return true
 }
 
 // ztnaOutbound decides the first packet of a flow to a synthetic PrivateApp address
@@ -506,6 +535,7 @@ type conn struct {
 	ztna     bool      // ZTNA brokered flow: keep standard udpIdle instead of localUDPIdle
 	mesh     bool      // device to device (ADR-0034)
 	peek     *hostPeek // allowed TCP flows until their host is known (ADR-0017); nil otherwise
+	quic     *quicPeek // allowed UDP 443 flows until their QUIC server name is known; nil otherwise
 
 	mu       sync.Mutex // guards flow and decision, which web control may update
 	flow     policy.Flow

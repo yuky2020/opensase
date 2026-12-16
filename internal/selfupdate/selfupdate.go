@@ -169,7 +169,7 @@ func (u *Updater) Run(ctx context.Context, up api.ClientUpdate) error {
 		msiLimit = defaultMaxMSIBytes
 	}
 	msiHash := sha256.New()
-	if _, err := downloadToFile(ctx, client, baseURL.JoinPath(msiName).String(), msiPath, msiName, msiLimit, msiHash); err != nil {
+	if _, err := downloadToFile(ctx, client, baseURL.JoinPath(msiName).String(), msiPath, msiName, msiLimit, msiHash); err != nil { //nolint:gosec // G125: v passed version.Parse
 		cleanup()
 		return u.fail(v, err)
 	}

@@ -29,6 +29,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -48,6 +49,7 @@ type options struct {
 	gateway, gatewayMap                                      string
 	geneveListen, geneveCIDRs, healthListen                  string
 	site, wan                                                string
+	transport                                                string
 	enroll, routes, verbose, renewNow                        bool
 	gatewayRouted                                            bool
 	killSwitch                                               bool
@@ -77,6 +79,7 @@ func main() {
 	flag.StringVar(&o.name, "name", hostname(), "device name sent at enrollment")
 	flag.StringVar(&o.ca, "ca", "", "PEM file trusted for the enrollment request (copied to <state>/bootstrap-ca.pem)")
 	flag.StringVar(&o.network, "network", "ethernet", "network type: wifi, cellular, roaming, ethernet, unknown")
+	flag.StringVar(&o.transport, "transport", "", "tunnel transport (ADR-0056): auto (UDP, TCP 443 when UDP is blocked) or tcp (always TCP 443); empty keeps the saved choice")
 	flag.StringVar(&o.tunName, "tun", clientnet.DefaultTUNName(), "TUN interface name")
 	flag.BoolVar(&o.routes, "routes", false, "configure the TUN address and default routes with ip(8) (needs NET_ADMIN)")
 	flag.BoolVar(&o.killSwitch, "kill-switch", true, "enable the OS kill switch when permitted by tenant policy (set -kill-switch=false in container environments without nftables)")
@@ -117,8 +120,9 @@ func hostname() string {
 // sockets are marked with clientnet.MeshMark on Linux so they leave via the physical
 // interface (ADR-0034), and events are printed as JSON lines on stdout.
 type stubPlatform struct {
-	verbose bool
-	onState func(state string)
+	verbose    bool
+	onState    func(state string)
+	onSnapshot func()
 }
 
 func (stubPlatform) ConnectionOwnerUID(int, string, int, string, int) int { return -1 }
@@ -127,6 +131,9 @@ func (stubPlatform) Protect(fd int) bool {
 	return clientnet.MarkSocket(fd, clientnet.MeshMark) == nil
 }
 func (p stubPlatform) OnEvent(kind, payload string) {
+	if kind == "snapshot" && p.onSnapshot != nil {
+		p.onSnapshot()
+	}
 	if kind == "state" && p.onState != nil {
 		var s struct {
 			State string `json:"state"`
@@ -233,16 +240,28 @@ func run(o options, log *slog.Logger) error {
 		}
 	}
 	var tunnelUp atomic.Bool
+	snapshots := make(chan struct{}, 1) // coalesced "snapshot" events (ADR-0054)
 	eng, err := mobile.NewEngine(o.state, stubPlatform{
 		verbose: o.verbose,
 		onState: func(st string) {
 			tunnelUp.Store(st == mobile.StateConnected)
+		},
+		onSnapshot: func() {
+			select {
+			case snapshots <- struct{}{}:
+			default:
+			}
 		},
 	})
 	if err != nil {
 		return err
 	}
 	eng.SetLogHandler(log.Handler())
+	if o.transport != "" {
+		if err := eng.SetTransport(o.transport); err != nil {
+			return err
+		}
+	}
 	if o.site != "" {
 		site := strings.TrimSpace(o.site)
 		eng.SetEnrollRequestHook(func(r *api.EnrollRequest) { r.Site = site })
@@ -325,19 +344,21 @@ func run(o options, log *slog.Logger) error {
 		MeshMark:   meshMark,
 	}
 	if o.gateway == "" {
-		// ADR-0054, from the cached snapshot: this headless client applies it at start only
-		// (the desktop daemon also follows later snapshots). Gateways route their own subnets.
+		// ADR-0054. Gateways route their own subnets and keep everything else in the tunnel.
 		netCfg.LocalNetworks = eng.LocalNetworks()
 	}
 
+	var undo func()
+	defer func() {
+		if undo != nil {
+			undo()
+		}
+	}()
 	if o.routes {
-		undo, err := clientnet.Configure(context.Background(), dev, netCfg, log)
+		undo, err = clientnet.Configure(context.Background(), dev, netCfg, log)
 		if err != nil {
 			dev.Close()
 			return err
-		}
-		if undo != nil {
-			defer undo()
 		}
 	} else {
 		clientnet.PrintRouteInstructions(netCfg)
@@ -406,6 +427,28 @@ func run(o options, log *slog.Logger) error {
 			return nil
 		case <-tick:
 			fmt.Println(eng.Status())
+		case <-snapshots:
+			if !o.routes || o.gateway != "" {
+				continue
+			}
+			next := netCfg
+			next.LocalNetworks = eng.LocalNetworks()
+			next.KillSwitch = shouldEnableKillSwitch(o, eng.KillSwitch())
+			if next.KillSwitch == netCfg.KillSwitch && slices.Equal(next.LocalNetworks, netCfg.LocalNetworks) {
+				continue
+			}
+			// Same as the desktop daemon: remove the old routes and kill switch, install the new.
+			if undo != nil {
+				undo()
+				undo = nil
+			}
+			undo, err = clientnet.Configure(ctx, dev, next, log)
+			if err != nil {
+				eng.Stop()
+				return fmt.Errorf("re-apply network settings: %w", err)
+			}
+			netCfg = next
+			log.Info("network settings re-applied", "localNetworks", len(next.LocalNetworks), "killSwitch", next.KillSwitch)
 		}
 	}
 }

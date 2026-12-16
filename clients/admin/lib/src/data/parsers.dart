@@ -60,6 +60,102 @@ String? cidrError(String s) {
   return null;
 }
 
+/// Parsed IPv4 or IPv6 CIDR prefix.
+class CidrPrefix {
+  const CidrPrefix(this.bytes, this.bits, {required this.isV6});
+
+  final List<int> bytes;
+  final int bits;
+  final bool isV6;
+
+  /// True for IPv4-mapped IPv6 prefixes (::ffff:0:0/96).
+  bool get is4In6 {
+    if (!isV6) return false;
+    for (var i = 0; i < 10; i++) {
+      if (bytes[i] != 0) return false;
+    }
+    return bytes[10] == 0xff && bytes[11] == 0xff;
+  }
+
+  /// Returns this prefix with all host bits zeroed.
+  CidrPrefix masked() {
+    final out = List<int>.filled(bytes.length, 0);
+    final full = bits ~/ 8;
+    for (var i = 0; i < full; i++) {
+      out[i] = bytes[i];
+    }
+    final rem = bits % 8;
+    if (rem > 0 && full < bytes.length) {
+      final mask = (0xff << (8 - rem)) & 0xff;
+      out[full] = bytes[full] & mask;
+    }
+    return CidrPrefix(out, bits, isV6: isV6);
+  }
+
+  /// Canonical CIDR notation (RFC 5952 for IPv6).
+  String get canonical => '${isV6 ? _formatIPv6(bytes) : bytes.join('.')}/$bits';
+
+  /// Whether [other] lies completely inside this prefix.
+  bool contains(CidrPrefix other) {
+    if (isV6 != other.isV6 || bits > other.bits) return false;
+    final full = bits ~/ 8;
+    for (var i = 0; i < full; i++) {
+      if (bytes[i] != other.bytes[i]) return false;
+    }
+    final rem = bits % 8;
+    if (rem > 0 && full < bytes.length) {
+      final mask = (0xff << (8 - rem)) & 0xff;
+      if ((bytes[full] & mask) != (other.bytes[full] & mask)) return false;
+    }
+    return true;
+  }
+}
+
+/// Parses a CIDR prefix ("10.0.0.0/8", "fe80::/10"); returns null on invalid input.
+CidrPrefix? parseCidr(String s) {
+  final slash = s.indexOf('/');
+  if (slash <= 0 || s.indexOf('/', slash + 1) >= 0) return null;
+  final addr = s.substring(0, slash);
+  if (addr.contains('%')) return null;
+  final bitsStr = s.substring(slash + 1);
+  if (!RegExp(r'^\d+$').hasMatch(bitsStr)) return null;
+  final isV6 = addr.contains(':');
+  final List<int> bytes;
+  try {
+    bytes = isV6 ? Uri.parseIPv6Address(addr) : Uri.parseIPv4Address(addr);
+  } on FormatException {
+    return null;
+  }
+  final bits = int.tryParse(bitsStr);
+  if (bits == null || bits < 0 || bits > (isV6 ? 128 : 32)) return null;
+  return CidrPrefix(bytes, bits, isV6: isV6);
+}
+
+String _formatIPv6(List<int> b) {
+  final g = [for (var i = 0; i < 8; i++) (b[2 * i] << 8) | b[2 * i + 1]];
+  var bestStart = -1;
+  var bestLen = 0;
+  var curStart = -1;
+  var curLen = 0;
+  for (var i = 0; i < 8; i++) {
+    if (g[i] == 0) {
+      if (curStart < 0) curStart = i;
+      curLen++;
+      if (curLen > bestLen) {
+        bestStart = curStart;
+        bestLen = curLen;
+      }
+    } else {
+      curStart = -1;
+      curLen = 0;
+    }
+  }
+  if (bestLen < 2) return [for (final x in g) x.toRadixString(16)].join(':');
+  final left = [for (var i = 0; i < bestStart; i++) g[i].toRadixString(16)].join(':');
+  final right = [for (var i = bestStart + bestLen; i < 8; i++) g[i].toRadixString(16)].join(':');
+  return '$left::$right';
+}
+
 /// Maximum valid 32-bit autonomous system number (ADR-0044).
 const maxAsn = 4294967295;
 

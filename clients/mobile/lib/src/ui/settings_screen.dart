@@ -19,12 +19,32 @@ class SettingsScreen extends ConsumerStatefulWidget {
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   bool _connectOnBoot = true;
   bool _startAtLogin = false;
+  bool _transportTcp = false;
 
   @override
   void initState() {
     super.initState();
     if (isDesktop) {
       _loadAutostart();
+    }
+    _loadTransport();
+  }
+
+  Future<void> _loadTransport() async {
+    try {
+      final mode = await ref.read(engineProvider).transportMode();
+      if (mounted) setState(() => _transportTcp = mode == 'tcp');
+    } catch (_) {
+      // Daemon not reachable yet: keep the default (auto).
+    }
+  }
+
+  Future<void> _setTransportTcp(bool value) async {
+    try {
+      await ref.read(engineProvider).setTransportMode(value ? 'tcp' : 'auto');
+      if (mounted) setState(() => _transportTcp = value);
+    } catch (e) {
+      if (mounted) _snack(context.l10n.msgError('$e'));
     }
   }
 
@@ -131,6 +151,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             value: _startAtLogin,
             onChanged: _setStartAtLogin,
           ),
+        SwitchListTile(
+          key: const Key('settings_transport_tcp'),
+          title: Text(l.settingsTransportTcp),
+          subtitle: Text(l.settingsTransportTcpDesc),
+          value: _transportTcp,
+          onChanged: _setTransportTcp,
+        ),
         if (!isDesktop) ...[
           SectionHeader(l.settingsAlwaysOn),
           Padding(

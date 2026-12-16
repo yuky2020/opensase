@@ -22,6 +22,19 @@ abstract final class TrayMenuKeys {
   static const quit = 'quit';
 }
 
+/// One entry of the tray context menu: an item with a key, or a separator.
+class TrayMenuEntry {
+  const TrayMenuEntry.item(String this.key, this.label, {this.enabled = true});
+  const TrayMenuEntry.separator() : key = null, label = '', enabled = false;
+
+  /// The item's key ([TrayMenuKeys]); null for a separator.
+  final String? key;
+  final String label;
+  final bool enabled;
+
+  bool get isSeparator => key == null;
+}
+
 /// Tray tooltip and context menu derived from [CoreState] and [AppLocalizations].
 class TrayViewModel {
   const TrayViewModel({
@@ -32,9 +45,17 @@ class TrayViewModel {
   });
 
   final String tooltip;
-  final Menu menu;
+  final List<TrayMenuEntry> menu;
   final bool connectEnabled;
   final bool disconnectEnabled;
+
+  /// The menu item with [key], or null.
+  TrayMenuEntry? item(String key) {
+    for (final e in menu) {
+      if (e.key == key) return e;
+    }
+    return null;
+  }
 }
 
 /// Maps [state] and [l10n] to the tray tooltip and context menu without side effects.
@@ -57,24 +78,124 @@ TrayViewModel buildTrayViewModel(CoreState state, AppLocalizations l10n) {
   final connectEnabled = canToggle && !state.vpn.isOn;
   final disconnectEnabled = canToggle && state.vpn.isOn;
 
-  final menu = Menu(
-    items: [
-      MenuItem(key: TrayMenuKeys.open, label: l10n.trayOpen),
-      MenuItem.separator(),
-      MenuItem(key: TrayMenuKeys.connect, label: l10n.trayConnect, disabled: !connectEnabled),
-      MenuItem(key: TrayMenuKeys.disconnect, label: l10n.trayDisconnect, disabled: !disconnectEnabled),
-      MenuItem.separator(),
-      MenuItem(key: TrayMenuKeys.quit, label: l10n.trayQuit),
-    ],
-  );
-
   return TrayViewModel(
     tooltip: l10n.trayTooltip(statusLabel),
-    menu: menu,
+    menu: [
+      TrayMenuEntry.item(TrayMenuKeys.open, l10n.trayOpen),
+      const TrayMenuEntry.separator(),
+      TrayMenuEntry.item(TrayMenuKeys.connect, l10n.trayConnect, enabled: connectEnabled),
+      TrayMenuEntry.item(TrayMenuKeys.disconnect, l10n.trayDisconnect, enabled: disconnectEnabled),
+      const TrayMenuEntry.separator(),
+      TrayMenuEntry.item(TrayMenuKeys.quit, l10n.trayQuit),
+    ],
     connectEnabled: connectEnabled,
     disconnectEnabled: disconnectEnabled,
   );
 }
+
+/// The system tray as the app uses it: one icon with a tooltip and a context menu.
+abstract interface class TrayBackend {
+  /// Shows the icon from the asset [asset]; returns false when the tray is not available.
+  bool show(String asset);
+
+  void setTooltip(String text);
+
+  /// Replaces the context menu; [onSelected] gets the key of the item clicked.
+  void setMenu(List<TrayMenuEntry> entries, void Function(String key) onSelected);
+
+  /// Calls [onClick] when the icon itself is clicked (not on Linux, where the panel opens
+  /// the menu).
+  void onIconClick(void Function() onClick);
+
+  /// Removes the icon.
+  void dispose();
+}
+
+/// [TrayBackend] on tray_manager's native API. Every call fails quietly when the native
+/// library is not available (tests, unsupported desktops).
+class NativeTrayBackend implements TrayBackend {
+  TrayIcon? _icon;
+  // The native menu and items are kept so they stay alive while shown.
+  // ignore: unused_field
+  Menu? _menu;
+  final _items = <MenuItem>[];
+  void Function()? _onClick;
+
+  T? _guard<T>(T Function() action) {
+    try {
+      return action();
+    } on Object {
+      // Loading the native library or creating the tray icon failed: no tray.
+      return null;
+    }
+  }
+
+  @override
+  bool show(String asset) {
+    return _guard(() {
+          final icon = _icon ?? TrayIcon.create();
+          if (icon == null) return false;
+          _icon = icon;
+          final image = ImageAsset.fromAsset(asset);
+          if (image == null) return false;
+          icon.icon = image;
+          icon.addListener((event) {
+            if (event is TrayIconClickedEvent) _onClick?.call();
+          });
+          return icon.setVisible(true);
+        }) ??
+        false;
+  }
+
+  @override
+  void setTooltip(String text) => _guard(() => _icon?.setTooltip(text));
+
+  @override
+  void setMenu(List<TrayMenuEntry> entries, void Function(String key) onSelected) {
+    _guard(() {
+      final icon = _icon;
+      if (icon == null) return;
+      final menu = Menu.create();
+      if (menu == null) return;
+      final items = <MenuItem>[];
+      for (final e in entries) {
+        if (e.isSeparator) {
+          menu.addSeparator();
+          continue;
+        }
+        final item = MenuItem.createWithLabelAndType(e.label, MenuItemType.normal);
+        if (item == null) continue;
+        item.isEnabled = e.enabled;
+        final key = e.key!;
+        item.addListener((event) {
+          if (event is MenuItemClickedEvent) onSelected(key);
+        });
+        menu.addItem(item);
+        items.add(item);
+      }
+      icon.setContextMenu(menu);
+      icon.setContextMenuTrigger(ContextMenuTrigger.rightClicked);
+      _menu = menu;
+      _items
+        ..clear()
+        ..addAll(items);
+    });
+  }
+
+  @override
+  void onIconClick(void Function() onClick) => _onClick = onClick;
+
+  @override
+  void dispose() {
+    _guard(() => _icon?.dispose());
+    _icon = null;
+    _menu = null;
+    _items.clear();
+  }
+}
+
+/// The tray backend the desktop app uses; tests override it.
+final trayBackendProvider = Provider<TrayBackend>((ref) => NativeTrayBackend());
 
 /// Method channel handled by the desktop runners for window show and quit requests.
 const desktopWindowChannel = MethodChannel('eu.opensase/window');
@@ -109,20 +230,16 @@ class DesktopTrayHost extends ConsumerStatefulWidget {
   ConsumerState<DesktopTrayHost> createState() => _DesktopTrayHostState();
 }
 
-class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayListener {
+class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> {
   bool _active = false;
-  bool _disposed = false;
-  bool _iconInitialized = false;
-  Future<void> _pending = Future<void>.value();
+  bool _shown = false;
+  TrayBackend? _tray;
   ({String tooltip, bool connectEnabled, bool disconnectEnabled, String locale})? _lastApplied;
 
   @override
   void initState() {
     super.initState();
     _active = isDesktop;
-    if (_active) {
-      trayManager.addListener(this);
-    }
   }
 
   @override
@@ -135,11 +252,8 @@ class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayList
 
   @override
   void dispose() {
-    _disposed = true;
-    if (_active) {
-      trayManager.removeListener(this);
-      unawaited(_safeCall(trayManager.destroy));
-    }
+    _tray?.dispose();
+    _tray = null;
     super.dispose();
   }
 
@@ -150,7 +264,7 @@ class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayList
   }
 
   void _sync(CoreState coreState, AppLocalizations l10n) {
-    if (!_active || _disposed) return;
+    if (!_active) return;
     final vm = buildTrayViewModel(coreState, l10n);
     final sig = (
       tooltip: vm.tooltip,
@@ -161,28 +275,15 @@ class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayList
     if (_lastApplied == sig) return;
     _lastApplied = sig;
 
-    _pending = _pending.then((_) async {
-      if (_disposed) return;
-      if (!_iconInitialized) {
-        final ok = await _safeCall(() => trayManager.setIcon(trayIconAsset));
-        if (!ok || _disposed) return;
-        _iconInitialized = true;
-      }
-      await _safeCall(() => trayManager.setToolTip(vm.tooltip));
-      if (_disposed) return;
-      await _safeCall(() => trayManager.setContextMenu(vm.menu));
-    });
-  }
-
-  Future<bool> _safeCall(Future<void> Function() action) async {
-    try {
-      await action();
-      return true;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException {
-      return false;
+    final TrayBackend tray = _tray ?? ref.read(trayBackendProvider);
+    _tray = tray;
+    if (!_shown) {
+      if (!tray.show(trayIconAsset)) return;
+      _shown = true;
+      tray.onIconClick(() => widget.onShowWindow());
     }
+    tray.setTooltip(vm.tooltip);
+    tray.setMenu(vm.menu, _onSelected);
   }
 
   Future<void> _connect() async {
@@ -203,23 +304,13 @@ class _DesktopTrayHostState extends ConsumerState<DesktopTrayHost> with TrayList
       await widget.onQuit!();
       return;
     }
-    await _safeCall(trayManager.destroy);
+    _tray?.dispose();
+    _tray = null;
     await quitDesktopWindow();
   }
 
-  @override
-  void onTrayIconMouseDown() {
-    widget.onShowWindow();
-  }
-
-  @override
-  void onTrayIconRightMouseDown() {
-    unawaited(_safeCall(() => trayManager.popUpContextMenu()));
-  }
-
-  @override
-  void onTrayMenuItemClick(MenuItem menuItem) {
-    switch (menuItem.key) {
+  void _onSelected(String key) {
+    switch (key) {
       case TrayMenuKeys.open:
         widget.onShowWindow();
       case TrayMenuKeys.connect:

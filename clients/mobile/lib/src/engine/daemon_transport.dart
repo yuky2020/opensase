@@ -95,6 +95,29 @@ class _SseIsolateArgs {
   final SendPort sendPort;
 }
 
+/// Opens the daemon's named pipe for reading and writing. It returns the handle, or null and
+/// the Win32 error code when the pipe cannot be opened.
+(HANDLE?, int) _openPipe(String pipePath) {
+  final pPipe = pipePath.toNativeUtf16();
+  try {
+    final r = CreateFile(
+      PCWSTR(pPipe),
+      GENERIC_READ | GENERIC_WRITE,
+      const FILE_SHARE_MODE(0),
+      null,
+      OPEN_EXISTING,
+      const FILE_FLAGS_AND_ATTRIBUTES(0),
+      null,
+    );
+    if (r.value.address == INVALID_HANDLE_VALUE.address) {
+      return (null, r.error);
+    }
+    return (r.value, 0);
+  } finally {
+    calloc.free(pPipe);
+  }
+}
+
 /// Windows daemon transport over a named pipe using Win32 API in separate Isolates.
 class NamedPipeTransport implements DaemonTransport {
   NamedPipeTransport([this.pipePath = r'\\.\pipe\opensase']);
@@ -119,25 +142,20 @@ class NamedPipeTransport implements DaemonTransport {
     buffer.write('\r\n');
     final reqBytes = [...utf8.encode(buffer.toString()), ...bodyBytes];
 
-    final pPipe = pipePath.toNativeUtf16();
-    final handle = CreateFile(pPipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, NULL);
-    calloc.free(pPipe);
-
-    if (handle == INVALID_HANDLE_VALUE) {
-      final err = GetLastError();
-      throw SocketException('Failed to open named pipe $pipePath (error $err)');
+    final (handle, openErr) = _openPipe(pipePath);
+    if (handle == null) {
+      throw SocketException('Failed to open named pipe $pipePath (error $openErr)');
     }
 
     try {
       if (reqBytes.isNotEmpty) {
         final pBytes = calloc<Uint8>(reqBytes.length);
         pBytes.asTypedList(reqBytes.length).setAll(0, reqBytes);
-        final pWritten = calloc<DWORD>();
+        final pWritten = calloc<Uint32>();
         try {
-          final ok = WriteFile(handle, pBytes.cast(), reqBytes.length, pWritten, nullptr);
-          if (ok == 0) {
-            final err = GetLastError();
-            throw SocketException('Failed to write to named pipe (error $err)');
+          final r = WriteFile(handle, pBytes, reqBytes.length, pWritten, null);
+          if (!r.value) {
+            throw SocketException('Failed to write to named pipe (error ${r.error})');
           }
         } finally {
           calloc.free(pBytes);
@@ -148,12 +166,12 @@ class NamedPipeTransport implements DaemonTransport {
       final respBytes = <int>[];
       const readChunkSize = 4096;
       final pReadBuf = calloc<Uint8>(readChunkSize);
-      final pBytesRead = calloc<DWORD>();
+      final pBytesRead = calloc<Uint32>();
       try {
         while (true) {
-          final ok = ReadFile(handle, pReadBuf.cast(), readChunkSize, pBytesRead, nullptr);
+          final ok = ReadFile(handle, pReadBuf, readChunkSize, pBytesRead, null).value;
           final n = pBytesRead.value;
-          if (ok == 0 || n == 0) {
+          if (!ok || n == 0) {
             break;
           }
           respBytes.addAll(pReadBuf.asTypedList(n));
@@ -206,13 +224,9 @@ class NamedPipeTransport implements DaemonTransport {
     final pipePath = args.pipePath;
     final path = args.path;
 
-    final pPipe = pipePath.toNativeUtf16();
-    final handle = CreateFile(pPipe, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, NULL);
-    calloc.free(pPipe);
-
-    if (handle == INVALID_HANDLE_VALUE) {
-      final err = GetLastError();
-      sendPort.send([SocketException('Failed to open named pipe for SSE (error $err)'), null]);
+    final (handle, openErr) = _openPipe(pipePath);
+    if (handle == null) {
+      sendPort.send([SocketException('Failed to open named pipe for SSE (error $openErr)'), null]);
       sendPort.send(null);
       return;
     }
@@ -222,12 +236,11 @@ class NamedPipeTransport implements DaemonTransport {
       final reqBytes = utf8.encode(reqStr);
       final pBytes = calloc<Uint8>(reqBytes.length);
       pBytes.asTypedList(reqBytes.length).setAll(0, reqBytes);
-      final pWritten = calloc<DWORD>();
+      final pWritten = calloc<Uint32>();
       try {
-        final ok = WriteFile(handle, pBytes.cast(), reqBytes.length, pWritten, nullptr);
-        if (ok == 0) {
-          final err = GetLastError();
-          sendPort.send([SocketException('Failed to write SSE request (error $err)'), null]);
+        final r = WriteFile(handle, pBytes, reqBytes.length, pWritten, null);
+        if (!r.value) {
+          sendPort.send([SocketException('Failed to write SSE request (error ${r.error})'), null]);
           sendPort.send(null);
           return;
         }
@@ -238,7 +251,7 @@ class NamedPipeTransport implements DaemonTransport {
 
       const readChunkSize = 4096;
       final pReadBuf = calloc<Uint8>(readChunkSize);
-      final pBytesRead = calloc<DWORD>();
+      final pBytesRead = calloc<Uint32>();
 
       var headersParsed = false;
       var rawAccumulator = '';
@@ -247,9 +260,9 @@ class NamedPipeTransport implements DaemonTransport {
 
       try {
         while (true) {
-          final ok = ReadFile(handle, pReadBuf.cast(), readChunkSize, pBytesRead, nullptr);
+          final ok = ReadFile(handle, pReadBuf, readChunkSize, pBytesRead, null).value;
           final n = pBytesRead.value;
-          if (ok == 0 || n == 0) {
+          if (!ok || n == 0) {
             break;
           }
           final chunkText = utf8.decode(pReadBuf.asTypedList(n), allowMalformed: true);

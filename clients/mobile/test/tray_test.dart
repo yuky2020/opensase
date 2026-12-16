@@ -29,19 +29,19 @@ void main() {
       expect(vm.connectEnabled, isTrue);
       expect(vm.disconnectEnabled, isFalse);
 
-      final open = vm.menu.getMenuItem(TrayMenuKeys.open);
-      final connect = vm.menu.getMenuItem(TrayMenuKeys.connect);
-      final disconnect = vm.menu.getMenuItem(TrayMenuKeys.disconnect);
-      final quit = vm.menu.getMenuItem(TrayMenuKeys.quit);
+      final open = vm.item(TrayMenuKeys.open);
+      final connect = vm.item(TrayMenuKeys.connect);
+      final disconnect = vm.item(TrayMenuKeys.disconnect);
+      final quit = vm.item(TrayMenuKeys.quit);
 
       expect(open?.label, 'Open OpenSASE');
-      expect(open?.disabled, isFalse);
+      expect(open?.enabled, isTrue);
       expect(connect?.label, 'Connect');
-      expect(connect?.disabled, isFalse);
+      expect(connect?.enabled, isTrue);
       expect(disconnect?.label, 'Disconnect');
-      expect(disconnect?.disabled, isTrue);
+      expect(disconnect?.enabled, isFalse);
       expect(quit?.label, 'Quit');
-      expect(quit?.disabled, isFalse);
+      expect(quit?.enabled, isTrue);
     });
 
     test('connected disables Connect and enables Disconnect', () {
@@ -55,8 +55,8 @@ void main() {
       expect(vm.tooltip, 'OpenSASE: Connected');
       expect(vm.connectEnabled, isFalse);
       expect(vm.disconnectEnabled, isTrue);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.connect)?.disabled, isTrue);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.disconnect)?.disabled, isFalse);
+      expect(vm.item(TrayMenuKeys.connect)?.enabled, isFalse);
+      expect(vm.item(TrayMenuKeys.disconnect)?.enabled, isTrue);
     });
 
     test('connecting disables Connect and enables Disconnect', () {
@@ -115,10 +115,10 @@ void main() {
       expect(vm.tooltip, 'OpenSASE: Service not running');
       expect(vm.connectEnabled, isFalse);
       expect(vm.disconnectEnabled, isFalse);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.open)?.disabled, isFalse);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.connect)?.disabled, isTrue);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.disconnect)?.disabled, isTrue);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.quit)?.disabled, isFalse);
+      expect(vm.item(TrayMenuKeys.open)?.enabled, isTrue);
+      expect(vm.item(TrayMenuKeys.connect)?.enabled, isFalse);
+      expect(vm.item(TrayMenuKeys.disconnect)?.enabled, isFalse);
+      expect(vm.item(TrayMenuKeys.quit)?.enabled, isTrue);
     });
 
     test('not enrolled disables both Connect and Disconnect', () {
@@ -128,8 +128,8 @@ void main() {
       expect(vm.tooltip, 'OpenSASE: Not enrolled');
       expect(vm.connectEnabled, isFalse);
       expect(vm.disconnectEnabled, isFalse);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.connect)?.disabled, isTrue);
-      expect(vm.menu.getMenuItem(TrayMenuKeys.disconnect)?.disabled, isTrue);
+      expect(vm.item(TrayMenuKeys.connect)?.enabled, isFalse);
+      expect(vm.item(TrayMenuKeys.disconnect)?.enabled, isFalse);
     });
 
     test('unknown enrollment disables Connect and Disconnect while loading', () {
@@ -154,10 +154,10 @@ void main() {
       final vm = buildTrayViewModel(connected, l10n);
 
       expect(vm.tooltip, 'OpenSASE: Connesso');
-      expect(vm.menu.getMenuItem(TrayMenuKeys.open)?.label, 'Apri OpenSASE');
-      expect(vm.menu.getMenuItem(TrayMenuKeys.connect)?.label, 'Connetti');
-      expect(vm.menu.getMenuItem(TrayMenuKeys.disconnect)?.label, 'Disconnetti');
-      expect(vm.menu.getMenuItem(TrayMenuKeys.quit)?.label, 'Esci');
+      expect(vm.item(TrayMenuKeys.open)?.label, 'Apri OpenSASE');
+      expect(vm.item(TrayMenuKeys.connect)?.label, 'Connetti');
+      expect(vm.item(TrayMenuKeys.disconnect)?.label, 'Disconnetti');
+      expect(vm.item(TrayMenuKeys.quit)?.label, 'Esci');
 
       expect(buildTrayViewModel(const CoreState(enrolled: true), l10n).tooltip, 'OpenSASE: Disconnesso');
       expect(
@@ -177,143 +177,91 @@ void main() {
   });
 
   group('DesktopTrayHost', () {
-    const channel = MethodChannel('tray_manager');
     const windowChannel = MethodChannel('eu.opensase/window');
+
+    Widget host(FakeTrayBackend tray, FakeEngine engine) => ProviderScope(
+      overrides: [
+        engineProvider.overrideWithValue(engine),
+        userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
+        pollIntervalProvider.overrideWithValue(null),
+        trayBackendProvider.overrideWithValue(tray),
+      ],
+      child: const MaterialApp(
+        localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: DesktopTrayHost(child: SizedBox.shrink()),
+      ),
+    );
 
     testWidgets('is a no-op on non-desktop platforms', (t) async {
       isDesktopOverride = false;
-      final calls = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return true;
-      });
-      addTearDown(() {
-        isDesktopOverride = null;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-      });
-
-      final engine = FakeEngine(liveTraffic: false, enrolled: true);
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            engineProvider.overrideWithValue(engine),
-            userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
-            pollIntervalProvider.overrideWithValue(null),
-          ],
-          child: const MaterialApp(
-            localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: DesktopTrayHost(child: SizedBox.shrink()),
-          ),
-        ),
-      );
+      addTearDown(() => isDesktopOverride = null);
+      final tray = FakeTrayBackend();
+      await t.pumpWidget(host(tray, FakeEngine(liveTraffic: false, enrolled: true)));
       await t.pumpAndSettle();
 
-      expect(calls, isEmpty);
+      expect(tray.calls, isEmpty);
     });
 
     testWidgets('sets icon, tooltip, and context menu on desktop and reacts to state changes', (t) async {
       isDesktopOverride = true;
-      final calls = <MethodCall>[];
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
-        calls.add(call);
-        return true;
-      });
-      addTearDown(() {
-        isDesktopOverride = null;
-        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
-      });
-
-      final engine = FakeEngine(liveTraffic: false, enrolled: true);
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            engineProvider.overrideWithValue(engine),
-            userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
-            pollIntervalProvider.overrideWithValue(null),
-          ],
-          child: const MaterialApp(
-            localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: DesktopTrayHost(child: SizedBox.shrink()),
-          ),
-        ),
-      );
+      addTearDown(() => isDesktopOverride = null);
+      final tray = FakeTrayBackend();
+      await t.pumpWidget(host(tray, FakeEngine(liveTraffic: false, enrolled: true)));
       await t.pumpAndSettle();
 
-      final iconCalls = calls.where((c) => c.method == 'setIcon').toList();
-      expect(iconCalls, hasLength(1));
-      expect((iconCalls.single.arguments as Map)['iconPath'] as String, endsWith(trayIconAsset));
-
-      final tooltips = calls.where((c) => c.method == 'setToolTip').map((c) => (c.arguments as Map)['toolTip']);
-      expect(tooltips.last, 'OpenSASE: Disconnected');
+      expect(tray.calls.where((c) => c == 'show:$trayIconAsset'), hasLength(1));
+      expect(tray.tooltips.last, 'OpenSASE: Disconnected');
+      expect(tray.menu.firstWhere((e) => e.key == TrayMenuKeys.connect).enabled, isTrue);
 
       final container = ProviderScope.containerOf(t.element(find.byType(DesktopTrayHost)));
       await container.read(coreProvider.notifier).connect();
       await t.pumpAndSettle();
 
-      final tooltipsAfterConnect = calls
-          .where((c) => c.method == 'setToolTip')
-          .map((c) => (c.arguments as Map)['toolTip']);
-      expect(tooltipsAfterConnect.last, 'OpenSASE: Connected');
-      expect(calls.where((c) => c.method == 'setIcon'), hasLength(1));
+      expect(tray.tooltips.last, 'OpenSASE: Connected');
+      expect(tray.menu.firstWhere((e) => e.key == TrayMenuKeys.connect).enabled, isFalse);
+      expect(tray.calls.where((c) => c.startsWith('show:')), hasLength(1));
+    });
+
+    testWidgets('does nothing more when the tray is not available', (t) async {
+      isDesktopOverride = true;
+      addTearDown(() => isDesktopOverride = null);
+      final tray = FakeTrayBackend(available: false);
+      await t.pumpWidget(host(tray, FakeEngine(liveTraffic: false, enrolled: true)));
+      await t.pumpAndSettle();
+
+      expect(tray.tooltips, isEmpty);
+      expect(tray.menu, isEmpty);
     });
 
     testWidgets('Open sends show and Quit sends quit on the window channel', (t) async {
       isDesktopOverride = true;
-      final trayCalls = <MethodCall>[];
       final windowCalls = <MethodCall>[];
       final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        trayCalls.add(call);
-        return true;
-      });
       messenger.setMockMethodCallHandler(windowChannel, (call) async {
         windowCalls.add(call);
         return null;
       });
       addTearDown(() {
         isDesktopOverride = null;
-        messenger.setMockMethodCallHandler(channel, null);
         messenger.setMockMethodCallHandler(windowChannel, null);
       });
-
-      final engine = FakeEngine(liveTraffic: false, enrolled: true);
-      await t.pumpWidget(
-        ProviderScope(
-          overrides: [
-            engineProvider.overrideWithValue(engine),
-            userLayerStoreProvider.overrideWithValue(InMemoryUserLayerStore()),
-            pollIntervalProvider.overrideWithValue(null),
-          ],
-          child: const MaterialApp(
-            localizationsDelegates: [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
-            supportedLocales: AppLocalizations.supportedLocales,
-            home: DesktopTrayHost(child: SizedBox.shrink()),
-          ),
-        ),
-      );
+      final tray = FakeTrayBackend();
+      await t.pumpWidget(host(tray, FakeEngine(liveTraffic: false, enrolled: true)));
       await t.pumpAndSettle();
 
-      final menuCall = trayCalls.lastWhere((c) => c.method == 'setContextMenu');
-      final items = ((menuCall.arguments as Map)['menu'] as Map)['items'] as List;
-      int idFor(String key) => items.cast<Map>().firstWhere((m) => m['key'] == key)['id'] as int;
-
-      void clickItem(int id) {
-        final data = const StandardMethodCodec().encodeMethodCall(MethodCall('onTrayMenuItemClick', {'id': id}));
-        messenger.handlePlatformMessage(channel.name, data, null);
-      }
-
-      clickItem(idFor(TrayMenuKeys.open));
+      tray.select(TrayMenuKeys.open);
       await t.pumpAndSettle();
-
       expect(windowCalls.map((c) => c.method), ['show']);
 
-      clickItem(idFor(TrayMenuKeys.quit));
+      tray.clickIcon();
       await t.pumpAndSettle();
+      expect(windowCalls.map((c) => c.method), ['show', 'show']);
 
-      expect(windowCalls.map((c) => c.method), ['show', 'quit']);
-      expect(trayCalls.where((c) => c.method == 'destroy'), hasLength(1));
+      tray.select(TrayMenuKeys.quit);
+      await t.pumpAndSettle();
+      expect(windowCalls.map((c) => c.method), ['show', 'show', 'quit']);
+      expect(tray.calls.where((c) => c == 'dispose'), hasLength(1));
     });
 
     testWidgets('show and quit fail quietly when window channel is missing', (t) async {
@@ -324,4 +272,44 @@ void main() {
       });
     });
   });
+}
+
+/// A [TrayBackend] that records what the host asks for.
+class FakeTrayBackend implements TrayBackend {
+  FakeTrayBackend({this.available = true});
+
+  final bool available;
+  final calls = <String>[];
+  final tooltips = <String>[];
+  List<TrayMenuEntry> menu = const [];
+  void Function(String key)? _onSelected;
+  void Function()? _onClick;
+
+  void select(String key) => _onSelected?.call(key);
+  void clickIcon() => _onClick?.call();
+
+  @override
+  bool show(String asset) {
+    calls.add('show:$asset');
+    return available;
+  }
+
+  @override
+  void setTooltip(String text) {
+    calls.add('tooltip');
+    tooltips.add(text);
+  }
+
+  @override
+  void setMenu(List<TrayMenuEntry> entries, void Function(String key) onSelected) {
+    calls.add('menu');
+    menu = entries;
+    _onSelected = onSelected;
+  }
+
+  @override
+  void onIconClick(void Function() onClick) => _onClick = onClick;
+
+  @override
+  void dispose() => calls.add('dispose');
 }

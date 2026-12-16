@@ -407,7 +407,7 @@ jobs:
   deb:
     name: Linux packages (DEB, RPM, Arch, Alpine)
     needs: gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04 # glibc 2.35: the tray library (cnativeapi) built on 24.04 needs glibc 2.38, RHEL 9 has 2.34
     steps:
       - name: Checkout code
         uses: actions/checkout@v7

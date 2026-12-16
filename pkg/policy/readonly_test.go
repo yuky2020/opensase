@@ -122,8 +122,7 @@ func TestReadOnlyValidation(t *testing.T) {
 		"ask rule":            {WebPolicy{Inspect: true, Rules: []WebRule{{ID: "r", Domains: []string{"a.example"}, Action: ActionAsk}}}, "web.rules[0].action"},
 		"bypass overlap":      {WebPolicy{Inspect: true, Bypass: []string{"*.Bank.example"}, Rules: []WebRule{roRule("r", []string{"*.bank.example."})}}, "web.rules[0].domains[0]"},
 		"bad category":        {WebPolicy{Inspect: true, CategoryRules: cr("Bad Cat")}, "web.categoryRules[0].category"},
-		"unknown reserved":    {WebPolicy{Inspect: true, CategoryRules: cr("unknown")}, "web.categoryRules[0].category"},
-		"newly reserved":      {WebPolicy{Inspect: true, CategoryRules: cr("newly-registered")}, "web.categoryRules[0].category"},
+		"unknown isolate":     {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "unknown", Action: ActionIsolate}}}, "web.categoryRules[0].action"},
 		"duplicate category":  {WebPolicy{Inspect: true, CategoryRules: cr("gambling", "gambling")}, "web.categoryRules[1].category"},
 		"category isolate":    {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "gambling", Action: ActionIsolate}}}, "web.categoryRules[0].action"},
 		"category block":      {WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "gambling", Action: ActionBlock}}}, "web.categoryRules[0].action"},
@@ -133,6 +132,16 @@ func TestReadOnlyValidation(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.field) {
 			t.Errorf("%s: err %v, want field %s", name, err, tc.field)
 		}
+	}
+	// The risk categories are ordinary categories: read-only and blocked.
+	risk := WebPolicy{Inspect: true, CategoryRules: cr("unknown", "newly-registered")}
+	if _, err := Compile(webSnapshot(risk)); err != nil {
+		t.Errorf("risk categories read-only: %v", err)
+	}
+	blocked := webSnapshot(WebPolicy{})
+	blocked.Categories = []string{"unknown", "newly-registered"}
+	if _, err := Compile(blocked); err != nil {
+		t.Errorf("risk categories blocked: %v", err)
 	}
 	// Fail-open alone selects nothing and needs no inspection.
 	if _, err := Compile(webSnapshot(WebPolicy{FailOpenUninspected: true})); err != nil {

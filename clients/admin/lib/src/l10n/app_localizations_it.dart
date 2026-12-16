@@ -886,6 +886,35 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
+  String get categoriesRiskTitle => 'Rischio';
+
+  @override
+  String get categoriesRiskHelp =>
+      'Siti che nessuna lista conosce ancora. I domini registrati da poco e i siti sconosciuti sono dove compaiono per primi phishing e malware nuovi. Bloccati sul DNS e sulla destinazione di ogni connessione.';
+
+  @override
+  String get categoriesNewlyRegistered => 'Domini registrati da poco';
+
+  @override
+  String get categoriesNewlyRegisteredHelp =>
+      'Domini registrati negli ultimi 30 giorni, da liste pubbliche giornaliere.';
+
+  @override
+  String get categoriesUnknown => 'Siti sconosciuti';
+
+  @override
+  String get categoriesUnknownHelp =>
+      'Domini che non sono in nessuna categoria né tra i siti più visitati, e connessioni web senza nome del sito. La lista di domini permessi del DNS, le app private e le zone interne non sono mai sconosciuti.';
+
+  @override
+  String categoriesKnownDomains(String n) {
+    return 'calcolato da $n domini conosciuti';
+  }
+
+  @override
+  String get categoriesRiskNotLoaded => 'Liste non ancora scaricate: per ora questa categoria non blocca nulla.';
+
+  @override
   String get safeSearch => 'Forza SafeSearch';
 
   @override

@@ -43,6 +43,52 @@ func (e *Edge) category(c *policy.Compiled, name string) (string, bool) {
 	return cs.db.Lookup(name, want)
 }
 
+// categoryFor is category for the Edge resolver and flows of device d: the unknown category
+// is skipped for names the tenant defines (private app names, conditional forwarder zones)
+// and for CNAME targets (viaCNAME), which are often CDN hosts no list knows. Other
+// categories, newly-registered included, still apply to them. d may be nil.
+func (e *Edge) categoryFor(c *policy.Compiled, d *device, name string, viaCNAME bool) (string, bool) {
+	want := c.Categories()
+	if len(want) == 0 {
+		return "", false
+	}
+	cs := e.cats.Load()
+	if cs == nil || c.DNSAllows(name) {
+		return "", false
+	}
+	if slices.Contains(want, categories.UnknownName) && (viaCNAME || tenantName(c, d, name)) {
+		want = slices.DeleteFunc(slices.Clone(want), func(n string) bool { return n == categories.UnknownName })
+		if len(want) == 0 {
+			return "", false
+		}
+	}
+	return cs.db.Lookup(name, want)
+}
+
+// tenantName reports whether name is one the tenant defines: a name in its internal zone, an
+// admin DNS record, a private app name or a name in a conditional forwarder zone.
+func tenantName(c *policy.Compiled, d *device, name string) bool {
+	name = strings.TrimSuffix(strings.ToLower(name), ".")
+	if z := c.Zone(); z != "" && (name == z || strings.HasSuffix(name, "."+z)) {
+		return true
+	}
+	if len(c.Records(name)) > 0 {
+		return true
+	}
+	if _, ok := c.Forwarder(name); ok {
+		return true
+	}
+	if d == nil {
+		return false
+	}
+	if v := d.ztna.Load(); v != nil {
+		if _, ok := v.app(name); ok {
+			return true
+		}
+	}
+	return false
+}
+
 // categoryURL reports the first category of the device's policy with a URL entry matching
 // the request (inspected path only, ADR-0022).
 func (e *Edge) categoryURL(c *policy.Compiled, host, path, query string) (string, bool) {
@@ -83,6 +129,11 @@ func (e *Edge) readOnlyCategory(c *policy.Compiled, name string) (string, bool) 
 	cs := e.cats.Load()
 	if cs == nil {
 		return "", false
+	}
+	// Read-only unknown keeps the exemptions of unknown: DNS allow domains (where the Control
+	// Plane puts its own, the Edge and the identity provider hosts) and the tenant's names.
+	if slices.Contains(want, categories.UnknownName) && (c.DNSAllows(name) || tenantName(c, nil, name)) {
+		want = slices.DeleteFunc(slices.Clone(want), func(n string) bool { return n == categories.UnknownName })
 	}
 	if cat, ok := cs.db.Lookup(name, want); ok {
 		return "readonly:cat:" + cat, true

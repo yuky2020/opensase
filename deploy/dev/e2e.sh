@@ -38,6 +38,11 @@
 #      container, the client switches to WireGuard over TLS on the session port within
 #      udpStaleAfter (135 s), reports "transport":"tcp", HTTPS still works, and the Edge logs
 #      the TCP tunnel. The return to UDP (probe every 5 min) is covered by unit tests.
+#  16. Risk categories (design 2026-12-15): once the Control Plane has the newly registered and
+#      popular-site lists, a new tenant starts with the default policy; under it a never-seen
+#      domain fails DNS (unknown), a popular site works, a newly registered domain fails DNS
+#      and is reset by SNI, HTTPS to a bare public address is reset, and the blocks are
+#      recorded. Then the example policy is restored.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.
@@ -820,6 +825,100 @@ else
     "safesearch: bypass not blocked"
   ctl policy set -tenant "$TENANT" -f /work/policy.example.json
   rm -f .e2e-policy-cat.json
+fi
+
+# 16. Risk categories and the default policy (design 2026-12-15). The Control Plane downloads
+# the newly registered domain lists (WhoisDS) and the popular-site list (CrUX) from the
+# internet with its default -nrd-url and -popular-url, like the UT1 list above.
+log "risk categories: waiting for the newly registered and popular-site lists"
+i=0
+until ctl categories -json 2>/dev/null | jq -e '[.categories[] | select((.name == "newly-registered" or .name == "unknown") and .domains > 0)] | length == 2' >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -ge 120 ] && break
+  sleep 5
+done
+if [ "$i" -ge 120 ]; then
+  ko "risk categories: lists not loaded on the Control Plane within 10 minutes"
+else
+  ok "risk categories: newly-registered and unknown loaded"
+  # A new tenant starts with the default policy.
+  deftenant="e2e-default-$(date +%s)"
+  ctl bootstrap -tenant "$deftenant" -user-id u1 -email u1@e2e.test >/dev/null 2>&1 || true
+  ctl policy get -tenant "$deftenant" >.e2e-policy-def.json 2>/dev/null || true
+  if jq -e '.defaultAction == "block" and (.allowUserRules | not) and .dns.redirectQueries and .web.blockECH
+      and (.categories == ["newly-registered", "unknown"])
+      and ([.rules[].id] == ["default-dns", "default-web-tcp", "default-web-quic", "default-email", "default-calls", "default-ntp"])' .e2e-policy-def.json >/dev/null 2>&1; then
+    ok "default policy: new tenant $deftenant starts with it"
+  else
+    ko "default policy: new tenant $deftenant has $(jq -c '{defaultAction, categories, rules: [.rules[]?.id]}' .e2e-policy-def.json 2>/dev/null)"
+  fi
+  # Run this device under the default policy.
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-def.json
+  rnd="e2e-$(date +%s)-$RANDOM-zq.com"
+  i=0
+  until cexec dig +time=3 +tries=1 @100.64.0.1 "$rnd" A 2>/dev/null | tr '\n' ' ' | grep -q 'status: NXDOMAIN.*AUTHORITY: 0,'; do
+    i=$((i + 1))
+    [ "$i" -ge 30 ] && break
+    sleep 2
+  done
+  if [ "$i" -lt 30 ]; then ok "unknown: never-seen $rnd -> NXDOMAIN at the Edge resolver"; else ko "unknown: never-seen domain not blocked by DNS"; fi
+  code=""
+  for _ in 1 2 3; do
+    code="$(cexec curl -s -m 15 -o /dev/null -w '%{http_code}' https://www.wikipedia.org/ 2>/dev/null || true)"
+    case "$code" in 2??|3??) break ;; esac
+    sleep 2
+  done
+  case "$code" in 2??|3??) ok "default policy: popular site www.wikipedia.org works (HTTP $code)" ;; *) ko "default policy: www.wikipedia.org HTTP $code" ;; esac
+  if cexec dig +time=3 +tries=1 @100.64.0.1 example.com A 2>/dev/null | grep -q 'status: NOERROR'; then ok "default policy: DNS to the Edge resolver works"; else ko "default policy: DNS to the Edge resolver fails"; fi
+  # A newly registered domain from the source the Control Plane uses: blocked on DNS and on the
+  # SNI of a connection to another address.
+  nrd=""
+  nrdzip="$(mktemp)"
+  day="$(date -u -d '2 days ago' +%F)"
+  if curl -sf -m 60 -o "$nrdzip" "https://www.whoisds.com//whois-database/newly-registered-domains/$(printf '%s.zip' "$day" | base64)/nrd"; then
+    nrd="$(python3 -I -c 'import sys, zipfile
+z = zipfile.ZipFile(sys.argv[1])
+for n in z.namelist():
+    for line in z.read(n).decode("utf-8", "replace").split():
+        line = line.strip().lower()
+        if line.count(".") == 1 and line.endswith(".com") and line.isascii():
+            print(line)
+            sys.exit(0)' "$nrdzip" 2>/dev/null || true)"
+  fi
+  rm -f "$nrdzip"
+  if [ -z "$nrd" ]; then
+    ko "newly-registered: could not fetch a domain from the $day list"
+  else
+    i=0
+    until cexec dig +time=3 +tries=1 @100.64.0.1 "$nrd" A 2>/dev/null | tr '\n' ' ' | grep -q 'status: NXDOMAIN.*AUTHORITY: 0,'; do
+      i=$((i + 1))
+      [ "$i" -ge 10 ] && break
+      sleep 2
+    done
+    if [ "$i" -lt 10 ]; then ok "newly-registered: $nrd -> NXDOMAIN at the Edge resolver"; else ko "newly-registered: $nrd not blocked by DNS"; fi
+    check_sni_block "$nrd" \
+      "newly-registered: TLS to $nrd over origin reset (SNI)" \
+      "newly-registered: SNI $nrd not blocked"
+  fi
+  # A web connection with no name to a public address the device never resolved: unknown.
+  wip="$(getent ahostsv4 www.debian.org 2>/dev/null | awk 'NR == 1 { print $1 }')"
+  if [ -n "$wip" ]; then
+    res="$(cexec curl -sk -m 10 -o /dev/null -w '%{http_code} %{time_total}' "https://$wip/" 2>/dev/null || true)"
+    if [ "${res%% *}" = 000 ]; then ok "unknown: HTTPS to bare address $wip reset"; else ko "unknown: HTTPS to bare address $wip: $res"; fi
+  else
+    ko "unknown: could not resolve www.debian.org on the host"
+  fi
+  for rule in cat:unknown cat:newly-registered; do
+    i=0
+    until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | grep -q "\"ruleId\": \"$rule\""; do
+      i=$((i + 1))
+      [ "$i" -ge 40 ] && break
+      sleep 3
+    done
+    if [ "$i" -lt 40 ]; then ok "risk categories: blocks recorded (rule $rule)"; else ko "risk categories: no $rule flow record"; fi
+  done
+  ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+  rm -f .e2e-policy-def.json
 fi
 
 # 14. Local networks outside the tunnel (ADR-0054). The client follows snapshot changes:

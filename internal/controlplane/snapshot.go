@@ -445,6 +445,12 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		return nil, err
 	}
 	hasExcluded := len(effectiveExcluded(tp)) > 0
+	var exempt []string // names that must never be "unknown" (design: exempt hosts)
+	if len(devs) > 0 && usesUnknown(tp) {
+		if exempt, err = s.unknownExemptHosts(ctx, tenantID); err != nil {
+			return nil, err
+		}
+	}
 	var sites []store.Site
 	if len(devs) > 0 && (hasMeshSites(tp.Mesh) || hasExcluded) {
 		sites, err = s.cfg.Store.ListSites(ctx, tenantID)
@@ -499,6 +505,15 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			rules[d.UserID] = ur
 		}
 		fw, dns := MergeLayers(tp, ur)
+		if len(exempt) > 0 {
+			allow := slices.Clone(dns.AllowDomains)
+			for _, h := range exempt {
+				if !slices.Contains(allow, h) {
+					allow = append(allow, h)
+				}
+			}
+			dns.AllowDomains = allow
+		}
 		fw.TunnelNetworks = tunnelNetworks
 
 		// Filter tenant rules by device posture condition:

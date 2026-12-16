@@ -236,7 +236,8 @@ func (s *Server) handlePosture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	changed := !hadPrev || !slices.Equal(prev.Failing, failing)
+	changed := !hadPrev || !slices.Equal(prev.Failing, failing) ||
+		isolateCapable(prev.Posture.ClientVersion) != isolateCapable(rep.ClientVersion)
 	if changed {
 		if _, err := s.compileDevices(r.Context(), p.device.TenantID, []store.Device{p.device}); err != nil {
 			s.internalErr(w, r, "recompile snapshot after posture change", err)

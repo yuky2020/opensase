@@ -90,7 +90,7 @@ func TestEdgeIsolationReports(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.EdgeIsolationSince(ctx, now.Add(-time.Minute))
-	if err != nil || got["edge-1"] != `[{"nodeId":"n1"}]` {
+	if err != nil || got["edge-1"].Report != `[{"nodeId":"n1"}]` || got["edge-1"].At.IsZero() {
 		t.Fatalf("got %v %v", got, err)
 	}
 	if got, _ := s.EdgeIsolationSince(ctx, now.Add(time.Minute)); len(got) != 0 {

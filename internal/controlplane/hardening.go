@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"crypto"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -119,6 +120,20 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.cfg.Store.SetEdgeIPS(r.Context(), p.id.EdgeID, filterEdgeIPS(b.IPS)); err != nil {
 		s.internalErr(w, r, "edge ips", err)
+		return
+	}
+	reps, err := s.filterIsolationReports(r.Context(), edge, b.Isolation)
+	if err != nil {
+		s.internalErr(w, r, "isolation report", err)
+		return
+	}
+	var repJSON string
+	if len(reps) > 0 {
+		j, _ := json.Marshal(reps)
+		repJSON = string(j)
+	}
+	if err := s.cfg.Store.SetEdgeIsolation(r.Context(), p.id.EdgeID, repJSON); err != nil {
+		s.internalErr(w, r, "edge isolation", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

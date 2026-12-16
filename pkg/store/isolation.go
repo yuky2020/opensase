@@ -170,19 +170,27 @@ func (s *Store) SetEdgeIsolation(ctx context.Context, edgeID, reportJSON string)
 
 // EdgeIsolationSince returns edge_id -> isolation report JSON for Edges that reported a
 // non-empty isolation state since since.
-func (s *Store) EdgeIsolationSince(ctx context.Context, since time.Time) (map[string]string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT edge_id, isolation FROM edge_reports WHERE reported_at >= ? AND isolation <> ''`, since.Unix())
+func (s *Store) EdgeIsolationSince(ctx context.Context, since time.Time) (map[string]EdgeIsolation, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT edge_id, isolation, reported_at FROM edge_reports WHERE reported_at >= ? AND isolation <> ''`, since.Unix())
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string]string{}
+	out := map[string]EdgeIsolation{}
 	for rows.Next() {
 		var id, rep string
-		if err := rows.Scan(&id, &rep); err != nil {
+		var at int64
+		if err := rows.Scan(&id, &rep, &at); err != nil {
 			return nil, mapErr(err)
 		}
-		out[id] = rep
+		out[id] = EdgeIsolation{Report: rep, At: time.Unix(at, 0)}
 	}
 	return out, mapErr(rows.Err())
+}
+
+// EdgeIsolation is an Edge's last isolation report (JSON []api.EdgeIsolationReport) and when
+// the Edge sent it.
+type EdgeIsolation struct {
+	Report string
+	At     time.Time
 }

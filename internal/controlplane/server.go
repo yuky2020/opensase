@@ -277,6 +277,10 @@ func (s *Server) Handler() http.Handler {
 	r.With(short, s.limitEnroll).Post("/v1/connector/enroll", s.handleConnectorEnroll)
 	r.With(s.requireRole(roleConnector)).Get("/v1/connector/config", s.handleConnectorConfig) // own deadline
 	r.With(short, s.requireRole(roleConnector|roleRenewal)).Post("/v1/connector/renew", s.handleConnectorRenew)
+	// Isolation nodes (ADR-0059). Node certificates are accepted on these routes only.
+	r.With(short, s.limitEnroll).Post("/v1/isolation/enroll", s.handleIsolationEnroll)
+	r.With(s.requireRole(roleIsolationNode)).Get("/v1/isolation/config", s.handleIsolationConfig) // own deadline
+	r.With(short, s.requireRole(roleIsolationNode|roleRenewal)).Post("/v1/isolation/renew", s.handleIsolationRenew)
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireEdge)
 		r.Get("/v1/edge/peers", s.handleEdgePeers)
@@ -305,6 +309,10 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/edges/{e}/revoke", s.handleRevokeEdge)
 			r.Get("/edges/{e}/egress", s.handleGetEdgeEgress)
 			r.Put("/edges/{e}/egress", s.handlePutEdgeEgress)
+			// Isolation nodes (ADR-0059): infrastructure, super-admin only.
+			r.Post("/isolation-nodes", s.handleCreateIsolationNode)
+			r.Get("/isolation-nodes", s.handleListIsolationNodes)
+			r.Post("/isolation-nodes/{n}/revoke", s.handleRevokeIsolationNode)
 			r.Get("/audit", s.handleListAudit)
 			r.Get("/audit/verify", s.handleVerifyAudit)
 			r.Get("/status", s.handleAdminStatus)
@@ -322,7 +330,8 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/provisioning-keys", s.handleCreateKey)
 			r.Put("/policy", s.handlePutPolicy)
 			r.Get("/policy", s.handleGetPolicy)
-			r.Post("/policy-test", s.handlePolicyTest) // read only: every role (roleAllows)
+			r.Get("/isolation", s.handleIsolationStatus) // read only: every role
+			r.Post("/policy-test", s.handlePolicyTest)   // read only: every role (roleAllows)
 			r.Get("/flows", s.handleListFlows)
 			r.Get("/experience", s.handleExperience)
 			r.Get("/devices", s.handleListDevices)

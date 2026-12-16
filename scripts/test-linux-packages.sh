@@ -114,7 +114,7 @@ run_test "fedora:latest" "opensase-*.x86_64.rpm" \
     'dnf remove -y -q opensase'
 
 run_test "rockylinux/rockylinux:9" "opensase-*.x86_64.rpm" \
-    'dnf install -y -q epel-release && dnf install -y -q /dist/<file>' \
+    'dnf install -y -q /dist/<file>' \
     'dnf remove -y -q opensase'
 
 run_test "opensuse/tumbleweed" "opensase-*.x86_64.rpm" \

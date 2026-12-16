@@ -94,17 +94,12 @@ Install on Fedora:
 ```bash
 sudo dnf install ./opensase-<v>-1.x86_64.rpm
 ```
-On RHEL 9 and its rebuilds (Rocky Linux, AlmaLinux), enable EPEL first: it provides the
-AppIndicator library the desktop app needs.
-```bash
-sudo dnf install epel-release
-sudo dnf install ./opensase-<v>-1.x86_64.rpm
-```
+The same command works on RHEL 9 and its rebuilds (Rocky Linux, AlmaLinux).
 On openSUSE Tumbleweed:
 ```bash
 sudo zypper install --allow-unsigned-rpm ./opensase-<v>-1.x86_64.rpm
 ```
-The package requires the GTK 3 and AppIndicator libraries by their shared-library names, so the
+The package requires the GTK 3 and D-Bus libraries by their shared-library names, so the
 same file resolves its dependencies on each of these distributions.
 
 #### What is Installed

@@ -191,7 +191,7 @@ jobs:
 
   desktop-linux:
     name: Desktop (Linux)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04 # glibc 2.35: the tray library (cnativeapi) built on 24.04 needs glibc 2.38, RHEL 9 has 2.34
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -204,7 +204,7 @@ jobs:
       - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-dev rpm
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libx11-dev libxi-dev libdbus-1-dev rpm
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -377,6 +377,12 @@ jobs:
           flutter-version: 3.50.2
           cache: true
 
+      # tray_manager's native library (cnativeapi) builds in flutter test on Linux: it needs these headers.
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-3-dev libx11-dev libxi-dev libdbus-1-dev
+
       - name: Flutter analyze and test
         run: make app-test
 
@@ -435,7 +441,7 @@ jobs:
         uses: docker/setup-qemu-action@v3
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4
 
       - name: Build the Branch Connector image for arm64
         run: |

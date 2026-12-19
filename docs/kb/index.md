@@ -47,6 +47,8 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to set up internal DNS](set-up-internal-dns.md)
 - [How to turn on TLS inspection](turn-on-tls-inspection.md)
 - [How to block URL paths and HTTP methods and inject headers](block-urls-and-uploads.md)
+- [How to let users read risky sites without sending data to them](browse-risky-sites-read-only.md)
+- [How to block or restrict newly registered and unknown domains](block-newly-registered-domains.md)
 - [How to control SaaS apps and find shadow IT](control-saas-apps.md)
 
 ## Data protection

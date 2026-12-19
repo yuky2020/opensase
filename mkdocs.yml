@@ -128,6 +128,8 @@ nav:
           - "Set up internal DNS": kb/set-up-internal-dns.md
           - "Turn on TLS inspection": kb/turn-on-tls-inspection.md
           - "Block URL paths and HTTP methods and inject headers": kb/block-urls-and-uploads.md
+          - "Let users read risky sites without sending data to them": kb/browse-risky-sites-read-only.md
+          - "Block or restrict newly registered and unknown domains": kb/block-newly-registered-domains.md
           - "Control SaaS apps and find shadow IT": kb/control-saas-apps.md
       - "Data protection":
           - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md

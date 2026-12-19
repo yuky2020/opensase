@@ -167,6 +167,16 @@ addresses, and DNS queries still resolve through the tunnel. So names that only 
 office router knows (such as `nas.lan`) and `.local` names do not resolve while connected:
 use the device's IP address, for example `\\192.168.1.20\scans`.
 
+## When UDP is blocked
+
+The tunnel normally uses UDP. Some hotel, guest and corporate networks block it. When UDP does
+not get through, the client switches to TCP on the session port (443 in most deployments) after
+about 5 seconds, and the Home screen shows **Transport: TCP 443**. TCP is slower than UDP, so the
+client uses it only when it has to.
+
+On a network you know blocks UDP, turn on **Settings > Always use TCP 443** to skip the 5-second
+wait. See [ADR-0056](../adr/0056-wireguard-over-tls-443.md).
+
 ## Kill switch
 
 The Windows client features an integrated kill switch built on the Windows Filtering Platform (WFP), adapted as a dynamic session (decided in [issue #49](https://github.com/yuky2020/opensase/issues/49)):

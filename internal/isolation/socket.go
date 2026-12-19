@@ -17,7 +17,7 @@ import (
 // Socket protocol between the agent and the session helper (ADR-0059). The helper connects to
 // /run/opensase/agent.sock once per stream and first writes one JSON line, a streamHeader:
 //
-//	signal  the agent writes {offer,candidate,width,height}, the helper answers {answer}
+//	signal  the agent writes {url,offer,candidate,width,height}, the helper answers {answer}
 //	media   udpframe datagrams both ways (the WebRTC media, relayed by the Edge)
 //	proxy   a raw byte stream for one CONNECT to target (the browser's egress)
 //	event   the helper writes {"input":true} heartbeats and {"ended":reason}
@@ -48,6 +48,7 @@ type streamHeader struct {
 
 // signalRequest is what the agent writes on a signal stream; signalReply what it reads back.
 type signalRequest struct {
+	URL       string `json:"url"` // the page to open; never logged
 	Offer     string `json:"offer"`
 	Candidate string `json:"candidate"`
 	Width     int    `json:"width"`

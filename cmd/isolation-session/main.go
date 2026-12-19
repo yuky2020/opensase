@@ -25,7 +25,6 @@ import (
 
 	"github.com/pion/rtcp"
 	"github.com/pion/webrtc/v4"
-	"github.com/pion/webrtc/v4/pkg/media"
 
 	"github.com/yuky2020/opensase/internal/isolation/session"
 )
@@ -189,11 +188,14 @@ func stream(ctx context.Context, peer *session.Peer, p session.EncoderParams, fo
 	t := time.NewTicker(frame)
 	defer t.Stop()
 	last := int64(0)
+	gate := session.NewFrameGate()
+	vw := session.NewVideoWriter(peer.Video)
 	for {
+		var now time.Time
 		select {
 		case <-ctx.Done():
 			return nil
-		case <-t.C:
+		case now = <-t.C:
 		}
 		if e := estimate.Load(); e != last {
 			enc.SetBitrate(int(e))
@@ -203,14 +205,18 @@ func stream(ctx context.Context, peer *session.Peer, p session.EncoderParams, fo
 		if err != nil {
 			return err
 		}
-		data, _, err := enc.Encode(y, u, v, forceKey.Swap(false))
+		force := forceKey.Swap(false)
+		if !gate.Want(y, u, v, force, now) {
+			continue // the screen did not change
+		}
+		data, _, err := enc.Encode(y, u, v, force)
 		if err != nil {
 			return err
 		}
 		if data == nil {
 			continue
 		}
-		if err := peer.Video.WriteSample(media.Sample{Data: data, Duration: frame}); err != nil && !errors.Is(err, net.ErrClosed) {
+		if err := vw.Write(data, now); err != nil && !errors.Is(err, net.ErrClosed) {
 			return err
 		}
 	}

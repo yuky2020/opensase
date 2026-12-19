@@ -27,6 +27,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -38,8 +39,15 @@ import (
 	"github.com/yuky2020/opensase/internal/udpframe"
 )
 
+// smokePage is a static page; the key "s" makes it scroll without end (the benchmark's moving
+// content: text over a gradient, like scrolling an article).
 const smokePage = `<!doctype html><html><body style="margin:0;background:linear-gradient(90deg,red,blue)">
-<h1 style="font-size:96px;color:white">OpenSASE isolation smoke</h1><input id="q" autofocus></body></html>`
+<h1 style="font-size:96px;color:white">OpenSASE isolation smoke</h1><input id="q" autofocus>
+<div id="t" style="font:20px serif;color:white;padding:16px"></div>
+<script>
+const t=document.getElementById('t');for(let i=0;i<400;i++){const p=document.createElement('p');p.textContent=i+' The quick brown fox jumps over the lazy dog, again and again, while the page scrolls.';t.appendChild(p);}
+let on=false;document.addEventListener('keydown',e=>{if(e.key==='s'&&!on){on=true;const f=()=>{window.scrollBy(0,6);if(window.scrollY+innerHeight>=document.body.scrollHeight)window.scrollTo(0,0);requestAnimationFrame(f);};f();}});
+</script></body></html>`
 
 // smokeAgent is the agent's side of the session socket for the smoke test.
 type smokeAgent struct {
@@ -189,6 +197,7 @@ func TestSessionImageSmoke(t *testing.T) {
 	_, _ = viewer.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
 	dc, _ := viewer.CreateDataChannel("input", nil)
 	keyframe := make(chan []byte, 1)
+	var rtpBytes atomic.Int64
 	ssrc := make(chan webrtc.SSRC, 1)
 	viewer.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		ssrc <- tr.SSRC()
@@ -198,6 +207,7 @@ func TestSessionImageSmoke(t *testing.T) {
 			if err != nil {
 				return
 			}
+			rtpBytes.Add(int64(len(p.Payload) + 12))
 			sb.Push(p)
 			for s := sb.Pop(); s != nil; s = sb.Pop() {
 				if len(s.Data) > 10 && s.Data[0]&1 == 0 && s.Data[3] == 0x9d && s.Data[4] == 0x01 && s.Data[5] == 0x2a {
@@ -342,6 +352,10 @@ func TestSessionImageSmoke(t *testing.T) {
 	}
 	t.Log("Chromium sandbox: renderers in a separate user namespace under seccomp")
 
+	if os.Getenv("OPENSASE_SMOKE_BENCH") != "" {
+		smokeBench(t, name, &rtpBytes, dc)
+	}
+
 	// The viewer leaves: the helper reports the end.
 	_ = viewer.Close()
 	deadline := time.After(40 * time.Second)
@@ -382,4 +396,48 @@ func smokeInspectionCA(t *testing.T, host string) ([]byte, *tls.Config) {
 	cfg := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
 		Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}}
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), cfg
+}
+
+// smokeBench measures one session (deploy/isolation/smoke.sh -bench): container memory and CPU
+// from its cgroup, and the video bitrate the viewer receives, on the static page and while it
+// scrolls.
+func smokeBench(t *testing.T, container string, rtpBytes *atomic.Int64, dc *webrtc.DataChannel) {
+	cgroup := func(file, key string) int64 {
+		out, err := exec.Command("docker", "exec", container, "cat", "/sys/fs/cgroup/"+file).Output()
+		if err != nil {
+			t.Fatalf("cgroup %s: %v", file, err)
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if key == "" && len(f) == 1 {
+				var v int64
+				_, _ = fmt.Sscan(f[0], &v)
+				return v
+			}
+			if len(f) == 2 && f[0] == key {
+				var v int64
+				_, _ = fmt.Sscan(f[1], &v)
+				return v
+			}
+		}
+		t.Fatalf("cgroup %s: no %q", file, key)
+		return 0
+	}
+	measure := func(label string, d time.Duration) {
+		b0, c0, t0 := rtpBytes.Load(), cgroup("cpu.stat", "usage_usec"), time.Now()
+		var peak int64
+		for end := t0.Add(d); time.Now().Before(end); time.Sleep(time.Second) {
+			peak = max(peak, cgroup("memory.current", ""))
+		}
+		el := time.Since(t0)
+		kbps := float64(rtpBytes.Load()-b0) * 8 / el.Seconds() / 1000
+		cpu := float64(cgroup("cpu.stat", "usage_usec")-c0) / float64(el.Microseconds()) * 100
+		t.Logf("bench %s: memory %.0f MiB (peak), CPU %.0f%% of one core, video %.0f kbit/s", label, float64(peak)/(1<<20), cpu, kbps)
+	}
+	time.Sleep(3 * time.Second)
+	measure("static page", 20*time.Second)
+	_ = dc.SendText(`{"t":"key","d":true,"k":"s"}`)
+	_ = dc.SendText(`{"t":"key","d":false,"k":"s"}`)
+	time.Sleep(2 * time.Second)
+	measure("scrolling page", 20*time.Second)
 }

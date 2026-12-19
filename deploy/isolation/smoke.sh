@@ -6,6 +6,7 @@
 #
 #   deploy/isolation/smoke.sh
 #   OPENSASE_SMOKE_FRAME=/tmp/frame.ivf deploy/isolation/smoke.sh   # also save a keyframe
+#   OPENSASE_SMOKE_BENCH=1 deploy/isolation/smoke.sh                # also measure (scripts/bench-isolation.sh)
 #
 # Needs Docker and Go.
 set -eu

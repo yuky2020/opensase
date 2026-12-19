@@ -126,7 +126,7 @@ The rule ID recorded is `cat:<category>`, for example `cat:unknown`.
 ### Read-only browsing
 
 Read-only browsing lets users read chosen sites but not send anything to them
-(ADR-0057, proposed in [#130](https://github.com/yuky2020/opensase/pull/130)). On a read-only site, the Edge lets
+([ADR-0057](../adr/0057-remote-browser-isolation.md)). On a read-only site, the Edge lets
 through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
 methods and WebSocket get a page that explains read-only mode. File downloads are blocked
 whatever their type: attachments, and files opened as a page (an archive, an executable, a
@@ -158,6 +158,16 @@ in **Never decrypt**. `unknown` and `newly-registered` can be read-only like oth
 Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
 `readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
 flows like the other web rules.
+
+#### Isolated browser for read-only sites
+
+If the operator runs an [isolation node](../components/isolation.md) and starts the Edge with
+`-isolation-url`, the read-only page also offers **Open this site in an isolated browser**
+([ADR-0059](../adr/0059-isolation-node.md)). The site then runs in a disposable browser on the
+node and the user sees a picture of it, so nothing from the page runs on the device. The
+isolated tab stays on that site and is read-only too. The Edge issues a session only for a
+user's click on a site that is read-only for that device, at most six a minute; flows show
+`isolate:ticket` and `isolate:refused`.
 
 ### Data loss prevention rules
 

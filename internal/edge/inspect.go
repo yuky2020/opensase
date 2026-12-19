@@ -566,6 +566,10 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		blockPage(rw, http.StatusMisdirectedRequest, reqHost, "this connection is for another host")
 		return
 	}
+	if r.URL.Path == isolatePath {
+		w.isolate(rw, r)
+		return
+	}
 	act, rule := w.c.WebDecide(w.host, r.Method, r.URL.Path)
 	if act == policy.ActionBlock {
 		w.block("url:"+rule, r.URL.Path)
@@ -582,7 +586,7 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 	// whatever the method, and so does an upgrade (WebSocket carries data once open).
 	if ro := w.readOnly(act, rule); ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
 		w.block(ro, r.URL.Path)
-		readOnlyPage(rw, w.host, ro)
+		readOnlyPage(rw, w.host, ro, w.isolationLink(r))
 		return
 	}
 	checks, av := w.c.DLPChecks(w.host), w.c.Malware().Uploads
@@ -684,7 +688,7 @@ func (w *webFlow) scanDownload(resp *http.Response) error {
 		_ = resp.Body.Close()
 		var page bytes.Buffer
 		rec := &bufferWriter{h: http.Header{}, b: &page}
-		readOnlyPage(rec, w.host, ro)
+		readOnlyPage(rec, w.host, ro, w.isolationLink(resp.Request))
 		replaceResponse(resp, rec.h, &page)
 		return nil
 	}
@@ -826,9 +830,21 @@ func readOnlyMethod(method string) bool {
 }
 
 // readOnlyPage answers a request refused by read-only browsing.
-func readOnlyPage(rw http.ResponseWriter, host, rule string) {
-	blockPage(rw, http.StatusForbidden, host, "this site is open in read-only mode: you can read it, but not send data or download files (rule "+
-		rule+"). Ask your administrator if you need more")
+// isolate is a same-host link to an isolated browser for the site (ADR-0059), or "".
+func readOnlyPage(rw http.ResponseWriter, host, rule, isolate string) {
+	why := "this site is open in read-only mode: you can read it, but not send data or download files (rule " +
+		rule + "). Ask your administrator if you need more"
+	if isolate == "" {
+		blockPage(rw, http.StatusForbidden, host, why)
+		return
+	}
+	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.WriteHeader(http.StatusForbidden)
+	_, _ = fmt.Fprintf(rw, "<!doctype html><title>Blocked</title><h1>Access blocked</h1><p>%s: %s.</p>\n"+
+		"<p><a href=\"%s\">Open this site in an isolated browser</a>: the site runs on a remote server, "+
+		"read-only, and nothing from it runs on this device.</p>\n",
+		html.EscapeString(host), html.EscapeString(why), html.EscapeString(isolate))
 }
 
 // bufferWriter is a minimal http.ResponseWriter into a buffer.

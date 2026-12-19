@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/yuky2020/opensase/internal/isolation"
 	"log/slog"
+	"net/http"
 	"os/exec"
 	"strings"
 	"sync"
@@ -201,6 +202,8 @@ func (l *chromeLauncher) startContainer(ctx context.Context) (string, string, er
 		"--pids-limit", "512", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
 		"--read-only", "--tmpfs", "/tmp:rw,nosuid,nodev,size=256m",
 		"--label", "opensase.isolation=1",
+		// The root file system is read-only: Chromium's profile and crash handler use /tmp.
+		"--env", "HOME=/tmp", "--env", "XDG_CONFIG_HOME=/tmp/.config", "--env", "XDG_CACHE_HOME=/tmp/.cache",
 	}
 	if l.cfg.Runtime != "" {
 		args = append(args, "--runtime", l.cfg.Runtime)
@@ -225,15 +228,24 @@ func (l *chromeLauncher) startContainer(ctx context.Context) (string, string, er
 		l.removeContainer(id)
 		return "", "", fmt.Errorf("isolation: container DevTools on %q, not loopback", addr)
 	}
-	// Chromium needs a moment before it answers.
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if err := exec.CommandContext(ctx, "docker", "exec", id, "true").Run(); err == nil {
-			break
+	// Chromium needs a moment before DevTools answers.
+	base := "http://" + addr
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/version", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return id, base, nil
+			}
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			l.removeContainer(id)
+			return "", "", fmt.Errorf("isolation: container DevTools did not answer: %v", err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return id, "http://" + addr, nil
 }
 
 func (l *chromeLauncher) removeContainer(id string) {

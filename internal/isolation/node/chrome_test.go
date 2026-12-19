@@ -253,3 +253,55 @@ func TestChromeLocalGuards(t *testing.T) {
 		t.Fatal("site lock let a typed address open another site")
 	}
 }
+
+// TestDockerLauncher runs one session in a container: OPENSASE_TEST_DOCKER_IMAGE names the
+// image (chromedp/headless-shell:stable), OPENSASE_TEST_DOCKER_URL a page the container can
+// reach (default https://example.com/).
+func TestDockerLauncher(t *testing.T) {
+	image := os.Getenv("OPENSASE_TEST_DOCKER_IMAGE")
+	if image == "" || testing.Short() {
+		t.Skip("set OPENSASE_TEST_DOCKER_IMAGE")
+	}
+	target := os.Getenv("OPENSASE_TEST_DOCKER_URL")
+	if target == "" {
+		target = "https://example.com/"
+	}
+	l, err := NewChromeLauncher(ChromeConfig{Mode: "docker", Image: image, Runtime: os.Getenv("OPENSASE_TEST_DOCKER_RUNTIME")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	b, err := l.Launch(ctx, LaunchOptions{URL: target, Width: 1024, Height: 600, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	select {
+	case f := <-b.Frames():
+		if len(f.JPEG) < 2 || f.JPEG[0] != 0xff {
+			t.Fatal("not a JPEG")
+		}
+	case <-ctx.Done():
+		t.Fatal("no frame from the container")
+	}
+	cb := b.(*chromeBrowser)
+	var loc string
+	for range 50 {
+		loc, err = chromedp.Run(cb.ctx, chromedp.Location())
+		if err == nil && hostOf(loc) == hostOf(target) {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err != nil || hostOf(loc) != hostOf(target) {
+		t.Fatalf("location %q, %v", loc, err)
+	}
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := exec.Command("docker", "ps", "-q", "--filter", "label=opensase.isolation=1").Output()
+	if len(strings.TrimSpace(string(out))) != 0 {
+		t.Fatalf("containers left: %s", out)
+	}
+}

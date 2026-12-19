@@ -525,7 +525,7 @@ func (ss *sessionStreams) stream(ctx context.Context, h streamHeader, c net.Conn
 func (ss *sessionStreams) signal(ctx context.Context, c net.Conn) {
 	s := ss.s
 	_ = c.SetDeadline(time.Now().Add(signalTimeout))
-	b, _ := json.Marshal(signalRequest{Offer: s.cmd.Offer, Candidate: s.cmd.Candidate, Width: s.cmd.Width, Height: s.cmd.Height})
+	b, _ := json.Marshal(signalRequest{URL: s.cmd.URL, Offer: s.cmd.Offer, Candidate: s.cmd.Candidate, Width: s.cmd.Width, Height: s.cmd.Height})
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return
 	}

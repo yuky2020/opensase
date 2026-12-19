@@ -303,7 +303,7 @@ func TestAgentSession(t *testing.T) {
 	if err := readLine(bufio.NewReader(c), maxSignalLine, &req); err != nil {
 		t.Fatal(err)
 	}
-	if req.Offer != "v=0 offer" || req.Candidate != "100.64.0.1:40000" || req.Width != 1280 {
+	if req.URL != "https://example.com/" || req.Offer != "v=0 offer" || req.Candidate != "100.64.0.1:40000" || req.Width != 1280 {
 		t.Fatalf("signal %+v", req)
 	}
 	_, _ = io.WriteString(c, `{"answer":"v=0 answer"}`+"\n")

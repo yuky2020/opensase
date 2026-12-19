@@ -180,6 +180,10 @@
       finish('No isolation capacity right now.');
       return;
     }
+    if (resp.status === 429) {
+      finish('Too many isolated pages are open on this device. Close one and try again.');
+      return;
+    }
     if (!resp.ok) {
       finish('Session ended.');
       return;

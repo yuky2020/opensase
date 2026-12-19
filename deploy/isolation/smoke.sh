@@ -12,5 +12,5 @@
 set -eu
 cd "$(dirname "$0")/../.."
 image=${OPENSASE_SESSION_IMAGE:-opensase/isolation-session:dev}
-docker build -t "$image" -f deploy/isolation/Dockerfile .
+deploy/isolation/build.sh "$image"
 OPENSASE_SESSION_IMAGE="$image" go test -count=1 -tags isolationsmoke -run TestSessionImageSmoke -v ./internal/isolation

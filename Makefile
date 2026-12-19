@@ -5,7 +5,9 @@ GOMOBILE ?= $(HOME)/go/bin/gomobile
 FLUTTER ?= $(shell command -v flutter 2>/dev/null || echo $(HOME)/opt/flutter/bin/flutter)
 AAR := clients/mobile/android/app/libs/opensase-core.aar
 
-.PHONY: apk-release test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
+ISOLATION_IMAGE ?= opensase/isolation-session:dev
+
+.PHONY: isolation-image isolation-smoke apk-release test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
 
 test:
 	go test -race ./...
@@ -74,3 +76,10 @@ docs-serve:
 
 fmt:
 	gofmt -w pkg cmd internal mobile
+
+# Browser isolation session image (ADR-0059), rebuilt without cache so Chromium is current.
+isolation-image:
+	deploy/isolation/build.sh -refresh $(ISOLATION_IMAGE)
+
+isolation-smoke:
+	OPENSASE_SESSION_IMAGE=$(ISOLATION_IMAGE) deploy/isolation/smoke.sh

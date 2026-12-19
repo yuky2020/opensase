@@ -1,9 +1,10 @@
-package isolation
+package node
 
 import (
 	"context"
 	"embed"
 	"errors"
+	"github.com/yuky2020/opensase/internal/isolation"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -73,8 +74,8 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrFull):
 		plainPage(w, http.StatusServiceUnavailable, "All isolated browsers are in use. Try again in a few minutes.")
 		return
-	case errors.Is(err, ErrTicketMalformed), errors.Is(err, ErrTicketSignature), errors.Is(err, ErrTicketExpired),
-		errors.Is(err, ErrTicketReplayed), errors.Is(err, ErrTicketURL):
+	case errors.Is(err, isolation.ErrTicketMalformed), errors.Is(err, isolation.ErrTicketSignature), errors.Is(err, isolation.ErrTicketExpired),
+		errors.Is(err, isolation.ErrTicketReplayed), errors.Is(err, isolation.ErrTicketURL):
 		s.log.Info("isolation ticket refused", "err", err, "remote", r.RemoteAddr)
 		plainPage(w, http.StatusForbidden, "This link is not valid any more. Open the site again to get a new one.")
 		return

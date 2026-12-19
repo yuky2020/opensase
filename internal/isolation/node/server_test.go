@@ -1,9 +1,11 @@
-package isolation
+package node
 
 import (
 	"context"
 	"crypto/ed25519"
+	"crypto/rand"
 	"errors"
+	"github.com/yuky2020/opensase/internal/isolation"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
@@ -74,7 +76,7 @@ type fixture struct {
 func newFixture(t *testing.T, maxSessions int) *fixture {
 	t.Helper()
 	pub, priv := testKey(t)
-	v, err := NewVerifier([]ed25519.PublicKey{pub}, 0)
+	v, err := isolation.NewVerifier([]ed25519.PublicKey{pub}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +104,7 @@ func (f *fixture) advance(d time.Duration) {
 
 func (f *fixture) ticket(t *testing.T, target string) string {
 	t.Helper()
-	enc, err := IssueTicket(f.priv, "tenant-a", "device-1", target, f.clock(), time.Minute)
+	enc, err := isolation.IssueTicket(f.priv, "tenant-a", "device-1", target, f.clock(), time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +122,7 @@ func (f *fixture) client(t *testing.T) *http.Client {
 // open follows a ticket link and returns the viewer URL it lands on.
 func (f *fixture) open(t *testing.T, c *http.Client, target string) string {
 	t.Helper()
-	resp, err := c.Get(OpenURL(f.srv.URL, f.ticket(t, target)))
+	resp, err := c.Get(isolation.OpenURL(f.srv.URL, f.ticket(t, target)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +156,7 @@ func TestOpenAndView(t *testing.T) {
 
 func TestTicketSingleUseOverHTTP(t *testing.T) {
 	f := newFixture(t, 4)
-	link := OpenURL(f.srv.URL, f.ticket(t, "https://example.com/"))
+	link := isolation.OpenURL(f.srv.URL, f.ticket(t, "https://example.com/"))
 	c := f.client(t)
 	r1, err := c.Get(link)
 	if err != nil {
@@ -174,7 +176,7 @@ func TestTicketSingleUseOverHTTP(t *testing.T) {
 func TestSessionLimit(t *testing.T) {
 	f := newFixture(t, 1)
 	f.open(t, f.client(t), "https://example.com/")
-	resp, err := f.client(t).Get(OpenURL(f.srv.URL, f.ticket(t, "https://example.com/")))
+	resp, err := f.client(t).Get(isolation.OpenURL(f.srv.URL, f.ticket(t, "https://example.com/")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +281,7 @@ func TestReapIdleAndOld(t *testing.T) {
 func TestLaunchFailure(t *testing.T) {
 	f := newFixture(t, 4)
 	f.l.fail = errors.New("no chromium")
-	resp, err := f.client(t).Get(OpenURL(f.srv.URL, f.ticket(t, "https://example.com/")))
+	resp, err := f.client(t).Get(isolation.OpenURL(f.srv.URL, f.ticket(t, "https://example.com/")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -287,4 +289,13 @@ func TestLaunchFailure(t *testing.T) {
 	if resp.StatusCode != http.StatusServiceUnavailable || f.m.Count() != 0 {
 		t.Fatalf("launch failure: %d, %d sessions", resp.StatusCode, f.m.Count())
 	}
+}
+
+func testKey(t *testing.T) (ed25519.PublicKey, ed25519.PrivateKey) {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub, priv
 }

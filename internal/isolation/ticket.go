@@ -1,11 +1,7 @@
-// Package isolation is the isolation node of remote browser isolation (ADR-0057 option A,
-// ADR-0059): it runs one disposable Chromium per session and streams it to the user's browser
-// as JPEG frames over a WebSocket, sending mouse and keyboard input back. Page code never runs on
-// the user's device.
-//
-// A session starts from a ticket: a short-lived, single-use statement, signed with Ed25519 by
-// the Edge (or by an operator with the node's ticket key), that a device of a tenant may open
-// one URL in an isolated browser.
+// Package isolation holds the tickets of remote browser isolation (ADR-0057 option A,
+// ADR-0059). A ticket is a short-lived, single-use statement, signed with Ed25519 by the Edge
+// (or by an operator with the node's ticket key), that a device of a tenant may open one URL in
+// an isolated browser. The isolation node itself is package node.
 package isolation
 
 import (

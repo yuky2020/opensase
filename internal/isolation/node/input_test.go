@@ -1,6 +1,7 @@
-package isolation
+package node
 
 import (
+	"github.com/yuky2020/opensase/internal/isolation"
 	"strings"
 	"testing"
 )
@@ -74,7 +75,7 @@ func FuzzParseInput(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if in.Kind == "go" && CheckTargetURL(in.URL) != nil {
+		if in.Kind == "go" && isolation.CheckTargetURL(in.URL) != nil {
 			t.Fatalf("accepted go to %q", in.URL)
 		}
 		if in.Kind == "mouse" && (in.X < 0 || in.Y < 0 || in.X >= 1280 || in.Y >= 720) {

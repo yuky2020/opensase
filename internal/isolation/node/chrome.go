@@ -1,10 +1,11 @@
-package isolation
+package node
 
 import (
 	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"github.com/yuky2020/opensase/internal/isolation"
 	"log/slog"
 	"os/exec"
 	"strings"
@@ -131,7 +132,7 @@ func (l *chromeLauncher) chromeFlags() []string {
 }
 
 func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, error) {
-	if err := CheckTargetURL(o.URL); err != nil {
+	if err := isolation.CheckTargetURL(o.URL); err != nil {
 		return nil, err
 	}
 	targetURL, width, height := o.URL, o.Width, o.Height
@@ -306,7 +307,7 @@ func (b *chromeBrowser) start(targetURL string) error {
 			if e.TargetInfo == nil || e.TargetInfo.Type != "page" || e.TargetInfo.TargetID == tab.TargetID {
 				return
 			}
-			if CheckTargetURL(e.TargetInfo.URL) == nil {
+			if isolation.CheckTargetURL(e.TargetInfo.URL) == nil {
 				fold(e.TargetInfo)
 				return
 			}
@@ -316,7 +317,7 @@ func (b *chromeBrowser) start(targetURL string) error {
 			}
 			pendingMu.Unlock()
 		case *target.EventTargetInfoChanged:
-			if e.TargetInfo == nil || CheckTargetURL(e.TargetInfo.URL) != nil {
+			if e.TargetInfo == nil || isolation.CheckTargetURL(e.TargetInfo.URL) != nil {
 				return
 			}
 			pendingMu.Lock()
@@ -380,7 +381,7 @@ func (b *chromeBrowser) loop() {
 			_, _ = chromedp.Call(b.ctx, page.ScreencastFrameAck, page.ScreencastFrameAckParams{SessionID: id})
 		case p := <-b.popups:
 			_, _ = chromedp.CallBrowser(b.ctx, target.CloseTarget, target.CloseTargetParams{TargetID: p.TargetID})
-			if CheckTargetURL(p.URL) == nil {
+			if isolation.CheckTargetURL(p.URL) == nil {
 				_, _ = chromedp.Call(b.ctx, page.Navigate, page.NavigateParams{URL: p.URL})
 			}
 		}
@@ -577,7 +578,7 @@ func refuseRequest(method string, body bool, rawURL string, topLevel bool, lock 
 		return "read-only"
 	}
 	if topLevel {
-		if CheckTargetURL(rawURL) != nil {
+		if isolation.CheckTargetURL(rawURL) != nil {
 			return "scheme"
 		}
 		if !sameSite(hostOf(rawURL), lock) {

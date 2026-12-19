@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/yuky2020/opensase/internal/isolation"
+	"github.com/yuky2020/opensase/internal/isolation/node"
 	"github.com/yuky2020/opensase/pkg/pqsession"
 )
 
@@ -106,8 +107,8 @@ func serve(args []string) error {
 	proxy := fs.String("proxy", "", "Chromium --proxy-server: the egress path of isolated browsers, e.g. http://edge-proxy:3128")
 	noSandbox := fs.Bool("no-sandbox", false, "turn off Chromium's own sandbox (only inside a container that cannot run it)")
 	maxSessions := fs.Int("max-sessions", 8, "most concurrent sessions (size it from measured memory per session)")
-	idle := fs.Duration("idle", isolation.DefaultIdleTimeout, "close a session with no viewer for this long")
-	maxLife := fs.Duration("max-lifetime", isolation.DefaultMaxLifetime, "close every session after this long")
+	idle := fs.Duration("idle", node.DefaultIdleTimeout, "close a session with no viewer for this long")
+	maxLife := fs.Duration("max-lifetime", node.DefaultMaxLifetime, "close every session after this long")
 	debug := fs.Bool("debug", false, "debug logging")
 	_ = fs.Parse(args)
 
@@ -127,7 +128,7 @@ func serve(args []string) error {
 	if err != nil {
 		return err
 	}
-	launcher, err := isolation.NewChromeLauncher(isolation.ChromeConfig{
+	launcher, err := node.NewChromeLauncher(node.ChromeConfig{
 		Mode: *mode, ExecPath: *chrome, Image: *image, Runtime: *runtime, Network: *network,
 		Memory: *memory, CPUs: *cpus, Proxy: *proxy, NoSandbox: *noSandbox, Log: log,
 	})
@@ -137,7 +138,7 @@ func serve(args []string) error {
 	if *mode == "local" {
 		log.Warn("local launcher: Chromium runs on this host without a per-session container; development only")
 	}
-	mgr, err := isolation.NewManager(isolation.ManagerConfig{
+	mgr, err := node.NewManager(node.ManagerConfig{
 		Launcher: launcher, Verifier: ver, MaxSessions: *maxSessions, IdleTimeout: *idle, MaxLifetime: *maxLife, Log: log,
 	})
 	if err != nil {
@@ -153,7 +154,7 @@ func serve(args []string) error {
 
 	srv := &http.Server{
 		Addr:              *listen,
-		Handler:           isolation.NewServer(mgr, log),
+		Handler:           node.NewServer(mgr, log),
 		TLSConfig:         pqsession.Harden(&tls.Config{Certificates: []tls.Certificate{cert}}),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       2 * time.Minute,

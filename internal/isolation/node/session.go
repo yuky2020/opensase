@@ -1,4 +1,4 @@
-package isolation
+package node
 
 import (
 	"context"
@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
+	"github.com/yuky2020/opensase/internal/isolation"
 	"log/slog"
 	"sync"
 	"time"
@@ -70,7 +71,7 @@ func (s *Session) AcquireViewer() (func(), error) {
 // ManagerConfig configures a Manager.
 type ManagerConfig struct {
 	Launcher    Launcher
-	Verifier    *Verifier
+	Verifier    *isolation.Verifier
 	MaxSessions int
 	IdleTimeout time.Duration
 	MaxLifetime time.Duration

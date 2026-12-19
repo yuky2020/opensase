@@ -1,8 +1,9 @@
-package isolation
+package node
 
 import (
 	"encoding/json"
 	"errors"
+	"github.com/yuky2020/opensase/internal/isolation"
 	"math"
 	"unicode/utf8"
 )
@@ -96,7 +97,7 @@ func ParseInput(b []byte, width, height int64) (Input, error) {
 			return Input{}, ErrBadInput
 		}
 	case "go":
-		if CheckTargetURL(in.URL) != nil {
+		if isolation.CheckTargetURL(in.URL) != nil {
 			return Input{}, ErrBadInput
 		}
 	case "close":

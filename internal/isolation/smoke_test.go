@@ -9,10 +9,18 @@ package isolation
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -41,6 +49,8 @@ type smokeAgent struct {
 	relay   *net.UDPConn
 	events  chan event
 	targets chan string
+	served  chan string // requests read over TLS: Chromium trusted the inspection root
+	tls     *tls.Config
 }
 
 func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
@@ -89,17 +99,23 @@ func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
 		}
 	case kindProxy:
 		a.targets <- h.Target
-		if !strings.HasSuffix(h.Target, ":80") {
-			return // no TLS origin in the smoke test
+		if h.Target != "origin.test:443" {
+			return // the only origin: like the Edge, the stream carries TLS to the inspected path
 		}
-		br := bufio.NewReader(bc)
+		tc := tls.Server(bc, a.tls)
+		defer func() { _ = tc.Close() }()
+		br := bufio.NewReader(tc)
 		for {
 			req, err := http.ReadRequest(br)
 			if err != nil {
 				return
 			}
 			_, _ = io.Copy(io.Discard, req.Body)
-			_, _ = fmt.Fprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s", len(smokePage), smokePage)
+			select {
+			case a.served <- req.Host + req.URL.Path:
+			default:
+			}
+			_, _ = fmt.Fprintf(tc, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s", len(smokePage), smokePage)
 		}
 	case kindEvent:
 		for {
@@ -198,8 +214,19 @@ func TestSessionImageSmoke(t *testing.T) {
 	_ = viewer.SetLocalDescription(offer)
 	<-gathered
 
+	// The tenant's inspection root, from the node's -inspection-roots directory, and the
+	// origin certificate the Edge would mint under it.
+	rootPEM, originTLS := smokeInspectionCA(t, "origin.test")
+	roots := t.TempDir()
+	if err := os.WriteFile(filepath.Join(roots, "acme.pem"), rootPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installTrustRoot(roots, "acme", sock.dir); err != nil {
+		t.Fatal(err)
+	}
 	ag := &smokeAgent{t: t, answer: make(chan string, 1), relay: relay, events: make(chan event, 16), targets: make(chan string, 64),
-		sig: signalRequest{URL: "http://origin.test/", Offer: viewer.LocalDescription().SDP, Candidate: relay.LocalAddr().String(), Width: 1280, Height: 720}}
+		served: make(chan string, 16), tls: originTLS,
+		sig: signalRequest{URL: "https://origin.test/", Offer: viewer.LocalDescription().SDP, Candidate: relay.LocalAddr().String(), Width: 1280, Height: 720}}
 	go sock.serve(context.Background(), ag)
 
 	rt, _ := NewCLIRuntime("docker")
@@ -239,23 +266,18 @@ func TestSessionImageSmoke(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Fatalf("no VP8 keyframe (ICE %s)", viewer.ICEConnectionState())
 	}
-	// The page was fetched through a proxy stream; nothing else is asked for.
-	var others []string
-	timeout := time.After(30 * time.Second)
-wait:
-	for {
-		select {
-		case tg := <-ag.targets:
-			if tg == "origin.test:80" {
-				break wait
-			}
-			others = append(others, tg)
-		case <-timeout:
-			t.Fatalf("the page was not fetched through the proxy (other targets %v)", others)
-		}
+	// The page was fetched over HTTPS through a proxy stream, trusting the inspection root;
+	// nothing else is asked for.
+	select {
+	case got := <-ag.served:
+		t.Logf("page fetched over TLS: %s", got)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the page was not fetched over TLS through the proxy")
 	}
-	if len(others) > 0 {
-		t.Logf("other proxy targets before the page: %v", others)
+	for len(ag.targets) > 0 {
+		if tg := <-ag.targets; tg != "origin.test:443" {
+			t.Errorf("unexpected proxy target %s", tg)
+		}
 	}
 	// A keyframe of the loaded page (picture loss asks for one), saved for a look when
 	// OPENSASE_SMOKE_FRAME names an IVF file.
@@ -336,4 +358,28 @@ wait:
 			t.Fatal("the session did not report the viewer leaving")
 		}
 	}
+}
+
+// smokeInspectionCA returns a CA certificate (PEM) and a TLS config serving host under it.
+func smokeInspectionCA(t *testing.T, host string) ([]byte, *tls.Config) {
+	t.Helper()
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caTmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "smoke inspection root"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, _ := x509.ParseCertificate(caDER)
+	leafKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: host},
+		DNSNames: []string{host}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature}, ca, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
+		Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), cfg
 }

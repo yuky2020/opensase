@@ -17,7 +17,7 @@ RUN go build -tags isolationsession -ldflags="-s -w" -o /out/isolation-session .
 
 # The same Alpine release as the build stage: the helper links libvpx and libX11 from it.
 FROM alpine:3.25
-RUN apk add --no-cache chromium xvfb libvpx libx11 libxext libxtst tini \
+RUN apk add --no-cache chromium xvfb libvpx libx11 libxext libxtst tini nss-tools \
       font-noto font-noto-emoji font-dejavu ca-certificates \
  && adduser -D -u 1000 -h /home/chrome chrome \
  && mkdir -p /etc/chromium/policies/managed /run/opensase \

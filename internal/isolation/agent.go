@@ -59,6 +59,7 @@ type agent struct {
 	ociRuntime  string
 	seccomp     string
 	sessionsDir string
+	trustRoots  string // directory of <tenant>.pem inspection roots ("" none)
 	idle        time.Duration
 	maxDur      time.Duration
 	tick        time.Duration
@@ -356,6 +357,10 @@ func (a *agent) start(ctx context.Context, l *edgeLink, c api.IsolationCommand) 
 		return
 	}
 	s.sock = sock
+	if err := installTrustRoot(a.trustRoots, c.Tenant, sock.dir); err != nil {
+		// The session still starts: plain HTTP works, HTTPS shows a certificate error.
+		a.log.Warn("isolation: HTTPS will fail in this session", "session", s.id, "tenant", c.Tenant, "err", err)
+	}
 	go sock.serve(sctx, &sessionStreams{a: a, s: s})
 	_, err = a.rt.Start(sctx, SessionSpec{ID: s.id, SocketDir: sock.dir, Image: a.image, Runtime: a.ociRuntime,
 		Seccomp: a.seccomp, Width: c.Width, Height: c.Height})

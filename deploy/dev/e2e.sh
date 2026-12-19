@@ -723,14 +723,14 @@ ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ro.json
 i=0
 while :; do
   out="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -w '\n%{http_code}' --data 'user=a&pass=b' https://example.com/login 2>/dev/null || true)"
-  [ "${out##*$'\n'}" = 403 ] && break
+  [ "$(printf '%s\n' "$out" | tail -1)" = 403 ] && break
   i=$((i + 1))
   [ "$i" -ge 20 ] && break
   sleep 2
 done
 case "$out" in
   *"read-only mode"*403) ok "read-only: form POST refused with the read-only page" ;;
-  *) ko "read-only: form POST not refused (${out##*$'\n'})" ;;
+  *) ko "read-only: form POST not refused ($(printf '%s\n' "$out" | tail -1))" ;;
 esac
 code="$(cexec curl -s -m 15 --cacert /tmp/inspect.crt --connect-to "example.com:443:$ORIGIN:443" -o /dev/null -w '%{http_code}' https://example.com/ 2>/dev/null || true)"
 if [ "$code" = 200 ]; then ok "read-only: GET allowed"; else ko "read-only: GET: HTTP $code"; fi
@@ -854,7 +854,7 @@ else
   fi
   # Run this device under the default policy.
   ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-def.json
-  rnd="e2e-$(date +%s)-$RANDOM-zq.com"
+  rnd="e2e-$(date +%s)-$(od -An -N2 -tu2 /dev/urandom | tr -d ' ')-zq.com"
   i=0
   until cexec dig +time=3 +tries=1 @100.64.0.1 "$rnd" A 2>/dev/null | tr '\n' ' ' | grep -q 'status: NXDOMAIN.*AUTHORITY: 0,'; do
     i=$((i + 1))

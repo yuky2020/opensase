@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isolated browser - OpenSASE</title>
+<link rel="stylesheet" href="/assets/viewer.css">
+<script src="/assets/viewer.js" defer></script>
+</head>
+<body>
+<header>
+  <button id="back" type="button" title="Back" aria-label="Back">&#8592;</button>
+  <button id="forward" type="button" title="Forward" aria-label="Forward">&#8594;</button>
+  <button id="reload" type="button" title="Reload" aria-label="Reload">&#8635;</button>
+  <form id="go"><input id="url" type="url" placeholder="https://" aria-label="Address" autocomplete="off" spellcheck="false"></form>
+  <span id="badge" title="Pages run on a remote server. Nothing from them runs on this device. Downloads, uploads and copy and paste are off.">Isolated</span>
+  <button id="close" type="button">End session</button>
+</header>
+<main id="view" tabindex="0" aria-label="Isolated page. Click to interact.">
+  <img id="frame" alt="" draggable="false">
+  <p id="status" role="status">Connecting...</p>
+</main>
+</body>
+</html>

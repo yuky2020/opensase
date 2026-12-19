@@ -1,0 +1,151 @@
+package isolation
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/chromedp/chromedp"
+)
+
+// chromePath finds a Chromium for the integration test, or skips it.
+func chromePath(t *testing.T) string {
+	t.Helper()
+	if testing.Short() {
+		t.Skip("short: no browser")
+	}
+	if p := os.Getenv("OPENSASE_TEST_CHROME"); p != "" {
+		return p
+	}
+	for _, p := range []string{"chromium", "chromium-browser", "google-chrome", "/opt/google/chrome/chrome", "/opt/pw-browsers/chromium"} {
+		if path, err := exec.LookPath(p); err == nil {
+			return path
+		}
+	}
+	t.Skip("no Chromium found (set OPENSASE_TEST_CHROME)")
+	return ""
+}
+
+const testPage = `<!doctype html><title>start</title>
+<input id="q" autofocus style="position:absolute;left:0;top:0;width:400px;height:40px">
+<a id="pop" href="/second" target="_blank" style="position:absolute;left:0;top:100px">popup</a>
+<a id="dl" href="/file.exe" download style="position:absolute;left:0;top:200px">download</a>
+<script>
+document.getElementById("q").addEventListener("input", e => { document.title = "typed:" + e.target.value; });
+</script>`
+
+func TestChromeLocal(t *testing.T) {
+	exe := chromePath(t)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, testPage) })
+	mux.HandleFunc("/second", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<title>second</title>second") })
+	mux.HandleFunc("/file.exe", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.Header().Set("Content-Disposition", `attachment; filename="file.exe"`)
+		_, _ = w.Write([]byte("MZ"))
+	})
+	site := httptest.NewServer(mux)
+	defer site.Close()
+
+	l, err := NewChromeLauncher(ChromeConfig{Mode: "local", ExecPath: exe, NoSandbox: os.Getenv("OPENSASE_TEST_CHROME_NOSANDBOX") != ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	br, err := l.Launch(ctx, site.URL+"/", 800, 600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer br.Close()
+	b := br.(*chromeBrowser)
+
+	select {
+	case f := <-b.Frames():
+		if len(f.JPEG) < 3 || f.JPEG[0] != 0xff || f.JPEG[1] != 0xd8 {
+			t.Fatalf("frame is not a JPEG: % x", f.JPEG[:min(4, len(f.JPEG))])
+		}
+	case <-ctx.Done():
+		t.Fatal("no frame")
+	}
+
+	title := func() string {
+		s, _ := chromedp.Run(b.ctx, chromedp.Title())
+		return s
+	}
+	waitTitle := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if title() == want {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("title = %q, want %q", title(), want)
+	}
+	waitTitle("start")
+
+	// Click into the input and type: the page sees the keys.
+	for _, m := range []string{
+		`{"t":"mouse","e":"down","x":20,"y":20,"b":"left","c":1}`,
+		`{"t":"mouse","e":"up","x":20,"y":20,"b":"left","c":1}`,
+		`{"t":"key","e":"down","key":"h","code":"KeyH","text":"h"}`,
+		`{"t":"key","e":"up","key":"h","code":"KeyH"}`,
+		`{"t":"key","e":"down","key":"i","code":"KeyI","text":"i"}`,
+		`{"t":"key","e":"up","key":"i","code":"KeyI"}`,
+		`{"t":"key","e":"down","key":"Backspace","code":"Backspace"}`,
+		`{"t":"key","e":"up","key":"Backspace","code":"Backspace"}`,
+	} {
+		in, err := ParseInput([]byte(m), 800, 600)
+		if err != nil {
+			t.Fatalf("%s: %v", m, err)
+		}
+		if err := b.Input(ctx, in); err != nil {
+			t.Fatalf("%s: %v", m, err)
+		}
+	}
+	waitTitle("typed:h")
+
+	// A download is refused by the browser.
+	click := func(x, y float64) {
+		for _, e := range []string{"down", "up"} {
+			if err := b.Input(ctx, Input{Kind: "mouse", Event: e, X: x, Y: y, Button: "left", Clicks: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	home, _ := os.UserHomeDir()
+	saved := filepath.Join(home, "Downloads", "file.exe")
+	_, before := os.Stat(saved)
+	click(10, 205)
+	time.Sleep(2 * time.Second)
+	if _, after := os.Stat(saved); before != nil && after == nil {
+		_ = os.Remove(saved)
+		t.Fatal("download reached the node's disk")
+	}
+
+	// A target=_blank link opens in the streamed tab.
+	click(10, 105)
+	waitTitle("second")
+
+	// Navigation to a non-web URL is refused before it reaches the browser.
+	if _, err := ParseInput([]byte(`{"t":"go","url":"file:///etc/passwd"}`), 800, 600); err == nil {
+		t.Fatal("file URL accepted")
+	}
+
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-b.Done():
+	case <-time.After(10 * time.Second):
+		t.Fatal("browser did not stop")
+	}
+}

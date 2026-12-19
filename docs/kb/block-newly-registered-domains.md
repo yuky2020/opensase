@@ -2,7 +2,8 @@
 
 Block, or make read-only, sites on domains registered in the last 30 days and domains that no
 list knows. Phishing and malware often use such domains for a few days before any list catches
-them.
+them. To let users open them without the site running on their device, isolate the categories
+instead (see [How to open risky sites in an isolated browser](isolate-risky-sites.md)).
 
 **Who:** Tenant admin (role: `admin` or `policy-editor`); operator for the list sources
 **Before you start:**
@@ -81,4 +82,4 @@ them.
   443, UDP 443) to a public address the device never resolved counts as `unknown`. Allow those
   destination addresses with an admin allow rule in **Policy**.
 
-**See also:** [Web security](../admin/web-security.md#newly-registered-and-unknown-sites), [How to let users read risky sites without sending data to them](browse-risky-sites-read-only.md), [How to filter DNS and web categories](filter-dns-and-web-categories.md).
+**See also:** [Web security](../admin/web-security.md#newly-registered-and-unknown-sites), [How to let users read risky sites without sending data to them](browse-risky-sites-read-only.md), [How to open risky sites in an isolated browser](isolate-risky-sites.md), [How to filter DNS and web categories](filter-dns-and-web-categories.md).

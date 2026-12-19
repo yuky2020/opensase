@@ -12,7 +12,8 @@ uploads, WebSocket and file downloads are refused.
 !!! warning "Read-only browsing is not browser isolation"
     Pages still run on the device, so read-only browsing does not stop browser exploits that run
     when a page loads. Data can still leave in the URLs of GET requests. For pages that must not
-    run on the device at all, use the `isolate` outcome ([ADR-0059](../adr/0059-pixel-streaming-browser-isolation.md)).
+    run on the device at all, isolate them instead (see
+    [How to open risky sites in an isolated browser](isolate-risky-sites.md)).
 
 ## Steps
 

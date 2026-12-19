@@ -1,9 +1,10 @@
 package node
 
 import (
-	"github.com/yuky2020/opensase/internal/isolation"
 	"strings"
 	"testing"
+
+	"github.com/yuky2020/opensase/internal/isolation"
 )
 
 func TestParseInput(t *testing.T) {

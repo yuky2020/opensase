@@ -5,13 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/yuky2020/opensase/internal/isolation"
 	"log/slog"
 	"net/http"
 	"os/exec"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/yuky2020/opensase/internal/isolation"
 
 	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
@@ -176,7 +177,7 @@ func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, 
 			return nil, err
 		}
 		allocCtx, allocCancel = remote.NewAllocator(base, wsBase)
-		cleanup = func() { l.removeContainer(id) }
+		cleanup = func() { l.removeContainer(base, id) }
 	}
 	tabCtx, tabCancel := chromedp.NewContext(allocCtx)
 	b := &chromeBrowser{
@@ -187,7 +188,7 @@ func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, 
 	}
 	b.stop = func() { tabCancel(); allocCancel(); cleanup() }
 	if err := b.start(targetURL); err != nil {
-		b.Close()
+		_ = b.Close()
 		return nil, err
 	}
 	return b, nil
@@ -213,27 +214,27 @@ func (l *chromeLauncher) startContainer(ctx context.Context) (string, string, er
 	}
 	args = append(args, l.cfg.Image)
 	args = append(args, l.chromeFlags()...)
-	out, err := exec.CommandContext(ctx, "docker", args...).Output()
+	out, err := exec.CommandContext(ctx, "docker", args...).Output() //nolint:gosec // G204: fixed binary; arguments from the operator's flags
 	if err != nil {
 		return "", "", fmt.Errorf("isolation: start container: %w", err)
 	}
 	id := strings.TrimSpace(string(out))
-	port, err := exec.CommandContext(ctx, "docker", "port", id, "9222/tcp").Output()
+	port, err := exec.CommandContext(ctx, "docker", "port", id, "9222/tcp").Output() //nolint:gosec // G204: fixed binary; id is the container docker run returned
 	if err != nil {
-		l.removeContainer(id)
+		l.removeContainer(ctx, id)
 		return "", "", fmt.Errorf("isolation: container port: %w", err)
 	}
 	addr := strings.TrimSpace(strings.SplitN(string(port), "\n", 2)[0])
 	if !strings.HasPrefix(addr, "127.0.0.1:") {
-		l.removeContainer(id)
+		l.removeContainer(ctx, id)
 		return "", "", fmt.Errorf("isolation: container DevTools on %q, not loopback", addr)
 	}
 	// Chromium needs a moment before DevTools answers.
 	base := "http://" + addr
 	deadline := time.Now().Add(20 * time.Second)
 	for {
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/version", nil)
-		resp, err := http.DefaultClient.Do(req)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/json/version", nil) //nolint:gosec // G704: base is the container's port on 127.0.0.1, checked above
+		resp, err := http.DefaultClient.Do(req)                                              //nolint:gosec // G704: as above
 		if err == nil {
 			resp.Body.Close()
 			if resp.StatusCode == http.StatusOK {
@@ -241,17 +242,21 @@ func (l *chromeLauncher) startContainer(ctx context.Context) (string, string, er
 			}
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
-			l.removeContainer(id)
-			return "", "", fmt.Errorf("isolation: container DevTools did not answer: %v", err)
+			l.removeContainer(ctx, id)
+			if err == nil {
+				err = errors.New("no answer")
+			}
+			return "", "", fmt.Errorf("isolation: container DevTools did not answer: %w", err)
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
 }
 
-func (l *chromeLauncher) removeContainer(id string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+// removeContainer removes a session container, even when ctx has ended.
+func (l *chromeLauncher) removeContainer(ctx context.Context, id string) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
 	defer cancel()
-	if err := exec.CommandContext(ctx, "docker", "rm", "-f", id).Run(); err != nil {
+	if err := exec.CommandContext(ctx, "docker", "rm", "-f", id).Run(); err != nil { //nolint:gosec // G204: fixed binary; id from docker run
 		l.cfg.Log.Warn("isolation: remove container", "id", id, "err", err)
 	}
 }
@@ -303,7 +308,7 @@ func (b *chromeBrowser) start(targetURL string) error {
 		case <-b.done:
 			return
 		}
-		b.Close()
+		_ = b.Close()
 	}()
 	tab := chromedp.FromContext(b.ctx).Target
 	if _, err := chromedp.CallBrowser(b.ctx, browser.SetDownloadBehavior, browser.SetDownloadBehaviorParams{Behavior: browser.SetDownloadBehaviorBehaviorDeny}); err != nil {
@@ -420,7 +425,10 @@ func (b *chromeBrowser) loop() {
 	}
 }
 
-func (b *chromeBrowser) Input(ctx context.Context, in Input) error {
+// Input runs on the tab's own context: chromedp commands need it, and Close ends it.
+//
+//nolint:contextcheck // chromedp commands run on the tab's context
+func (b *chromeBrowser) Input(_ context.Context, in Input) error {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	switch in.Kind {

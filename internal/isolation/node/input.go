@@ -3,9 +3,10 @@ package node
 import (
 	"encoding/json"
 	"errors"
-	"github.com/yuky2020/opensase/internal/isolation"
 	"math"
 	"unicode/utf8"
+
+	"github.com/yuky2020/opensase/internal/isolation"
 )
 
 // Viewport limits. The viewer asks for its size; the node clamps it.

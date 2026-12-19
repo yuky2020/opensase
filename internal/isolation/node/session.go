@@ -6,10 +6,11 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"errors"
-	"github.com/yuky2020/opensase/internal/isolation"
 	"log/slog"
 	"sync"
 	"time"
+
+	"github.com/yuky2020/opensase/internal/isolation"
 )
 
 // Session limits.
@@ -137,7 +138,7 @@ func (m *Manager) Open(ctx context.Context, encoded string) (*Session, string, e
 	}
 	id, token := randomString(16), make([]byte, 32)
 	if _, err := rand.Read(token); err != nil {
-		b.Close()
+		_ = b.Close()
 		return nil, "", err
 	}
 	now := m.cfg.Now()
@@ -180,7 +181,7 @@ func (m *Manager) remove(id, why string) {
 	if !ok {
 		return
 	}
-	s.browser.Close()
+	_ = s.browser.Close()
 	clear(s.token)
 	m.cfg.Log.Info("isolation session closed", "session", id, "tenant", s.Tenant, "device", s.Device, "why", why,
 		"lasted", m.cfg.Now().Sub(s.created).Round(time.Second))

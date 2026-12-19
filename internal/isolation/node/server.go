@@ -5,13 +5,14 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
-	"github.com/yuky2020/opensase/internal/isolation"
 	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/yuky2020/opensase/internal/isolation"
 
 	"github.com/coder/websocket"
 )
@@ -87,7 +88,7 @@ func (s *Server) open(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{
 		Name: cookiePrefix + sess.ID, Value: secret, Path: "/s/" + sess.ID + "/",
-		HttpOnly: true, Secure: r.TLS != nil, SameSite: http.SameSiteLaxMode,
+		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 		MaxAge: int(s.m.cfg.MaxLifetime / time.Second),
 	})
 	http.Redirect(w, r, "/s/"+sess.ID+"/", http.StatusSeeOther)
@@ -134,7 +135,7 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		return
 	}
-	defer c.CloseNow()
+	defer func() { _ = c.CloseNow() }()
 	c.SetReadLimit(maxInputMessage)
 
 	ctx, cancel := context.WithCancel(r.Context())

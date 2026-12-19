@@ -35,7 +35,7 @@ func LoadTicketKey(path string) (ed25519.PrivateKey, error) {
 	if fi.Mode().Perm()&0o077 != 0 {
 		return nil, fmt.Errorf("isolation: ticket key %s is readable by others (mode %v); chmod 600 it", path, fi.Mode().Perm())
 	}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) //nolint:gosec // G304: path is the operator's -isolation-ticket-key / -key flag
 	if err != nil {
 		return nil, err
 	}
@@ -56,7 +56,7 @@ func PublicKeyString(priv ed25519.PrivateKey) string {
 // LoadTicketPublicKeys reads base64 Ed25519 public keys, one per line; blank lines and lines
 // starting with # are skipped.
 func LoadTicketPublicKeys(path string) ([]ed25519.PublicKey, error) {
-	f, err := os.Open(path)
+	f, err := os.Open(path) //nolint:gosec // G304: path is the operator's -ticket-keys flag
 	if err != nil {
 		return nil, err
 	}

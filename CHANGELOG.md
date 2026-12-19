@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Browser isolation (ADR-0059): `isolate` is a new outcome for web URL rules and web
+  categories. A visit to an isolated site opens a viewer page from the Edge that shows the site
+  as a live VP8 video from a disposable Chromium on an isolation node; clicks, scrolling,
+  typing and pasted text go back to it, and nothing from the site runs on the device.
+  Downloads, uploads, printing, copying out and audio are off. The remote browser's traffic
+  goes through the tenant's web policy (`where: "isolation"` in flows); private addresses,
+  tenant names and private apps are refused. Isolation nodes (`isolation-node`, new in the
+  Linux release archive) are run by the operator, enrolled by the super-admin on the new
+  **Isolation nodes** page, connect out to their Edges and start one container per session
+  (no network, read-only root, Chromium sandbox on, gVisor recommended). Build the session
+  image with `make isolation-image` and rebuild it every two weeks; the portal warns after
+  21 days. Clients before 1.1.0 get a block instead. See
+  [Isolation nodes](docs/operations/isolation-nodes.md).
 - TCP 443 fallback (ADR-0056): when UDP to the Edge is blocked, the client carries WireGuard
   over post-quantum TLS on the Edge session port (ALPN `opensase-wg/1`) and returns to UDP
   when it works again. "Always use TCP 443" in the app settings, `-transport` in the Linux

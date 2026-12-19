@@ -28,15 +28,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   connection, including the QUIC Initial server name (HTTP/3) without TLS inspection, resolved
   names on other ports, IP list entries, and unnamed public web connections (`cat:unknown`,
   unless an admin allow rule with those destination addresses allowed them).
-- Remote browser isolation, first slice (ADR-0059, Proposed): a new, optional isolation node
-  (`cmd/isolation`) runs one disposable Chromium per session and streams it to the user's
-  browser as JPEG frames over a WebSocket. With `-isolation-url` and `-isolation-ticket-key`,
-  the Edge's read-only page offers "Open this site in an isolated browser" and answers a user's
-  click with a one-minute, single-use, Ed25519-signed ticket for that device and site. The
-  isolated tab is locked to the site and read-only; downloads, file uploads and clipboard are
-  off. Docker launcher (one container per session, gVisor recommended) for production, local
-  launcher and `deploy/dev/Dockerfile.isolation` for development. Measured: about 250 MiB per
-  session, 7 to 10 Mbit/s while scrolling.
 - Default policy for new tenants: new tenants start with default-block firewall rules opening
   DNS (UDP/TCP 53), web (TCP 80, 443 and UDP 443), email (TCP 465, 587, 993), calls (UDP
   3478-3481, 19302) and NTP (UDP 123), DNS redirected to the Edge resolver, ECH removed,
@@ -46,8 +37,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Dependencies: Go 1.27.5 (go.mod), Gradle wrapper 9.9.4, org.json 20261213,
-  docker/setup-qemu-action v4, Flutter mobile packages (path_provider 2.1.7, jni 1.3.0); new
-  for the isolation node: chromedp v0.24.8, cdproto v0.162.2, coder/websocket v1.8.17.
+  docker/setup-qemu-action v4, Flutter mobile packages (path_provider 2.1.7, jni 1.3.0).
 
 ### Fixed
 

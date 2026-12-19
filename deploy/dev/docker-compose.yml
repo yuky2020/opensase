@@ -278,34 +278,6 @@ services:
       timeout: 3s
       retries: 30
 
-  isolation:
-    # Remote browser isolation node (ADR-0059). Chromium runs in this container (local
-    # launcher); see docs/components/isolation.md for the production layout. Its own
-    # sandbox needs the unprivileged user namespaces Docker's default seccomp profile blocks,
-    # so the dev service turns it off and relies on the container: development only.
-    profiles: ["isolation"]
-    build:
-      context: ../..
-      dockerfile: deploy/dev/Dockerfile.isolation
-    image: opensase/isolation:dev
-    restart: unless-stopped
-    command: ["-launcher", "local", "-chrome", "/usr/bin/chromium-browser", "-no-sandbox",
-              "-tls-cert", "/pki/isolation/node.crt", "-tls-key", "/pki/isolation/node.key",
-              "-ticket-keys", "/pki/isolation/ticket.pub", "-max-sessions", "4"]
-    ports:
-      - "8445:8445/tcp"
-    volumes:
-      - ./pki/isolation:/pki/isolation:ro
-    read_only: true
-    tmpfs:
-      - /tmp:size=1g
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 4g
-    pids_limit: 2048
-
   ctl:
     profiles: ["tools"]
     image: opensase/controlplane:dev

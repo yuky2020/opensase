@@ -102,10 +102,7 @@ type Config struct {
 	// SkipIPForwardCheck skips the Linux IP forwarding sysctl checks (net.ipv4.ip_forward
 	// and net.ipv6.conf.all.forwarding), e.g. for testing.
 	SkipIPForwardCheck bool
-	// Isolation links read-only pages to an isolation node (ADR-0059); nil leaves them
-	// without the link.
-	Isolation *IsolationConfig
-	Logger    *slog.Logger
+	Logger             *slog.Logger
 }
 
 func (c *Config) defaults() {
@@ -180,10 +177,9 @@ type Edge struct {
 	snoop         *snoop
 	flows         *flowLog
 	guard         *guard
-	synth         *synthMap     // synthetic PrivateApp addresses (ADR-0013)
-	hub           *connectorHub // live Connector broker connections
-	udp           *udpBroker    // ZTNA UDP broker over TPROXY (ADR-0049)
-	isoLimit      isolationLimiter
+	synth         *synthMap                 // synthetic PrivateApp addresses (ADR-0013)
+	hub           *connectorHub             // live Connector broker connections
+	udp           *udpBroker                // ZTNA UDP broker over TPROXY (ADR-0049)
 	insp          *inspector                // TLS inspection (ADR-0018); nil when InspectListen is off
 	av            scanner                   // malware scanner (ADR-0020)
 	cats          atomic.Pointer[catSet]    // web categories (ADR-0022)

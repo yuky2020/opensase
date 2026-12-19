@@ -1,8 +1,7 @@
 # How to let users read risky sites without sending data to them
 
 Make chosen sites or web categories read-only: users can open and read them, but forms, logins,
-uploads, WebSocket and file downloads are refused. Optionally, let users open such a site in an
-isolated browser.
+uploads, WebSocket and file downloads are refused.
 
 **Who:** Tenant admin (role: `admin` or `policy-editor`)
 **Before you start:**
@@ -13,7 +12,7 @@ isolated browser.
 !!! warning "Read-only browsing is not browser isolation"
     Pages still run on the device, so read-only browsing does not stop browser exploits that run
     when a page loads. Data can still leave in the URLs of GET requests. For pages that must not
-    run on the device at all, see [Open read-only sites in an isolated browser](#open-read-only-sites-in-an-isolated-browser).
+    run on the device at all, use the `isolate` outcome ([ADR-0059](../adr/0059-pixel-streaming-browser-isolation.md)).
 
 ## Steps
 
@@ -79,17 +78,6 @@ A category you also block in **Web categories** stays blocked: block wins over r
     - `readonly:uninspected`: a read-only site the Edge could not inspect (blocked, or allowed
       and logged when **Allow sites that cannot be inspected** is on).
 
-## Open read-only sites in an isolated browser
-
-When the operator runs an isolation node and starts the Edge with `-isolation-url` (see
-[Isolation node](../components/isolation.md)), the read-only page also offers **Open this site
-in an isolated browser**. The site then runs on a remote server and the user sees a picture of
-it: nothing from the page runs on the device. The isolated tab stays on that site and stays
-read-only, and copy and paste between the device and the isolated page are off.
-
-Flows with rule `isolate:ticket` show each isolated session the Edge started; `isolate:refused`
-shows refused attempts.
-
 ## If it does not work
 
 - **The policy is refused when you save:** turn on **Inspect TLS**, and remove the read-only
@@ -100,7 +88,5 @@ shows refused attempts.
 - **A site breaks because it posts data to load its pages:** add a URL rule with action `allow`
   for that host above the read-only rule, or remove it from the read-only category with a host
   rule.
-- **The isolated browser link is missing:** the Edge has no `-isolation-url`, or the request was
-  not a user's click (the link works only from the read-only page).
 
-**See also:** [Web security](../admin/web-security.md#read-only-browsing), [How to block newly registered and unknown domains](block-newly-registered-domains.md), [ADR-0057](../adr/0057-remote-browser-isolation.md), [ADR-0059](../adr/0059-isolation-node.md).
+**See also:** [Web security](../admin/web-security.md#read-only-browsing), [How to block newly registered and unknown domains](block-newly-registered-domains.md), [ADR-0057](../adr/0057-remote-browser-isolation.md).

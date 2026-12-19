@@ -1,7 +1,6 @@
 # ADR-0057: Remote browser isolation
 
-Status: Proposed (2026-12-15). Option D shipped (read-only browsing, #132); option A is built as
-the isolation node of [ADR-0059](0059-isolation-node.md) (2026-12-19). No contract change. Research: [browser isolation](../research/browser-isolation.md), issue #110.
+Status: Proposed (2026-12-15). No contract change. Research: [browser isolation](../research/browser-isolation.md), issue #110.
 
 ## Context
 

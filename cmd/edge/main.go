@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/netip"
-	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,7 +17,6 @@ import (
 	"time"
 
 	"github.com/yuky2020/opensase/internal/edge"
-	"github.com/yuky2020/opensase/internal/isolation"
 	"github.com/yuky2020/opensase/pkg/pki"
 )
 
@@ -61,8 +59,6 @@ func run() error {
 	ipsEVESocket := flag.String("ips-eve-socket", edge.DefaultIPSEVESocket, "Unix stream socket path for Suricata EVE JSON output (empty disables IPS)")
 	backboneListen := flag.String("backbone-listen", "", "inter-Edge backbone listen address for UDP WireGuard and TCP PQ PSK exchange (ADR-0050), e.g. :51821; empty disables")
 	backboneTUN := flag.String("backbone-tun", "osbb0", "backbone TUN interface name (ADR-0050)")
-	isoURL := flag.String("isolation-url", "", "isolation node base URL (ADR-0059), e.g. https://isolation.example.com:8445; read-only pages then offer an isolated browser")
-	isoKey := flag.String("isolation-ticket-key", "", "Ed25519 ticket key file for -isolation-url (isolation keygen; mode 0600)")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 	if *ipsQueue < 0 || *ipsQueue > 65535 {
@@ -116,26 +112,9 @@ func run() error {
 		return err
 	}
 
-	var iso *edge.IsolationConfig
-	if *isoURL != "" || *isoKey != "" {
-		if *isoURL == "" || *isoKey == "" {
-			return fmt.Errorf("-isolation-url and -isolation-ticket-key go together")
-		}
-		if u, err := url.Parse(*isoURL); err != nil || u.Scheme != "https" || u.Host == "" {
-			return fmt.Errorf("-isolation-url must be an https URL")
-		}
-		key, err := isolation.LoadTicketKey(*isoKey)
-		if err != nil {
-			return err
-		}
-		defer clear(key)
-		iso = &edge.IsolationConfig{NodeURL: *isoURL, Key: key}
-	}
-
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return edge.Run(ctx, edge.Config{
-		Isolation:  iso,
 		ControlURL: *control, Root: roots[0], Cert: cert, WGPrivateKey: wgPriv,
 		ListenAddr: *listen, OpsListen: *opsListen, WGPort: *wgPort, WGEndpoint: *wgEndpoint, TUNName: *tunName,
 		MTU: *mtu, Upstream: *upstream, RotateAfter: *rotate, Logger: log,

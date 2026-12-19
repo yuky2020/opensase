@@ -159,16 +159,6 @@ Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
 `readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
 flows like the other web rules.
 
-#### Isolated browser for read-only sites
-
-If the operator runs an [isolation node](../components/isolation.md) and starts the Edge with
-`-isolation-url`, the read-only page also offers **Open this site in an isolated browser**
-([ADR-0059](../adr/0059-isolation-node.md)). The site then runs in a disposable browser on the
-node and the user sees a picture of it, so nothing from the page runs on the device. The
-isolated tab stays on that site and is read-only too. The Edge issues a session only for a
-user's click on a site that is read-only for that device, at most six a minute; flows show
-`isolate:ticket` and `isolate:refused`.
-
 ### Data loss prevention rules
 
 **Add DLP rule** creates a rule with the following settings:

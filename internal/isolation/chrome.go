@@ -14,7 +14,9 @@ import (
 	"github.com/chromedp/cdproto/browser"
 	"github.com/chromedp/cdproto/cdp"
 	"github.com/chromedp/cdproto/emulation"
+	"github.com/chromedp/cdproto/fetch"
 	"github.com/chromedp/cdproto/input"
+	"github.com/chromedp/cdproto/network"
 	"github.com/chromedp/cdproto/page"
 	"github.com/chromedp/cdproto/target"
 	"github.com/chromedp/chromedp"
@@ -39,9 +41,20 @@ type Browser interface {
 	Close() error
 }
 
+// LaunchOptions describe one isolated browser.
+type LaunchOptions struct {
+	// URL is the first page. Its host also locks the session: top-level navigations to other
+	// sites fail, so a ticket for one site cannot become a general browser.
+	URL           string
+	Width, Height int64
+	// ReadOnly lets only reads leave the remote browser: requests with another method or a
+	// body, and WebSockets, fail (ADR-0057 read-only, applied inside isolation).
+	ReadOnly bool
+}
+
 // Launcher starts isolated browsers.
 type Launcher interface {
-	Launch(ctx context.Context, target string, width, height int64) (Browser, error)
+	Launch(ctx context.Context, opts LaunchOptions) (Browser, error)
 }
 
 // ChromeConfig configures how Chromium runs.
@@ -105,6 +118,8 @@ func (l *chromeLauncher) chromeFlags() []string {
 		"--disable-background-networking", "--disable-component-update", "--disable-default-apps",
 		"--disable-features=PasswordManagerOnboarding,AutofillServerCommunication,MediaRouter",
 		"--password-store=basic", "--disable-breakpad", "--mute-audio",
+		// WebRTC only through the proxy: no direct UDP that would skip the egress path.
+		"--force-webrtc-ip-handling-policy", "--webrtc-ip-handling-policy=disable_non_proxied_udp",
 	}
 	if l.cfg.Proxy != "" {
 		f = append(f, "--proxy-server="+l.cfg.Proxy)
@@ -115,10 +130,11 @@ func (l *chromeLauncher) chromeFlags() []string {
 	return f
 }
 
-func (l *chromeLauncher) Launch(ctx context.Context, targetURL string, width, height int64) (Browser, error) {
-	if err := CheckTargetURL(targetURL); err != nil {
+func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, error) {
+	if err := CheckTargetURL(o.URL); err != nil {
 		return nil, err
 	}
+	targetURL, width, height := o.URL, o.Width, o.Height
 	// The browser lives until Close, not until the request that launched it ends.
 	base := context.WithoutCancel(ctx)
 	var (
@@ -152,7 +168,8 @@ func (l *chromeLauncher) Launch(ctx context.Context, targetURL string, width, he
 	}
 	tabCtx, tabCancel := chromedp.NewContext(allocCtx)
 	b := &chromeBrowser{
-		ctx: tabCtx, log: l.cfg.Log, width: width, height: height,
+		ctx: tabCtx, log: l.cfg.Log, width: width, height: height, lock: hostOf(targetURL), readOnly: o.ReadOnly,
+		paused: make(chan *fetch.EventRequestPaused, 256),
 		frames: make(chan Frame, 2), acks: make(chan int64, 8), popups: make(chan *target.Info, 4),
 		done: make(chan struct{}),
 	}
@@ -226,6 +243,10 @@ type chromeBrowser struct {
 	done          chan struct{}
 	stop          func()
 	closeOnce     sync.Once
+	lock          string // the session's site
+	readOnly      bool
+	mainFrame     cdp.FrameID
+	paused        chan *fetch.EventRequestPaused
 	mu            sync.Mutex // serialises input
 }
 
@@ -331,7 +352,11 @@ func (b *chromeBrowser) start(targetURL string) error {
 	}); err != nil {
 		return err
 	}
+	if err := b.guardRequests(); err != nil {
+		return err
+	}
 	go b.loop()
+	go b.decideRequests()
 	quality := int64(70)
 	if _, err := chromedp.Call(b.ctx, page.StartScreencast, page.StartScreencastParams{
 		Format: page.StartScreencastFormatJpeg, Quality: &quality, MaxWidth: b.width, MaxHeight: b.height, EveryNthFrame: 1,
@@ -480,4 +505,94 @@ func virtualKey(key string) int64 {
 		}
 	}
 	return 0
+}
+
+// guardRequests pauses every request of the tab so decideRequests can apply the site lock and
+// read-only mode; WebSockets, which the Fetch domain does not see, are blocked outright in
+// read-only mode.
+func (b *chromeBrowser) guardRequests() error {
+	tree, err := chromedp.Call(b.ctx, page.GetFrameTree, cdp.Empty{})
+	if err != nil || tree.FrameTree == nil || tree.FrameTree.Frame == nil {
+		return fmt.Errorf("isolation: frame tree: %w", err)
+	}
+	b.mainFrame = tree.FrameTree.Frame.ID
+	if err := chromedp.Listen(b.ctx, func(ev any) {
+		if e, ok := ev.(*fetch.EventRequestPaused); ok {
+			select {
+			case b.paused <- e:
+			default:
+				// Never leave a request paused for ever; decideRequests is far behind, so the
+				// page is flooding requests: fail this one.
+				go func() {
+					_, _ = chromedp.Call(b.ctx, fetch.FailRequest, fetch.FailRequestParams{RequestID: e.RequestID, ErrorReason: network.ErrorReasonBlockedByClient})
+				}()
+			}
+		}
+	}); err != nil {
+		return err
+	}
+	if b.readOnly {
+		if _, err := chromedp.Call(b.ctx, network.Enable, network.EnableParams{}); err != nil {
+			return fmt.Errorf("isolation: network: %w", err)
+		}
+		if _, err := chromedp.Call(b.ctx, network.SetBlockedURLs, network.SetBlockedURLsParams{URLPatterns: []*network.BlockPattern{
+			{URLPattern: "ws://*:*/*", Block: true}, {URLPattern: "wss://*:*/*", Block: true},
+		}}); err != nil {
+			return fmt.Errorf("isolation: block WebSockets: %w", err)
+		}
+	}
+	if _, err := chromedp.Call(b.ctx, fetch.Enable, fetch.EnableParams{Patterns: []*fetch.RequestPattern{{URLPattern: "*"}}}); err != nil {
+		return fmt.Errorf("isolation: request guard: %w", err)
+	}
+	return nil
+}
+
+func (b *chromeBrowser) decideRequests() {
+	for {
+		select {
+		case <-b.done:
+			return
+		case e := <-b.paused:
+			if why := b.refuse(e); why != "" {
+				b.log.Debug("isolation request refused", "why", why, "host", hostOf(e.Request.URL))
+				_, _ = chromedp.Call(b.ctx, fetch.FailRequest, fetch.FailRequestParams{RequestID: e.RequestID, ErrorReason: network.ErrorReasonBlockedByClient})
+				continue
+			}
+			_, _ = chromedp.Call(b.ctx, fetch.ContinueRequest, fetch.ContinueRequestParams{RequestID: e.RequestID})
+		}
+	}
+}
+
+// refuse returns why the paused request must fail, or "".
+func (b *chromeBrowser) refuse(e *fetch.EventRequestPaused) string {
+	if e.Request == nil {
+		return "no request"
+	}
+	return refuseRequest(e.Request.Method, e.Request.HasPostData, e.Request.URL, e.ResourceType == network.ResourceTypeDocument && e.FrameID == b.mainFrame, b.lock, b.readOnly)
+}
+
+// refuseRequest is the request rule of an isolated browser: "" allows the request.
+func refuseRequest(method string, body bool, rawURL string, topLevel bool, lock string, readOnly bool) string {
+	if readOnly && (body || (method != "GET" && method != "HEAD" && method != "OPTIONS")) {
+		return "read-only"
+	}
+	if topLevel {
+		if CheckTargetURL(rawURL) != nil {
+			return "scheme"
+		}
+		if !sameSite(hostOf(rawURL), lock) {
+			return "site lock"
+		}
+	}
+	return ""
+}
+
+// sameSite reports whether host belongs to the session's site lock: the host itself, one of
+// its subdomains, or its parent when the lock is a www. host.
+func sameSite(host, lock string) bool {
+	if host == "" || lock == "" {
+		return false
+	}
+	return host == lock || strings.HasSuffix(host, "."+lock) || lock == "www."+host ||
+		(strings.HasPrefix(lock, "www.") && strings.HasSuffix(host, "."+strings.TrimPrefix(lock, "www.")))
 }

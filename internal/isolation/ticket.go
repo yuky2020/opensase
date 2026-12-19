@@ -50,6 +50,9 @@ type Ticket struct {
 	Expires  time.Time `json:"exp"`
 	Nonce    string    `json:"n"`
 	KeyID    string    `json:"kid"`
+	// ReadOnly makes the isolated browser read-only too: the Edge sets it for sites that its
+	// policy makes read-only.
+	ReadOnly bool `json:"ro,omitempty"`
 }
 
 // Ticket errors. Callers show none of them to the user beyond "invalid ticket".
@@ -83,25 +86,31 @@ func CheckTargetURL(raw string) error {
 // IssueTicket signs a ticket for device of tenant to open target, valid for ttl (at most
 // MaxTicketLifetime) from now.
 func IssueTicket(priv ed25519.PrivateKey, tenant, device, target string, now time.Time, ttl time.Duration) (string, error) {
+	return IssueTicketOpts(priv, Ticket{Tenant: tenant, Device: device, URL: target}, now, ttl)
+}
+
+// IssueTicketOpts signs ticket t (Tenant, Device, URL, ReadOnly; the rest is filled in), valid
+// for ttl from now.
+func IssueTicketOpts(priv ed25519.PrivateKey, t Ticket, now time.Time, ttl time.Duration) (string, error) {
 	if len(priv) != ed25519.PrivateKeySize {
 		return "", errors.New("isolation: bad ticket key")
 	}
 	if ttl <= 0 || ttl > MaxTicketLifetime {
 		return "", fmt.Errorf("isolation: ticket lifetime %s outside (0, %s]", ttl, MaxTicketLifetime)
 	}
-	if err := CheckTargetURL(target); err != nil {
+	if err := CheckTargetURL(t.URL); err != nil {
 		return "", err
+	}
+	if t.Tenant == "" || t.Device == "" {
+		return "", errors.New("isolation: ticket needs a tenant and a device")
 	}
 	n := make([]byte, nonceSize)
 	if _, err := rand.Read(n); err != nil {
 		return "", err
 	}
-	t := Ticket{
-		Tenant: tenant, Device: device, URL: target,
-		IssuedAt: now.UTC().Truncate(time.Second), Expires: now.UTC().Add(ttl).Truncate(time.Second),
-		Nonce: base64.RawURLEncoding.EncodeToString(n),
-		KeyID: KeyID(priv.Public().(ed25519.PublicKey)),
-	}
+	t.IssuedAt, t.Expires = now.UTC().Truncate(time.Second), now.UTC().Add(ttl).Truncate(time.Second)
+	t.Nonce = base64.RawURLEncoding.EncodeToString(n)
+	t.KeyID = KeyID(priv.Public().(ed25519.PublicKey))
 	payload, err := json.Marshal(t)
 	if err != nil {
 		return "", err

@@ -130,7 +130,7 @@ func (m *Manager) Open(ctx context.Context, encoded string) (*Session, string, e
 		m.mu.Unlock()
 	}()
 
-	b, err := m.cfg.Launcher.Launch(ctx, t.URL, DefaultWidth, DefaultHeight)
+	b, err := m.cfg.Launcher.Launch(ctx, LaunchOptions{URL: t.URL, Width: DefaultWidth, Height: DefaultHeight, ReadOnly: t.ReadOnly})
 	if err != nil {
 		return nil, "", err
 	}
@@ -149,7 +149,7 @@ func (m *Manager) Open(ctx context.Context, encoded string) (*Session, string, e
 		m.remove(id, "browser ended")
 	}()
 	// The URL can carry personal data in its path or query: log the host only.
-	m.cfg.Log.Info("isolation session opened", "session", id, "tenant", t.Tenant, "device", t.Device, "host", hostOf(t.URL))
+	m.cfg.Log.Info("isolation session opened", "session", id, "tenant", t.Tenant, "device", t.Device, "host", hostOf(t.URL), "read_only", t.ReadOnly)
 	return s, base64.RawURLEncoding.EncodeToString(token), nil
 }
 

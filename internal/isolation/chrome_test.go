@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,14 +38,21 @@ const testPage = `<!doctype html><title>start</title>
 <input id="q" autofocus style="position:absolute;left:0;top:0;width:400px;height:40px">
 <a id="pop" href="/second" target="_blank" style="position:absolute;left:0;top:100px">popup</a>
 <a id="dl" href="/file.exe" download style="position:absolute;left:0;top:200px">download</a>
+<a id="away" href="OTHER/away" style="position:absolute;left:0;top:300px">away</a>
+<button id="post" style="position:absolute;left:0;top:400px">post</button>
 <script>
 document.getElementById("q").addEventListener("input", e => { document.title = "typed:" + e.target.value; });
+document.getElementById("post").addEventListener("click", () => {
+  fetch("/submit", {method: "POST", body: "secret"}).then(() => { document.title = "posted"; }, () => { document.title = "post-failed"; });
+  try { const ws = new WebSocket("ws://" + location.host + "/ws"); ws.onerror = () => { document.title += "+ws-failed"; }; } catch (e) { document.title += "+ws-failed"; }
+});
 </script>`
 
 func TestChromeLocal(t *testing.T) {
 	exe := chromePath(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, testPage) })
+	mux.HandleFunc("/submit", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "ok") })
 	mux.HandleFunc("/second", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<title>second</title>second") })
 	mux.HandleFunc("/file.exe", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/octet-stream")
@@ -59,7 +68,7 @@ func TestChromeLocal(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	br, err := l.Launch(ctx, site.URL+"/", 800, 600)
+	br, err := l.Launch(ctx, LaunchOptions{URL: site.URL + "/", Width: 800, Height: 600})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,5 +156,88 @@ func TestChromeLocal(t *testing.T) {
 	case <-b.Done():
 	case <-time.After(10 * time.Second):
 		t.Fatal("browser did not stop")
+	}
+}
+
+// TestChromeLocalGuards checks the site lock and read-only mode inside the isolated browser.
+func TestChromeLocalGuards(t *testing.T) {
+	exe := chromePath(t)
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, "<title>away</title>away")
+	}))
+	defer other.Close()
+	// The other site is the same server under another name: localhost, not 127.0.0.1.
+	otherURL := strings.Replace(other.URL, "127.0.0.1", "localhost", 1)
+	var (
+		mu      sync.Mutex
+		submits int
+	)
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprint(w, strings.Replace(testPage, "OTHER", otherURL, 1))
+	})
+	mux.HandleFunc("/submit", func(w http.ResponseWriter, _ *http.Request) {
+		mu.Lock()
+		submits++
+		mu.Unlock()
+		fmt.Fprint(w, "ok")
+	})
+	site := httptest.NewServer(mux)
+	defer site.Close()
+
+	l, err := NewChromeLauncher(ChromeConfig{Mode: "local", ExecPath: exe, NoSandbox: os.Getenv("OPENSASE_TEST_CHROME_NOSANDBOX") != ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	br, err := l.Launch(ctx, LaunchOptions{URL: site.URL + "/", Width: 800, Height: 600, ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer br.Close()
+	b := br.(*chromeBrowser)
+	title := func() string {
+		s, _ := chromedp.Run(b.ctx, chromedp.Title())
+		return s
+	}
+	waitTitle := func(want string) {
+		t.Helper()
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if title() == want {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Fatalf("title = %q, want %q", title(), want)
+	}
+	click := func(x, y float64) {
+		for _, e := range []string{"down", "up"} {
+			if err := b.Input(ctx, Input{Kind: "mouse", Event: e, X: x, Y: y, Button: "left", Clicks: 1}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	waitTitle("start")
+	click(10, 410) // POST and WebSocket
+	waitTitle("post-failed+ws-failed")
+	mu.Lock()
+	n := submits
+	mu.Unlock()
+	if n != 0 {
+		t.Fatalf("read-only isolated browser sent %d POSTs", n)
+	}
+	click(10, 305) // link to another site
+	time.Sleep(2 * time.Second)
+	if got := title(); got == "away" {
+		t.Fatal("site lock let the tab navigate to another site")
+	}
+	if err := b.Input(ctx, Input{Kind: "go", URL: otherURL + "/"}); err != nil {
+		t.Logf("go: %v", err)
+	}
+	time.Sleep(2 * time.Second)
+	if got := title(); got == "away" {
+		t.Fatal("site lock let a typed address open another site")
 	}
 }

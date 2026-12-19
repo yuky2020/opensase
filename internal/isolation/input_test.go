@@ -82,3 +82,55 @@ func FuzzParseInput(f *testing.F) {
 		}
 	})
 }
+
+func TestRefuseRequest(t *testing.T) {
+	tests := []struct {
+		name     string
+		method   string
+		body     bool
+		url      string
+		top      bool
+		readOnly bool
+		want     string
+	}{
+		{"same site page", "GET", false, "https://example.com/a", true, false, ""},
+		{"subdomain page", "GET", false, "https://www.example.com/a", true, false, ""},
+		{"other site page", "GET", false, "https://evil.test/", true, false, "site lock"},
+		{"suffix trick", "GET", false, "https://notexample.com/", true, false, "site lock"},
+		{"other site subresource", "GET", false, "https://cdn.test/x.js", false, false, ""},
+		{"top-level file URL", "GET", false, "file:///etc/passwd", true, false, "scheme"},
+		{"post allowed", "POST", true, "https://example.com/login", true, false, ""},
+		{"post read-only", "POST", true, "https://example.com/login", true, true, "read-only"},
+		{"beacon read-only", "POST", true, "https://cdn.test/collect", false, true, "read-only"},
+		{"put no body read-only", "PUT", false, "https://example.com/x", false, true, "read-only"},
+		{"get with body read-only", "GET", true, "https://example.com/x", false, true, "read-only"},
+		{"get read-only", "GET", false, "https://example.com/x", true, true, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := refuseRequest(tt.method, tt.body, tt.url, tt.top, "example.com", tt.readOnly); got != tt.want {
+				t.Fatalf("refuseRequest = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSameSite(t *testing.T) {
+	for _, tt := range []struct {
+		host, lock string
+		want       bool
+	}{
+		{"example.com", "example.com", true},
+		{"a.example.com", "example.com", true},
+		{"example.com", "www.example.com", true},
+		{"login.example.com", "www.example.com", true},
+		{"evilexample.com", "example.com", false},
+		{"example.com.evil.test", "example.com", false},
+		{"", "example.com", false},
+		{"example.com", "", false},
+	} {
+		if got := sameSite(tt.host, tt.lock); got != tt.want {
+			t.Errorf("sameSite(%q, %q) = %v", tt.host, tt.lock, got)
+		}
+	}
+}

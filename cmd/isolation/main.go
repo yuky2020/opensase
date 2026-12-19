@@ -75,13 +75,14 @@ func ticket(args []string) error {
 	tenant := fs.String("tenant", "admin", "tenant recorded in the session log")
 	device := fs.String("device", "opensase-admin", "device recorded in the session log")
 	ttl := fs.Duration("ttl", time.Minute, "ticket lifetime (at most 2m)")
+	readOnly := fs.Bool("read-only", true, "read-only session: no form posts, uploads or WebSockets leave the isolated browser")
 	_ = fs.Parse(args)
 	priv, err := isolation.LoadTicketKey(*keyFile)
 	if err != nil {
 		return err
 	}
 	defer clear(priv)
-	t, err := isolation.IssueTicket(priv, *tenant, *device, *target, time.Now(), *ttl)
+	t, err := isolation.IssueTicketOpts(priv, isolation.Ticket{Tenant: *tenant, Device: *device, URL: *target, ReadOnly: *readOnly}, time.Now(), *ttl)
 	if err != nil {
 		return err
 	}

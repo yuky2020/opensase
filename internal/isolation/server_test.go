@@ -49,7 +49,8 @@ type fakeLauncher struct {
 	fail     error
 }
 
-func (l *fakeLauncher) Launch(_ context.Context, target string, _, _ int64) (Browser, error) {
+func (l *fakeLauncher) Launch(_ context.Context, o LaunchOptions) (Browser, error) {
+	target := o.URL
 	if l.fail != nil {
 		return nil, l.fail
 	}

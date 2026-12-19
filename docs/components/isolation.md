@@ -45,7 +45,9 @@ Run it on its own host, with Docker and gVisor (`runsc`) installed, and give the
 containers a network that reaches the internet only:
 
 ```sh
-docker network create isolation-egress   # then firewall it so it reaches the internet only
+# Session containers must not reach each other: the node refuses to start otherwise.
+docker network create -o com.docker.network.bridge.enable_icc=false isolation-egress
+# Then firewall that network so it reaches the internet only.
 isolation serve \
   -listen :8445 -tls-cert node.crt -tls-key node.key -ticket-keys ticket.pub \
   -launcher docker -image chromedp/headless-shell:stable -runtime runsc \
@@ -60,7 +62,7 @@ isolation serve \
 | `-launcher` | `docker` | `docker`: one container per session; `local`: Chromium processes on the node (development only) |
 | `-image` | `chromedp/headless-shell:stable` | Image with Chromium DevTools on port 9222 |
 | `-runtime` | | Container runtime; `runsc` (gVisor) is recommended |
-| `-network` | | Docker network of the session containers |
+| `-network` | `bridge` | Docker network of the session containers; it must have inter-container traffic off (`enable_icc=false`), or the node refuses to start (`-allow-shared-network` overrides, for tests) |
 | `-memory`, `-cpus` | `768m`, `1` | Limits per session container |
 | `-proxy` | | Chromium `--proxy-server`, for an egress proxy |
 | `-max-sessions` | `8` | Concurrent sessions; size from memory (about 250 MiB each, measured) |

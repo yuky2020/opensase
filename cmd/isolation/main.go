@@ -101,6 +101,7 @@ func serve(args []string) error {
 	image := fs.String("image", "chromedp/headless-shell:stable", "docker launcher: Chromium image with DevTools on port 9222")
 	runtime := fs.String("runtime", "", "docker launcher: container runtime, runsc for gVisor (recommended)")
 	network := fs.String("network", "", "docker launcher: network of the browser containers (internet egress only, through the Edge web path)")
+	allowICC := fs.Bool("allow-shared-network", false, "docker launcher: start even when session containers can reach each other (testing only)")
 	memory := fs.String("memory", "768m", "docker launcher: memory limit per session")
 	cpus := fs.String("cpus", "1", "docker launcher: CPU limit per session")
 	chrome := fs.String("chrome", "", "local launcher: Chromium binary")
@@ -135,6 +136,14 @@ func serve(args []string) error {
 	})
 	if err != nil {
 		return err
+	}
+	if *mode == "docker" {
+		if err := node.CheckNetwork(context.Background(), *network); err != nil {
+			if !*allowICC {
+				return err
+			}
+			log.Warn("session containers can reach each other", "err", err)
+		}
 	}
 	if *mode == "local" {
 		log.Warn("local launcher: Chromium runs on this host without a per-session container; development only")

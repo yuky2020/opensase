@@ -123,6 +123,26 @@ func NewChromeLauncher(cfg ChromeConfig) (Launcher, error) {
 
 type chromeLauncher struct{ cfg ChromeConfig }
 
+// CheckNetwork reports a problem with the docker launcher's session network, or nil: session
+// containers must not reach each other, or a page that escapes Chromium in one session could
+// drive another session's browser through its DevTools port.
+func CheckNetwork(ctx context.Context, network string) error {
+	if network == "" {
+		network = "bridge"
+	}
+	out, err := exec.CommandContext(ctx, "docker", "network", "inspect", network, //nolint:gosec // G204: fixed binary; network from the operator's flag
+		"--format", `{{index .Options "com.docker.network.bridge.enable_icc"}}|{{.Driver}}`).Output()
+	if err != nil {
+		return fmt.Errorf("isolation: inspect network %q: %w", network, err)
+	}
+	icc, driver, _ := strings.Cut(strings.TrimSpace(string(out)), "|")
+	if driver == "bridge" && icc != "false" {
+		return fmt.Errorf("isolation: network %q lets session containers reach each other; create one with "+
+			"docker network create -o com.docker.network.bridge.enable_icc=false <name> and pass -network", network)
+	}
+	return nil
+}
+
 // chromeFlags are the Chromium switches of every isolated browser, beyond chromedp's
 // defaults: no extensions, sync, first-run or background networking, no password manager.
 func (l *chromeLauncher) chromeFlags() []string {

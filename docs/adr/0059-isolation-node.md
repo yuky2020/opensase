@@ -104,8 +104,11 @@ T28. In short:
 
 - Run it on its own host, with the docker launcher and gVisor. The local launcher puts every
   session in one container and is for development.
-- Give the session containers a Docker network that reaches the internet only, never tenant
-  networks, the Control Plane or the Edge's management ports, and set `-proxy` when a filtering
+- Give the session containers a Docker network with inter-container traffic off
+  (`enable_icc=false`; the node refuses to start otherwise): the `headless-shell` image runs
+  Chromium without its own sandbox, so code that escapes a page in one container could
+  otherwise drive another session's browser through its DevTools port. The network must reach
+  the internet only, never tenant networks, the Control Plane or the Edge's management ports, and set `-proxy` when a filtering
   egress proxy exists. The Edge does not yet filter the node's traffic (Follow-ups).
 - Rebuild the Chromium image at least every two weeks.
 - The node holds no tenant secret: ticket public keys and its own TLS key. The ticket private key

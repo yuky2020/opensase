@@ -575,3 +575,53 @@ func TestScopePeersKeepsIsolationNodes(t *testing.T) {
 		t.Fatalf("scoped feed %+v", out.IsolationNodes)
 	}
 }
+
+// T31: a device has at most one session waiting for its answer and two open.
+func TestIsolationHubDeviceLimit(t *testing.T) {
+	h, _ := newTestHub(t, "n1")
+	n1 := attachNode(t, h, "n1", api.IsolationHello{Slots: 8, Free: 8})
+	start := func(device string) error {
+		_, _, err := h.start(context.Background(), startCmd("acme", device), devA, "r", "example.com")
+		return err
+	}
+
+	// d1's first session is waiting for its answer: a second one is refused.
+	ch := startAsync(h, startCmd("acme", "d1"))
+	first := n1.cmd()
+	if err := start("d1"); !errors.Is(err, errDeviceLimit) {
+		t.Fatalf("second while pending: %v", err)
+	}
+	if code := n1.post("/v1/isolation/sessions/"+first.SessionID+"/answer", api.IsolationAnswer{SDP: "a"}); code != http.StatusNoContent {
+		t.Fatalf("answer %d", code)
+	}
+	if _, _, err := wait3(t, ch); err != nil {
+		t.Fatal(err)
+	}
+
+	// Answered: a second session is allowed, a third is not.
+	ch = startAsync(h, startCmd("acme", "d1"))
+	n1.answerNext("b")
+	if _, _, err := wait3(t, ch); err != nil {
+		t.Fatal(err)
+	}
+	if err := start("d1"); !errors.Is(err, errDeviceLimit) {
+		t.Fatalf("third: %v", err)
+	}
+
+	// Another device, or the same device ID in another tenant, is not limited by d1.
+	for _, cmd := range []api.IsolationCommand{startCmd("acme", "d2"), startCmd("globex", "d1")} {
+		ch = startAsync(h, cmd)
+		n1.answerNext("c")
+		if _, _, err := wait3(t, ch); err != nil {
+			t.Fatalf("%s/%s: %v", cmd.Tenant, cmd.DeviceID, err)
+		}
+	}
+
+	// Once one of d1's sessions ends, d1 may start another.
+	h.end(first.SessionID, "viewer-closed", false)
+	ch = startAsync(h, startCmd("acme", "d1"))
+	n1.answerNext("d")
+	if _, _, err := wait3(t, ch); err != nil {
+		t.Fatalf("after end: %v", err)
+	}
+}

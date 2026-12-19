@@ -239,6 +239,7 @@ func newAgentFixture(t *testing.T, slots int, leftover ...string) *agentFixture 
 	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	a := newAgent(slog.New(slog.DiscardHandler), f.rt, slots, dir)
 	a.image, a.version = "img:1", "test"
+	a.memFree = func() (uint64, bool) { return 8 << 30, true }
 	a.dial = f.edge.dial
 	a.now = func() time.Time { f.nmu.Lock(); defer f.nmu.Unlock(); return f.now }
 	f.a = a
@@ -341,6 +342,37 @@ func TestAgentNoFreeSlot(t *testing.T) {
 	}
 	if free := f.edge.lastFree(); free != 0 {
 		t.Fatalf("free %d", free)
+	}
+}
+
+func TestAgentLowMemory(t *testing.T) {
+	f := newAgentFixture(t, 2)
+	f.a.memFree = func() (uint64, bool) { return 512 << 20, true }
+	f.edge.cmds <- api.IsolationCommand{Op: "start", SessionID: sid(1), Offer: "o", Width: 800, Height: 600}
+	waitUntil(t, "refused", func() bool { r, ok := f.edge.endedReason(sid(1)); return ok && r == "error" })
+	if _, ok := f.rt.spec(sid(1)); ok {
+		t.Fatal("a container was started with less than 1 GB available")
+	}
+}
+
+func TestParseMemAvailable(t *testing.T) {
+	tests := []struct {
+		in   string
+		want uint64
+		ok   bool
+	}{
+		{"MemTotal:       16000000 kB\nMemFree:  100 kB\nMemAvailable:    2048 kB\n", 2048 << 10, true},
+		{"MemTotal: 1 kB\n", 0, false},
+		{"MemAvailable: x kB\n", 0, false},
+		{"MemAvailable: 99999999999999999 kB\n", 0, false},
+		{"MemAvailable: 5 MB\n", 0, false},
+		{"", 0, false},
+	}
+	for _, tc := range tests {
+		got, ok := parseMemAvailable([]byte(tc.in))
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("%q: %d %v, want %d %v", tc.in, got, ok, tc.want, tc.ok)
+		}
 	}
 }
 

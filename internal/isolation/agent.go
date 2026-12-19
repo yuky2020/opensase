@@ -60,6 +60,7 @@ type agent struct {
 	seccomp     string
 	sessionsDir string
 	trustRoots  string // directory of <tenant>.pem inspection roots ("" none)
+	memFree     func() (uint64, bool)
 	idle        time.Duration
 	maxDur      time.Duration
 	tick        time.Duration
@@ -153,7 +154,7 @@ type session struct {
 func newAgent(log *slog.Logger, rt Runtime, slots int, stateDir string) *agent {
 	return &agent{
 		log: log, rt: rt, slots: slots, sessionsDir: filepath.Join(stateDir, "sessions"),
-		idle: DefaultIdleTimeout, maxDur: DefaultMaxDuration, tick: watchTick, now: time.Now,
+		idle: DefaultIdleTimeout, maxDur: DefaultMaxDuration, tick: watchTick, now: time.Now, memFree: memAvailable,
 		links: map[string]*edgeLink{}, sessions: map[string]*session{},
 	}
 }
@@ -329,6 +330,12 @@ func (a *agent) start(ctx context.Context, l *edgeLink, c api.IsolationCommand) 
 	a.mu.Lock()
 	_, dup := a.sessions[s.id]
 	full := len(a.sessions) >= a.slots
+	lowMem := false
+	if !dup && !full {
+		if avail, ok := a.memFree(); ok && avail < sessionMemoryBytes {
+			full, lowMem = true, true
+		}
+	}
 	if !dup && !full {
 		a.sessions[s.id] = s
 	}
@@ -339,7 +346,11 @@ func (a *agent) start(ctx context.Context, l *edgeLink, c api.IsolationCommand) 
 	}
 	if full {
 		cancel()
-		a.log.Info("isolation: session refused, no free slot", "session", s.id)
+		if lowMem {
+			a.log.Warn("isolation: session refused, less than 1 GB of memory available", "session", s.id)
+		} else {
+			a.log.Info("isolation: session refused, no free slot", "session", s.id)
+		}
 		_ = l.post(ctx, "/v1/isolation/sessions/"+s.id+"/ended", api.IsolationEnded{Reason: "error"})
 		a.reportCapacity(ctx)
 		return

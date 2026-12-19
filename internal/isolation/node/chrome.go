@@ -36,6 +36,8 @@ type Browser interface {
 	Frames() <-chan Frame
 	// Input applies one validated viewer message.
 	Input(ctx context.Context, in Input) error
+	// Locations delivers the address of the page after each top-level navigation.
+	Locations() <-chan string
 	// Done closes when the browser has gone (closed, crashed or killed).
 	Done() <-chan struct{}
 	// Close stops the browser and discards all of its state.
@@ -179,7 +181,7 @@ func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, 
 	b := &chromeBrowser{
 		ctx: tabCtx, log: l.cfg.Log, width: width, height: height, lock: hostOf(targetURL), readOnly: o.ReadOnly,
 		paused: make(chan *fetch.EventRequestPaused, 256), quality: l.cfg.Quality,
-		frames: make(chan Frame, 2), acks: make(chan int64, 8), popups: make(chan *target.Info, 4),
+		frames: make(chan Frame, 2), locations: make(chan string, 4), acks: make(chan int64, 8), popups: make(chan *target.Info, 4),
 		done: make(chan struct{}),
 	}
 	b.stop = func() { tabCancel(); allocCancel(); cleanup() }
@@ -247,6 +249,7 @@ type chromeBrowser struct {
 	log           *slog.Logger
 	width, height int64
 	frames        chan Frame
+	locations     chan string
 	acks          chan int64
 	popups        chan *target.Info
 	done          chan struct{}
@@ -260,8 +263,9 @@ type chromeBrowser struct {
 	mu            sync.Mutex // serialises input
 }
 
-func (b *chromeBrowser) Frames() <-chan Frame  { return b.frames }
-func (b *chromeBrowser) Done() <-chan struct{} { return b.done }
+func (b *chromeBrowser) Frames() <-chan Frame     { return b.frames }
+func (b *chromeBrowser) Done() <-chan struct{}    { return b.done }
+func (b *chromeBrowser) Locations() <-chan string { return b.locations }
 
 func (b *chromeBrowser) Close() error {
 	b.closeOnce.Do(func() {
@@ -348,6 +352,13 @@ func (b *chromeBrowser) start(targetURL string) error {
 		return fmt.Errorf("isolation: discover targets: %w", err)
 	}
 	if err := chromedp.Listen(b.ctx, func(ev any) {
+		if e, ok := ev.(*page.EventFrameNavigated); ok && e.Frame != nil && e.Frame.ParentID == "" {
+			select {
+			case b.locations <- e.Frame.URL:
+			default:
+			}
+			return
+		}
 		if e, ok := ev.(*page.EventScreencastFrame); ok {
 			f := Frame{JPEG: bytes.Clone(e.Data)}
 			select {

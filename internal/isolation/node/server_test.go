@@ -29,9 +29,10 @@ func newFakeBrowser() *fakeBrowser {
 	return &fakeBrowser{frames: make(chan Frame, 4), done: make(chan struct{})}
 }
 
-func (b *fakeBrowser) Frames() <-chan Frame  { return b.frames }
-func (b *fakeBrowser) Done() <-chan struct{} { return b.done }
-func (b *fakeBrowser) Close() error          { b.once.Do(func() { close(b.done) }); return nil }
+func (b *fakeBrowser) Frames() <-chan Frame     { return b.frames }
+func (b *fakeBrowser) Done() <-chan struct{}    { return b.done }
+func (b *fakeBrowser) Locations() <-chan string { return nil }
+func (b *fakeBrowser) Close() error             { b.once.Do(func() { close(b.done) }); return nil }
 func (b *fakeBrowser) Input(_ context.Context, in Input) error {
 	b.mu.Lock()
 	b.inputs = append(b.inputs, in)

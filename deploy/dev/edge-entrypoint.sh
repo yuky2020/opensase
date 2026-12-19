@@ -291,6 +291,10 @@ fi
 if [ -n "$ICAP" ]; then
   set -- "$@" -icap "$ICAP"
 fi
+if [ -n "${EDGE_ISOLATION_URL:-}" ]; then
+  # Remote browser isolation (ADR-0059): read-only pages link to this isolation node.
+  set -- "$@" -isolation-url "$EDGE_ISOLATION_URL" -isolation-ticket-key "${EDGE_ISOLATION_KEY:-/pki/isolation/ticket.key}"
+fi
 if [ -n "$OCR" ]; then
   set -- "$@" -ocr "$OCR"
 fi

@@ -1,0 +1,24 @@
+# Isolation node (remote browser isolation, ADR-0059). This image runs Chromium inside the
+# node's own container (local launcher): fine for development and small pilots. In production,
+# run the node on a dedicated host with the docker launcher, one gVisor container per session
+# (docs/components/isolation.md).
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -ldflags="-s -w" -o /out/isolation ./cmd/isolation
+
+FROM alpine:3
+RUN apk add --no-cache chromium font-noto font-noto-emoji ca-certificates tini && \
+    adduser -D -u 10001 isolation
+COPY --from=build /out/isolation /usr/local/bin/isolation
+USER isolation
+# The root file system is read-only; Chromium (and its crash handler) need a writable home.
+ENV HOME=/tmp XDG_CONFIG_HOME=/tmp/.config XDG_CACHE_HOME=/tmp/.cache
+EXPOSE 8445/tcp
+ENTRYPOINT ["/sbin/tini", "--", "/usr/local/bin/isolation", "serve"]
+CMD ["-launcher", "local", "-chrome", "/usr/bin/chromium-browser", \
+     "-tls-cert", "/pki/isolation/node.crt", "-tls-key", "/pki/isolation/node.key", \
+     "-ticket-keys", "/pki/isolation/ticket.pub"]

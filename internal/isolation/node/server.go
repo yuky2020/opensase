@@ -3,6 +3,7 @@ package node
 import (
 	"context"
 	"embed"
+	"encoding/json"
 	"errors"
 	"github.com/yuky2020/opensase/internal/isolation"
 	"io/fs"
@@ -148,6 +149,13 @@ func (s *Server) ws(w http.ResponseWriter, r *http.Request) {
 			case <-b.Done():
 				_ = c.Close(websocket.StatusNormalClosure, "session ended")
 				return
+			case loc := <-b.Locations():
+				msg, _ := json.Marshal(struct {
+					URL string `json:"url"`
+				}{loc})
+				if err := c.Write(ctx, websocket.MessageText, msg); err != nil {
+					return
+				}
 			case f := <-b.Frames():
 				wctx, wcancel := context.WithTimeout(ctx, frameWriteTimeout)
 				err := c.Write(wctx, websocket.MessageBinary, f.JPEG)

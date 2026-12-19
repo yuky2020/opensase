@@ -36,6 +36,13 @@
     img.removeAttribute("src");
   };
   ws.onmessage = function (ev) {
+    if (typeof ev.data === "string") {
+      try {
+        const m = JSON.parse(ev.data);
+        if (typeof m.url === "string" && document.activeElement !== urlInput) urlInput.value = m.url;
+      } catch (e) { /* ignore */ }
+      return;
+    }
     if (!(ev.data instanceof Blob)) return;
     const u = URL.createObjectURL(ev.data);
     img.onload = function () { if (lastURL) URL.revokeObjectURL(lastURL); lastURL = u; };

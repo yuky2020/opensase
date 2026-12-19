@@ -4445,8 +4445,152 @@ abstract class AppLocalizations {
   /// Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites
   ///
   /// In en, this message translates to:
-  /// **'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.'**
+  /// **'Off (default): a site whose outcome needs inspection (read-only or isolate) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.'**
   String get webReadOnlyFailOpenHelp;
+
+  /// No description provided for @navIsolationNodes.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolation nodes'**
+  String get navIsolationNodes;
+
+  /// No description provided for @isoNodesCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'New isolation node'**
+  String get isoNodesCreate;
+
+  /// No description provided for @isoNodesCreateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the Edges the node connects to. The node runs disposable Chromium sessions for the isolate outcome (ADR-0059).'**
+  String get isoNodesCreateHelp;
+
+  /// No description provided for @isoNodesFieldEdges.
+  ///
+  /// In en, this message translates to:
+  /// **'Edges'**
+  String get isoNodesFieldEdges;
+
+  /// No description provided for @isoNodesFieldEdgesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge IDs, separated by commas.'**
+  String get isoNodesFieldEdgesHelp;
+
+  /// No description provided for @isoNodesCreated.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolation node {name} created'**
+  String isoNodesCreated(String name);
+
+  /// No description provided for @isoNodesKeyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-use key. Pass it to opensase-isolation-node with -provisioning-key-file (or OPENSASE_ISOLATION_KEY) at its first start.'**
+  String get isoNodesKeyHelp;
+
+  /// No description provided for @isoNodesEdgesConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Edges connected'**
+  String get isoNodesEdgesConnected;
+
+  /// No description provided for @isoNodesSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions'**
+  String get isoNodesSessions;
+
+  /// No description provided for @isoNodesVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Versions'**
+  String get isoNodesVersions;
+
+  /// No description provided for @isoNodesNotEnrolled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not enrolled'**
+  String get isoNodesNotEnrolled;
+
+  /// No description provided for @isoNodesChromiumOld.
+  ///
+  /// In en, this message translates to:
+  /// **'Chromium image older than 21 days: rebuild it'**
+  String get isoNodesChromiumOld;
+
+  /// No description provided for @isoNodesEdgeUncovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge {edge} has no connected isolation node: its tenants get a block for isolated sites.'**
+  String isoNodesEdgeUncovered(String edge);
+
+  /// No description provided for @isoNodesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No isolation node. Without one, the isolate outcome cannot be used.'**
+  String get isoNodesEmpty;
+
+  /// No description provided for @revokeConfirmIsolationNode.
+  ///
+  /// In en, this message translates to:
+  /// **'The node\'s certificate stops working and its open sessions end. A new node needs a new provisioning key.'**
+  String get revokeConfirmIsolationNode;
+
+  /// No description provided for @webActionIsolate.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolate'**
+  String get webActionIsolate;
+
+  /// No description provided for @webIsolation.
+  ///
+  /// In en, this message translates to:
+  /// **'Browser isolation'**
+  String get webIsolation;
+
+  /// No description provided for @webIsolationHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated sites open in a disposable remote browser: the user sees a video of the page and the site\'s code never runs on the device. Downloads, uploads and the clipboard are off. Set it per site with the \"isolate\" action in a URL rule, or per category below.'**
+  String get webIsolationHelp;
+
+  /// No description provided for @webIsolateUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No isolation node is available'**
+  String get webIsolateUnavailable;
+
+  /// No description provided for @webIsolateNeedsInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on TLS inspection first'**
+  String get webIsolateNeedsInspect;
+
+  /// No description provided for @webIsolateCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Isolated categories'**
+  String get webIsolateCategories;
+
+  /// No description provided for @webIsolateCategoriesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.'**
+  String get webIsolateCategoriesHelp;
+
+  /// No description provided for @webIsolateOldClients.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} devices run a client too old for isolation: they get a block'**
+  String webIsolateOldClients(int count);
+
+  /// No description provided for @webIsolateSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'Open sessions: {count}'**
+  String webIsolateSessions(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

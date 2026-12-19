@@ -144,6 +144,14 @@ final _dests = <_Dest>[
     superOnly: true,
   ),
   _Dest(
+    '/isolation-nodes',
+    Icons.web_asset_outlined,
+    Icons.web_asset,
+    (c) => c.l10n.navIsolationNodes,
+    IsolationNodesScreen.new,
+    superOnly: true,
+  ),
+  _Dest(
     '/status',
     Icons.monitor_heart_outlined,
     Icons.monitor_heart,

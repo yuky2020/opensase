@@ -259,6 +259,22 @@ class AdminApi {
   Future<List<BuiltinBlocklist>> blocklists() async =>
       _list(await _send('GET', '/v1/admin/blocklists'), BuiltinBlocklist.fromJson);
 
+  // --- isolation nodes (ADR-0059) ---
+
+  Future<List<AdminIsolationNode>> listIsolationNodes() async =>
+      _list(await _send('GET', '/v1/admin/isolation-nodes'), AdminIsolationNode.fromJson);
+
+  Future<AdminIsolationNodeCreated> createIsolationNode(String name, List<String> edges) async =>
+      AdminIsolationNodeCreated.fromJson(
+        obj(await _send('POST', '/v1/admin/isolation-nodes', body: {'name': name, 'edges': edges}), 'node'),
+      );
+
+  Future<void> revokeIsolationNode(String id) async => _send('POST', '/v1/admin/isolation-nodes/${_seg(id)}/revoke');
+
+  /// Whether [tenant] can use the isolate outcome.
+  Future<IsolationStatus> isolationStatus(String tenant) async =>
+      IsolationStatus.fromJson(obj(await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/isolation'), 'isolation'));
+
   // --- edges ---
 
   Future<List<AdminEdge>> listEdges() async => _list(await _send('GET', '/v1/admin/edges'), AdminEdge.fromJson);

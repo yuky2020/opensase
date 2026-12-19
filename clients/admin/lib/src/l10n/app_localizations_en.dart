@@ -2349,5 +2349,90 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webReadOnlyFailOpenHelp =>
-      'Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.';
+      'Off (default): a site whose outcome needs inspection (read-only or isolate) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.';
+
+  @override
+  String get navIsolationNodes => 'Isolation nodes';
+
+  @override
+  String get isoNodesCreate => 'New isolation node';
+
+  @override
+  String get isoNodesCreateHelp =>
+      'Choose the Edges the node connects to. The node runs disposable Chromium sessions for the isolate outcome (ADR-0059).';
+
+  @override
+  String get isoNodesFieldEdges => 'Edges';
+
+  @override
+  String get isoNodesFieldEdgesHelp => 'Edge IDs, separated by commas.';
+
+  @override
+  String isoNodesCreated(String name) {
+    return 'Isolation node $name created';
+  }
+
+  @override
+  String get isoNodesKeyHelp =>
+      'Single-use key. Pass it to opensase-isolation-node with -provisioning-key-file (or OPENSASE_ISOLATION_KEY) at its first start.';
+
+  @override
+  String get isoNodesEdgesConnected => 'Edges connected';
+
+  @override
+  String get isoNodesSessions => 'Sessions';
+
+  @override
+  String get isoNodesVersions => 'Versions';
+
+  @override
+  String get isoNodesNotEnrolled => 'Not enrolled';
+
+  @override
+  String get isoNodesChromiumOld => 'Chromium image older than 21 days: rebuild it';
+
+  @override
+  String isoNodesEdgeUncovered(String edge) {
+    return 'Edge $edge has no connected isolation node: its tenants get a block for isolated sites.';
+  }
+
+  @override
+  String get isoNodesEmpty => 'No isolation node. Without one, the isolate outcome cannot be used.';
+
+  @override
+  String get revokeConfirmIsolationNode =>
+      'The node\'s certificate stops working and its open sessions end. A new node needs a new provisioning key.';
+
+  @override
+  String get webActionIsolate => 'Isolate';
+
+  @override
+  String get webIsolation => 'Browser isolation';
+
+  @override
+  String get webIsolationHelp =>
+      'Isolated sites open in a disposable remote browser: the user sees a video of the page and the site\'s code never runs on the device. Downloads, uploads and the clipboard are off. Set it per site with the \"isolate\" action in a URL rule, or per category below.';
+
+  @override
+  String get webIsolateUnavailable => 'No isolation node is available';
+
+  @override
+  String get webIsolateNeedsInspect => 'Turn on TLS inspection first';
+
+  @override
+  String get webIsolateCategories => 'Isolated categories';
+
+  @override
+  String get webIsolateCategoriesHelp =>
+      'Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.';
+
+  @override
+  String webIsolateOldClients(int count) {
+    return '$count devices run a client too old for isolation: they get a block';
+  }
+
+  @override
+  String webIsolateSessions(int count) {
+    return 'Open sessions: $count';
+  }
 }

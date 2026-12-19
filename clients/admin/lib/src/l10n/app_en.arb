@@ -1620,8 +1620,36 @@
   "@webReadOnlyFailOpen": {
     "description": "Switch title controlling whether uninspectable read-only sites are allowed"
   },
-  "webReadOnlyFailOpenHelp": "Off (default): a site whose outcome needs inspection (read-only) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.",
+  "webReadOnlyFailOpenHelp": "Off (default): a site whose outcome needs inspection (read-only or isolate) is blocked when the Edge cannot inspect it. On: it is allowed without restrictions and logged.",
   "@webReadOnlyFailOpenHelp": {
     "description": "Switch subtitle explaining fail-closed vs fail-open behavior for read-only sites"
-  }
+  },
+  "navIsolationNodes": "Isolation nodes",
+  "isoNodesCreate": "New isolation node",
+  "isoNodesCreateHelp": "Choose the Edges the node connects to. The node runs disposable Chromium sessions for the isolate outcome (ADR-0059).",
+  "isoNodesFieldEdges": "Edges",
+  "isoNodesFieldEdgesHelp": "Edge IDs, separated by commas.",
+  "isoNodesCreated": "Isolation node {name} created",
+  "@isoNodesCreated": {"placeholders": {"name": {"type": "String"}}},
+  "isoNodesKeyHelp": "Single-use key. Pass it to opensase-isolation-node with -provisioning-key-file (or OPENSASE_ISOLATION_KEY) at its first start.",
+  "isoNodesEdgesConnected": "Edges connected",
+  "isoNodesSessions": "Sessions",
+  "isoNodesVersions": "Versions",
+  "isoNodesNotEnrolled": "Not enrolled",
+  "isoNodesChromiumOld": "Chromium image older than 21 days: rebuild it",
+  "isoNodesEdgeUncovered": "Edge {edge} has no connected isolation node: its tenants get a block for isolated sites.",
+  "@isoNodesEdgeUncovered": {"placeholders": {"edge": {"type": "String"}}},
+  "isoNodesEmpty": "No isolation node. Without one, the isolate outcome cannot be used.",
+  "revokeConfirmIsolationNode": "The node's certificate stops working and its open sessions end. A new node needs a new provisioning key.",
+  "webActionIsolate": "Isolate",
+  "webIsolation": "Browser isolation",
+  "webIsolationHelp": "Isolated sites open in a disposable remote browser: the user sees a video of the page and the site's code never runs on the device. Downloads, uploads and the clipboard are off. Set it per site with the \"isolate\" action in a URL rule, or per category below.",
+  "webIsolateUnavailable": "No isolation node is available",
+  "webIsolateNeedsInspect": "Turn on TLS inspection first",
+  "webIsolateCategories": "Isolated categories",
+  "webIsolateCategoriesHelp": "Category names from the Categories page, one per line. A blocked category stays blocked, and a URL rule for a host decides before its category.",
+  "webIsolateOldClients": "{count} devices run a client too old for isolation: they get a block",
+  "@webIsolateOldClients": {"placeholders": {"count": {"type": "int"}}},
+  "webIsolateSessions": "Open sessions: {count}",
+  "@webIsolateSessions": {"placeholders": {"count": {"type": "int"}}}
 }

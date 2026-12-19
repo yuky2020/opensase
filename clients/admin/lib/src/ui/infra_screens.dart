@@ -378,3 +378,200 @@ class EdgesScreen extends ConsumerWidget {
     );
   }
 }
+
+/// Isolation nodes (ADR-0059): deployment-owned hosts that run the remote browser sessions of
+/// the isolate outcome. Super-admin only.
+class IsolationNodesScreen extends ConsumerWidget {
+  const IsolationNodesScreen({super.key});
+
+  Future<void> _create(BuildContext context, WidgetRef ref) async {
+    final l = context.l10n;
+    final v = await showFieldsDialog(
+      context,
+      title: l.isoNodesCreate,
+      description: l.isoNodesCreateHelp,
+      fields: [
+        FieldSpec('name', l.fieldName, validator: (s) => s.trim().isEmpty || s.length > 64 ? l.fieldRequired : null),
+        FieldSpec(
+          'edges',
+          l.isoNodesFieldEdges,
+          hint: 'edge-eu-south-1, edge-eu-west-1',
+          helper: l.isoNodesFieldEdgesHelp,
+          validator: (s) {
+            final ids = _ids(s);
+            return ids.isEmpty ? l.fieldRequired : (ids.every(validId) ? null : l.fieldInvalidId);
+          },
+        ),
+      ],
+    );
+    if (v == null || !context.mounted) return;
+    final created = await runAction(
+      context,
+      ref,
+      () => ref.read(apiProvider).createIsolationNode(v['name']!, _ids(v['edges']!)),
+    );
+    if (created == null || !context.mounted) return;
+    ref.invalidate(isolationNodesProvider);
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.isoNodesCreated(created.node.name)),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(l.provShownOnce, style: TextStyle(color: Theme.of(ctx).colorScheme.error)),
+              const SizedBox(height: 12),
+              OneTimeSecret(secret: created.provisioningKey),
+              const SizedBox(height: 8),
+              Text(l.isoNodesKeyHelp),
+            ],
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(l.actionClose))],
+      ),
+    );
+  }
+
+  static List<String> _ids(String s) => [
+    for (final x in s.split(RegExp(r'[,\s]+')))
+      if (x.trim().isNotEmpty) x.trim(),
+  ];
+
+  Future<void> _revoke(BuildContext context, WidgetRef ref, AdminIsolationNode n) async {
+    final l = context.l10n;
+    if (!await confirmRevoke(context, name: n.name.isEmpty ? n.id : n.name, body: l.revokeConfirmIsolationNode)) {
+      return;
+    }
+    if (!context.mounted) return;
+    await runAction(context, ref, () => ref.read(apiProvider).revokeIsolationNode(n.id));
+    ref.invalidate(isolationNodesProvider);
+  }
+
+  /// Edges that some active node should serve but that no node is connected to.
+  static List<String> _uncovered(List<AdminIsolationNode> nodes) {
+    final assigned = <String>{
+      for (final n in nodes)
+        if (!n.revoked) ...n.edges,
+    };
+    final connected = <String>{
+      for (final n in nodes)
+        if (!n.revoked) ...n.edgesConnected,
+    };
+    return [...assigned.difference(connected)]..sort();
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final now = ref.watch(clockProvider)();
+    final scheme = Theme.of(context).colorScheme;
+    return PageFrame(
+      title: l.navIsolationNodes,
+      actions: [
+        IconButton(
+          tooltip: l.actionRefresh,
+          onPressed: () => ref.invalidate(isolationNodesProvider),
+          icon: const Icon(Icons.refresh),
+        ),
+        FilledButton.icon(
+          key: const Key('isolation_node_create'),
+          onPressed: () => _create(context, ref),
+          icon: const Icon(Icons.add),
+          label: Text(l.isoNodesCreate),
+        ),
+      ],
+      child: AsyncBody(
+        value: ref.watch(isolationNodesProvider),
+        onRetry: () => ref.invalidate(isolationNodesProvider),
+        builder: (list) {
+          if (list.isEmpty) return EmptyState(text: l.isoNodesEmpty, icon: Icons.web_asset_off_outlined);
+          final uncovered = _uncovered(list);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final e in uncovered)
+                Container(
+                  key: Key('isolation_uncovered_$e'),
+                  margin: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+                  child: Text(l.isoNodesEdgeUncovered(e), style: TextStyle(color: scheme.onErrorContainer)),
+                ),
+              Expanded(
+                child: ScrollTable(
+                  columns: [
+                    DataColumn(label: Text(l.fieldName)),
+                    DataColumn(label: Text(l.fieldStatus)),
+                    DataColumn(label: Text(l.isoNodesEdgesConnected)),
+                    DataColumn(label: Text(l.isoNodesSessions)),
+                    DataColumn(label: Text(l.isoNodesVersions)),
+                    DataColumn(label: Text(l.fieldLastSeen)),
+                    const DataColumn(label: SizedBox.shrink()),
+                  ],
+                  rows: [
+                    for (final n in list)
+                      DataRow(
+                        cells: [
+                          DataCell(Text(n.name.isEmpty ? n.id : n.name)),
+                          DataCell(
+                            n.revoked
+                                ? StatusChip(label: l.statusRevoked, color: context.verdicts.block)
+                                : !n.enrolled
+                                ? StatusChip(label: l.isoNodesNotEnrolled, color: scheme.outline)
+                                : n.isOnline(now)
+                                ? StatusChip(label: l.statusOnline, color: context.verdicts.allow)
+                                : StatusChip(label: l.statusOffline, color: scheme.outline),
+                          ),
+                          DataCell(Text('${n.edgesConnected.length}/${n.edges.length}')),
+                          DataCell(Text('${n.inUse}/${n.slots}')),
+                          DataCell(
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  [
+                                    if (n.version.isNotEmpty) n.version,
+                                    if (n.chromiumVersion.isNotEmpty) 'Chromium ${n.chromiumVersion}',
+                                  ].join(' · '),
+                                ),
+                                if (n.chromiumOutdated(now)) ...[
+                                  const SizedBox(width: 6),
+                                  Tooltip(
+                                    message: l.isoNodesChromiumOld,
+                                    child: Icon(
+                                      Icons.warning_amber,
+                                      key: Key('isolation_chromium_old_${n.id}'),
+                                      size: 18,
+                                      color: scheme.error,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                          DataCell(Text(formatTime(context, n.lastSeen))),
+                          DataCell(
+                            n.revoked
+                                ? const SizedBox.shrink()
+                                : TextButton(
+                                    key: Key('revoke_${n.id}'),
+                                    onPressed: () => _revoke(context, ref, n),
+                                    child: Text(l.actionRevoke),
+                                  ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

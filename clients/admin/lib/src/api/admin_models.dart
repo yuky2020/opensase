@@ -921,7 +921,7 @@ class WebPolicy {
   /// Malware scanning (ADR-0020).
   MalwarePolicy malware;
 
-  /// Category outcomes other than block (read-only browsing, ADR-0057).
+  /// Category outcomes other than block: read-only browsing (ADR-0057) or isolation (ADR-0059).
   List<CategoryRule> categoryRules;
 
   /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
@@ -935,6 +935,15 @@ class WebPolicy {
 
   /// Whether any URL rule or category has the read-only outcome.
   bool get usesReadOnly => rules.any((r) => r.action == 'readonly') || readOnlyCategories.isNotEmpty;
+
+  /// Categories with the isolate outcome (ADR-0059).
+  List<String> get isolateCategories => [
+    for (final r in categoryRules)
+      if (r.action == 'isolate') r.category,
+  ];
+
+  /// Whether any URL rule or category has the isolate outcome.
+  bool get usesIsolate => rules.any((r) => r.action == 'isolate') || isolateCategories.isNotEmpty;
 
   bool get isEmpty =>
       !inspect &&
@@ -1140,7 +1149,7 @@ class CategoryRule {
 
   String category;
 
-  /// readonly (isolate later).
+  /// readonly or isolate.
   String action;
 
   factory CategoryRule.fromJson(Json j) => CategoryRule(category: str(j, 'category'), action: str(j, 'action'));
@@ -1896,4 +1905,99 @@ class Site {
     }
     return j;
   }
+}
+
+/// api.AdminIsolationNode: an isolation node as the super-admin sees it (ADR-0059). The
+/// fields after [revoked] come from the latest Edge reports.
+class AdminIsolationNode {
+  AdminIsolationNode({
+    required this.id,
+    this.name = '',
+    List<String>? edges,
+    this.createdAt,
+    this.enrolled = false,
+    this.revoked = false,
+    this.lastSeen,
+    List<String>? edgesConnected,
+    this.slots = 0,
+    this.inUse = 0,
+    this.version = '',
+    this.chromiumVersion = '',
+    this.chromiumBuilt,
+  }) : edges = edges ?? [],
+       edgesConnected = edgesConnected ?? [];
+
+  /// A node counts as online if an Edge reported it within this window.
+  static const onlineWindow = Duration(minutes: 2);
+
+  /// A Chromium image older than this misses security fixes: rebuild it (every two weeks).
+  static const chromiumMaxAge = Duration(days: 21);
+
+  String id;
+  String name;
+  List<String> edges;
+  DateTime? createdAt;
+  bool enrolled;
+  bool revoked;
+  DateTime? lastSeen;
+  List<String> edgesConnected;
+  int slots;
+  int inUse;
+  String version;
+  String chromiumVersion;
+  DateTime? chromiumBuilt;
+
+  bool isOnline(DateTime now) => !revoked && lastSeen != null && now.difference(lastSeen!) <= onlineWindow;
+
+  bool chromiumOutdated(DateTime now) =>
+      !revoked && chromiumBuilt != null && now.difference(chromiumBuilt!) > chromiumMaxAge;
+
+  factory AdminIsolationNode.fromJson(Json j) => AdminIsolationNode(
+    id: str(j, 'id'),
+    name: str(j, 'name'),
+    edges: strList(j, 'edges'),
+    createdAt: time(j, 'createdAt'),
+    enrolled: boolean(j, 'enrolled'),
+    revoked: boolean(j, 'revoked'),
+    lastSeen: time(j, 'lastSeen'),
+    edgesConnected: strList(j, 'edgesConnected'),
+    slots: integer(j, 'slots'),
+    inUse: integer(j, 'inUse'),
+    version: str(j, 'version'),
+    chromiumVersion: str(j, 'chromiumVersion'),
+    chromiumBuilt: time(j, 'chromiumBuilt'),
+  );
+}
+
+/// api.AdminIsolationNodeCreated: the provisioning key is shown once.
+class AdminIsolationNodeCreated {
+  AdminIsolationNodeCreated({required this.node, required this.provisioningKey});
+
+  AdminIsolationNode node;
+  String provisioningKey;
+
+  factory AdminIsolationNodeCreated.fromJson(Json j) => AdminIsolationNodeCreated(
+    node: AdminIsolationNode.fromJson(objOrEmpty(j, 'node')),
+    provisioningKey: str(j, 'provisioningKey'),
+  );
+}
+
+/// api.IsolationStatus: whether the tenant can use the isolate outcome (ADR-0059).
+class IsolationStatus {
+  IsolationStatus({this.available = false, this.sessions = 0, this.oldClients = 0});
+
+  /// An Edge serving the tenant reported an isolation node in the last 2 minutes.
+  bool available;
+
+  /// Open isolation sessions of the tenant.
+  int sessions;
+
+  /// Devices whose client is too old for isolate: they get a block instead.
+  int oldClients;
+
+  factory IsolationStatus.fromJson(Json j) => IsolationStatus(
+    available: boolean(j, 'available'),
+    sessions: integer(j, 'sessions'),
+    oldClients: integer(j, 'oldClients'),
+  );
 }

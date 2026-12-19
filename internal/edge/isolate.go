@@ -10,11 +10,13 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/categories"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
@@ -28,6 +30,7 @@ const (
 	// isolatePrefix is the reserved path prefix the viewer uses on the isolated host's origin.
 	isolatePrefix          = "/.opensase/isolate/"
 	ruleIsolateUninspected = "isolate:uninspected" // isolated host the Edge cannot inspect
+	ruleIsolateNoCapacity  = "isolate:no-capacity" // no isolation node had a free slot
 	viewerCSP              = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; media-src 'self' blob:"
 	viewerClearSiteData    = `"cache", "cookies", "storage", "executionContexts"`
 	maxTicketLen           = 4096
@@ -277,6 +280,16 @@ func setViewerHeaders(h http.Header) {
 // serveIsolateAsset serves the viewer's script and style sheet; any other reserved path is
 // 404. Assets never carry Clear-Site-Data: it would reload the viewer.
 func (w *webFlow) serveIsolateAsset(rw http.ResponseWriter, r *http.Request) {
+	if r.Method == http.MethodPost {
+		switch strings.TrimPrefix(r.URL.Path, isolatePrefix) {
+		case "session":
+			w.serveIsolateSession(rw, r)
+			return
+		case "end":
+			w.serveIsolateEnd(rw, r)
+			return
+		}
+	}
 	var file, ctype string
 	switch strings.TrimPrefix(r.URL.Path, isolatePrefix) {
 	case "viewer.js":
@@ -300,4 +313,89 @@ func (w *webFlow) serveIsolateAsset(rw http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodGet {
 		_, _ = rw.Write(b)
 	}
+}
+
+// Viewer session limits.
+const (
+	maxViewerBody          = 64 << 10
+	minViewerW, maxViewerW = 320, 3840
+	minViewerH, maxViewerH = 240, 2160
+)
+
+// serveIsolateSession redeems the viewer's ticket and starts a remote browser session:
+// {ticket, offer, width, height} -> {session, answer}; 503 without capacity, 504 when the node
+// does not answer in time.
+func (w *webFlow) serveIsolateSession(rw http.ResponseWriter, r *http.Request) {
+	setViewerHeaders(rw.Header())
+	if w.e.iso == nil || w.e.tickets == nil {
+		rw.WriteHeader(http.StatusNotFound)
+		return
+	}
+	var req struct {
+		Ticket string `json:"ticket"`
+		Offer  string `json:"offer"`
+		Width  int    `json:"width"`
+		Height int    `json:"height"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(rw, r.Body, maxViewerBody)).Decode(&req); err != nil || req.Offer == "" {
+		rw.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	claims, err := w.e.tickets.redeem(req.Ticket, w.d.id, time.Now())
+	if err != nil || claims.Tenant != w.tenant || !ticketForHost(claims.URL, w.host) {
+		rw.WriteHeader(http.StatusForbidden)
+		return
+	}
+	cmd := api.IsolationCommand{
+		Tenant: claims.Tenant, DeviceID: claims.DeviceID, URL: claims.URL, Offer: req.Offer,
+		Width: min(max(req.Width, minViewerW), maxViewerW), Height: min(max(req.Height, minViewerH), maxViewerH),
+	}
+	id, answer, err := w.e.iso.start(r.Context(), cmd, w.src.Addr(), claims.Rule, w.host)
+	switch {
+	case errors.Is(err, errNoCapacity):
+		w.record(policy.ActionBlock, ruleIsolateNoCapacity)
+		rw.WriteHeader(http.StatusServiceUnavailable)
+		return
+	case errors.Is(err, errAnswerTimeout):
+		rw.WriteHeader(http.StatusGatewayTimeout)
+		return
+	case err != nil:
+		rw.WriteHeader(http.StatusBadGateway)
+		return
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	rw.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(rw).Encode(struct {
+		Session string `json:"session"`
+		Answer  string `json:"answer"`
+	}{id, answer})
+}
+
+// serveIsolateEnd ends a session of this device ({session}); 204 whatever the ID, so the
+// endpoint tells nothing about other sessions.
+func (w *webFlow) serveIsolateEnd(rw http.ResponseWriter, r *http.Request) {
+	setViewerHeaders(rw.Header())
+	var req struct {
+		Session string `json:"session"`
+	}
+	if w.e.iso != nil && json.NewDecoder(http.MaxBytesReader(rw, r.Body, maxViewerBody)).Decode(&req) == nil &&
+		w.e.iso.owned(req.Session, w.d.id) {
+		w.e.iso.stop(req.Session, "viewer-closed")
+	}
+	rw.WriteHeader(http.StatusNoContent)
+}
+
+// ticketForHost reports whether the ticket's URL is on host (the viewer's origin).
+func ticketForHost(raw, host string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && strings.EqualFold(u.Hostname(), host)
+}
+
+// recordIsolationSession writes the flow record of an ended isolation session.
+func (e *Edge) recordIsolationSession(s *isoSession, _ string) {
+	e.flows.add(api.FlowRecord{
+		Start: s.start, End: time.Now(), Where: "edge", DeviceID: s.deviceID,
+		Flow:     policy.Flow{Protocol: "udp", SrcIP: s.device.String(), DstIP: e.iso.relay.addr.String(), Domain: s.host},
+		Decision: policy.Decision{Action: policy.ActionIsolate, RuleID: s.rule, Layer: LayerWeb, Log: true},
+	})
 }

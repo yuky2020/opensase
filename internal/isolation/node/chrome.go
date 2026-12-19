@@ -81,6 +81,8 @@ type ChromeConfig struct {
 	// NoSandbox turns Chromium's own sandbox off. Only for containers that cannot run it; the
 	// container is then the only boundary.
 	NoSandbox bool
+	// Quality is the JPEG quality of frames, 1 to 100 (default 60): the main bandwidth knob.
+	Quality int64
 	// Log receives operational messages.
 	Log *slog.Logger
 }
@@ -89,6 +91,12 @@ type ChromeConfig struct {
 func NewChromeLauncher(cfg ChromeConfig) (Launcher, error) {
 	if cfg.Log == nil {
 		cfg.Log = slog.Default()
+	}
+	if cfg.Quality == 0 {
+		cfg.Quality = 60
+	}
+	if cfg.Quality < 1 || cfg.Quality > 100 {
+		return nil, fmt.Errorf("isolation: JPEG quality %d outside 1..100", cfg.Quality)
 	}
 	switch cfg.Mode {
 	case "local":
@@ -170,7 +178,7 @@ func (l *chromeLauncher) Launch(ctx context.Context, o LaunchOptions) (Browser, 
 	tabCtx, tabCancel := chromedp.NewContext(allocCtx)
 	b := &chromeBrowser{
 		ctx: tabCtx, log: l.cfg.Log, width: width, height: height, lock: hostOf(targetURL), readOnly: o.ReadOnly,
-		paused: make(chan *fetch.EventRequestPaused, 256),
+		paused: make(chan *fetch.EventRequestPaused, 256), quality: l.cfg.Quality,
 		frames: make(chan Frame, 2), acks: make(chan int64, 8), popups: make(chan *target.Info, 4),
 		done: make(chan struct{}),
 	}
@@ -246,6 +254,7 @@ type chromeBrowser struct {
 	closeOnce     sync.Once
 	lock          string // the session's site
 	readOnly      bool
+	quality       int64
 	mainFrame     cdp.FrameID
 	paused        chan *fetch.EventRequestPaused
 	mu            sync.Mutex // serialises input
@@ -358,7 +367,7 @@ func (b *chromeBrowser) start(targetURL string) error {
 	}
 	go b.loop()
 	go b.decideRequests()
-	quality := int64(70)
+	quality := b.quality
 	if _, err := chromedp.Call(b.ctx, page.StartScreencast, page.StartScreencastParams{
 		Format: page.StartScreencastFormatJpeg, Quality: &quality, MaxWidth: b.width, MaxHeight: b.height, EveryNthFrame: 1,
 	}); err != nil {
@@ -402,7 +411,11 @@ func (b *chromeBrowser) Input(ctx context.Context, in Input) error {
 		case "move":
 			p.Type = input.DispatchMouseEventTypeMouseMoved
 		case "wheel":
-			p.Type, p.DeltaX, p.DeltaY = input.DispatchMouseEventTypeMouseWheel, in.DeltaX, in.DeltaY
+			// cdproto omits a zero delta, and Chromium refuses a wheel event without both.
+			_, err := chromedp.Call(b.ctx, mouseWheel, wheelParams{
+				Type: input.DispatchMouseEventTypeMouseWheel, X: in.X, Y: in.Y, Modifiers: in.Modifiers, DeltaX: in.DeltaX, DeltaY: in.DeltaY,
+			})
+			return err
 		}
 		switch in.Button {
 		case "left":
@@ -449,7 +462,7 @@ func (b *chromeBrowser) Input(ctx context.Context, in Input) error {
 			return err
 		}
 		_, _ = chromedp.Call(b.ctx, page.StopScreencast, cdp.Empty{})
-		quality := int64(70)
+		quality := b.quality
 		_, err := chromedp.Call(b.ctx, page.StartScreencast, page.StartScreencastParams{
 			Format: page.StartScreencastFormatJpeg, Quality: &quality, MaxWidth: in.Width, MaxHeight: in.Height, EveryNthFrame: 1,
 		})
@@ -597,3 +610,15 @@ func sameSite(host, lock string) bool {
 	return host == lock || strings.HasSuffix(host, "."+lock) || lock == "www."+host ||
 		(strings.HasPrefix(lock, "www.") && strings.HasSuffix(host, "."+strings.TrimPrefix(lock, "www.")))
 }
+
+// wheelParams is Input.dispatchMouseEvent for a wheel event, with both deltas always sent.
+type wheelParams struct {
+	Type      input.DispatchMouseEventType `json:"type"`
+	X         float64                      `json:"x"`
+	Y         float64                      `json:"y"`
+	Modifiers int64                        `json:"modifiers"`
+	DeltaX    float64                      `json:"deltaX"`
+	DeltaY    float64                      `json:"deltaY"`
+}
+
+var mouseWheel = cdp.Command[wheelParams, cdp.Empty]{Method: input.CommandDispatchMouseEvent}

@@ -40,7 +40,9 @@ const testPage = `<!doctype html><title>start</title>
 <a id="dl" href="/file.exe" download style="position:absolute;left:0;top:200px">download</a>
 <a id="away" href="OTHER/away" style="position:absolute;left:0;top:300px">away</a>
 <button id="post" style="position:absolute;left:0;top:400px">post</button>
+<div style="height:5000px"></div>
 <script>
+window.addEventListener("scroll", () => { document.title = "scrolled"; });
 document.getElementById("q").addEventListener("input", e => { document.title = "typed:" + e.target.value; });
 document.getElementById("post").addEventListener("click", () => {
   fetch("/submit", {method: "POST", body: "secret"}).then(() => { document.title = "posted"; }, () => { document.title = "post-failed"; });
@@ -121,6 +123,16 @@ func TestChromeLocal(t *testing.T) {
 		}
 	}
 	waitTitle("typed:h")
+
+	// The wheel scrolls the page (Chromium wants both deltas, even a zero one).
+	if err := b.Input(ctx, Input{Kind: "mouse", Event: "wheel", X: 300, Y: 300, DeltaY: 200}); err != nil {
+		t.Fatalf("wheel: %v", err)
+	}
+	waitTitle("scrolled")
+	if err := b.Input(ctx, Input{Kind: "mouse", Event: "wheel", X: 300, Y: 300, DeltaY: -5000}); err != nil {
+		t.Fatalf("wheel: %v", err)
+	}
+	time.Sleep(300 * time.Millisecond)
 
 	// A download is refused by the browser.
 	click := func(x, y float64) {

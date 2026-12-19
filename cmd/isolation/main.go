@@ -105,6 +105,7 @@ func serve(args []string) error {
 	cpus := fs.String("cpus", "1", "docker launcher: CPU limit per session")
 	chrome := fs.String("chrome", "", "local launcher: Chromium binary")
 	proxy := fs.String("proxy", "", "Chromium --proxy-server: the egress path of isolated browsers, e.g. http://edge-proxy:3128")
+	quality := fs.Int64("jpeg-quality", 60, "JPEG quality of frames, 1-100: lower saves bandwidth (about 10 Mbit/s at 70 while scrolling, 1280x720)")
 	noSandbox := fs.Bool("no-sandbox", false, "turn off Chromium's own sandbox (only inside a container that cannot run it)")
 	maxSessions := fs.Int("max-sessions", 8, "most concurrent sessions (size it from measured memory per session)")
 	idle := fs.Duration("idle", node.DefaultIdleTimeout, "close a session with no viewer for this long")
@@ -130,7 +131,7 @@ func serve(args []string) error {
 	}
 	launcher, err := node.NewChromeLauncher(node.ChromeConfig{
 		Mode: *mode, ExecPath: *chrome, Image: *image, Runtime: *runtime, Network: *network,
-		Memory: *memory, CPUs: *cpus, Proxy: *proxy, NoSandbox: *noSandbox, Log: log,
+		Memory: *memory, CPUs: *cpus, Proxy: *proxy, NoSandbox: *noSandbox, Quality: *quality, Log: log,
 	})
 	if err != nil {
 		return err

@@ -44,6 +44,7 @@ func run() error {
 	icapURL := flag.String("icap", "", "ICAP malware scanning service icap://host[:port]/service, instead of -clamd (issue #25)")
 	clamdAddr := flag.String("clamd", "", "ClamAV daemon host:port for malware scanning on the inspected path (ADR-0020)")
 	inspectListen := flag.String("inspect-listen", "off", "TLS inspection listener for tunnel TCP to ports 80/443 the kernel REDIRECTs to it (ADR-0018; \"off\" disables)")
+	isolationPorts := flag.String("isolation-ports", "40000-40999", "UDP port range on the tunnel address for the isolation media relay (ADR-0059; used only with -inspect-listen)")
 	inspectIPv6 := flag.Bool("inspect-ipv6", false, "also inspect IPv6 web traffic (issue #92); only when this Edge has working IPv6 Internet access, otherwise IPv6 web traffic of inspected devices is refused so browsers use IPv4. The host firewall must accept tunnel IPv6 TCP to the inspection port that was REDIRECTed from ports 80/443 (the dev entrypoint does with EDGE_INSPECT_IPV6=1); without it IPv6 web traffic hangs instead of falling back")
 	inspectCA := flag.String("inspect-upstream-ca", os.Getenv("OPENSASE_INSPECT_UPSTREAM_CA"), "PEM file of extra CA certificates trusted, besides the system roots, when the Edge verifies upstream servers of inspected traffic (for example a company's private web servers); default $OPENSASE_INSPECT_UPSTREAM_CA")
 	ztnaListen := flag.String("ztna-listen", "0.0.0.0:15001", "ZTNA broker listener for TCP the kernel REDIRECTs from the tunnel to 100.96.0.0/12 (\"off\" disables)")
@@ -119,7 +120,7 @@ func run() error {
 		ListenAddr: *listen, OpsListen: *opsListen, WGPort: *wgPort, WGEndpoint: *wgEndpoint, TUNName: *tunName,
 		MTU: *mtu, Upstream: *upstream, RotateAfter: *rotate, Logger: log,
 		DenyCIDRs: deny, AllowPrivate: *allowPrivate, AllowDoH: *allowDoH,
-		ZTNAListen: *ztnaListen, ZTNAUDPListen: *ztnaUDPListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
+		ZTNAListen: *ztnaListen, ZTNAUDPListen: *ztnaUDPListen, BrokerListen: *brokerListen, InspectListen: *inspectListen, IsolationPorts: *isolationPorts, InspectIPv6: *inspectIPv6, InspectRoots: inspectRoots, ClamdAddr: *clamdAddr, ICAPURL: *icapURL, OCRURL: *ocrURL,
 		IPSQueue: *ipsQueue, IPSDetectQueue: *ipsDetectQueue, IPSFailClosed: *ipsFailClosed, IPSEVESocket: *ipsEVESocket,
 		BackboneListen: *backboneListen, BackboneTUN: *backboneTUN,
 		TenantID: *tenant, StateDir: *stateDir, FlowLogPath: *flowLog,

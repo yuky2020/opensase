@@ -17,6 +17,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -36,6 +37,7 @@ type inspectFixture struct {
 	dst      netip.AddrPort
 	dev      *device
 	root     *x509.CertPool // the tenant's inspection root, as installed on devices
+	hits     *atomic.Int64  // requests that reached the upstream server
 }
 
 // newInspectFixture: device d1 of tenant acme with web inspection on; an upstream HTTPS
@@ -48,7 +50,9 @@ func newInspectFixture(t *testing.T, web policy.WebPolicy) *inspectFixture {
 // newInspectFixtureH2 is newInspectFixture with an upstream that speaks HTTP/2 when upH2.
 func newInspectFixtureH2(t *testing.T, web policy.WebPolicy, upH2 bool) *inspectFixture {
 	t.Helper()
+	hits := new(atomic.Int64)
 	up := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
 		switch r.URL.Path {
 		case "/ws":
 			// A minimal upgrade: 101, then echo one line.
@@ -131,7 +135,7 @@ func newInspectFixtureH2(t *testing.T, web policy.WebPolicy, upH2 bool) *inspect
 	root.AddCert(ica.Cert)
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
-	return &inspectFixture{fixture: fx, ctx: ctx, upstream: up, dst: netip.MustParseAddrPort(up.Listener.Addr().String()), dev: d, root: root}
+	return &inspectFixture{fixture: fx, ctx: ctx, upstream: up, dst: netip.MustParseAddrPort(up.Listener.Addr().String()), dev: d, root: root, hits: hits}
 }
 
 // dial opens a connection as if the kernel had redirected the device's connection to dst.

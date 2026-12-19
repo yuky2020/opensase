@@ -19,7 +19,8 @@ const (
 	PeerDevice
 	PeerEdge
 	PeerControlPlane
-	PeerConnector // Connector, ADR-0013
+	PeerConnector     // Connector, ADR-0013
+	PeerIsolationNode // isolation node, ADR-0059 (deployment-owned, client certificate from root)
 )
 
 func (k PeerKind) String() string {
@@ -32,6 +33,8 @@ func (k PeerKind) String() string {
 		return "controlplane"
 	case PeerConnector:
 		return "connector"
+	case PeerIsolationNode:
+		return "isolation-node"
 	default:
 		return "unknown"
 	}
@@ -44,6 +47,7 @@ type Identity struct {
 	DeviceID    string // devices only
 	EdgeID      string // edges only
 	ConnectorID string // connectors only
+	NodeID      string // isolation nodes only
 }
 
 // ErrNoIdentity is returned when a certificate carries no usable OpenSASE identity.
@@ -63,6 +67,8 @@ func ParseURI(raw string) (Identity, error) {
 		return Identity{Kind: PeerConnector, TenantID: parts[1], ConnectorID: parts[3]}, nil
 	case len(parts) == 2 && parts[0] == "edge" && ValidID(parts[1]):
 		return Identity{Kind: PeerEdge, EdgeID: parts[1]}, nil
+	case len(parts) == 2 && parts[0] == "isolation-node" && ValidID(parts[1]):
+		return Identity{Kind: PeerIsolationNode, NodeID: parts[1]}, nil
 	case len(parts) == 1 && parts[0] == "controlplane":
 		return Identity{Kind: PeerControlPlane}, nil
 	}
@@ -126,6 +132,13 @@ func VerifyPeer(chain []*x509.Certificate, root *x509.Certificate) (Identity, er
 	case PeerEdge, PeerControlPlane:
 		if len(chain) != 2 {
 			return Identity{}, errors.New("pki: server cert must be issued by root")
+		}
+	case PeerIsolationNode:
+		if len(chain) != 2 {
+			return Identity{}, errors.New("pki: isolation node cert must be issued by root")
+		}
+		if !hasEKU(leaf, x509.ExtKeyUsageClientAuth) {
+			return Identity{}, errors.New("pki: isolation node cert lacks ClientAuth")
 		}
 	default:
 		return Identity{}, ErrNoIdentity

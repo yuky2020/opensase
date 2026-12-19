@@ -14,6 +14,8 @@ func formatIdentityURI(id Identity) string {
 		return EdgeURI(id.EdgeID).String()
 	case PeerControlPlane:
 		return ControlPlaneURI().String()
+	case PeerIsolationNode:
+		return IsolationNodeURI(id.NodeID).String()
 	default:
 		return ""
 	}
@@ -24,6 +26,7 @@ func FuzzParseURI(f *testing.F) {
 	f.Add("spiffe://opensase/tenant/acme/connector/dc1")
 	f.Add("spiffe://opensase/edge/edge-1")
 	f.Add("spiffe://opensase/controlplane")
+	f.Add("spiffe://opensase/isolation-node/n1")
 	f.Add("spiffe://other/edge/e1")
 	f.Add("spiffe://opensase/tenant/t")
 	f.Add("spiffe://opensase/tenant/t/device/d/x")

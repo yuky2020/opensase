@@ -297,8 +297,8 @@ func (f *Filter) outbound(pkt []byte) bool {
 	// the inspected path is blocked here, or allowed and logged with FailOpen. TCP 443 and 80
 	// are checked again on their first bytes (Filter.inspect).
 	if dec.Action == policy.ActionAllow {
-		if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
-			dec, _ = readOnlyUninspected(c)
+		if act, _, ro := f.e.inspectedHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
+			dec, _ = uninspected(c, act)
 		}
 	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now}

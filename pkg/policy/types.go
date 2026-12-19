@@ -22,8 +22,10 @@ const (
 	// OPTIONS without a body, no WebSocket, no file downloads. Web rules and category rules only.
 	// It is not browser isolation: page code still runs on the device.
 	ActionReadOnly Action = "readonly"
-	// ActionIsolate is reserved for remote browser isolation (web rules and category rules);
-	// not accepted yet.
+	// ActionIsolate is remote browser isolation (ADR-0059): a top-level navigation opens the
+	// site in a disposable remote Chromium shown to the user as video. Web rules and category
+	// rules only; needs web.inspect. The Control Plane accepts it only while an isolation node
+	// is enrolled.
 	ActionIsolate Action = "isolate"
 )
 

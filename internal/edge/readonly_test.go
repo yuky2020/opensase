@@ -62,9 +62,9 @@ func TestReadOnlyHost(t *testing.T) {
 		{"example.com", "", false},
 		{"", "", false},
 	} {
-		rule, ok := fx.e.readOnlyHost(c, tc.host)
+		_, rule, ok := fx.e.inspectedHost(c, tc.host)
 		if rule != tc.rule || ok != tc.ok {
-			t.Errorf("readOnlyHost(%q) = %q %v, want %q %v", tc.host, rule, ok, tc.rule, tc.ok)
+			t.Errorf("inspectedHost(%q) = %q %v, want %q %v", tc.host, rule, ok, tc.rule, tc.ok)
 		}
 	}
 }
@@ -77,7 +77,7 @@ func TestReadOnlyHostBeforeList(t *testing.T) {
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := fx.e.readOnlyHost(fx.e.reg.get("d1").compiled.Load(), "casino.example"); ok {
+	if _, _, ok := fx.e.inspectedHost(fx.e.reg.get("d1").compiled.Load(), "casino.example"); ok {
 		t.Fatal("read-only before the category list arrived")
 	}
 }

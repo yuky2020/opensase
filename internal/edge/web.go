@@ -93,11 +93,14 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 			dec, block = f.namelessCategory(c, d, name, dst, first)
 		}
 		if !block {
-			_, ro := f.e.readOnlyHost(c, name)
-			if !ro && (!namedWebFlow(packet.ProtoTCP, port) || !f.namelessReadOnly(c, name, dst, first)) {
+			act, _, ro := f.e.inspectedHost(c, name)
+			if !ro && namedWebFlow(packet.ProtoTCP, port) {
+				act, ro = f.namelessInspected(c, name, dst, first)
+			}
+			if !ro {
 				return true
 			}
-			dec, block = readOnlyUninspected(c)
+			dec, block = uninspected(c, act)
 		}
 		cn.mu.Lock()
 		cn.decision = dec
@@ -120,15 +123,17 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 	// decides, and without one a flow to a public address is unknown (design 2026-12-15).
 	if !block && notAName(host) {
 		dec, block = f.namelessCategory(c, d, resolved, dst, first)
-		if !block && f.namelessReadOnly(c, resolved, dst, first) {
-			dec, block = readOnlyUninspected(c)
+		if !block {
+			if act, ro := f.namelessInspected(c, resolved, dst, first); ro {
+				dec, block = uninspected(c, act)
+			}
 		}
 	}
 	// A wire name that is not inspected (a bypassed name, an IP literal) must not carry a flow
 	// to a read-only name the device resolved past read-only (ADR-0057).
 	if !block && resolved != "" && resolved != host && !f.readOnlyIntercepted(c, flow) {
-		if _, ro := f.e.readOnlyHost(c, resolved); ro {
-			dec, block = readOnlyUninspected(c)
+		if act, _, ro := f.e.inspectedHost(c, resolved); ro {
+			dec, block = uninspected(c, act)
 		}
 	}
 	if !block {
@@ -175,8 +180,8 @@ func (f *Filter) hostDecisionFor(c *policy.Compiled, dev *device, flow policy.Fl
 		return catBlock(cat), true
 	}
 	var failOpen policy.Decision
-	if _, ro := f.e.readOnlyHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
-		d, block := readOnlyUninspected(c)
+	if act, _, ro := f.e.inspectedHost(c, flow.Domain); ro && !f.readOnlyIntercepted(c, flow) {
+		d, block := uninspected(c, act)
 		if block {
 			return d, true
 		}
@@ -198,17 +203,6 @@ func (f *Filter) hostDecisionFor(c *policy.Compiled, dev *device, flow policy.Fl
 		return policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerWeb, Log: true}, true
 	}
 	return failOpen, false
-}
-
-// readOnlyUninspected is the decision for a flow to a read-only host that the Edge will not
-// inspect (ADR-0057): a block, or with FailOpen a logged allow (block false).
-func readOnlyUninspected(c *policy.Compiled) (policy.Decision, bool) {
-	d := policy.Decision{Action: policy.ActionBlock, RuleID: ruleReadOnlyUninspected, Layer: LayerWeb, Log: true}
-	if c.FailOpenUninspected() {
-		d.Action = policy.ActionAllow
-		return d, false
-	}
-	return d, true
 }
 
 // readOnlyIntercepted reports whether a flow to a read-only host goes through the inspected

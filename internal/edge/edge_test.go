@@ -133,6 +133,8 @@ func (f *fakeCP) Peers(context.Context) (api.EdgePeers, error) {
 		Connectors: append([]api.EdgeConnector(nil), f.peers.Connectors...),
 		Backbone:   append([]api.BackbonePeer(nil), f.peers.Backbone...),
 		Locations:  maps.Clone(f.peers.Locations),
+
+		IsolationNodes: append([]api.EdgeIsolationNode(nil), f.peers.IsolationNodes...),
 	}
 	for i := range p.Devices {
 		if p.Devices[i].CertSerial == "" {

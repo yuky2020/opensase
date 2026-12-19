@@ -267,6 +267,7 @@ nav:
       - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
       - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
       - "0058 Local names while connected": adr/0058-local-names-while-connected.md
+      - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

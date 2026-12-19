@@ -22,8 +22,9 @@ const (
 // peer is the authenticated identity of a request.
 type peer struct {
 	id        pki.Identity
-	device    store.Device    // set for devices
-	connector store.Connector // set for Connectors
+	device    store.Device        // set for devices
+	connector store.Connector     // set for Connectors
+	node      store.IsolationNode // set for isolation nodes (ADR-0059)
 }
 
 func peerFrom(ctx context.Context) (peer, bool) {
@@ -164,10 +165,11 @@ func (s *Server) authEdge(r *http.Request, id pki.Identity) (int, error) {
 
 // Roles accepted by requireRole.
 const (
-	roleDevice    = 1 << iota
-	roleEdge      // registered, non-revoked edges
-	roleRenewal   // with roleDevice or roleConnector: also the certificate superseded by the last renewal
-	roleConnector // enrolled, non-revoked Connectors (ADR-0013)
+	roleDevice        = 1 << iota
+	roleEdge          // registered, non-revoked edges
+	roleRenewal       // with roleDevice or roleConnector: also the certificate superseded by the last renewal
+	roleConnector     // enrolled, non-revoked Connectors (ADR-0013)
+	roleIsolationNode // enrolled, non-revoked isolation nodes (ADR-0059)
 )
 
 func (s *Server) requireRole(roles int) func(http.Handler) http.Handler {
@@ -187,6 +189,8 @@ func (s *Server) requireRole(roles int) func(http.Handler) http.Handler {
 				code, err = s.authEdge(r, id)
 			case id.Kind == pki.PeerConnector && roles&roleConnector != 0:
 				p.connector, code, err = s.authConnector(r, id, roles&roleRenewal != 0)
+			case id.Kind == pki.PeerIsolationNode && roles&roleIsolationNode != 0:
+				p.node, code, err = s.authIsolationNode(r, id, roles&roleRenewal != 0)
 			default:
 				code, err = http.StatusForbidden, errors.New("certificate role not allowed on this route")
 			}

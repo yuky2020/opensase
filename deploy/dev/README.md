@@ -18,6 +18,7 @@ Checks performed by `e2e.sh`:
 - Built-in Edge rules: verifies metadata 169.254.169.254 unreachable, `dig @8.8.8.8` fails, and DoT to 1.1.1.1:853 blocked.
 - Certificate renewal: verifies the certificate renewal (device certificates with 24h lifetime are renewed with POST /v1/renew; the e2e client uses `-renew-now`).
 - Deployment hardening: verifies the Edge runs as non-root and sees only its PKI files, and the Control Plane does not mount pki/edge.
+- Browser isolation (ADR-0059), only after `ISOLATION=1 ./bootstrap.sh`: opens `isolated.test` (an `isolate` rule) with a headless WebRTC viewer (`isolation-check`) over the tunnel, counts video frames, checks the flow records (`isolate:url:e2e-iso`, `where: "isolation"`), that `blocked.test` stays blocked inside the remote browser, and that no session container is left. The isolation node uses the host's Docker socket: dev only.
 - Workload Gateway (ADR-0015): verifies gateway forwarding for internal subnets without client software, private app access via ZTNA, fail-closed isolation, HTTP health check (/healthz returning 200), GENEVE ingress decapsulation/re-encapsulation (geneve-probe), and routed mode preserving workload source addresses.
 
 ### Offline and CI runs
@@ -42,7 +43,12 @@ and can reach `origin` directly; test clients reach it through the tunnel with
 `curl --connect-to`. On first start `origin` generates a test CA and server certificate (for
 `example.com` and `example.org`); the Edge trusts that CA only for inspected upstream
 connections (`OPENSASE_INSPECT_UPSTREAM_CA` / `-inspect-upstream-ca`), while client devices
-do not trust it unless given the CA file explicitly.
+do not trust it unless given the CA file explicitly. The certificate also covers
+`isolated.test` and `blocked.test`; when names are added, `origin` reissues it under the same CA.
+
+The Edge resolves names through `testdns` (`198.51.100.53`, on `testnet` and the default
+network): it answers names under `.test` with the `origin` address and forwards the rest to
+`TESTDNS_FORWARD` (`1.1.1.1:53`). Set `UPSTREAM_DNS` to bypass it.
 
 ## Files
 

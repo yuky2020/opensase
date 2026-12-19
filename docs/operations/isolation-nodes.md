@@ -84,6 +84,7 @@ make isolation-smoke ISOLATION_IMAGE=registry.example.com/opensase/isolation-ses
 
 1. In the admin portal (super-admin), open **Isolation nodes** and select **New isolation node**.
 2. Enter a name and the IDs of the Edges the node serves. The key is shown once: copy it.
+   From a shell: `opensasectl isolation-nodes add -name iso-1 -edges edge-1,edge-2`.
 3. On the node host, install `isolation-node` from the Linux release archive (or
    `go build ./cmd/isolation-node`). Run it as a user that may use the container runtime.
 4. Save the key to a file readable only by that user. Download the web inspection root of
@@ -161,7 +162,7 @@ your own pages with the script on the node host.
 
 ## Monitor and troubleshoot
 
-The **Isolation nodes** page shows each node's status, the Edges it is connected to, sessions in
+The **Isolation nodes** page (or `opensasectl isolation-nodes list`) shows each node's status, the Edges it is connected to, sessions in
 use out of its slots, and its node and Chromium versions. It warns about an old image, and about
 an Edge assigned to nodes where none is connected.
 
@@ -181,7 +182,10 @@ isolation. Those clients get a block instead.
 Flows record a device's visit to an isolated site with rule `isolate:<rule>`. They record the
 remote browser's own requests with `where: "isolation"`.
 
+To try isolation end to end on one machine, the dev stack runs a node and checks a session:
+`ISOLATION=1 deploy/dev/bootstrap.sh`, then `deploy/dev/e2e.sh` (section 17).
+
 ## Revoke a node
 
-On **Isolation nodes**, select **Revoke**. The node's certificate stops working at once and its
+On **Isolation nodes**, select **Revoke** (or run `opensasectl isolation-nodes revoke -id <node>`). The node's certificate stops working at once and its
 sessions end. To replace a node, enrol a new one; a revoked node cannot come back.

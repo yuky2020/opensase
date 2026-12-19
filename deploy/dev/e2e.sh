@@ -1093,6 +1093,74 @@ until cexec curl -s -m 8 -o /dev/null https://example.com/ 2>/dev/null; do
 done
 [ "$i" -lt 30 ] && ok "client tunnel carries traffic after the Control Plane is back"
 
+# 17. Browser isolation (ADR-0059), only when the isolation node runs (ISOLATION=1 ./bootstrap.sh):
+# isolated.test opens in a remote browser streamed to a headless viewer over the tunnel; the
+# session's own requests go through the Edge web path, where blocked.test stays blocked.
+if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2>/dev/null)" ]; then
+  log "browser isolation: isolated.test isolated, blocked.test blocked"
+  ctl inspection-ca -tenant "$TENANT" >.e2e-inspect.crt
+  cexec sh -c 'cat >/tmp/inspect.crt' <.e2e-inspect.crt
+  rm -f .e2e-inspect.crt
+  jq '.web = {inspect: true, rules: [{id: "e2e-iso", domains: ["isolated.test"], action: "isolate"}, {id: "e2e-iso-block", domains: ["blocked.test"], action: "block"}]}' \
+    policy.example.json >.e2e-policy-iso.json
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-iso.json
+  i=0
+  until ctl isolation-nodes list 2>/dev/null | grep -q ' enrolled  *edge-1 '; do
+    i=$((i + 1))
+    [ "$i" -ge 30 ] && break
+    sleep 2
+  done
+  if [ "$i" -lt 30 ]; then ok "isolation node enrolled and connected to edge-1"; else ko "isolation node not connected to edge-1"; ctl isolation-nodes list >&2 || true; fi
+  ISO_BIN="$(mktemp)"
+  if (cd ../.. && CGO_ENABLED=0 go build -o "$ISO_BIN" ./deploy/dev/isolation-check); then
+    docker compose --profile e2e cp "$ISO_BIN" client:/usr/local/bin/isolation-check >/dev/null 2>&1
+    # The Edge needs the new policy before the page is isolated: retry until the viewer answers.
+    out=""
+    i=0
+    while :; do
+      out="$(cexec isolation-check -connect "$ORIGIN:443" -iface "$TUN" -ca /tmp/inspect.crt -timeout 90s 2>&1 || true)"
+      case "$out" in *"SESSION "*) break ;; esac
+      i=$((i + 1))
+      [ "$i" -ge 5 ] && break
+      sleep 5
+    done
+    printf '%s\n' "$out" | sed 's/^/    /' >&2
+    case "$out" in *"ok navigation answered with the viewer"*) ok "isolation: navigation answered with the viewer (CSP, Clear-Site-Data, ticket)" ;; *) ko "isolation: no viewer for isolated.test" ;; esac
+    case "$out" in *"image request to the isolated host refused"*) ok "isolation: subresource request to the isolated host refused" ;; *) ko "isolation: subresource request not refused" ;; esac
+    case "$out" in *"video frames decoded"*) ok "isolation: $(printf '%s\n' "$out" | sed -n 's/^ok \([0-9]* video frames decoded.*\)/\1/p')" ;; *) ko "isolation: no video frames" ;; esac
+    case "$out" in *"session ended by the viewer"*) ok "isolation: session ended by the viewer" ;; *) ko "isolation: session not ended" ;; esac
+  else
+    ko "isolation: building isolation-check failed"
+  fi
+  rm -f "$ISO_BIN"
+  i=0
+  while :; do
+    f="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
+    has "$f" '"ruleId": "isolate:url:e2e-iso"' && has "$f" '"where": "isolation"' && break
+    i=$((i + 1))
+    [ "$i" -ge 10 ] && break
+    sleep 3
+  done
+  if has "$f" '"ruleId": "isolate:url:e2e-iso"'; then ok "isolation: flow record isolate:url:e2e-iso"; else ko "isolation: no isolate:url:e2e-iso flow record"; fi
+  if has "$f" '"where": "isolation"'; then ok "isolation: the session's own requests are recorded (where: isolation)"; else ko "isolation: no where:isolation flow record"; fi
+  if printf '%s' "$f" | jq -e '[.[] | select(.where == "isolation" and (.ruleId // "") == "url:e2e-iso-block")] | length > 0' >/dev/null 2>&1; then
+    ok "isolation: blocked.test stays blocked inside the session (url:e2e-iso-block)"
+  else
+    ko "isolation: no block for blocked.test from the session"
+  fi
+  i=0
+  until [ -z "$(docker ps -q --filter label=opensase.isolation=1)" ]; do
+    i=$((i + 1))
+    [ "$i" -ge 15 ] && break
+    sleep 2
+  done
+  if [ "$i" -lt 15 ]; then ok "isolation: no session container left after the end"; else ko "isolation: session containers left: $(docker ps --filter label=opensase.isolation=1 --format '{{.Names}}' | tr '\n' ' ')"; fi
+  rm -f .e2e-policy-iso.json
+  ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+else
+  log "browser isolation: skipped (no isolation node; run ISOLATION=1 ./bootstrap.sh)"
+fi
+
 rm -f .e2e-origin-ca.pem
 
 echo

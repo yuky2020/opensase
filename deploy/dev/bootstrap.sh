@@ -6,7 +6,9 @@
 #
 # Env: TENANT (acme), USER_ID (user-1), USER_EMAIL, EDGE_HOST and CONTROL_HOST (edge and
 # controlplane; use 10.0.2.2 for the Android emulator), UPSTREAM_DNS (1.1.1.1:53),
-# BROKER_HOST (edge; the Edge broker host Connectors dial).
+# BROKER_HOST (edge; the Edge broker host Connectors dial), ISOLATION=1 (also start an
+# isolation node, ADR-0059: builds the session image, needs the host's Docker socket),
+# OPENSASE_ISOLATION_DIR (/tmp/opensase-isolation; the node's state and inspection roots).
 set -eu
 cd "$(dirname "$0")"
 
@@ -20,8 +22,8 @@ log() { printf '\033[1;34m==>\033[0m %s\n' "$*" >&2; }
 
 # .env holds the admin token and the latest provisioning key (never printed);
 # provisioning.key holds the key alone for the client container (compose secret).
-touch .env provisioning.key connector.key
-chmod 600 .env provisioning.key connector.key
+touch .env provisioning.key connector.key isolation.key
+chmod 600 .env provisioning.key connector.key isolation.key
 mkdir -p connector-state edge-state edge2-state
 chmod 700 connector-state edge-state edge2-state
 if ! grep -q '^OPENSASE_ADMIN_TOKEN=' .env; then
@@ -53,7 +55,7 @@ mkdir -p pki data
 chmod 700 data # every tenant's policies and flows (ST-09)
 if [ "${OPENSASE_SKIP_BUILD:-0}" != "1" ]; then
   log "building images"
-  docker compose build controlplane edge connector # edge2 reuses the edge image
+  docker compose build controlplane edge connector origin # edge2 reuses the edge image; testdns the origin image
 fi
 
 ctl() { docker compose run --rm --no-deps -T ctl "$@"; }
@@ -200,6 +202,35 @@ else
 fi
 log "starting intranet (corp network only) and connector"
 docker compose up -d intranet connector
+
+# Browser isolation (ADR-0059), opt in: the node starts session containers through the host's
+# Docker socket. Like the connector, a node key is issued only while the node has no state.
+if [ "${ISOLATION:-0}" = "1" ]; then
+  ISO_DIR="${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}"
+  set_env OPENSASE_ISOLATION_DIR "$ISO_DIR"
+  mkdir -p "$ISO_DIR/state" "$ISO_DIR/roots"
+  chmod 700 "$ISO_DIR/state"
+  if [ "${OPENSASE_SKIP_BUILD:-0}" != "1" ]; then
+    log "building the isolation session image (Chromium) and node"
+    ../isolation/build.sh opensase/isolation-session:dev
+    docker compose --profile isolation build isolation
+  fi
+  log "saving the $TENANT inspection root for isolation sessions"
+  ctl inspection-ca -tenant "$TENANT" >"$ISO_DIR/roots/$TENANT.pem.tmp"
+  mv "$ISO_DIR/roots/$TENANT.pem.tmp" "$ISO_DIR/roots/$TENANT.pem"
+  if [ -z "$(ls -A "$ISO_DIR/state")" ]; then
+    log "adding isolation node dev (edge-1)"
+    # The key goes only to the 0600 file; never echo it.
+    ctl isolation-nodes add -name dev -edges edge-1 |
+      (umask 077 && sed -n 's/^provisioning key *//p' >isolation.key.tmp)
+    [ -s isolation.key.tmp ] || { rm -f isolation.key.tmp; echo "bootstrap: no isolation node key" >&2; exit 1; }
+    mv isolation.key.tmp isolation.key
+  else
+    log "isolation node already enrolled, keeping it"
+  fi
+  log "starting the isolation node"
+  docker compose --profile isolation up -d isolation
+fi
 
 log "done"
 cat >&2 <<EOF

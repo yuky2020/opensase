@@ -1,0 +1,17 @@
+# Isolation node for the dev stack (ADR-0059). DEV ONLY: the compose service gives it the host's
+# Docker socket to start session containers, which is root on the host. A real node runs on its
+# own host with rootless podman or Docker and gVisor (docs/operations/isolation-nodes.md).
+# Builds with the classic builder too (no BuildKit-only syntax).
+FROM golang:1.27-alpine AS build
+WORKDIR /src
+ENV CGO_ENABLED=0 GOFLAGS=-trimpath
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN go build -ldflags="-s -w" -o /out/isolation-node ./cmd/isolation-node
+
+FROM alpine:3.25
+RUN apk add --no-cache docker-cli ca-certificates
+COPY --from=build /out/isolation-node /usr/local/bin/isolation-node
+COPY deploy/isolation/seccomp-chromium.json /etc/opensase/seccomp-chromium.json
+ENTRYPOINT ["/usr/local/bin/isolation-node"]

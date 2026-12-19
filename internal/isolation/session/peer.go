@@ -89,7 +89,7 @@ type PeerConfig struct {
 // "input" DataChannel.
 type Peer struct {
 	PC    *webrtc.PeerConnection
-	Video *webrtc.TrackLocalStaticSample
+	Video *webrtc.TrackLocalStaticRTP
 	// Sender carries the viewer's RTCP for the video (picture loss, bandwidth estimates).
 	Sender *webrtc.RTPSender
 	pc     *framedPacketConn
@@ -131,7 +131,7 @@ func NewPeer(cfg PeerConfig) (*Peer, error) {
 		_ = mux.Close()
 		return nil, err
 	}
-	video, err := webrtc.NewTrackLocalStaticSample(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8}, "screen", "opensase")
+	video, err := webrtc.NewTrackLocalStaticRTP(webrtc.RTPCodecCapability{MimeType: webrtc.MimeTypeVP8, ClockRate: vp8ClockRate}, "screen", "opensase")
 	if err != nil {
 		_ = pc.Close()
 		_ = mux.Close()

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/pion/webrtc/v4"
-	pmedia "github.com/pion/webrtc/v4/pkg/media"
 
 	"github.com/yuky2020/opensase/internal/udpframe"
 )
@@ -90,13 +89,20 @@ func TestPeerOneCandidateAndMedia(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	frames := make(chan struct{}, 1)
+	frames := make(chan uint32, 256) // RTP timestamps received
 	viewer.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		if tr.Codec().MimeType != webrtc.MimeTypeVP8 {
 			t.Errorf("codec %s", tr.Codec().MimeType)
 		}
-		if _, _, err := tr.ReadRTP(); err == nil {
-			frames <- struct{}{}
+		for {
+			pkt, _, err := tr.ReadRTP()
+			if err != nil {
+				return
+			}
+			select {
+			case frames <- pkt.Timestamp:
+			default:
+			}
 		}
 	})
 	offer, err := viewer.CreateOffer(nil)
@@ -155,17 +161,40 @@ func TestPeerOneCandidateAndMedia(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("input did not arrive")
 	}
-	// A few samples: the viewer receives RTP on the VP8 track.
+	// A few frames: the viewer receives RTP on the VP8 track.
+	vw := NewVideoWriter(p.Video)
+	frame := []byte{0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0, 0, 0, 0}
+	at := time.Unix(1_800_000_000, 0)
 	deadline := time.After(10 * time.Second)
+wait:
 	for {
-		_ = p.Video.WriteSample(pmedia.Sample{Data: []byte{0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0, 0, 0, 0}, Duration: 33 * time.Millisecond})
+		_ = vw.Write(frame, at)
+		at = at.Add(40 * time.Millisecond)
 		select {
 		case <-frames:
-			return
+			break wait
 		case <-deadline:
 			t.Fatal("no video reached the viewer")
 		case <-time.After(30 * time.Millisecond):
 		}
+	}
+	// RTP timestamps follow capture time: a second without frames is 90000 ticks.
+	time.Sleep(100 * time.Millisecond)
+	for len(frames) > 0 {
+		<-frames
+	}
+	_ = vw.Write(frame, at)
+	_ = vw.Write(frame, at.Add(time.Second))
+	var ts [2]uint32
+	for i := range ts {
+		select {
+		case ts[i] = <-frames:
+		case <-time.After(5 * time.Second):
+			t.Fatal("frame lost")
+		}
+	}
+	if d := ts[1] - ts[0]; d != 90000 {
+		t.Fatalf("timestamp step %d, want 90000", d)
 	}
 }
 

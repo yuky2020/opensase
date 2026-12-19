@@ -40,6 +40,7 @@ func run() error {
 	cli := flag.String("container-cli", "podman", "container CLI: podman or docker")
 	runtime := flag.String("runtime", "", `OCI runtime for session containers: "" (default) or "runsc" (gVisor, recommended)`)
 	seccomp := flag.String("seccomp", "", "seccomp profile for session containers (default: the runtime's)")
+	roots := flag.String("inspection-roots", "", "directory of <tenant>.pem web inspection roots trusted by that tenant's sessions (opensasectl inspection-ca); without it HTTPS fails in sessions")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 	if *control == "" || *image == "" {
@@ -78,7 +79,7 @@ func run() error {
 	defer stop()
 	n, err := isolation.New(ctx, isolation.Config{
 		ControlURL: *control, ProvisioningKey: key, StateDir: *state, Sessions: *sessions,
-		Image: *image, OCIRuntime: *runtime, Seccomp: *seccomp, Runtime: rt, Version: version, Logger: log,
+		Image: *image, OCIRuntime: *runtime, Seccomp: *seccomp, InspectionRoots: *roots, Runtime: rt, Version: version, Logger: log,
 	})
 	if err != nil {
 		return err

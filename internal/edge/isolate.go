@@ -29,8 +29,9 @@ const (
 	ticketTTL = 60 * time.Second
 	// isolatePrefix is the reserved path prefix the viewer uses on the isolated host's origin.
 	isolatePrefix          = "/.opensase/isolate/"
-	ruleIsolateUninspected = "isolate:uninspected" // isolated host the Edge cannot inspect
-	ruleIsolateNoCapacity  = "isolate:no-capacity" // no isolation node had a free slot
+	ruleIsolateUninspected = "isolate:uninspected"  // isolated host the Edge cannot inspect
+	ruleIsolateNoCapacity  = "isolate:no-capacity"  // no isolation node had a free slot
+	ruleIsolateDeviceLimit = "isolate:device-limit" // the device holds its most sessions (T31)
 	viewerCSP              = "default-src 'none'; script-src 'self'; connect-src 'self'; img-src 'self' data:; style-src 'self'; media-src 'self' blob:"
 	viewerClearSiteData    = `"cache", "cookies", "storage", "executionContexts"`
 	maxTicketLen           = 4096
@@ -355,6 +356,10 @@ func (w *webFlow) serveIsolateSession(rw http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errNoCapacity):
 		w.record(policy.ActionBlock, ruleIsolateNoCapacity)
 		rw.WriteHeader(http.StatusServiceUnavailable)
+		return
+	case errors.Is(err, errDeviceLimit):
+		w.record(policy.ActionBlock, ruleIsolateDeviceLimit)
+		rw.WriteHeader(http.StatusTooManyRequests)
 		return
 	case errors.Is(err, errAnswerTimeout):
 		rw.WriteHeader(http.StatusGatewayTimeout)

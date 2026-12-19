@@ -9,16 +9,25 @@ package isolation
 import (
 	"bufio"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,8 +39,15 @@ import (
 	"github.com/yuky2020/opensase/internal/udpframe"
 )
 
+// smokePage is a static page; the key "s" makes it scroll without end (the benchmark's moving
+// content: text over a gradient, like scrolling an article).
 const smokePage = `<!doctype html><html><body style="margin:0;background:linear-gradient(90deg,red,blue)">
-<h1 style="font-size:96px;color:white">OpenSASE isolation smoke</h1><input id="q" autofocus></body></html>`
+<h1 style="font-size:96px;color:white">OpenSASE isolation smoke</h1><input id="q" autofocus>
+<div id="t" style="font:20px serif;color:white;padding:16px"></div>
+<script>
+const t=document.getElementById('t');for(let i=0;i<400;i++){const p=document.createElement('p');p.textContent=i+' The quick brown fox jumps over the lazy dog, again and again, while the page scrolls.';t.appendChild(p);}
+let on=false;document.addEventListener('keydown',e=>{if(e.key==='s'&&!on){on=true;const f=()=>{window.scrollBy(0,6);if(window.scrollY+innerHeight>=document.body.scrollHeight)window.scrollTo(0,0);requestAnimationFrame(f);};f();}});
+</script></body></html>`
 
 // smokeAgent is the agent's side of the session socket for the smoke test.
 type smokeAgent struct {
@@ -41,6 +57,8 @@ type smokeAgent struct {
 	relay   *net.UDPConn
 	events  chan event
 	targets chan string
+	served  chan string // requests read over TLS: Chromium trusted the inspection root
+	tls     *tls.Config
 }
 
 func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
@@ -89,17 +107,23 @@ func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
 		}
 	case kindProxy:
 		a.targets <- h.Target
-		if !strings.HasSuffix(h.Target, ":80") {
-			return // no TLS origin in the smoke test
+		if h.Target != "origin.test:443" {
+			return // the only origin: like the Edge, the stream carries TLS to the inspected path
 		}
-		br := bufio.NewReader(bc)
+		tc := tls.Server(bc, a.tls)
+		defer func() { _ = tc.Close() }()
+		br := bufio.NewReader(tc)
 		for {
 			req, err := http.ReadRequest(br)
 			if err != nil {
 				return
 			}
 			_, _ = io.Copy(io.Discard, req.Body)
-			_, _ = fmt.Fprintf(c, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s", len(smokePage), smokePage)
+			select {
+			case a.served <- req.Host + req.URL.Path:
+			default:
+			}
+			_, _ = fmt.Fprintf(tc, "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n%s", len(smokePage), smokePage)
 		}
 	case kindEvent:
 		for {
@@ -173,6 +197,7 @@ func TestSessionImageSmoke(t *testing.T) {
 	_, _ = viewer.AddTransceiverFromKind(webrtc.RTPCodecTypeVideo, webrtc.RTPTransceiverInit{Direction: webrtc.RTPTransceiverDirectionRecvonly})
 	dc, _ := viewer.CreateDataChannel("input", nil)
 	keyframe := make(chan []byte, 1)
+	var rtpBytes atomic.Int64
 	ssrc := make(chan webrtc.SSRC, 1)
 	viewer.OnTrack(func(tr *webrtc.TrackRemote, _ *webrtc.RTPReceiver) {
 		ssrc <- tr.SSRC()
@@ -182,6 +207,7 @@ func TestSessionImageSmoke(t *testing.T) {
 			if err != nil {
 				return
 			}
+			rtpBytes.Add(int64(len(p.Payload) + 12))
 			sb.Push(p)
 			for s := sb.Pop(); s != nil; s = sb.Pop() {
 				if len(s.Data) > 10 && s.Data[0]&1 == 0 && s.Data[3] == 0x9d && s.Data[4] == 0x01 && s.Data[5] == 0x2a {
@@ -198,8 +224,19 @@ func TestSessionImageSmoke(t *testing.T) {
 	_ = viewer.SetLocalDescription(offer)
 	<-gathered
 
+	// The tenant's inspection root, from the node's -inspection-roots directory, and the
+	// origin certificate the Edge would mint under it.
+	rootPEM, originTLS := smokeInspectionCA(t, "origin.test")
+	roots := t.TempDir()
+	if err := os.WriteFile(filepath.Join(roots, "acme.pem"), rootPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := installTrustRoot(roots, "acme", sock.dir); err != nil {
+		t.Fatal(err)
+	}
 	ag := &smokeAgent{t: t, answer: make(chan string, 1), relay: relay, events: make(chan event, 16), targets: make(chan string, 64),
-		sig: signalRequest{URL: "http://origin.test/", Offer: viewer.LocalDescription().SDP, Candidate: relay.LocalAddr().String(), Width: 1280, Height: 720}}
+		served: make(chan string, 16), tls: originTLS,
+		sig: signalRequest{URL: "https://origin.test/", Offer: viewer.LocalDescription().SDP, Candidate: relay.LocalAddr().String(), Width: 1280, Height: 720}}
 	go sock.serve(context.Background(), ag)
 
 	rt, _ := NewCLIRuntime("docker")
@@ -239,23 +276,18 @@ func TestSessionImageSmoke(t *testing.T) {
 	case <-time.After(60 * time.Second):
 		t.Fatalf("no VP8 keyframe (ICE %s)", viewer.ICEConnectionState())
 	}
-	// The page was fetched through a proxy stream; nothing else is asked for.
-	var others []string
-	timeout := time.After(30 * time.Second)
-wait:
-	for {
-		select {
-		case tg := <-ag.targets:
-			if tg == "origin.test:80" {
-				break wait
-			}
-			others = append(others, tg)
-		case <-timeout:
-			t.Fatalf("the page was not fetched through the proxy (other targets %v)", others)
-		}
+	// The page was fetched over HTTPS through a proxy stream, trusting the inspection root;
+	// nothing else is asked for.
+	select {
+	case got := <-ag.served:
+		t.Logf("page fetched over TLS: %s", got)
+	case <-time.After(30 * time.Second):
+		t.Fatal("the page was not fetched over TLS through the proxy")
 	}
-	if len(others) > 0 {
-		t.Logf("other proxy targets before the page: %v", others)
+	for len(ag.targets) > 0 {
+		if tg := <-ag.targets; tg != "origin.test:443" {
+			t.Errorf("unexpected proxy target %s", tg)
+		}
 	}
 	// A keyframe of the loaded page (picture loss asks for one), saved for a look when
 	// OPENSASE_SMOKE_FRAME names an IVF file.
@@ -320,6 +352,10 @@ wait:
 	}
 	t.Log("Chromium sandbox: renderers in a separate user namespace under seccomp")
 
+	if os.Getenv("OPENSASE_SMOKE_BENCH") != "" {
+		smokeBench(t, name, &rtpBytes, dc)
+	}
+
 	// The viewer leaves: the helper reports the end.
 	_ = viewer.Close()
 	deadline := time.After(40 * time.Second)
@@ -336,4 +372,72 @@ wait:
 			t.Fatal("the session did not report the viewer leaving")
 		}
 	}
+}
+
+// smokeInspectionCA returns a CA certificate (PEM) and a TLS config serving host under it.
+func smokeInspectionCA(t *testing.T, host string) ([]byte, *tls.Config) {
+	t.Helper()
+	caKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	caTmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "smoke inspection root"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca, _ := x509.ParseCertificate(caDER)
+	leafKey, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	leafDER, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: host},
+		DNSNames: []string{host}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, KeyUsage: x509.KeyUsageDigitalSignature}, ca, &leafKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"http/1.1"},
+		Certificates: []tls.Certificate{{Certificate: [][]byte{leafDER}, PrivateKey: leafKey}}}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), cfg
+}
+
+// smokeBench measures one session (deploy/isolation/smoke.sh -bench): container memory and CPU
+// from its cgroup, and the video bitrate the viewer receives, on the static page and while it
+// scrolls.
+func smokeBench(t *testing.T, container string, rtpBytes *atomic.Int64, dc *webrtc.DataChannel) {
+	cgroup := func(file, key string) int64 {
+		out, err := exec.Command("docker", "exec", container, "cat", "/sys/fs/cgroup/"+file).Output()
+		if err != nil {
+			t.Fatalf("cgroup %s: %v", file, err)
+		}
+		for _, line := range strings.Split(string(out), "\n") {
+			f := strings.Fields(line)
+			if key == "" && len(f) == 1 {
+				var v int64
+				_, _ = fmt.Sscan(f[0], &v)
+				return v
+			}
+			if len(f) == 2 && f[0] == key {
+				var v int64
+				_, _ = fmt.Sscan(f[1], &v)
+				return v
+			}
+		}
+		t.Fatalf("cgroup %s: no %q", file, key)
+		return 0
+	}
+	measure := func(label string, d time.Duration) {
+		b0, c0, t0 := rtpBytes.Load(), cgroup("cpu.stat", "usage_usec"), time.Now()
+		var peak int64
+		for end := t0.Add(d); time.Now().Before(end); time.Sleep(time.Second) {
+			peak = max(peak, cgroup("memory.current", ""))
+		}
+		el := time.Since(t0)
+		kbps := float64(rtpBytes.Load()-b0) * 8 / el.Seconds() / 1000
+		cpu := float64(cgroup("cpu.stat", "usage_usec")-c0) / float64(el.Microseconds()) * 100
+		t.Logf("bench %s: memory %.0f MiB (peak), CPU %.0f%% of one core, video %.0f kbit/s", label, float64(peak)/(1<<20), cpu, kbps)
+	}
+	time.Sleep(3 * time.Second)
+	measure("static page", 20*time.Second)
+	_ = dc.SendText(`{"t":"key","d":true,"k":"s"}`)
+	_ = dc.SendText(`{"t":"key","d":false,"k":"s"}`)
+	time.Sleep(2 * time.Second)
+	measure("scrolling page", 20*time.Second)
 }

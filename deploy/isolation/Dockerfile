@@ -17,15 +17,18 @@ RUN go build -tags isolationsession -ldflags="-s -w" -o /out/isolation-session .
 
 # The same Alpine release as the build stage: the helper links libvpx and libX11 from it.
 FROM alpine:3.25
-RUN apk add --no-cache chromium xvfb libvpx libx11 libxext libxtst tini \
+RUN apk add --no-cache chromium xvfb libvpx libx11 libxext libxtst tini nss-tools \
       font-noto font-noto-emoji font-dejavu ca-certificates \
  && adduser -D -u 1000 -h /home/chrome chrome \
  && mkdir -p /etc/chromium/policies/managed /run/opensase \
- && chromium-browser --version | sed 's/[^0-9.]//g' > /etc/opensase-chromium-version
+ && chromium-browser --version | sed 's/[^0-9.]//g' > /etc/opensase-chromium-version \
+ && date -u +%Y-%m-%dT%H:%M:%SZ > /etc/opensase-chromium-built
 COPY deploy/isolation/chromium-policies.json /etc/chromium/policies/managed/opensase.json
 COPY deploy/isolation/entrypoint.sh /usr/local/bin/entrypoint.sh
 COPY --from=build /out/isolation-session /usr/local/bin/isolation-session
 RUN chmod 0644 /etc/chromium/policies/managed/opensase.json && chmod 0755 /usr/local/bin/entrypoint.sh
+# Set by deploy/isolation/build.sh from the two files above; the node reports them and the
+# admin portal warns when the image is older than 21 days.
 ARG CHROMIUM_VERSION=unknown
 ARG CHROMIUM_BUILT=1970-01-01T00:00:00Z
 LABEL org.opensase.chromium.version=$CHROMIUM_VERSION \

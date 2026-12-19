@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/admin_api.dart';
 import '../api/admin_models.dart';
+import '../data/providers.dart';
 import '../data/session.dart';
 import 'common.dart';
 import 'fields_dialog.dart';
@@ -88,8 +89,18 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
     }
   }
 
+  /// Why the isolate outcome cannot be chosen now, or null when it can (ADR-0059).
+  String? _isolateBlocked() {
+    final l = context.l10n;
+    final st = ref.read(isolationStatusProvider(widget.tenant)).value;
+    if (st == null || !st.available) return l.webIsolateUnavailable;
+    if (!_p.inspect) return l.webIsolateNeedsInspect;
+    return null;
+  }
+
   Future<void> _addRule() async {
     final l = context.l10n;
+    final isolateBlocked = _isolateBlocked();
     final v = await showFieldsDialog(
       context,
       title: l.webAddRule,
@@ -112,7 +123,12 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
           'action',
           l.webAction,
           initial: 'block',
-          validator: (s) => const {'allow', 'block', 'readonly'}.contains(s) ? null : 'allow | block | readonly',
+          helper: isolateBlocked == null ? null : 'isolate: $isolateBlocked',
+          validator: (s) => switch (s) {
+            'allow' || 'block' || 'readonly' => null,
+            'isolate' => isolateBlocked,
+            _ => 'allow | block | readonly | isolate',
+          },
         ),
       ],
     );
@@ -342,11 +358,12 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                         label: switch (r.action) {
                           'allow' => l.statusAllowed,
                           'readonly' => l.webActionReadOnly,
+                          'isolate' => l.webActionIsolate,
                           _ => l.statusBlocked,
                         },
                         color: switch (r.action) {
                           'allow' => context.verdicts.allow,
-                          'readonly' => context.verdicts.ask,
+                          'readonly' || 'isolate' => context.verdicts.ask,
                           _ => context.verdicts.block,
                         },
                       ),
@@ -515,7 +532,76 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
               ),
             ),
           ),
+          _IsolationCard(
+            tenant: widget.tenant,
+            policy: _p,
+            onCategories: (v) => _edit(
+              () => _p.categoryRules = [
+                for (final r in _p.categoryRules)
+                  if (r.action != 'isolate') r,
+                for (final c in v) CategoryRule(category: c, action: 'isolate'),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Browser isolation (ADR-0059): isolated categories, whether a node is available, and the
+/// devices that are too old for it.
+class _IsolationCard extends ConsumerWidget {
+  const _IsolationCard({required this.tenant, required this.policy, required this.onCategories});
+
+  final String tenant;
+  final WebPolicy policy;
+  final ValueChanged<List<String>> onCategories;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final st = ref.watch(isolationStatusProvider(tenant)).value;
+    final available = st?.available ?? false;
+    // The reason the isolate outcome cannot be chosen; null when it can.
+    final blocked = !available ? l.webIsolateUnavailable : (!policy.inspect ? l.webIsolateNeedsInspect : null);
+    Widget notice(Key key, String msg) => Container(
+      key: key,
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: scheme.errorContainer, borderRadius: BorderRadius.circular(12)),
+      child: Text(msg, style: TextStyle(color: scheme.onErrorContainer)),
+    );
+    return Card(
+      margin: const EdgeInsets.only(top: 12, bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l.webIsolation, style: text.titleMedium),
+            Text(l.webIsolationHelp, style: text.bodySmall),
+            if (blocked != null) notice(const Key('web_isolate_blocked'), blocked),
+            if ((st?.oldClients ?? 0) > 0)
+              notice(const Key('web_isolate_old_clients'), l.webIsolateOldClients(st!.oldClients)),
+            if (available) ...[
+              const SizedBox(height: 8),
+              Text(l.webIsolateSessions(st!.sessions), key: const Key('web_isolate_sessions'), style: text.bodySmall),
+            ],
+            const SizedBox(height: 8),
+            LinesField(
+              key: const Key('web_isolate_categories'),
+              label: l.webIsolateCategories,
+              helper: l.webIsolateCategoriesHelp,
+              value: policy.isolateCategories,
+              // Existing entries stay editable (and removable) even when isolation is unavailable.
+              enabled: blocked == null || policy.isolateCategories.isNotEmpty,
+              onChanged: onCategories,
+            ),
+          ],
+        ),
       ),
     );
   }

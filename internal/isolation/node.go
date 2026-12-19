@@ -38,6 +38,9 @@ type Config struct {
 	Image           string // session image
 	OCIRuntime      string // "" or "runsc"
 	Seccomp         string // seccomp profile for session containers ("" runtime default)
+	// InspectionRoots is a directory of <tenant>.pem web inspection roots that sessions of
+	// that tenant trust (from `opensasectl inspection-ca`). Without one, HTTPS fails in sessions.
+	InspectionRoots string
 	Runtime         Runtime
 	Version         string
 	Logger          *slog.Logger
@@ -108,6 +111,7 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	n.cp = &http.Client{Transport: n.cpTr}
 	n.a = newAgent(n.log, cfg.Runtime, cfg.Sessions, cfg.StateDir)
 	n.a.image, n.a.ociRuntime, n.a.seccomp, n.a.version = cfg.Image, cfg.OCIRuntime, cfg.Seccomp, cfg.Version
+	n.a.trustRoots = cfg.InspectionRoots
 	n.a.dial = edgeDialer(id.rootPool, id.cert.Load)
 	return n, nil
 }

@@ -36,10 +36,14 @@ const (
 	maxIsolationNodes    = 256
 	maxNodeBody          = 64 << 10
 	nodeCmdQueue         = 64
+	// Per device (T31): one session waiting for its answer and two open at most.
+	maxDevicePending  = 1
+	maxDeviceSessions = 2
 )
 
 var (
 	errNoCapacity    = errors.New("isolation: no capacity")
+	errDeviceLimit   = errors.New("isolation: too many sessions for the device")
 	errAnswerTimeout = errors.New("isolation: the node did not answer in time")
 )
 
@@ -74,6 +78,7 @@ type isoSession struct {
 	node                             *isoNode
 	answer                           chan string
 	start                            time.Time
+	answered                         bool // guarded by the hub's mu
 }
 
 type isolationHub struct {
@@ -236,6 +241,10 @@ func (h *isolationHub) start(ctx context.Context, cmd api.IsolationCommand, devi
 	id := hex.EncodeToString(b[:])
 	now := h.now()
 	h.mu.Lock()
+	if h.deviceLimitLocked(cmd.Tenant, cmd.DeviceID, device) {
+		h.mu.Unlock()
+		return "", "", errDeviceLimit
+	}
 	n := h.pickLocked(cmd.Tenant, now)
 	if n == nil {
 		h.refused[cmd.Tenant] = now
@@ -268,6 +277,9 @@ func (h *isolationHub) start(ctx context.Context, cmd api.IsolationCommand, devi
 	defer t.Stop()
 	select {
 	case a := <-s.answer:
+		h.mu.Lock()
+		s.answered = true
+		h.mu.Unlock()
 		return id, a, nil
 	case <-t.C:
 		h.end(id, "answer-timeout", true)
@@ -278,6 +290,27 @@ func (h *isolationHub) start(ctx context.Context, cmd api.IsolationCommand, devi
 		h.end(id, "viewer-closed", true)
 		return id, "", ctx.Err()
 	}
+}
+
+// deviceLimitLocked reports whether the device already has a session waiting for its answer
+// or the most sessions it may hold. A device is its tenant and device ID, or its tunnel
+// address when the command has no device ID.
+func (h *isolationHub) deviceLimitLocked(tenant, deviceID string, addr netip.Addr) bool {
+	pending, open := 0, 0
+	for _, s := range h.sessions {
+		same := s.tenant == tenant && s.deviceID == deviceID
+		if deviceID == "" {
+			same = s.device == addr
+		}
+		if !same {
+			continue
+		}
+		open++
+		if !s.answered {
+			pending++
+		}
+	}
+	return pending >= maxDevicePending || open >= maxDeviceSessions
 }
 
 // pickLocked returns the node with the most free slots, or nil when none has one or the tenant

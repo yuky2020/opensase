@@ -56,6 +56,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to prevent data leaks with DLP](prevent-data-leaks-with-dlp.md)
 - [How to protect specific records with exact data match](protect-records-with-exact-data-match.md)
 - [How to scan uploads and downloads for malware](scan-files-for-malware.md)
+- [How to open risky sites in an isolated browser](isolate-risky-sites.md)
 
 ## Private apps and networks
 

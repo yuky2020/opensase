@@ -135,6 +135,7 @@ nav:
           - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md
           - "Protect specific records with exact data match": kb/protect-records-with-exact-data-match.md
           - "Scan uploads and downloads for malware": kb/scan-files-for-malware.md
+          - "Open risky sites in an isolated browser": kb/isolate-risky-sites.md
       - "Private apps and networks":
           - "Publish a private app through a Connector": kb/publish-a-private-app.md
           - "Publish a UDP app": kb/publish-a-udp-app.md
@@ -192,6 +193,7 @@ nav:
       - Device mesh: operations/mesh.md
       - Device posture: operations/posture.md
       - Users and provisioning: operations/identity.md
+      - Isolation nodes: operations/isolation-nodes.md
   - Reference:
       - CLI: reference/cli.md
       - Admin and device API: reference/admin-api.md

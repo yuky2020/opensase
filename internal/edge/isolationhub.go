@@ -82,6 +82,8 @@ type isolationHub struct {
 	answerTimeout time.Duration
 	now           func() time.Time
 	onEnd         func(s *isoSession, reason string) // flow record; called once per session
+	// egress serves a session's CONNECT (the Edge's web path); nil refuses them.
+	egress func(ctx context.Context, s *isoSession, host string, port uint16, w http.ResponseWriter, r *http.Request)
 
 	mu       sync.Mutex
 	allowed  map[string]api.EdgeIsolationNode
@@ -253,6 +255,10 @@ func (h *isolationHub) start(ctx context.Context, cmd api.IsolationCommand, devi
 	n.pending++
 	cmd.Op, cmd.SessionID, cmd.Reason = "start", id, ""
 	cmd.Candidate = netip.AddrPortFrom(h.relay.addr, port).String()
+	// CONTRACT-CHANGE-REQUEST: api.IsolationCommand needs the tenant's inspection root (PEM,
+	// e.g. `InspectionRoot string`) on "start". Session egress goes through the inspected path
+	// (ADR-0059), so the session's Chromium must trust that root, and the node has no other way
+	// to get it. Until then the session image must be given the root out of band.
 	h.mu.Unlock()
 	if !n.send(cmd) {
 		h.end(id, "error", false)
@@ -426,6 +432,10 @@ func (h *isolationHub) nodeSession(n *isoNode, id string) *isoSession {
 
 func (h *isolationHub) nodeHandler(n *isoNode) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodConnect {
+			h.serveConnect(n, w, r)
+			return
+		}
 		if r.Method != http.MethodPost {
 			http.Error(w, "not found", http.StatusNotFound)
 			return

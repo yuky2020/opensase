@@ -180,24 +180,26 @@ type Edge struct {
 	snoop         *snoop
 	flows         *flowLog
 	guard         *guard
-	synth         *synthMap                 // synthetic PrivateApp addresses (ADR-0013)
-	hub           *connectorHub             // live Connector broker connections
-	udp           *udpBroker                // ZTNA UDP broker over TPROXY (ADR-0049)
-	insp          *inspector                // TLS inspection (ADR-0018); nil when InspectListen is off
-	tickets       *ticketSigner             // isolation viewer tickets (ADR-0059); nil without inspection
-	iso           *isolationHub             // isolation nodes and sessions (ADR-0059); nil without inspection
-	av            scanner                   // malware scanner (ADR-0020)
-	cats          atomic.Pointer[catSet]    // web categories (ADR-0022)
-	geo           atomic.Pointer[geoSet]    // country/ASN subset (ADR-0044)
-	geoWant       atomic.Pointer[geoWanted] // wanted countries/ASNs across devices' policies
-	safe          *safeIPs                  // addresses of the SafeSearch hostnames (ADR-0025)
-	redir         *inspectRedirect          // per-device inspection redirect (issue #22); nil without inspection
-	datasets      *datasetCache             // DLP datasets (ADR-0029)
-	kroutes       *kernelRoutes             // kernel routes for routed workload subnets
-	routesChanged bool                      // routes updated in the last peer sync (guarded by syncMu)
-	egress        *egressState              // dedicated egress addresses per tenant (ADR-0045)
-	ips           *ipsState                 // Suricata IPS steering and EVE reader (ADR-0046); nil when disabled
-	bb            *backbone                 // inter-Edge backbone (ADR-0050); nil when disabled
+	synth         *synthMap                                                            // synthetic PrivateApp addresses (ADR-0013)
+	hub           *connectorHub                                                        // live Connector broker connections
+	udp           *udpBroker                                                           // ZTNA UDP broker over TPROXY (ADR-0049)
+	insp          *inspector                                                           // TLS inspection (ADR-0018); nil when InspectListen is off
+	tickets       *ticketSigner                                                        // isolation viewer tickets (ADR-0059); nil without inspection
+	iso           *isolationHub                                                        // isolation nodes and sessions (ADR-0059); nil without inspection
+	isoResolve    func(ctx context.Context, tenant, host string) ([]netip.Addr, error) // session egress lookups (tests stub it)
+	isoAddrOK     func(netip.Addr) bool                                                // session egress destinations (tests stub it)
+	av            scanner                                                              // malware scanner (ADR-0020)
+	cats          atomic.Pointer[catSet]                                               // web categories (ADR-0022)
+	geo           atomic.Pointer[geoSet]                                               // country/ASN subset (ADR-0044)
+	geoWant       atomic.Pointer[geoWanted]                                            // wanted countries/ASNs across devices' policies
+	safe          *safeIPs                                                             // addresses of the SafeSearch hostnames (ADR-0025)
+	redir         *inspectRedirect                                                     // per-device inspection redirect (issue #22); nil without inspection
+	datasets      *datasetCache                                                        // DLP datasets (ADR-0029)
+	kroutes       *kernelRoutes                                                        // kernel routes for routed workload subnets
+	routesChanged bool                                                                 // routes updated in the last peer sync (guarded by syncMu)
+	egress        *egressState                                                         // dedicated egress addresses per tenant (ADR-0045)
+	ips           *ipsState                                                            // Suricata IPS steering and EVE reader (ADR-0046); nil when disabled
+	bb            *backbone                                                            // inter-Edge backbone (ADR-0050); nil when disabled
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
 	// natCmd runs iptables or ip6tables for ensureRedirect and egress NAT (tests stub it).
@@ -275,6 +277,9 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		relay.metric = e.obs.reg.NewCounter("opensase_isolation_relay_dropped_total", "Isolation media datagrams dropped by the Edge relay (wrong source address).")
 		e.iso = newIsolationHub(cfg.Logger, relay)
 		e.iso.onEnd = e.recordIsolationSession
+		e.iso.egress = e.isolationEgress
+		e.isoResolve = e.resolveIsolation
+		e.isoAddrOK = isolationEgressAddrOK
 	}
 	e.av = clamd{addr: cfg.ClamdAddr}
 	if cfg.ICAPURL != "" {

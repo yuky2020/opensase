@@ -58,7 +58,7 @@ func installTrustRoot(rootsDir, tenant, sessionDir string) error {
 	if err := checkCAPEM(b); err != nil {
 		return fmt.Errorf("isolation: inspection root for %s: %w", tenant, err)
 	}
-	return os.WriteFile(filepath.Join(sessionDir, trustRootName), b, trustRootMode)
+	return os.WriteFile(filepath.Join(sessionDir, trustRootName), b, trustRootMode) //nolint:gosec // G306: a public CA certificate the container user must read
 }
 
 // checkCAPEM accepts PEM made only of CA certificates, at least one.

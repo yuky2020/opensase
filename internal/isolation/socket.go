@@ -86,7 +86,7 @@ func listenSession(ctx context.Context, dir string) (*sessionSocket, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err
 	}
-	if err := os.MkdirAll(dir, socketDirMode); err != nil {
+	if err := os.MkdirAll(dir, socketDirMode); err != nil { //nolint:gosec // G301: traversable so the container user reaches the socket; the parent is 0700
 		return nil, err
 	}
 	if err := os.Chmod(dir, socketDirMode); err != nil { //nolint:gosec // G302: traversable so the container user reaches the socket; the parent is 0700

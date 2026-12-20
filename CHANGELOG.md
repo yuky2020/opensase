@@ -82,6 +82,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `internal`; host masquerading is off instead, so the gateway stays the only way out.
 - E2E workflow: the isolation node is stopped before the security suite, which forbids
   Docker socket mounts in the core stack.
+- Isolation node with gVisor: sessions stopped as soon as they started, because gVisor refuses
+  host Unix sockets by default. The operations guide now installs `runsc` with
+  `--host-uds=open` (and from the release archive, as gVisor no longer publishes a bare
+  `runsc`), and the node logs a hint when a session container exits before reaching it.
 
 ## [1.1.0-rc.1] - 2026-12-12
 

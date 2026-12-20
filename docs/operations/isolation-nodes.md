@@ -40,8 +40,8 @@ device browser ──viewer page, video (WebRTC)──▶ Edge ◀──node lin
 | | |
 |---|---|
 | **Host** | Linux x86-64 with cgroup v2. A VM is fine. |
-| **Container runtime** | Docker or podman. Docker is the tested runtime in this release; `-container-cli` defaults to podman. Access to the Docker socket is equivalent to root on the host: use rootless Docker or podman, and keep the node on a host of its own. |
-| **gVisor** | Recommended. Install `runsc` and start the node with `-runtime runsc`. |
+| **Container runtime** | Docker or podman. Docker, with or without gVisor, is the tested runtime in this release; `-container-cli` defaults to podman. Access to the Docker socket is equivalent to root on the host: use rootless Docker or podman, and keep the node on a host of its own. |
+| **gVisor** | Recommended. Install it as a Docker runtime that allows host Unix sockets (see [Install gVisor](#install-gvisor)) and start the node with `-runtime runsc`. |
 | **CPU and memory** | About 1 vCPU and 1 GB per concurrent session, plus the agent. The default of 2 sessions needs 2 vCPU and 4 GB. |
 | **Disk** | About 1 GB for the session image. Sessions write only to memory. |
 | **Network** | Outbound TCP to the Control Plane (enrolment, renewal, configuration) and to each Edge's Connector listener (`8444`). |
@@ -51,6 +51,28 @@ device browser ──viewer page, video (WebRTC)──▶ Edge ◀──node lin
 Raise `-sessions` only when the host has another vCPU and 1 GB for each extra session. Beyond
 that, add nodes. The Edge sends each new session to the node with the most free slots. When slots run short, it keeps one tenant from taking all of
 them.
+
+## Install gVisor
+
+gVisor runs each session under its own user-space kernel, so a browser exploit that escapes
+Chromium's sandbox still does not reach the host kernel. gVisor releases ship as an archive:
+`runsc` needs the `gvisor-bin` folder next to it.
+
+```sh
+ARCH=$(uname -m)
+URL=https://storage.googleapis.com/gvisor/releases/release/latest/$ARCH
+curl -fsSLO "$URL/gvisor.tar.bz2" -O "$URL/gvisor.tar.bz2.sha512"
+sha512sum -c gvisor.tar.bz2.sha512
+sudo mkdir -p /opt/gvisor
+sudo tar -xjf gvisor.tar.bz2 -C /opt/gvisor
+sudo /opt/gvisor/runsc install -- --host-uds=open
+sudo systemctl restart docker
+```
+
+`--host-uds=open` lets a session connect to the Unix socket the node opens for it; without it
+every session stops as soon as it starts. It allows connecting to existing sockets only, not
+creating them. Check the runtime with `docker run --rm --runtime=runsc alpine uname -r`: the
+kernel version ends in `gvisor`.
 
 ## Build the session image
 
@@ -177,7 +199,7 @@ isolation. Those clients get a block instead.
 | Node **Offline** | The node cannot reach the Edges on `8444`, or its certificate was revoked. Read the node's log. |
 | Viewer says *No isolation capacity right now* | All slots are in use, or no node is connected to the user's Edge. Add a node or raise `-sessions` if the host has room. |
 | The remote page shows a certificate error | The tenant's inspection root is missing or out of date in `-inspection-roots`. |
-| The session stops when it starts | Run `make isolation-smoke` with the node's image. With Docker, pass `-seccomp`. |
+| The session stops when it starts | With gVisor, the node logs *session container exited before it reached the node*: add `--host-uds=open` to the `runsc` runtime (see [Install gVisor](#install-gvisor)). Otherwise run `make isolation-smoke` with the node's image. With Docker, pass `-seccomp`. |
 | The viewer opens but the page stays black | The device's video reaches the Edge on UDP `40000-40999` of its tunnel address. On an Edge host with its own `INPUT` rules for the tunnel, accept those ports (the Edge container image does). The metric `opensase_isolation_relay_dropped_total` counts datagrams the relay dropped because they came from another device. |
 | An isolated site is blocked, not isolated | The device's client is older than 1.1.0, or the Edge could not inspect the connection. Look for flows with rule `isolate:uninspected`. |
 

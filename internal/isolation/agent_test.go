@@ -467,3 +467,19 @@ func TestAgentSetEdges(t *testing.T) {
 		t.Fatalf("links after removal: %d kept=%v", n, kept)
 	}
 }
+
+func TestExitHint(t *testing.T) {
+	cases := []struct {
+		runtime string
+		want    string
+	}{
+		{"runsc", "--host-uds=open"},
+		{"", "isolation-smoke"},
+		{"runc", "isolation-smoke"},
+	}
+	for _, tc := range cases {
+		if got := exitHint(tc.runtime); !strings.Contains(got, tc.want) {
+			t.Errorf("exitHint(%q) = %q, want it to mention %q", tc.runtime, got, tc.want)
+		}
+	}
+}

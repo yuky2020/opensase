@@ -482,12 +482,24 @@ func (a *agent) check(ctx context.Context, list bool) {
 			ends = append(ends, ending{id, "idle"})
 		case running != nil && s.running.Load() && !running[id]:
 			ends = append(ends, ending{id, "error"})
+			if !s.signaled.Load() {
+				a.log.Warn("isolation: session container exited before it reached the node", "session", id, "hint", exitHint(a.ociRuntime))
+			}
 		}
 	}
 	a.mu.Unlock()
 	for _, e := range ends {
 		a.end(ctx, e.id, e.reason, true)
 	}
+}
+
+// exitHint says what to check when a session container exits without opening its signal
+// stream, the first thing the helper does over the agent socket.
+func exitHint(ociRuntime string) string {
+	if ociRuntime == "runsc" {
+		return "gVisor refuses host Unix sockets by default: add --host-uds=open to the runsc runtime (runsc install -- --host-uds=open, then restart Docker)"
+	}
+	return "the helper could not start or reach the agent socket: run make isolation-smoke with the session image"
 }
 
 // closeAll ends every session (telling the Edges while the links are up), then closes the

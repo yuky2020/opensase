@@ -178,6 +178,17 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 	if len(got) != before+1 || got[0].DeviceID != d1.DeviceID || got[0].Where != "edge" {
 		t.Fatalf("edge flows %+v", got[:len(got)-before])
 	}
+	// An edge records the remote browser's requests as "isolation" (ADR-0059); any other
+	// claim, such as "device" or "cloud", is stored as "edge".
+	for _, tc := range []struct{ sent, want string }{{"isolation", "isolation"}, {"device", "edge"}, {"cloud", "edge"}, {"", "edge"}} {
+		rec := api.FlowRecord{Start: time.Now(), DeviceID: d1.DeviceID, Where: tc.sent}
+		if resp, _ := e.do(e1, "POST", "/v1/flows", api.FlowBatch{Records: []api.FlowRecord{rec}}, nil); resp.StatusCode != 202 {
+			t.Fatal(resp.StatusCode)
+		}
+		if got := e.flows(); got[0].Where != tc.want {
+			t.Errorf("edge record with where %q stored as %q, want %q", tc.sent, got[0].Where, tc.want)
+		}
+	}
 
 	// Revoked edge: every edge route is refused.
 	e.adminDo("POST", "/v1/admin/edges/edge-1/revoke", nil, 204)

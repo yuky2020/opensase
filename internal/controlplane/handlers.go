@@ -433,7 +433,9 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				rec.Alert = sanitizeAlert(origAlert)
 			}
 			s.tagCategories(&rec)
-			rec.Where = "edge"
+			if rec.Where != "isolation" { // the remote browser's own requests (ADR-0059)
+				rec.Where = "edge"
+			}
 			byTenant[t] = append(byTenant[t], rec)
 			byDevice[rec.DeviceID]++
 		}

@@ -64,7 +64,7 @@ type Connector struct {
 
 	id   *identity
 	cp   *http.Client
-	cpTr *http.Transport
+	cpTr *swapTransport
 
 	apps    atomic.Pointer[[]policy.PrivateApp]
 	version uint64
@@ -113,16 +113,8 @@ func New(ctx context.Context, cfg Config) (*Connector, error) {
 	u2 := *u
 	u2.Fragment = ""
 	c.base = strings.TrimRight(u2.String(), "/")
-	c.cpTr = &http.Transport{
-		TLSClientConfig: pqsession.Harden(&tls.Config{
-			RootCAs:              id.rootPool,
-			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return id.cert.Load(), nil },
-			VerifyConnection:     pki.ExpectServer(pki.ServerControlPlane, ""),
-		}),
-		ForceAttemptHTTP2: true,
-		MaxIdleConns:      4,
-		IdleConnTimeout:   90 * time.Second,
-	}
+	c.cpTr = &swapTransport{}
+	c.cpTr.cur.Store(newCPTransport(id))
 	c.cp = &http.Client{Transport: c.cpTr}
 	return c, nil
 }
@@ -140,7 +132,7 @@ func (c *Connector) Run(ctx context.Context) error {
 	}
 	c.linksMu.Unlock()
 	c.wg.Wait()
-	c.cpTr.CloseIdleConnections()
+	c.cpTr.cur.Load().CloseIdleConnections()
 	return nil
 }
 
@@ -357,7 +349,13 @@ func (c *Connector) renew(ctx context.Context) error {
 		return fmt.Errorf("renew: persist: %w", err)
 	}
 	c.id.cert.Store(cert)
-	c.cpTr.CloseIdleConnections()
+	// New connections present the renewed certificate. The config long-poll keeps the old
+	// HTTP/2 connection busy, so CloseIdleConnections alone would leave every later poll on it,
+	// still authenticated with the previous certificate, which the Control Plane accepts only
+	// for renewal. Move to a fresh transport and close the old one once the poll has ended.
+	old := c.cpTr.cur.Swap(newCPTransport(c.id))
+	old.CloseIdleConnections()
+	time.AfterFunc(2*time.Duration(configWait)*time.Second, old.CloseIdleConnections)
 	c.log.Info("connector certificate renewed", "notAfter", cert.Leaf.NotAfter.UTC().Format(time.RFC3339))
 	return nil
 }
@@ -581,5 +579,30 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 		return false
 	case <-t.C:
 		return true
+	}
+}
+
+// swapTransport sends each request through the current Control Plane transport. renew replaces
+// it so that requests after a renewal open connections with the new certificate.
+type swapTransport struct {
+	cur atomic.Pointer[http.Transport]
+}
+
+func (s *swapTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return s.cur.Load().RoundTrip(r)
+}
+
+// newCPTransport is the mTLS transport to the Control Plane, presenting the connector's current
+// certificate.
+func newCPTransport(id *identity) *http.Transport {
+	return &http.Transport{
+		TLSClientConfig: pqsession.Harden(&tls.Config{
+			RootCAs:              id.rootPool,
+			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return id.cert.Load(), nil },
+			VerifyConnection:     pki.ExpectServer(pki.ServerControlPlane, ""),
+		}),
+		ForceAttemptHTTP2: true,
+		MaxIdleConns:      4,
+		IdleConnTimeout:   90 * time.Second,
 	}
 }

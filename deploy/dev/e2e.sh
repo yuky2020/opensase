@@ -43,6 +43,11 @@
 #      domain fails DNS (unknown), a popular site works, a newly registered domain fails DNS
 #      and is reset by SNI, HTTPS to a bare public address is reset, and the blocks are
 #      recorded. Then the example policy is restored.
+#  17. Browser isolation (ADR-0059), only with an isolation node (ISOLATION=1 ./bootstrap.sh):
+#      isolated.test (an isolate rule) opens in the headless WebRTC viewer isolation-check over
+#      the tunnel: viewer headers and ticket, subresource refusal, decoded video frames, end of
+#      session; flow records isolate:url and where "isolation"; blocked.test stays blocked in
+#      the remote browser; no session container is left.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.

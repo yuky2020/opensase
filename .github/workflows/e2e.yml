@@ -60,6 +60,10 @@ jobs:
         run: docker compose --profile e2e --profile av build
 
       - name: Bootstrap the stack
+        # ISOLATION=1: also an isolation node (ADR-0059) and its Chromium session image, so
+        # e2e.sh section 17 opens an isolated page over the tunnel.
+        env:
+          ISOLATION: "1"
         run: deploy/dev/bootstrap.sh
 
       - name: End-to-end tests
@@ -79,8 +83,8 @@ jobs:
         if: ${{ always() }}
         working-directory: deploy/dev
         run: |
-          docker compose --profile e2e --profile av ps -a >"$RUNNER_TEMP/compose-ps.txt" 2>&1 || true
-          docker compose --profile e2e --profile av logs --no-color --tail 2000 >"$RUNNER_TEMP/compose.log" 2>&1 || true
+          docker compose --profile e2e --profile av --profile isolation ps -a >"$RUNNER_TEMP/compose-ps.txt" 2>&1 || true
+          docker compose --profile e2e --profile av --profile isolation logs --no-color --tail 2000 >"$RUNNER_TEMP/compose.log" 2>&1 || true
 
       - name: Upload results
         if: ${{ always() }}

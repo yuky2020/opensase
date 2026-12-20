@@ -40,7 +40,7 @@ device browser ──viewer page, video (WebRTC)──▶ Edge ◀──node lin
 | | |
 |---|---|
 | **Host** | Linux x86-64 with cgroup v2. A VM is fine. |
-| **Container runtime** | Docker or podman. Docker is the tested runtime in this release; `-container-cli` defaults to podman. |
+| **Container runtime** | Docker or podman. Docker is the tested runtime in this release; `-container-cli` defaults to podman. Access to the Docker socket is equivalent to root on the host: use rootless Docker or podman, and keep the node on a host of its own. |
 | **gVisor** | Recommended. Install `runsc` and start the node with `-runtime runsc`. |
 | **CPU and memory** | About 1 vCPU and 1 GB per concurrent session, plus the agent. The default of 2 sessions needs 2 vCPU and 4 GB. |
 | **Disk** | About 1 GB for the session image. Sessions write only to memory. |

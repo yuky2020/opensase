@@ -72,7 +72,10 @@ jobs:
 
       - name: Security suite
         if: ${{ !cancelled() }}
+        # The isolation node mounts the Docker socket to start session containers (ADR-0059), which
+        # SEC-DEP-001 forbids for the core stack. It is an opt-in profile: stop it first.
         run: |
+          (cd deploy/dev && docker compose --profile isolation rm -sf isolation)
           deploy/dev/bootstrap.sh
           sleep 30
           SECTEST_RESULTS="$RUNNER_TEMP/sectest.txt" make sectest 2>&1 | tee "$RUNNER_TEMP/sectest.log"

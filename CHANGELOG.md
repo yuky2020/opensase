@@ -73,6 +73,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   nothing, so `isolate` rules reached those devices as `block`.
 - Dev stack: `e2e.sh` ran bash-only syntax under `/bin/sh` (`$RANDOM`, `$'\n'`), which stopped
   the nightly suite at the risk categories section.
+- Connector and isolation node: after the first certificate renewal every config poll was refused
+  with 403, because the config long-poll kept the old HTTP/2 connection busy and later requests
+  reused it with the previous certificate, which the Control Plane accepts only for renewal. A
+  renewal now moves to a new connection pool and closes the old one once the poll has ended.
+- Dev stack: on Docker 28 and later with `br_netfilter` loaded, the `vpc` network (marked
+  `internal`) dropped the workload's traffic to its gateway. The network is no longer
+  `internal`; host masquerading is off instead, so the gateway stays the only way out.
+- E2E workflow: the isolation node is stopped before the security suite, which forbids
+  Docker socket mounts in the core stack.
 
 ## [1.1.0-rc.1] - 2026-12-12
 

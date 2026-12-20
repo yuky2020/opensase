@@ -264,10 +264,6 @@ func (h *isolationHub) start(ctx context.Context, cmd api.IsolationCommand, devi
 	n.pending++
 	cmd.Op, cmd.SessionID, cmd.Reason = "start", id, ""
 	cmd.Candidate = netip.AddrPortFrom(h.relay.addr, port).String()
-	// CONTRACT-CHANGE-REQUEST: api.IsolationCommand needs the tenant's inspection root (PEM,
-	// e.g. `InspectionRoot string`) on "start". Session egress goes through the inspected path
-	// (ADR-0059), so the session's Chromium must trust that root, and the node has no other way
-	// to get it. Until then the session image must be given the root out of band.
 	h.mu.Unlock()
 	if !n.send(cmd) {
 		h.end(id, "error", false)

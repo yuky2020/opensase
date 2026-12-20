@@ -8,7 +8,7 @@
 # controlplane; use 10.0.2.2 for the Android emulator), UPSTREAM_DNS (1.1.1.1:53),
 # BROKER_HOST (edge; the Edge broker host Connectors dial), ISOLATION=1 (also start an
 # isolation node, ADR-0059: builds the session image, needs the host's Docker socket),
-# OPENSASE_ISOLATION_DIR (/tmp/opensase-isolation; the node's state and inspection roots).
+# OPENSASE_ISOLATION_DIR (/tmp/opensase-isolation; the node's state and its fallback inspection roots).
 set -eu
 cd "$(dirname "$0")"
 
@@ -215,9 +215,9 @@ if [ "${ISOLATION:-0}" = "1" ]; then
     ../isolation/build.sh opensase/isolation-session:dev
     docker compose --profile isolation build isolation
   fi
-  log "saving the $TENANT inspection root for isolation sessions"
-  ctl inspection-ca -tenant "$TENANT" >"$ISO_DIR/roots/$TENANT.pem.tmp"
-  mv "$ISO_DIR/roots/$TENANT.pem.tmp" "$ISO_DIR/roots/$TENANT.pem"
+  # The Edge sends each tenant's inspection root with the session (#143). The roots
+  # directory, the node's fallback for older Edges, stays empty so e2e proves that path.
+  rm -f "$ISO_DIR/roots/$TENANT.pem"
   if [ -z "$(ls -A "$ISO_DIR/state")" ]; then
     log "adding isolation node dev (edge-1)"
     # The key goes only to the 0600 file; never echo it.

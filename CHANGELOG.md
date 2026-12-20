@@ -55,6 +55,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Dependencies: Go 1.27.5 (go.mod), Gradle wrapper 9.9.4, org.json 20261213,
   docker/setup-qemu-action v4, Flutter mobile packages (path_provider 2.1.7, jni 1.3.0).
+- Browser isolation: the Edge sends the tenant's inspection root with each session, so
+  operators no longer copy roots to isolation nodes. `-inspection-roots` stays as a fallback
+  for older Edges (#143).
 
 ### Fixed
 

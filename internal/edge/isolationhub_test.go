@@ -547,6 +547,18 @@ func TestIsolationViewerSession(t *testing.T) {
 	if c.URL != "https://example.com/news" || c.DeviceID != "d1" || c.Tenant != "acme" || c.Width != 1280 || c.Height != 720 {
 		t.Fatalf("command %+v", c)
 	}
+	// The start carries the tenant's inspection root, the one the device trusts (#143).
+	blk, _ := pem.Decode([]byte(c.InspectionRoot))
+	if blk == nil {
+		t.Fatalf("no inspection root in the start command: %q", c.InspectionRoot)
+	}
+	rootCert, err := x509.ParseCertificate(blk.Bytes)
+	if err != nil || !rootCert.IsCA {
+		t.Fatalf("inspection root: %v", err)
+	}
+	if _, err := rootCert.Verify(x509.VerifyOptions{Roots: z.root}); err != nil {
+		t.Fatalf("inspection root is not the tenant's: %v", err)
+	}
 	if code, _ := session(tk); code != http.StatusForbidden {
 		t.Fatalf("ticket reused: %d", code)
 	}

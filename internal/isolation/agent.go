@@ -368,7 +368,7 @@ func (a *agent) start(ctx context.Context, l *edgeLink, c api.IsolationCommand) 
 		return
 	}
 	s.sock = sock
-	if err := installTrustRoot(a.trustRoots, c.Tenant, sock.dir); err != nil {
+	if err := installTrustRoot(c.InspectionRoot, a.trustRoots, c.Tenant, sock.dir); err != nil {
 		// The session still starts: plain HTTP works, HTTPS shows a certificate error.
 		a.log.Warn("isolation: HTTPS will fail in this session", "session", s.id, "tenant", c.Tenant, "err", err)
 	}

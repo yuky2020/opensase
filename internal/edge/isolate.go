@@ -351,6 +351,14 @@ func (w *webFlow) serveIsolateSession(rw http.ResponseWriter, r *http.Request) {
 		Tenant: claims.Tenant, DeviceID: claims.DeviceID, URL: claims.URL, Offer: req.Offer,
 		Width: min(max(req.Width, minViewerW), maxViewerW), Height: min(max(req.Height, minViewerH), maxViewerH),
 	}
+	// The session's requests come back through this inspected path, so its Chromium must
+	// trust the tenant's inspection root (#143). Without one the node falls back to its
+	// -inspection-roots directory.
+	if w.e.insp != nil {
+		if ca, err := w.e.insp.ca(r.Context(), claims.Tenant); err == nil {
+			cmd.InspectionRoot = ca.rootPEM()
+		}
+	}
 	id, answer, err := w.e.iso.start(r.Context(), cmd, w.src.Addr(), claims.Rule, w.host)
 	switch {
 	case errors.Is(err, errNoCapacity):

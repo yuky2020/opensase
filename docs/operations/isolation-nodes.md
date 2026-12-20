@@ -110,8 +110,7 @@ make isolation-smoke ISOLATION_IMAGE=registry.example.com/opensase/isolation-ses
    From a shell: `opensasectl isolation-nodes add -name iso-1 -edges edge-1,edge-2`.
 3. On the node host, install `isolation-node` from the Linux release archive (or
    `go build ./cmd/isolation-node`). Run it as a user that may use the container runtime.
-4. Save the key to a file readable only by that user. Download the web inspection root of
-   each tenant that uses isolation (see below). Then start the node:
+4. Save the key to a file readable only by that user. Then start the node:
 
 ```sh
 isolation-node \
@@ -121,8 +120,7 @@ isolation-node \
   -image registry.example.com/opensase/isolation-session:2026-12-19 \
   -container-cli docker \
   -runtime runsc \
-  -seccomp /etc/opensase-isolation/seccomp-chromium.json \
-  -inspection-roots /etc/opensase-isolation/roots
+  -seccomp /etc/opensase-isolation/seccomp-chromium.json
 ```
 
 The key is used once. After enrolment the node keeps its certificate in `-state-dir` and renews
@@ -136,23 +134,25 @@ it on its own. You can then delete the key file. Once its Edges report it, the n
 | `-container-cli` | `podman` | `podman` or `docker`. |
 | `-runtime` | | `runsc` for gVisor. |
 | `-seccomp` | runtime default | Use `deploy/isolation/seccomp-chromium.json`. Docker's default profile blocks the user namespaces that Chromium's sandbox needs. |
-| `-inspection-roots` | | Directory of `<tenant>.pem` files. See below. |
+| `-inspection-roots` | | Directory of `<tenant>.pem` files, used only with Edges that do not send the root. See below. |
 | `-state-dir` | `/var/lib/opensase-isolation` | Node key, certificate and session sockets. Keep the path short, because Unix socket paths are limited to about 100 bytes. |
 
 ### Inspection roots
 
 Each session's traffic goes through the Edge's TLS inspection, so the remote Chromium must
-trust the tenant's inspection root. The Control Plane does not send the root to the node yet.
-Until it does, put one file per tenant in the `-inspection-roots` directory:
+trust the tenant's inspection root. The Edge sends the root with each session, and the node
+installs it after checking that it contains CA certificates and nothing else. You have nothing
+to set up, and a root the tenant creates again reaches new sessions on its own.
+
+Edges older than this release send no root. For those, the node falls back to one file per
+tenant in the `-inspection-roots` directory:
 
 ```sh
 opensasectl inspection-ca -tenant acme -o /etc/opensase-isolation/roots/acme.pem
 ```
 
-The node accepts a file only if it contains CA certificates and nothing else. A tenant without
-a file still gets sessions, and the node logs `HTTPS will fail in this session`: HTTPS sites
-then show a certificate error inside the remote browser. If you create the tenant's inspection
-root again, download it again.
+A session that gets no root at all still starts, and the node logs `HTTPS will fail in this
+session`: HTTPS sites then show a certificate error inside the remote browser.
 
 ## Limits
 
@@ -198,7 +198,7 @@ isolation. Those clients get a block instead.
 | Node stays **Not enrolled** | The key was used already or expired: create a new node. Check that `-control-url` is reachable and its fingerprint is right. |
 | Node **Offline** | The node cannot reach the Edges on `8444`, or its certificate was revoked. Read the node's log. |
 | Viewer says *No isolation capacity right now* | All slots are in use, or no node is connected to the user's Edge. Add a node or raise `-sessions` if the host has room. |
-| The remote page shows a certificate error | The tenant's inspection root is missing or out of date in `-inspection-roots`. |
+| The remote page shows a certificate error | The node logged `HTTPS will fail in this session`: the Edge sent no root (an older Edge, or it could not get the tenant's inspection intermediate) and `-inspection-roots` has no current file for the tenant. Update the Edge, or download the root again. |
 | The session stops when it starts | With gVisor, the node logs *session container exited before it reached the node*: add `--host-uds=open` to the `runsc` runtime (see [Install gVisor](#install-gvisor)). Otherwise run `make isolation-smoke` with the node's image. With Docker, pass `-seccomp`. |
 | The viewer opens but the page stays black | The device's video reaches the Edge on UDP `40000-40999` of its tunnel address. On an Edge host with its own `INPUT` rules for the tunnel, accept those ports (the Edge container image does). The metric `opensase_isolation_relay_dropped_total` counts datagrams the relay dropped because they came from another device. |
 | An isolated site is blocked, not isolated | The device's client is older than 1.1.0, or the Edge could not inspect the connection. Look for flows with rule `isolate:uninspected`. |

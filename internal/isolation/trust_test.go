@@ -37,6 +37,7 @@ func testCertPEM(t *testing.T, ca bool) []byte {
 func TestInstallTrustRoot(t *testing.T) {
 	roots := t.TempDir()
 	root := testCertPEM(t, true)
+	edgeRoot := testCertPEM(t, true)
 	files := map[string][]byte{
 		"acme.pem":  root,
 		"leaf.pem":  testCertPEM(t, false),
@@ -50,24 +51,30 @@ func TestInstallTrustRoot(t *testing.T) {
 		}
 	}
 	tests := []struct {
-		name, dir, tenant string
-		want              error // nil, errNoTrustRoot, or errAny
+		name, edge, dir, tenant string
+		want                    error  // nil, errNoTrustRoot, or errAny
+		installed               []byte // the root expected in the session directory, if any
 	}{
-		{"installed", roots, "acme", nil},
-		{"no roots directory", "", "acme", nil},
-		{"tenant without a file", roots, "globex", errNoTrustRoot},
-		{"leaf certificate", roots, "leaf", errAny},
-		{"private key", roots, "key", errAny},
-		{"not PEM", roots, "junk", errAny},
-		{"too large", roots, "large", errAny},
-		{"path traversal", roots, "../acme", errAny},
-		{"dot", roots, "..", errAny},
-		{"empty tenant", roots, "", errAny},
+		{"installed", "", roots, "acme", nil, root},
+		{"no root at all", "", "", "acme", errNoTrustRoot, nil},
+		{"tenant without a file", "", roots, "globex", errNoTrustRoot, nil},
+		{"leaf certificate", "", roots, "leaf", errAny, nil},
+		{"private key", "", roots, "key", errAny, nil},
+		{"not PEM", "", roots, "junk", errAny, nil},
+		{"too large", "", roots, "large", errAny, nil},
+		{"path traversal", "", roots, "../acme", errAny, nil},
+		{"dot", "", roots, "..", errAny, nil},
+		{"empty tenant", "", roots, "", errAny, nil},
+		{"from the Edge", string(edgeRoot), "", "globex", nil, edgeRoot},
+		{"Edge root wins over the file", string(edgeRoot), roots, "acme", nil, edgeRoot},
+		{"Edge leaf certificate", string(files["leaf.pem"]), roots, "acme", errAny, nil},
+		{"Edge private key", string(files["key.pem"]), roots, "acme", errAny, nil},
+		{"Edge root too large", string(edgeRoot) + strings.Repeat("x", maxTrustRoot), roots, "acme", errAny, nil},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			session := t.TempDir()
-			err := installTrustRoot(tc.dir, tc.tenant, session)
+			err := installTrustRoot(tc.edge, tc.dir, tc.tenant, session)
 			got, readErr := os.ReadFile(filepath.Join(session, trustRootName))
 			switch {
 			case tc.want == nil && err != nil:
@@ -77,12 +84,12 @@ func TestInstallTrustRoot(t *testing.T) {
 			case errors.Is(tc.want, errAny) && (err == nil || errors.Is(err, errNoTrustRoot)):
 				t.Fatalf("err %v, want a validation error", err)
 			}
-			wantFile := tc.want == nil && tc.dir != ""
+			wantFile := tc.installed != nil
 			if wantFile != (readErr == nil) {
 				t.Fatalf("file installed %v, want %v", readErr == nil, wantFile)
 			}
 			if wantFile {
-				if string(got) != string(root) {
+				if string(got) != string(tc.installed) {
 					t.Fatal("installed root differs")
 				}
 				fi, _ := os.Stat(filepath.Join(session, trustRootName))

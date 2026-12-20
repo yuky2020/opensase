@@ -370,7 +370,7 @@ services:
     command: ["-state", "/var/lib/opensase-client", "-control", "https://controlplane:9443", "-ca", "/etc/opensase/root.crt", "-key-file", "/run/secrets/provisioning_key", "-enroll", "-renew-now", "-routes", "-name", "e2e-client", "-status-every", "5s"]
 
   # Workload Gateway (ADR-0015): the Linux client in gateway mode, routing the vpc subnet into
-  # the PQ tunnel. vpc is internal: its only way out is through the gateway.
+  # the PQ tunnel. vpc has no NAT on the host: its only way out is through the gateway.
   gateway:
     profiles: ["e2e"]
     image: opensase/client:dev
@@ -432,8 +432,12 @@ networks:
   corp:
     internal: true
   # A workload subnet (ADR-0015) with no route to anything but the Workload Gateway.
+  # Not "internal": Docker 28+ drops bridged traffic of internal networks to addresses outside
+  # the subnet when br_netfilter is loaded, which cuts the workload off from its gateway.
+  # Without masquerading the host gives the subnet no way out: only the gateway does.
   vpc:
-    internal: true
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     ipam:
       config:
         - subnet: 10.30.0.0/24

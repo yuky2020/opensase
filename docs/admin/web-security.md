@@ -118,7 +118,7 @@ The rule ID recorded is `cat:<category>`, for example `cat:unknown`.
 | **Inspect TLS** | The Edge terminates TLS with a certificate from the tenant's inspection root and checks every request. QUIC is refused, so browsers use TCP. IPv6 web traffic is inspected only on Edges started with `-inspect-ipv6`; elsewhere it is refused and browsers use IPv4. |
 | **Block Encrypted Client Hello** | Removes ECH from DNS answers, so the Edge sees the real server name ([ADR-0030](../adr/0030-ech-and-http3.md)). |
 | **Never decrypt** | One domain per line (`*.bank.example`). Use it for certificate-pinned apps, banking and health sites. These connections are spliced untouched. |
-| **URL rules** | Domains, path prefixes, methods and an action (`allow` or `block`). Matched in order on each request; the first match decides; no match allows. Paths are normalised and case-insensitive, so encoding tricks do not bypass a rule. |
+| **URL rules** | Domains, path prefixes, methods and an action (`allow`, `block`, `readonly` or `isolate`). Matched in order on each request; the first match decides; no match allows. Paths are normalised and case-insensitive, so encoding tricks do not bypass a rule. |
 | **Request headers** | Headers set on every request to a matching host, replacing what the client sent, for example to restrict a SaaS login to the company's own tenant. |
 | **Data loss prevention** | Rules that scan uploads, and file downloads where enabled. See below. |
 | **Scan uploads / file downloads for malware** | ClamAV on the Edge, up to 20 MiB. Downloads cover attachments and file types such as archives, executables and documents; web pages and streamed media are not held back. **Block what cannot be scanned** also blocks files over 20 MiB, partial downloads, and everything while no scanner is reachable ([ADR-0020](../adr/0020-malware-scanning.md)). |
@@ -126,7 +126,7 @@ The rule ID recorded is `cat:<category>`, for example `cat:unknown`.
 ### Read-only browsing
 
 Read-only browsing lets users read chosen sites but not send anything to them
-(ADR-0057, proposed in [#130](https://github.com/yuky2020/opensase/pull/130)). On a read-only site, the Edge lets
+([ADR-0057](../adr/0057-remote-browser-isolation.md)). On a read-only site, the Edge lets
 through only GET, HEAD and OPTIONS requests without a body. Form posts, logins, uploads, other
 methods and WebSocket get a page that explains read-only mode. File downloads are blocked
 whatever their type: attachments, and files opened as a page (an archive, an executable, a
@@ -158,6 +158,51 @@ in **Never decrypt**. `unknown` and `newly-registered` can be read-only like oth
 Rule IDs recorded are `readonly:url:<rule id>`, `readonly:cat:<category>`,
 `readonly:download` and `readonly:uninspected`; they appear under **Security events** and in
 flows like the other web rules.
+
+### Browser isolation
+
+Browser isolation opens chosen sites in a disposable remote browser
+([ADR-0059](../adr/0059-pixel-streaming-browser-isolation.md)). The user's browser shows a
+viewer page from the Edge with a live video of the site, and the user's clicks, scrolling and
+typing are sent to the remote browser. The site's code, scripts and files never reach the
+device. Downloads, uploads, printing and copying text out of the page are off; pasting text
+into it works.
+
+It needs an [isolation node](../operations/isolation-nodes.md), run by whoever operates the
+deployment. Isolation is an outcome, like read-only:
+
+| Where | How |
+|---|---|
+| **URL rules** | Set the action of a rule to `isolate`. A visit to the rule's domains opens the viewer. |
+| **Isolated categories** | Web categories on the **Browser isolation** card (`web.categoryRules` with action `isolate`), for example `newly-registered` and `unknown`. Among categories, block wins over isolate, and isolate over read-only. A URL rule for the whole host decides before its category. |
+| **Allow sites that cannot be inspected** | The same `web.failOpenUninspected` setting as read-only. Off by default: an isolated site the Edge cannot inspect is blocked (rule `isolate:uninspected`). |
+
+The **Browser isolation** card says whether isolation can be used. The admin portal refuses the
+`isolate` action with the reason when no isolation node is available for the tenant, or when
+**Inspect TLS** is off. The Control Plane refuses such a policy as well. The card also shows
+open sessions and how many devices run a client older than 1.1.0. Those devices get a block
+instead of the viewer.
+
+Only the first page load opens the viewer. The site's other requests from the device (images,
+scripts, API calls) get 403, so nothing from the site runs there. The viewer also clears what
+the browser had stored for the site. The remote browser's own requests go through the
+tenant's policy as if the device made them: URL rules, categories, DNS filtering and DLP
+apply, a blocked site stays blocked, and `readonly` and `isolate` act as allow inside it.
+Private addresses, internal names and private apps cannot be reached from a session.
+
+A session ends when the user closes the tab, after 5 minutes without input, or after
+60 minutes. Each device may have two isolated pages open. When every isolation node is full, the
+viewer says *No isolation capacity right now* and the flow is recorded with rule
+`isolate:no-capacity`.
+
+Flows record the visit with rule `isolate:url:<rule id>` or `isolate:cat:<category>`. The
+remote browser's requests appear with **Where** `isolation`.
+
+!!! note "Read-only browsing or isolation"
+    Read-only browsing keeps the site on the device but stops anything from being sent to it.
+    Isolation keeps the site off the device but lets the user use it. Isolation costs an
+    isolation node (about 1 vCPU and 1 GB per open page) and some bandwidth (up to about
+    2.5 Mbit/s while the page moves).
 
 ### Data loss prevention rules
 

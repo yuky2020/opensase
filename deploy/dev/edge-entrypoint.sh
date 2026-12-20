@@ -26,6 +26,7 @@ OCR="${EDGE_OCR:-}"                    # OCR service URL for DLP (ADR-0024); add
 ICAP="${EDGE_ICAP:-}"                  # ICAP malware service icap://host/service (issue #25); overrides clamd
 CLAMD="${EDGE_CLAMD:-}"                # malware scanner host:port (ADR-0020); adds -clamd
 INSPECT_PORT="${EDGE_INSPECT_PORT:-}"  # TLS inspection (ADR-0018); empty = off; adds -inspect-listen
+ISO_PORTS="${EDGE_ISOLATION_PORTS:-40000-40999}" # isolation media relay, UDP on the tunnel address (ADR-0059); adds -isolation-ports when set
 ALLOW_PRIVATE="${EDGE_ALLOW_PRIVATE:-0}"
 TESTNET="${EDGE_TESTNET:-}"            # dev only: IPv4 CIDR of a second public-like network (the e2e origin)
 EDGE_UID="${EDGE_UID:-1000}"
@@ -167,6 +168,9 @@ if [ -n "$INSPECT_PORT" ]; then
   # Only connections REDIRECTed from ports 80/443, never direct ones to the listener.
   iptables -A OSASE_IN -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 80 -j ACCEPT
   iptables -A OSASE_IN -p tcp --dport "$INSPECT_PORT" -m conntrack --ctstate DNAT --ctorigdstport 443 -j ACCEPT
+  # Browser isolation media relay (ADR-0059; runs with inspection): the viewer's WebRTC to the
+  # Edge tunnel address. The relay drops datagrams from any device but the session's own.
+  iptables -A OSASE_IN -d "$EDGE_IP" -p udp --dport "$(echo "$ISO_PORTS" | tr - :)" -j ACCEPT
 fi
 iptables -A OSASE_IN -j DROP
 
@@ -269,7 +273,7 @@ else
   log "ip6tables unavailable; IPv6 kernel rules skipped"
 fi
 
-log "NAT $POOL -> $WAN (ipv6-nat=$IP6_NAT $POOL6), FORWARD default DROP, tunnel INPUT limited to DNS/ICMP and ZTNA $SYNTH -> tcp:$ZTNA_PORT udp:${ZTNA_UDP_PORT:-off}, inspection :${INSPECT_PORT:-off} (allow-private=$ALLOW_PRIVATE)"
+log "NAT $POOL -> $WAN (ipv6-nat=$IP6_NAT $POOL6), FORWARD default DROP, tunnel INPUT limited to DNS/ICMP and ZTNA $SYNTH -> tcp:$ZTNA_PORT udp:${ZTNA_UDP_PORT:-off}, inspection :${INSPECT_PORT:-off} isolation-media ${INSPECT_PORT:+udp:$ISO_PORTS} (allow-private=$ALLOW_PRIVATE)"
 
 set -- /usr/local/bin/edge "$@"
 if [ -n "$ZTNA_UDP_PORT" ]; then
@@ -282,6 +286,7 @@ if [ "$ALLOW_PRIVATE" = 1 ]; then
 fi
 if [ -n "$INSPECT_PORT" ]; then
   set -- "$@" -inspect-listen "0.0.0.0:$INSPECT_PORT"
+  [ -n "${EDGE_ISOLATION_PORTS:-}" ] && set -- "$@" -isolation-ports "$EDGE_ISOLATION_PORTS"
   # IPv6 web inspection only with working IPv6 egress (issue #92); the dev network has none.
   [ "${EDGE_INSPECT_IPV6:-0}" = 1 ] && set -- "$@" -inspect-ipv6
 fi

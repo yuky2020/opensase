@@ -113,7 +113,9 @@ services:
         condition: service_healthy
       origin:
         condition: service_healthy
-    command: ["-control-url", "https://controlplane:9443", "-pki", "/pki", "-listen", ":8443", "-wg-port", "51820", "-wg-endpoint", "${EDGE_HOST:-edge}:51820", "-upstream-dns", "${UPSTREAM_DNS:-1.1.1.1:53}", "-ztna-listen", "0.0.0.0:15001", "-broker-listen", ":8444", "-state-dir", "/var/lib/opensase-edge", "-flow-log", "/var/lib/opensase-edge/flows.jsonl"]
+      testdns:
+        condition: service_started
+    command: ["-control-url", "https://controlplane:9443", "-pki", "/pki", "-listen", ":8443", "-wg-port", "51820", "-wg-endpoint", "${EDGE_HOST:-edge}:51820", "-upstream-dns", "${UPSTREAM_DNS:-198.51.100.53:53}", "-ztna-listen", "0.0.0.0:15001", "-broker-listen", ":8444", "-state-dir", "/var/lib/opensase-edge", "-flow-log", "/var/lib/opensase-edge/flows.jsonl"]
 
   # Malware scanner for the Edge (ADR-0020). Heavy (about 1 GiB of RAM for the signatures),
   # so it only runs with the "av" profile: docker compose --profile av up -d clamav.
@@ -272,11 +274,61 @@ services:
         ipv4_address: 198.51.100.10
     volumes:
       - originstate:/state
+    # isolated.test and blocked.test: the browser isolation e2e (section 17).
+    command: ["-names", "example.com,example.org,isolated.test,blocked.test"]
     healthcheck:
       test: ["CMD", "/e2e-origin", "-health"]
       interval: 2s
       timeout: 3s
       retries: 30
+
+  # The Edge's upstream resolver in the dev stack: names under .test (isolated.test,
+  # blocked.test) resolve to the e2e origin, every other query is forwarded unchanged to
+  # TESTDNS_FORWARD. The remote browser of an isolation session resolves names through the
+  # Edge, so it needs real DNS answers for the test sites (UPSTREAM_DNS overrides it).
+  testdns:
+    image: opensase/e2e-origin:dev # built by the origin service
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    networks:
+      default: {}
+      testnet:
+        ipv4_address: 198.51.100.53
+    depends_on:
+      origin:
+        condition: service_started
+    command: ["-dns-listen", ":53", "-dns-zones", "test", "-dns-answer", "198.51.100.10", "-dns-forward", "${TESTDNS_FORWARD:-1.1.1.1:53}"]
+
+  # Isolation node (ADR-0059), profile "isolation" (ISOLATION=1 ./bootstrap.sh). DEV ONLY: it
+  # starts one session container per isolated page through the host's Docker socket, which is
+  # root on the host. The state directory is mounted at the same path inside and outside so the
+  # Docker daemon finds the session sockets. Build the session image first
+  # (deploy/isolation/build.sh; bootstrap does it).
+  isolation:
+    profiles: ["isolation"]
+    build:
+      context: ../..
+      dockerfile: deploy/dev/Dockerfile.isolation
+    image: opensase/isolation-node:dev
+    restart: unless-stopped
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}:${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}
+    secrets:
+      - isolation_key
+    depends_on:
+      controlplane:
+        condition: service_healthy
+      edge:
+        condition: service_started
+    command: ["-control-url", "https://controlplane:9443#sha256=${OPENSASE_ROOT_SHA256:-}", "-provisioning-key-file", "/run/secrets/isolation_key",
+      "-state-dir", "${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}/state", "-image", "${OPENSASE_SESSION_IMAGE:-opensase/isolation-session:dev}",
+      "-container-cli", "docker", "-seccomp", "/etc/opensase/seccomp-chromium.json", "-inspection-roots", "${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}/roots"]
 
   ctl:
     profiles: ["tools"]
@@ -296,6 +348,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/dev/Dockerfile.client
+      args:
+        OPENSASE_VERSION: ${OPENSASE_CLIENT_VERSION:-1.1.0} # reported to the Control Plane (feature gates)
     image: opensase/client:dev
     cap_add:
       - NET_ADMIN
@@ -316,7 +370,7 @@ services:
     command: ["-state", "/var/lib/opensase-client", "-control", "https://controlplane:9443", "-ca", "/etc/opensase/root.crt", "-key-file", "/run/secrets/provisioning_key", "-enroll", "-renew-now", "-routes", "-name", "e2e-client", "-status-every", "5s"]
 
   # Workload Gateway (ADR-0015): the Linux client in gateway mode, routing the vpc subnet into
-  # the PQ tunnel. vpc is internal: its only way out is through the gateway.
+  # the PQ tunnel. vpc has no NAT on the host: its only way out is through the gateway.
   gateway:
     profiles: ["e2e"]
     image: opensase/client:dev
@@ -357,6 +411,8 @@ secrets:
     file: ./provisioning.key # written by bootstrap.sh (mode 0600)
   connector_key:
     file: ./connector.key # written by bootstrap.sh (mode 0600)
+  isolation_key:
+    file: ./isolation.key # written by bootstrap.sh with ISOLATION=1 (mode 0600)
 
 networks:
   # Fixed IPv4 and IPv6 addresses for the Control Plane and the Edge (issue #29): a recreated
@@ -376,8 +432,12 @@ networks:
   corp:
     internal: true
   # A workload subnet (ADR-0015) with no route to anything but the Workload Gateway.
+  # Not "internal": Docker 28+ drops bridged traffic of internal networks to addresses outside
+  # the subnet when br_netfilter is loaded, which cuts the workload off from its gateway.
+  # Without masquerading the host gives the subnet no way out: only the gateway does.
   vpc:
-    internal: true
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"
     ipam:
       config:
         - subnet: 10.30.0.0/24

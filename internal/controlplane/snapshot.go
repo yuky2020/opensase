@@ -480,6 +480,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		}
 		dp, err := s.cfg.Store.DevicePosture(ctx, d.ID)
 		var failing []string
+		clientVersion := "" // "" until the device reports posture: treated as an old client
 		now := s.now().UTC().Truncate(time.Second)
 		if errors.Is(err, store.ErrNotFound) {
 			// A device created less than 10 minutes ago with no report is treated as compliant (grace period, ADR-0035).
@@ -490,6 +491,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			return nil, fmt.Errorf("load posture for device %s: %w", d.ID, err)
 		} else {
 			failing = postureFailing(tp.Posture, &dp.Posture)
+			clientVersion = dp.ClientVersion
 		}
 		compliant := len(failing) == 0
 
@@ -676,6 +678,9 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				IPS:             tp.IPS,
 				PostureFailing:  postureFailingList,
 				AuthAt:          d.AuthAt,
+			}
+			if !isolateCapable(clientVersion) {
+				downgradeIsolate(snap) // ADR-0059: clients before 1.1.0 do not know isolate
 			}
 			env, err := policy.Sign(snap, s.cfg.SigningKeyID, s.cfg.SigningKey)
 			if err != nil {

@@ -8,6 +8,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Browser isolation (ADR-0059): `isolate` is a new outcome for web URL rules and web
+  categories. A visit to an isolated site opens a viewer page from the Edge that shows the site
+  as a live VP8 video from a disposable Chromium on an isolation node; clicks, scrolling,
+  typing and pasted text go back to it, and nothing from the site runs on the device.
+  Downloads, uploads, printing, copying out and audio are off. The remote browser's traffic
+  goes through the tenant's web policy (`where: "isolation"` in flows); private addresses,
+  tenant names and private apps are refused. Isolation nodes (`isolation-node`, new in the
+  Linux release archive) are run by the operator, enrolled by the super-admin on the new
+  **Isolation nodes** page, connect out to their Edges and start one container per session
+  (no network, read-only root, Chromium sandbox on, gVisor recommended). Build the session
+  image with `make isolation-image` and rebuild it every two weeks; the portal warns after
+  21 days. Clients before 1.1.0 get a block instead. See
+  [Isolation nodes](docs/operations/isolation-nodes.md).
 - TCP 443 fallback (ADR-0056): when UDP to the Edge is blocked, the client carries WireGuard
   over post-quantum TLS on the Edge session port (ALPN `opensase-wg/1`) and returns to UDP
   when it works again. "Always use TCP 443" in the app settings, `-transport` in the Linux
@@ -33,12 +46,42 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   3478-3481, 19302) and NTP (UDP 123), DNS redirected to the Edge resolver, ECH removed,
   users' own rules off, and `newly-registered` and `unknown` blocked; existing tenants are
   unchanged.
+- Dev stack: `ISOLATION=1 ./bootstrap.sh` starts an isolation node, and `e2e.sh` section 17
+  opens an isolated page with a headless WebRTC viewer over the tunnel and checks the video, the
+  flow records, a blocked site inside the remote browser and the cleanup. A `testdns` service
+  answers `.test` names with the e2e origin.
+
+### Changed
+
+- Dependencies: Go 1.27.5 (go.mod), Gradle wrapper 9.9.4, org.json 20261213,
+  docker/setup-qemu-action v4, Flutter mobile packages (path_provider 2.1.7, jni 1.3.0).
 
 ### Fixed
 
 - Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
   underlying network on the VPN. It followed its own VPN as default network and missed every
   change, so per-network rules kept the network seen at connect time (#128).
+- Browser isolation: the Edge refused the viewer's video on its tunnel address, so an isolated
+  page never showed. The Edge now accepts UDP to an open session's relay port, only from that
+  session's device, and the Edge container entrypoint accepts the relay ports
+  (`EDGE_ISOLATION_PORTS`, default `40000-40999`) in its tunnel `INPUT` rules.
+- Browser isolation: flow records of the remote browser's own requests are stored with
+  `where: "isolation"`; the Control Plane recorded them as `edge`.
+- Clients now report their release version (`pkg/version`, stamped by the release build) in the
+  device posture, and the headless Linux client `opensase-client` reports posture at all.
+  Before, a client built without VCS information reported `dev` and `opensase-client` reported
+  nothing, so `isolate` rules reached those devices as `block`.
+- Dev stack: `e2e.sh` ran bash-only syntax under `/bin/sh` (`$RANDOM`, `$'\n'`), which stopped
+  the nightly suite at the risk categories section.
+- Connector and isolation node: after the first certificate renewal every config poll was refused
+  with 403, because the config long-poll kept the old HTTP/2 connection busy and later requests
+  reused it with the previous certificate, which the Control Plane accepts only for renewal. A
+  renewal now moves to a new connection pool and closes the old one once the poll has ended.
+- Dev stack: on Docker 28 and later with `br_netfilter` loaded, the `vpc` network (marked
+  `internal`) dropped the workload's traffic to its gateway. The network is no longer
+  `internal`; host masquerading is off instead, so the gateway stays the only way out.
+- E2E workflow: the isolation node is stopped before the security suite, which forbids
+  Docker socket mounts in the core stack.
 
 ## [1.1.0-rc.1] - 2026-12-12
 

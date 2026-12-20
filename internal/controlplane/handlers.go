@@ -433,7 +433,9 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				rec.Alert = sanitizeAlert(origAlert)
 			}
 			s.tagCategories(&rec)
-			rec.Where = "edge"
+			if rec.Where != "isolation" { // the remote browser's own requests (ADR-0059)
+				rec.Where = "edge"
+			}
 			byTenant[t] = append(byTenant[t], rec)
 			byDevice[rec.DeviceID]++
 		}
@@ -521,6 +523,10 @@ func (s *Server) handleEdgePeers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := api.EdgePeers{Devices: make([]api.EdgeDevice, 0, len(act)), Connectors: make([]api.EdgeConnector, 0, len(cs))}
+	if out.IsolationNodes, err = s.edgeIsolationNodes(r.Context(), p.id.EdgeID); err != nil {
+		s.internalErr(w, r, "isolation nodes", err)
+		return
+	}
 	for _, a := range egressRows {
 		if !scoped(a.TenantID) || len(a.Addresses) == 0 {
 			continue
@@ -814,6 +820,16 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = validateLists(tp)
+	}
+	if err == nil && usesIsolate(tp) {
+		ok, herr := s.hasIsolationNode(r.Context())
+		if herr != nil {
+			s.internalErr(w, r, "isolation nodes", herr)
+			return
+		}
+		if !ok {
+			err = &policy.ValidationError{Field: "web", Msg: "isolate requires an isolation node"}
+		}
 	}
 	if err == nil && hasMeshSites(tp.Mesh) {
 		sites, serr := s.cfg.Store.ListSites(r.Context(), t)

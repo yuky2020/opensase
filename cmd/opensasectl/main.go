@@ -161,6 +161,7 @@ commands:
   site set -tenant ID -id ID [-name N] [-subnets A,B] [-mode nat|routed] [-connectors D1,D2]
   site rm -tenant ID -id ID
   edge add -id ID [-tenant T] | edge list | edge revoke -id ID
+  isolation-nodes add -name N -edges E1[,E2] | isolation-nodes list | isolation-nodes revoke -id ID   (super-admin; ADR-0059)
   egress get -edge ID [-json]
   egress set -edge ID -tenant T -addresses A[,B]
   egress rm -edge ID -tenant T
@@ -284,6 +285,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return egressCmd(ctx, g, rest)
 	case "site":
 		return siteCmd(ctx, g, rest)
+	case "isolation-nodes":
+		return isolationNodesCmd(ctx, g, rest)
 	case "info":
 		var info api.AdminInfo
 		if err := g.do(ctx, http.MethodGet, "/v1/admin/info", nil, &info); err != nil {

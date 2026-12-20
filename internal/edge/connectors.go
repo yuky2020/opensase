@@ -242,7 +242,7 @@ func (e *Edge) brokerTLSConfig() *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{e.cfg.Cert},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
-		NextProtos:   []string{api.BrokerALPN},
+		NextProtos:   []string{api.BrokerALPN, api.IsolationALPN},
 	})
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		c := base.Clone()
@@ -264,6 +264,9 @@ func (e *Edge) serveConnectors(ctx context.Context, ln net.Listener) {
 		<-ctx.Done()
 		_ = ln.Close()
 		e.hub.closeAll()
+		if e.iso != nil {
+			e.iso.closeAll()
+		}
 	}()
 	for {
 		c, err := ln.Accept()
@@ -285,6 +288,13 @@ func (e *Edge) serveConnectors(ctx context.Context, ln net.Listener) {
 
 func (e *Edge) acceptConnector(ctx context.Context, tc *tls.Conn) {
 	remote := tc.RemoteAddr().String()
+	hctx, cancel := context.WithTimeout(ctx, brokerHandshakeTimeout)
+	err := tc.HandshakeContext(hctx)
+	cancel()
+	if err == nil && tc.ConnectionState().NegotiatedProtocol == api.IsolationALPN {
+		e.acceptIsolationNode(ctx, tc)
+		return
+	}
 	if err := e.hub.admit(ctx, tc); err != nil {
 		e.log.Info("connector refused", "remote", remote, "err", err)
 		_ = tc.Close()
@@ -314,4 +324,33 @@ func (e *Edge) acceptConnector(ctx context.Context, tc *tls.Conn) {
 	}
 	e.triggerReport()
 	e.log.Info("connector connected", "remote", remote, "connector", b.id, "tenant", b.tenant, "group", b.group, "kex", "X25519MLKEM768")
+}
+
+// acceptIsolationNode admits an isolation node link (ADR-0059) and serves it.
+func (e *Edge) acceptIsolationNode(ctx context.Context, tc *tls.Conn) {
+	remote := tc.RemoteAddr().String()
+	if e.iso == nil {
+		e.log.Info("isolation node refused: inspection is off on this Edge", "remote", remote)
+		_ = tc.Close()
+		return
+	}
+	id, err := e.iso.admit(ctx, tc, e.cfg.Root)
+	if err != nil {
+		e.log.Info("isolation node refused", "remote", remote, "err", err)
+		_ = tc.Close()
+		return
+	}
+	cs := tc.ConnectionState()
+	serial := cs.VerifiedChains[0][0].SerialNumber.String()
+	sctx, cancel := context.WithTimeout(ctx, minSyncInterval+5*time.Second)
+	allowed := e.isolationNodeAllowed(sctx, id.NodeID, serial)
+	cancel()
+	if !allowed {
+		e.log.Info("isolation node refused: not in the peer feed (unknown, revoked or superseded certificate)", "remote", remote, "node", id.NodeID)
+		_ = tc.Close()
+		return
+	}
+	e.triggerReport()
+	e.iso.serveNode(ctx, tc, id.NodeID, serial, cs.PeerCertificates[0].NotAfter)
+	e.triggerReport()
 }

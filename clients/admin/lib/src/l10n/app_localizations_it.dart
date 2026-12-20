@@ -2370,5 +2370,90 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get webReadOnlyFailOpenHelp =>
-      'Spento (predefinito): un sito il cui esito richiede l\'ispezione (sola lettura) viene bloccato quando l\'Edge non può ispezionarlo. Acceso: passa senza restrizioni e viene registrato.';
+      'Spento (predefinito): un sito il cui esito richiede l\'ispezione (sola lettura o isolamento) viene bloccato quando l\'Edge non può ispezionarlo. Acceso: passa senza restrizioni e viene registrato.';
+
+  @override
+  String get navIsolationNodes => 'Nodi di isolamento';
+
+  @override
+  String get isoNodesCreate => 'Nuovo nodo di isolamento';
+
+  @override
+  String get isoNodesCreateHelp =>
+      'Scegli gli Edge a cui il nodo si collega. Il nodo esegue sessioni Chromium usa e getta per l\'esito isolate (ADR-0059).';
+
+  @override
+  String get isoNodesFieldEdges => 'Edge';
+
+  @override
+  String get isoNodesFieldEdgesHelp => 'ID degli Edge, separati da virgole.';
+
+  @override
+  String isoNodesCreated(String name) {
+    return 'Nodo di isolamento $name creato';
+  }
+
+  @override
+  String get isoNodesKeyHelp =>
+      'Chiave monouso. Passala a opensase-isolation-node con -provisioning-key-file (o OPENSASE_ISOLATION_KEY) al primo avvio.';
+
+  @override
+  String get isoNodesEdgesConnected => 'Edge collegati';
+
+  @override
+  String get isoNodesSessions => 'Sessioni';
+
+  @override
+  String get isoNodesVersions => 'Versioni';
+
+  @override
+  String get isoNodesNotEnrolled => 'Non registrato';
+
+  @override
+  String get isoNodesChromiumOld => 'Immagine Chromium più vecchia di 21 giorni: ricostruiscila';
+
+  @override
+  String isoNodesEdgeUncovered(String edge) {
+    return 'L\'Edge $edge non ha nessun nodo di isolamento collegato: i suoi tenant ricevono un blocco per i siti isolati.';
+  }
+
+  @override
+  String get isoNodesEmpty => 'Nessun nodo di isolamento. Senza un nodo l\'esito isolate non si può usare.';
+
+  @override
+  String get revokeConfirmIsolationNode =>
+      'Il certificato del nodo smette di funzionare e le sue sessioni aperte terminano. Un nuovo nodo richiede una nuova chiave di provisioning.';
+
+  @override
+  String get webActionIsolate => 'Isolato';
+
+  @override
+  String get webIsolation => 'Browser isolation';
+
+  @override
+  String get webIsolationHelp =>
+      'I siti isolati si aprono in un browser remoto usa e getta: l\'utente vede un video della pagina e il codice del sito non gira mai sul dispositivo. Download, upload e appunti sono disattivati. Si imposta per sito con l\'azione \"isolate\" in una regola URL, o per categoria qui sotto.';
+
+  @override
+  String get webIsolateUnavailable => 'Nessun nodo di isolamento disponibile';
+
+  @override
+  String get webIsolateNeedsInspect => 'Attiva prima l\'ispezione TLS';
+
+  @override
+  String get webIsolateCategories => 'Categorie isolate';
+
+  @override
+  String get webIsolateCategoriesHelp =>
+      'Nomi delle categorie dalla pagina Categorie, uno per riga. Una categoria bloccata resta bloccata, e una regola URL per un host decide prima della sua categoria.';
+
+  @override
+  String webIsolateOldClients(int count) {
+    return '$count dispositivi usano un client troppo vecchio per l\'isolamento: ricevono un blocco';
+  }
+
+  @override
+  String webIsolateSessions(int count) {
+    return 'Sessioni aperte: $count';
+  }
 }

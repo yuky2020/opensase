@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -208,6 +209,9 @@ type fakeCP struct {
 	renewed int
 	srv     *httptest.Server
 	cfg     api.ConnectorConfig
+	hold    atomic.Pointer[chan struct{}] // when set, config polls wait on it (a long poll in flight)
+	held    chan struct{}                 // receives once per held poll
+	serial  atomic.Pointer[string]        // client certificate serial of the last config poll
 }
 
 func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
@@ -224,7 +228,7 @@ func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fakeCP{t: t, auth: auth, key: "pk-secret",
+	f := &fakeCP{t: t, auth: auth, key: "pk-secret", held: make(chan struct{}, 1),
 		cfg: api.ConnectorConfig{Version: 3, Apps: []policy.PrivateApp{{ID: "intranet", Domains: []string{"intranet.acme.internal"}, Ports: []policy.PortRange{{From: 80}}, ConnectorGroup: "default"}}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/connector/enroll", func(w http.ResponseWriter, r *http.Request) {
@@ -254,6 +258,12 @@ func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
 		if !connectorOnly(r) {
 			http.Error(w, "forbidden", http.StatusForbidden)
 			return
+		}
+		serial := r.TLS.PeerCertificates[0].SerialNumber.String()
+		f.serial.Store(&serial)
+		if h := f.hold.Load(); h != nil {
+			f.held <- struct{}{}
+			<-*h
 		}
 		f.mu.Lock()
 		cfg := f.cfg
@@ -397,5 +407,42 @@ func TestNotEnrolledNeedsKey(t *testing.T) {
 	_, err := New(context.Background(), Config{ControlURL: "https://127.0.0.1:1", StateDir: t.TempDir(), Logger: quiet})
 	if err == nil || !strings.Contains(err.Error(), "provisioning key") {
 		t.Fatalf("err %v", err)
+	}
+}
+
+// After a renewal, the next config poll presents the new certificate even though a long poll
+// kept the old connection busy during the renewal: the Control Plane refuses the old serial.
+func TestRenewWhileLongPolling(t *testing.T) {
+	f, control := newFakeCP(t, "")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c, err := New(ctx, Config{ControlURL: control, ProvisioningKey: "pk-secret", StateDir: filepath.Join(t.TempDir(), "state"), Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.pollConfig(ctx); err != nil { // opens the connection
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	f.hold.Store(&release)
+	polled := make(chan error, 1)
+	go func() {
+		_, _, err := c.pollConfig(ctx)
+		polled <- err
+	}()
+	<-f.held
+	if err := c.renew(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.hold.Store(nil)
+	close(release)
+	if err := <-polled; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := c.pollConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := *f.serial.Load(), c.id.leaf().SerialNumber.String(); got != want {
+		t.Fatalf("config poll after renewal presented serial %s, want the renewed %s", got, want)
 	}
 }

@@ -96,7 +96,27 @@
 //	GET  /v1/admin/audit/verify[?id=N&hash=H] -> AuditVerification (super-admin; hash chain check, ADR-0028)
 //	GET  /v1/admin/status                     -> AdminStatus (super-admin; deployment health, issue #73)
 //	GET  /v1/admin/blocklists                 -> []BuiltinBlocklist (built-in lists for builtinLists, issue #63)
-//	Super-admin only (403 for a tenant admin): POST /v1/admin/tenants, /v1/admin/edges* and /v1/admin/audit.
+//	Super-admin only (403 for a tenant admin): POST /v1/admin/tenants, /v1/admin/edges*,
+//	/v1/admin/isolation-nodes* and /v1/admin/audit.
+//
+//	Isolation nodes (ADR-0059). Deployment-owned; certs spiffe://opensase/isolation-node/<id>
+//	issued by the root CA.
+//	POST /v1/admin/isolation-nodes              AdminIsolationNodeRequest -> AdminIsolationNodeCreated (super-admin; key shown once)
+//	GET  /v1/admin/isolation-nodes              -> []AdminIsolationNode (super-admin)
+//	POST /v1/admin/isolation-nodes/{n}/revoke   -> 204 | 404 (super-admin; audited)
+//	GET  /v1/admin/tenants/{t}/isolation        -> IsolationStatus (tenant roles)
+//	POST /v1/isolation/enroll                   IsolationEnrollRequest -> IsolationEnrollResponse (no client cert; node provisioning key)
+//	GET  /v1/isolation/config                   -> IsolationNodeConfig (mTLS node cert; ETag/long-poll like /v1/snapshot)
+//	POST /v1/isolation/renew                    RenewRequest -> RenewResponse (mTLS node cert)
+//
+//	Isolation node link (ADR-0059): the node dials EdgeInfo.BrokerAddr with TLS 1.3
+//	(pqsession.Harden, ALPN IsolationALPN, mTLS node cert) and is the HTTP/2 CLIENT:
+//	POST /v1/isolation/attach                   IsolationHello -> 200, stream of JSON lines IsolationCommand
+//	POST /v1/isolation/capacity                 IsolationHello -> 204
+//	POST /v1/isolation/sessions/{id}/answer     IsolationAnswer -> 204 | 404
+//	POST /v1/isolation/sessions/{id}/media      bidirectional stream of udpframe datagrams -> 200 | 404
+//	POST /v1/isolation/sessions/{id}/ended      IsolationEnded -> 204
+//	CONNECT host:port, header IsolationSessionHeader: session ID -> 200 + bidirectional stream (remote browser egress)
 //	GET  /v1/admin/tenants/{t}/users      -> []AdminUser
 //	POST /v1/admin/tenants/{t}/users/{u}/export -> UserExport (admin role; audited; ADR-0036)
 //	DELETE /v1/admin/tenants/{t}/users/{u}      -> UserErased | 404 (admin role; ADR-0036)
@@ -357,7 +377,7 @@ type FlowRecord struct {
 	Decision policy.Decision `json:"decision"`
 	BytesOut uint64          `json:"bytesOut"`
 	BytesIn  uint64          `json:"bytesIn"`
-	Where    string          `json:"where"` // "device" | "device-mesh" (direct device-to-device link) | "edge" | "cloud" (decide API)
+	Where    string          `json:"where"` // "device" | "device-mesh" (direct device-to-device link) | "edge" | "cloud" (decide API) | "isolation" (remote browser egress, ADR-0059)
 	DeviceID string          `json:"deviceId,omitempty"`
 	// SaaSApp is the catalog app (pkg/saas) that Flow.Domain belongs to. The Control Plane sets
 	// it when it stores the record; values sent by devices and Edges are ignored (ADR-0017).
@@ -444,6 +464,9 @@ type EdgePeers struct {
 	// Backbone lists the other Edges this Edge links to (ADR-0050). Empty when this Edge or
 	// no other Edge is in the backbone.
 	Backbone []BackbonePeer `json:"backbone,omitempty"`
+	// IsolationNodes are the enrolled, non-revoked isolation nodes assigned to this Edge
+	// (ADR-0059); Edges refuse all others.
+	IsolationNodes []EdgeIsolationNode `json:"isolationNodes,omitempty"`
 	// Locations maps a device ID to the ID of the backbone Edge where the device has its live
 	// session (session reports of the last 5 minutes, most recent wins). Devices live on the
 	// requesting Edge and devices outside its scope are omitted (ADR-0050).
@@ -842,6 +865,8 @@ type EdgeSessions struct {
 	// writer is connected to the EVE socket and sent stats recently, "down" otherwise. Empty
 	// when the Edge runs without IPS (-ips-eve-socket "").
 	IPS string `json:"ips,omitempty"`
+	// Isolation reports the isolation nodes connected to this Edge (ADR-0059).
+	Isolation []EdgeIsolationReport `json:"isolation,omitempty"`
 }
 
 // EdgeEgress is the body of GET and PUT /v1/admin/edges/{edge}/egress (ADR-0045): the
@@ -890,6 +915,130 @@ const (
 	BrokerHeaderDevice = "X-Opensase-Device" // device ID, for connector logs
 	BrokerMaxDatagram  = 8192                // largest UDP payload carried by POST /v1/dial-udp (ADR-0049)
 )
+
+// Isolation node link (ADR-0059).
+const (
+	IsolationALPN          = "opensase-isolation/1"
+	IsolationSessionHeader = "Opensase-Isolation-Session" // on CONNECT: the session the egress belongs to
+)
+
+// AdminIsolationNodeRequest is the body of POST /v1/admin/isolation-nodes.
+type AdminIsolationNodeRequest struct {
+	Name  string   `json:"name"`
+	Edges []string `json:"edges"` // edge IDs the node connects to
+}
+
+// AdminIsolationNodeCreated is the reply to POST /v1/admin/isolation-nodes. ProvisioningKey is
+// shown once and stored only as a hash.
+type AdminIsolationNodeCreated struct {
+	Node            AdminIsolationNode `json:"node"`
+	ProvisioningKey string             `json:"provisioningKey"`
+}
+
+// AdminIsolationNode is an isolation node as the super-admin sees it. The fields after Revoked
+// come from the latest Edge reports.
+type AdminIsolationNode struct {
+	ID              string    `json:"id"`
+	Name            string    `json:"name"`
+	Edges           []string  `json:"edges"`
+	CreatedAt       time.Time `json:"createdAt"`
+	Enrolled        bool      `json:"enrolled"`
+	Revoked         bool      `json:"revoked"`
+	LastSeen        time.Time `json:"lastSeen,omitzero"`
+	EdgesConnected  []string  `json:"edgesConnected,omitempty"`
+	Slots           int       `json:"slots"`
+	InUse           int       `json:"inUse"`
+	Version         string    `json:"version,omitempty"`
+	ChromiumVersion string    `json:"chromiumVersion,omitempty"`
+	ChromiumBuilt   time.Time `json:"chromiumBuilt,omitzero"`
+}
+
+// IsolationStatus is the reply to GET /v1/admin/tenants/{t}/isolation.
+type IsolationStatus struct {
+	// Available is true when an Edge serving the tenant reported a node in the last 2 minutes.
+	Available bool `json:"available"`
+	// Sessions is the tenant's open isolation sessions.
+	Sessions int `json:"sessions"`
+	// OldClients counts the tenant's devices whose client is too old for isolate (they get block).
+	OldClients int `json:"oldClients"`
+}
+
+// IsolationEnrollRequest is the body of POST /v1/isolation/enroll.
+type IsolationEnrollRequest struct {
+	ProvisioningKey string `json:"provisioningKey"`
+	CSR             []byte `json:"csr"` // PEM, ECDSA P-256
+}
+
+// IsolationEnrollResponse is the reply to POST /v1/isolation/enroll.
+type IsolationEnrollResponse struct {
+	NodeID   string `json:"nodeId"`
+	Cert     []byte `json:"cert"`     // PEM leaf
+	CABundle []byte `json:"caBundle"` // PEM root CA, to verify Edges and the Control Plane
+}
+
+// IsolationNodeConfig is the reply to GET /v1/isolation/config.
+type IsolationNodeConfig struct {
+	NodeID string          `json:"nodeId"`
+	Edges  []IsolationEdge `json:"edges"`
+}
+
+// IsolationEdge is an Edge an isolation node connects to.
+type IsolationEdge struct {
+	EdgeID string `json:"edgeId"`
+	Addr   string `json:"addr"` // the Edge's broker host:port
+}
+
+// EdgeIsolationNode is an isolation node an Edge accepts (EdgePeers.IsolationNodes).
+type EdgeIsolationNode struct {
+	NodeID     string `json:"nodeId"`
+	Name       string `json:"name"`
+	CertSerial string `json:"certSerial"` // decimal; Edges accept only this certificate
+}
+
+// EdgeIsolationReport is the state of one isolation node connected to an Edge
+// (EdgeSessions.Isolation).
+type EdgeIsolationReport struct {
+	NodeID          string         `json:"nodeId"`
+	Slots           int            `json:"slots"`
+	InUse           int            `json:"inUse"`
+	Version         string         `json:"version,omitempty"`
+	ChromiumVersion string         `json:"chromiumVersion,omitempty"`
+	ChromiumBuilt   time.Time      `json:"chromiumBuilt,omitzero"`
+	PerTenant       map[string]int `json:"perTenant,omitempty"` // open sessions per tenant
+}
+
+// IsolationHello is the body of POST /v1/isolation/attach and /v1/isolation/capacity.
+type IsolationHello struct {
+	Slots           int       `json:"slots"`
+	Free            int       `json:"free"`
+	Version         string    `json:"version"`
+	ChromiumVersion string    `json:"chromiumVersion"`
+	ChromiumBuilt   time.Time `json:"chromiumBuilt,omitzero"`
+}
+
+// IsolationCommand is one line of the attach stream.
+type IsolationCommand struct {
+	Op        string `json:"op"` // "start" | "stop"
+	SessionID string `json:"sessionId"`
+	Tenant    string `json:"tenant,omitempty"`
+	DeviceID  string `json:"deviceId,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Offer     string `json:"offer,omitempty"`     // SDP with the browser's candidates (non-trickle)
+	Candidate string `json:"candidate,omitempty"` // "ip:port": the only ICE candidate the node announces
+	Width     int    `json:"width,omitempty"`
+	Height    int    `json:"height,omitempty"`
+	Reason    string `json:"reason,omitempty"` // stop only
+}
+
+// IsolationAnswer is the body of POST /v1/isolation/sessions/{id}/answer.
+type IsolationAnswer struct {
+	SDP string `json:"sdp"`
+}
+
+// IsolationEnded is the body of POST /v1/isolation/sessions/{id}/ended.
+type IsolationEnded struct {
+	Reason string `json:"reason"` // "idle" | "max-duration" | "viewer-closed" | "stopped" | "error"
+}
 
 // WGOverTLSALPN is the ALPN protocol on the Edge session port (normally TCP 443) whose
 // connections carry WireGuard packets, each prefixed with a 2-byte big-endian length. Clients

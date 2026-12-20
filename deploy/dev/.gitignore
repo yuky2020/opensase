@@ -11,3 +11,5 @@ connector-state/
 edge-state/
 edge2-state/
 emu-backup-*/
+isolation.key
+isolation.key.tmp

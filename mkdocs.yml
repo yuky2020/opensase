@@ -128,6 +128,9 @@ nav:
           - "Set up internal DNS": kb/set-up-internal-dns.md
           - "Turn on TLS inspection": kb/turn-on-tls-inspection.md
           - "Block URL paths and HTTP methods and inject headers": kb/block-urls-and-uploads.md
+          - "Let users read risky sites without sending data to them": kb/browse-risky-sites-read-only.md
+          - "Block or restrict newly registered and unknown domains": kb/block-newly-registered-domains.md
+          - "Open risky sites in an isolated browser": kb/isolate-risky-sites.md
           - "Control SaaS apps and find shadow IT": kb/control-saas-apps.md
       - "Data protection":
           - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md
@@ -190,6 +193,7 @@ nav:
       - Device mesh: operations/mesh.md
       - Device posture: operations/posture.md
       - Users and provisioning: operations/identity.md
+      - Isolation nodes: operations/isolation-nodes.md
   - Reference:
       - CLI: reference/cli.md
       - Admin and device API: reference/admin-api.md
@@ -265,6 +269,7 @@ nav:
       - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
       - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
       - "0058 Local names while connected": adr/0058-local-names-while-connected.md
+      - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

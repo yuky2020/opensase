@@ -2,12 +2,12 @@
 package posture
 
 import (
-	"runtime/debug"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 func boolPtr(b bool) *bool {
@@ -15,10 +15,7 @@ func boolPtr(b bool) *bool {
 }
 
 func clientVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
-		return info.Main.Version
-	}
-	return "dev"
+	return version.Client()
 }
 
 // parseOSRelease parses /etc/os-release key-value pairs and returns VERSION_ID without quotes,

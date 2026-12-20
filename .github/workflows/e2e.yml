@@ -60,6 +60,10 @@ jobs:
         run: docker compose --profile e2e --profile av build
 
       - name: Bootstrap the stack
+        # ISOLATION=1: also an isolation node (ADR-0059) and its Chromium session image, so
+        # e2e.sh section 17 opens an isolated page over the tunnel.
+        env:
+          ISOLATION: "1"
         run: deploy/dev/bootstrap.sh
 
       - name: End-to-end tests
@@ -68,7 +72,10 @@ jobs:
 
       - name: Security suite
         if: ${{ !cancelled() }}
+        # The isolation node mounts the Docker socket to start session containers (ADR-0059), which
+        # SEC-DEP-001 forbids for the core stack. It is an opt-in profile: stop it first.
         run: |
+          (cd deploy/dev && docker compose --profile isolation rm -sf isolation)
           deploy/dev/bootstrap.sh
           sleep 30
           SECTEST_RESULTS="$RUNNER_TEMP/sectest.txt" make sectest 2>&1 | tee "$RUNNER_TEMP/sectest.log"
@@ -79,8 +86,8 @@ jobs:
         if: ${{ always() }}
         working-directory: deploy/dev
         run: |
-          docker compose --profile e2e --profile av ps -a >"$RUNNER_TEMP/compose-ps.txt" 2>&1 || true
-          docker compose --profile e2e --profile av logs --no-color --tail 2000 >"$RUNNER_TEMP/compose.log" 2>&1 || true
+          docker compose --profile e2e --profile av --profile isolation ps -a >"$RUNNER_TEMP/compose-ps.txt" 2>&1 || true
+          docker compose --profile e2e --profile av --profile isolation logs --no-color --tail 2000 >"$RUNNER_TEMP/compose.log" 2>&1 || true
 
       - name: Upload results
         if: ${{ always() }}

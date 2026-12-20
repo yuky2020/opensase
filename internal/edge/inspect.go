@@ -84,6 +84,8 @@ type inspector struct {
 	roots *x509.CertPool // verifies upstream servers; nil = system roots
 	// dialOK vets the original destination (upstreamOK; tests allow loopback).
 	dialOK func(netip.Addr) bool
+	// redirect, when set, replaces the address dialled upstream (tests only).
+	redirect func(netip.AddrPort) netip.AddrPort
 	// onIssued is called with every new intermediate (the Edge caches it, issue #23).
 	onIssued func(tenant string, ca *inspectCA)
 	now      func() time.Time
@@ -108,6 +110,14 @@ func newInspector(cp controlPlane, roots *x509.CertPool) *inspector {
 
 // usable reports whether ca can sign at now; fresh reports whether it is not yet due for
 // renewal (half its lifetime).
+// upstreamAddr is the address to dial for original destination dst.
+func (in *inspector) upstreamAddr(dst netip.AddrPort) string {
+	if in.redirect != nil {
+		dst = in.redirect(dst)
+	}
+	return dst.String()
+}
+
 func (ca *inspectCA) usable(now time.Time) bool { return ca != nil && now.Before(ca.cert.NotAfter) }
 
 func (ca *inspectCA) fresh(now time.Time) bool {
@@ -291,6 +301,13 @@ func (e *Edge) serveInspect(ctx context.Context, ln net.Listener) {
 
 // webConn handles one redirected connection from tunnel address src to dst.
 func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort) {
+	e.webConnFrom(ctx, c, src, dst, originDevice, "")
+}
+
+// webConnFrom handles one connection on the web path for the device with tunnel address src.
+// Under originIsolation, want is the host the session asked to CONNECT to: the TLS server name
+// or Host header must name it, since the host-level checks were made for that name.
+func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string) {
 	d := e.reg.byTunnelIP(src.Addr())
 	var cp *policy.Compiled
 	var v *ztnaView
@@ -308,7 +325,12 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 		resetClose(c)
 		return
 	}
-	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host}
+	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host, origin: origin}
+	if origin == originIsolation && (host == "" || host != want) {
+		w.block(ruleIsolationHostWire, "")
+		resetClose(c)
+		return
+	}
 	switch {
 	case proto == "tls" && host != "" && cp.Inspects(host):
 		w.intercept(ctx, &prefixConn{Conn: c, head: head})
@@ -320,17 +342,19 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 		// stopped it already.
 		// Both the wire name (SNI or Host) and the name the device resolved count: a bypassed
 		// or literal wire name must not carry a read-only host past read-only.
-		_, ro := e.readOnlyHost(cp, host)
+		act, _, ro := e.inspectedHost(cp, host)
 		if !ro {
-			_, ro = e.readOnlyHost(cp, e.snoop.lookup(d.id, dst.Addr()))
+			act, _, ro = e.inspectedHost(cp, e.snoop.lookup(d.id, dst.Addr()))
 		}
-		if ro {
-			if !cp.FailOpenUninspected() {
-				w.block(ruleReadOnlyUninspected, "")
+		// Inside an isolation session, read-only and isolate act as allow (ADR-0059).
+		if ro && origin != originIsolation {
+			dec, block := uninspected(cp, act)
+			if block {
+				w.block(dec.RuleID, "")
 				resetClose(c)
 				return
 			}
-			w.record(policy.ActionAllow, ruleReadOnlyUninspected)
+			w.record(policy.ActionAllow, dec.RuleID)
 		}
 		e.spliceTo(ctx, c, head, w.tenant, dst)
 	}
@@ -381,7 +405,7 @@ func (p *prefixConn) Read(b []byte) (int, error) {
 // spliceTo forwards c to dst unchanged, starting with head.
 func (e *Edge) spliceTo(ctx context.Context, c net.Conn, head []byte, tenant string, dst netip.AddrPort) {
 	defer c.Close()
-	up, err := e.egressTCPDialer(tenant, dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", dst.String())
+	up, err := e.egressTCPDialer(tenant, dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", e.insp.upstreamAddr(dst))
 	if err != nil {
 		resetClose(c)
 		return
@@ -447,6 +471,7 @@ type webFlow struct {
 	dst    netip.AddrPort
 	host   string // SNI (or first Host header for plain HTTP), lowercase
 	scheme string
+	origin flowOrigin
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -487,7 +512,7 @@ func (w *webFlow) intercept(ctx context.Context, c net.Conn) {
 func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.dst.String())
+			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.e.insp.upstreamAddr(w.dst))
 		},
 		TLSClientConfig:     &tls.Config{ServerName: w.host, RootCAs: w.e.insp.roots, MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout: inspectDialTimeout,
@@ -567,6 +592,16 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		return
 	}
 	act, rule := w.c.WebDecide(w.host, r.Method, r.URL.Path)
+	if w.origin == originIsolation {
+		// The session is the isolation: isolate and readonly act as allow; nobody can answer
+		// an ask inside it.
+		switch act {
+		case policy.ActionIsolate, policy.ActionReadOnly:
+			act, rule = policy.ActionAllow, ""
+		case policy.ActionAsk:
+			act = policy.ActionBlock
+		}
+	}
 	if act == policy.ActionBlock {
 		w.block("url:"+rule, r.URL.Path)
 		blockPage(rw, http.StatusForbidden, w.host, "blocked by your organisation's web policy (rule "+rule+")")
@@ -578,9 +613,14 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		blockPage(rw, http.StatusForbidden, w.host, "this page is in a category your organisation blocks ("+cat+")")
 		return
 	}
+	// Isolation (ADR-0059): the page runs in a remote browser; nothing goes upstream from here.
+	if iso := w.isolate(act, rule); iso != "" && w.origin != originIsolation {
+		w.serveIsolated(rw, r, iso)
+		return
+	}
 	// Read-only browsing (ADR-0057): nothing but reads leaves the device. Any body counts,
 	// whatever the method, and so does an upgrade (WebSocket carries data once open).
-	if ro := w.readOnly(act, rule); ro != "" && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
+	if ro := w.readOnly(act, rule); ro != "" && w.origin != originIsolation && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
 		w.block(ro, r.URL.Path)
 		readOnlyPage(rw, w.host, ro)
 		return
@@ -771,7 +811,7 @@ func (w *webFlow) readOnly(act policy.Action, rule string) string {
 	case rule != "":
 		return ""
 	}
-	cat, _ := w.e.readOnlyCategory(w.c, w.host)
+	cat, _ := w.e.categoryOutcome(w.c, w.host, w.c.ReadOnlyCategories(), "readonly")
 	return cat
 }
 
@@ -963,8 +1003,12 @@ func (w *webFlow) block(rule, _ string) { w.record(policy.ActionBlock, rule) }
 // record adds a flow record for a decision on the inspection path.
 func (w *webFlow) record(act policy.Action, rule string) {
 	now := time.Now()
+	where := "edge"
+	if w.origin == originIsolation {
+		where = "isolation"
+	}
 	w.e.flows.add(api.FlowRecord{
-		Start: now, End: now, Where: "edge", DeviceID: w.d.id,
+		Start: now, End: now, Where: where, DeviceID: w.d.id,
 		Flow:     policy.Flow{Protocol: "tcp", SrcIP: w.src.Addr().String(), DstIP: w.dst.Addr().String(), DstPort: w.dst.Port(), Domain: w.host},
 		Decision: policy.Decision{Action: act, RuleID: rule, Layer: LayerWeb, Log: true},
 	})

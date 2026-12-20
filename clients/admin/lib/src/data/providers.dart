@@ -81,6 +81,20 @@ final isSuperProvider = Provider<bool>((ref) => ref.watch(identityProvider).valu
 
 final edgesProvider = FutureProvider<List<AdminEdge>>((ref) => ref.watch(apiProvider).listEdges());
 
+final isolationNodesProvider = FutureProvider<List<AdminIsolationNode>>(
+  (ref) => ref.watch(apiProvider).listIsolationNodes(),
+);
+
+/// Whether the tenant can use the isolate outcome. A Control Plane that does not know the
+/// endpoint, or any error, reads as not available.
+final isolationStatusProvider = FutureProvider.family<IsolationStatus, String>((ref, t) async {
+  try {
+    return await ref.watch(apiProvider).isolationStatus(t);
+  } on Object {
+    return IsolationStatus();
+  }
+});
+
 final auditProvider = FutureProvider.family<List<AuditEntry>, String>((ref, t) => ref.watch(apiProvider).listAudit(t));
 final auditVerifyProvider = FutureProvider<AuditVerification>((ref) => ref.watch(apiProvider).verifyAudit());
 final statusProvider = FutureProvider<AdminStatus>((ref) => ref.watch(apiProvider).status());

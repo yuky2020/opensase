@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="opensase-ticket" content="{{.Ticket}}">
+<meta name="opensase-host" content="{{.Host}}">
+<title>{{.Host}} (isolated)</title>
+<link rel="stylesheet" href="/.opensase/isolate/viewer.css">
+<script src="/.opensase/isolate/viewer.js" defer></script>
+</head>
+<body>
+<header class="bar">
+  <span class="badge">Isolated browsing</span>
+  <span class="note">page shown from a remote browser</span>
+  <span class="host">{{.Host}}</span>
+</header>
+<main class="stage">
+  <video id="screen" autoplay playsinline muted tabindex="0"></video>
+  <div id="status" class="status" role="status" aria-live="polite">
+    <p id="status-text">Starting the remote browser&hellip;</p>
+    <button id="retry" type="button" hidden>Try again</button>
+  </div>
+</main>
+</body>
+</html>

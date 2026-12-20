@@ -56,6 +56,9 @@ func (e *Edge) scopePeers(p api.EdgePeers) api.EdgePeers {
 			out.Connectors = append(out.Connectors, c)
 		}
 	}
+	// Isolation nodes are deployment-owned and already assigned to this Edge by the Control
+	// Plane (ADR-0059): kept whatever the tenant.
+	out.IsolationNodes = append([]api.EdgeIsolationNode(nil), p.IsolationNodes...)
 	if addrs := p.Egress[t]; len(addrs) > 0 {
 		out.Egress = map[string][]string{t: append([]string(nil), addrs...)}
 	}

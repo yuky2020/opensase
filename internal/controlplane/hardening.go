@@ -74,7 +74,7 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 // WireGuard peer on the reporting edge, and the connectors with a live broker connection.
 type EdgeSessions = api.EdgeSessions
 
-// AdminEdge is the admin view of a registered edge (see the CONTRACT-CHANGE-REQUEST in Handler).
+// AdminEdge is the admin view of a registered edge.
 type AdminEdge = api.AdminEdge
 
 func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {

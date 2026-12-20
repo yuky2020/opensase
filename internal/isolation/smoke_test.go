@@ -231,7 +231,7 @@ func TestSessionImageSmoke(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(roots, "acme.pem"), rootPEM, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := installTrustRoot(roots, "acme", sock.dir); err != nil {
+	if err := installTrustRoot("", roots, "acme", sock.dir); err != nil {
 		t.Fatal(err)
 	}
 	ag := &smokeAgent{t: t, answer: make(chan string, 1), relay: relay, events: make(chan event, 16), targets: make(chan string, 64),

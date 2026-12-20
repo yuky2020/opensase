@@ -8,8 +8,8 @@ code never runs on their device ([ADR-0059](../adr/0059-pixel-streaming-browser-
 **Before you start:**
 
 - Turn on TLS inspection for the tenant (see [How to turn on TLS inspection](turn-on-tls-inspection.md)).
-- Ask the operator to run an isolation node for your Edges, and to install your tenant's
-  inspection root on it (see [Isolation nodes](../operations/isolation-nodes.md)).
+- Ask the operator to run an isolation node for your Edges (see
+  [Isolation nodes](../operations/isolation-nodes.md)).
 - Devices need client 1.1.0 or later. Older clients get a block for isolated sites.
 
 ## Steps
@@ -86,8 +86,8 @@ The Control Plane refuses the policy when no isolation node is enrolled or inspe
   capacity. The flow is recorded with rule `isolate:no-capacity`.
 - **"Too many isolated pages are open on this device":** each device may have two isolated
   pages open. Close one.
-- **The remote page shows a certificate error:** the isolation node does not have your tenant's
-  current inspection root. Ask the operator to install it again.
+- **The remote page shows a certificate error:** the isolation node did not get your tenant's
+  inspection root. Ask the operator to check the node's log.
 - **"Session ended":** sessions end after 5 minutes without input and after 60 minutes.
   Reload the page to start a new one.
 - **Downloads, uploads, printing or copying text out do not work:** these are off inside

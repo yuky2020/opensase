@@ -40,7 +40,7 @@ func run() error {
 	cli := flag.String("container-cli", "podman", "container CLI: podman or docker")
 	runtime := flag.String("runtime", "", `OCI runtime for session containers: "" (default) or "runsc" (gVisor, recommended)`)
 	seccomp := flag.String("seccomp", "", "seccomp profile for session containers (default: the runtime's)")
-	roots := flag.String("inspection-roots", "", "directory of <tenant>.pem web inspection roots trusted by that tenant's sessions (opensasectl inspection-ca); without it HTTPS fails in sessions")
+	roots := flag.String("inspection-roots", "", "fallback directory of <tenant>.pem web inspection roots (opensasectl inspection-ca), used only when the Edge sends no root with the session")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 	if *control == "" || *image == "" {

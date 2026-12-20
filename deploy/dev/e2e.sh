@@ -1103,6 +1103,7 @@ done
 # session's own requests go through the Edge web path, where blocked.test stays blocked.
 if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2>/dev/null)" ]; then
   log "browser isolation: isolated.test isolated, blocked.test blocked"
+  ISO_T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   ctl inspection-ca -tenant "$TENANT" >.e2e-inspect.crt
   cexec sh -c 'cat >/tmp/inspect.crt' <.e2e-inspect.crt
   rm -f .e2e-inspect.crt
@@ -1152,6 +1153,12 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
     ok "isolation: blocked.test stays blocked inside the session (url:e2e-iso-block)"
   else
     ko "isolation: no block for blocked.test from the session"
+  fi
+  # The node's roots directory is empty (bootstrap.sh): the root must come from the Edge (#143).
+  if docker compose --profile isolation logs --since "$ISO_T0" isolation 2>/dev/null | grep -q 'HTTPS will fail in this session'; then
+    ko "isolation: a session started without the tenant's inspection root"
+  else
+    ok "isolation: sessions get the tenant's inspection root from the Edge"
   fi
   i=0
   until [ -z "$(docker ps -q --filter label=opensase.isolation=1)" ]; do

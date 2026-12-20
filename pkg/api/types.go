@@ -1028,6 +1028,11 @@ type IsolationCommand struct {
 	Width     int    `json:"width,omitempty"`
 	Height    int    `json:"height,omitempty"`
 	Reason    string `json:"reason,omitempty"` // stop only
+
+	// InspectionRoot is the tenant's web inspection root (PEM, CA certificates only) on
+	// "start": session egress goes through the Edge's inspected path, so the session's
+	// Chromium must trust it (ADR-0059, #143).
+	InspectionRoot string `json:"inspectionRoot,omitempty"`
 }
 
 // IsolationAnswer is the body of POST /v1/isolation/sessions/{id}/answer.

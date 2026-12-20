@@ -12,11 +12,11 @@ import (
 )
 
 // Session egress goes through the Edge's inspected web path (ADR-0059), so the session's
-// Chromium must trust the tenant's web inspection root. The start command does not carry it
-// yet (see the CONTRACT-CHANGE-REQUEST in internal/edge/isolationhub.go), so the operator keeps
-// one file per tenant, <tenant>.pem from `opensasectl inspection-ca -tenant <tenant>`, in the
-// node's -inspection-roots directory. The agent copies the tenant's file into the session
-// directory, where the image imports it into Chromium's certificate store.
+// Chromium must trust the tenant's web inspection root. The Edge sends it in the start command
+// (#143). Edges older than that send none: then the agent reads <tenant>.pem, from
+// `opensasectl inspection-ca -tenant <tenant>`, in the node's -inspection-roots directory.
+// Either way the agent writes the root into the session directory, where the image imports it
+// into Chromium's certificate store.
 
 const (
 	// trustRootName is the file in the session directory (/run/opensase in the container).
@@ -25,17 +25,29 @@ const (
 	trustRootMode = 0o644 // the container user reads it; the session directory is 0711
 )
 
-// errNoTrustRoot is returned when the roots directory has no file for the tenant.
+// errNoTrustRoot is returned when the session gets no inspection root: none from the Edge and
+// no file for the tenant.
 var errNoTrustRoot = errors.New("isolation: no inspection root for the tenant")
 
 // tenantFileID is what a tenant ID may look like to name a file (pki.ValidID's alphabet).
 var tenantFileID = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$`)
 
-// installTrustRoot copies rootsDir/<tenant>.pem into sessionDir after checking it holds only
-// CA certificates. A roots directory of "" installs nothing.
-func installTrustRoot(rootsDir, tenant, sessionDir string) error {
+// installTrustRoot writes the tenant's inspection root into sessionDir: fromEdge when the start
+// command carried one, else rootsDir/<tenant>.pem. Either must hold only CA certificates. It
+// returns errNoTrustRoot when there is neither, so the agent warns that HTTPS will fail.
+func installTrustRoot(fromEdge, rootsDir, tenant, sessionDir string) error {
+	if fromEdge != "" {
+		b := []byte(fromEdge)
+		if len(b) > maxTrustRoot {
+			return fmt.Errorf("isolation: inspection root from the Edge is larger than %d bytes", maxTrustRoot)
+		}
+		if err := checkCAPEM(b); err != nil {
+			return fmt.Errorf("isolation: inspection root from the Edge: %w", err)
+		}
+		return writeTrustRoot(sessionDir, b)
+	}
 	if rootsDir == "" {
-		return nil
+		return errNoTrustRoot
 	}
 	if !tenantFileID.MatchString(tenant) || tenant == "." || tenant == ".." {
 		return fmt.Errorf("isolation: tenant %q cannot name a root file", tenant)
@@ -58,6 +70,10 @@ func installTrustRoot(rootsDir, tenant, sessionDir string) error {
 	if err := checkCAPEM(b); err != nil {
 		return fmt.Errorf("isolation: inspection root for %s: %w", tenant, err)
 	}
+	return writeTrustRoot(sessionDir, b)
+}
+
+func writeTrustRoot(sessionDir string, b []byte) error {
 	return os.WriteFile(filepath.Join(sessionDir, trustRootName), b, trustRootMode) //nolint:gosec // G306: a public CA certificate the container user must read
 }
 

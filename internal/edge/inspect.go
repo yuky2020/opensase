@@ -118,6 +118,14 @@ func (in *inspector) upstreamAddr(dst netip.AddrPort) string {
 	return dst.String()
 }
 
+// rootPEM is the tenant's inspection root, the last certificate of the chain, as PEM.
+func (ca *inspectCA) rootPEM() string {
+	if ca == nil || len(ca.chain) == 0 {
+		return ""
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.chain[len(ca.chain)-1]}))
+}
+
 func (ca *inspectCA) usable(now time.Time) bool { return ca != nil && now.Before(ca.cert.NotAfter) }
 
 func (ca *inspectCA) fresh(now time.Time) bool {

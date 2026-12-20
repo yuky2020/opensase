@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/yuky2020/opensase/internal/clientnet"
+	"github.com/yuky2020/opensase/internal/posture"
 	"github.com/yuky2020/opensase/mobile"
 	"github.com/yuky2020/opensase/pkg/api"
 )
@@ -273,6 +274,14 @@ func run(o options, log *slog.Logger) error {
 		return fmt.Errorf("site claim: %w", err)
 	}
 
+	// Device posture (ADR-0035), as the desktop daemon reports it. The Control Plane gates
+	// features on the client version in it: without a report, isolate rules arrive as block
+	// (ADR-0059).
+	if b, err := json.Marshal(posture.Collect()); err != nil {
+		log.Warn("marshal posture", "err", err)
+	} else if err := eng.SetPosture(string(b)); err != nil {
+		log.Warn("set posture", "err", err)
+	}
 	if !eng.IsEnrolled() {
 		key, src, err := provisioningKey(o, os.Getenv, os.ReadFile)
 		if err != nil {

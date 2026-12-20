@@ -5,7 +5,10 @@ ENV CGO_ENABLED=0 GOFLAGS=-trimpath
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go build -ldflags="-s -w" -o /out/opensase-client ./cmd/opensase-client
+# The version the client reports to the Control Plane, which gates features on it (isolate
+# needs 1.1.0, ADR-0059). Compose passes OPENSASE_CLIENT_VERSION; "dev" reports as too old.
+ARG OPENSASE_VERSION=dev
+RUN go build -ldflags="-s -w -X github.com/yuky2020/opensase/pkg/version.Version=${OPENSASE_VERSION}" -o /out/opensase-client ./cmd/opensase-client
 RUN go build -ldflags="-s -w" -o /out/geneve-probe ./test/tools/geneve-probe
 
 FROM alpine:3.22

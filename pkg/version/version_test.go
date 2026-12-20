@@ -1,6 +1,9 @@
 package version
 
-import "testing"
+import (
+	"runtime/debug"
+	"testing"
+)
 
 func TestRelease(t *testing.T) {
 	orig := Version
@@ -84,6 +87,31 @@ func TestNewer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := Newer(tc.a, tc.b); got != tc.want {
 				t.Fatalf("Newer(%q, %q) = %v, want %v", tc.a, tc.b, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestClientVersion(t *testing.T) {
+	build := func(v string) *debug.BuildInfo { return &debug.BuildInfo{Main: debug.Module{Version: v}} }
+	tests := []struct {
+		name  string
+		stamp string
+		info  *debug.BuildInfo
+		want  string
+	}{
+		{"release stamp wins over the VCS version", "1.1.0", build("v1.0.9"), "1.1.0"},
+		{"stamp with v prefix", "v1.2.3", nil, "1.2.3"},
+		{"prerelease stamp", "1.1.0-rc.1", nil, "1.1.0-rc.1"},
+		{"no stamp: VCS version", "dev", build("v1.1.0"), "v1.1.0"},
+		{"no stamp, devel build", "dev", build("(devel)"), "dev"},
+		{"no stamp, no build info", "dev", nil, "dev"},
+		{"invalid stamp falls back", "nightly", build(""), "dev"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := clientVersion(tt.stamp, tt.info); got != tt.want {
+				t.Fatalf("clientVersion(%q) = %q, want %q", tt.stamp, got, tt.want)
 			}
 		})
 	}

@@ -3,6 +3,7 @@
 package version
 
 import (
+	"runtime/debug"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,25 @@ func Release() string {
 		return ""
 	}
 	return v
+}
+
+// Client is the version a client reports to the Control Plane (posture clientVersion): the
+// release stamped at build time, else the module version Go recorded from the VCS tag, else
+// "dev". The Control Plane gates features on it (ADR-0059: isolate needs 1.1.0), so the
+// stamp wins: the release pipeline always sets it, the VCS tag depends on the checkout.
+func Client() string {
+	info, _ := debug.ReadBuildInfo()
+	return clientVersion(Version, info)
+}
+
+func clientVersion(stamp string, info *debug.BuildInfo) string {
+	if v, ok := Parse(stamp); ok {
+		return v
+	}
+	if info != nil && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
 }
 
 // Parse strips a single leading "v" from s and reports whether the result is a valid

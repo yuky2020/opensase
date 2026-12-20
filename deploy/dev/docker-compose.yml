@@ -348,6 +348,8 @@ services:
     build:
       context: ../..
       dockerfile: deploy/dev/Dockerfile.client
+      args:
+        OPENSASE_VERSION: ${OPENSASE_CLIENT_VERSION:-1.1.0} # reported to the Control Plane (feature gates)
     image: opensase/client:dev
     cap_add:
       - NET_ADMIN

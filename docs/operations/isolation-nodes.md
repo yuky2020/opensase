@@ -46,6 +46,7 @@ device browser ──viewer page, video (WebRTC)──▶ Edge ◀──node lin
 | **Disk** | About 1 GB for the session image. Sessions write only to memory. |
 | **Network** | Outbound TCP to the Control Plane (enrolment, renewal, configuration) and to each Edge's Connector listener (`8444`). |
 | **Edge** | TLS inspection on (`-inspect-listen`). Isolation needs it, and the Control Plane refuses `isolate` for a tenant without inspection. |
+| **Edge firewall** | Tunnel UDP to the Edge's tunnel address on the relay ports (`40000-40999`) must be accepted. The Edge container image does this; set `EDGE_ISOLATION_PORTS` to change the range. A host with its own `INPUT` rules for the tunnel needs the same rule. |
 
 Raise `-sessions` only when the host has another vCPU and 1 GB for each extra session. Beyond
 that, add nodes. The Edge sends each new session to the node with the most free slots. When slots run short, it keeps one tenant from taking all of

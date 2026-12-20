@@ -245,8 +245,9 @@ func (f *Filter) outbound(pkt []byte) bool {
 		return f.ztnaOutbound(&p, pkt, d, key, dst, now)
 	}
 	if local {
-		// The Edge only serves DNS and answers pings on its tunnel address.
-		if !isICMP(proto) && p.DstPort != 53 {
+		// The Edge serves DNS and answers pings on its tunnel address, and relays the video of
+		// a browser isolation session to the session's own device (ADR-0059).
+		if !isICMP(proto) && p.DstPort != 53 && !f.isolationMedia(&p, dst) {
 			f.reject(&p, pkt)
 			return false
 		}
@@ -683,4 +684,10 @@ func (t *conntrack) sweep(now time.Time, owner func(packet.FlowKey) string) []ap
 		}
 	}
 	return out
+}
+
+// isolationMedia reports whether p is a datagram from the device of an open isolation session
+// to that session's relay port on the Edge IPv4 tunnel address (ADR-0059).
+func (f *Filter) isolationMedia(p *packet.Packet, dst netip.Addr) bool {
+	return p.Protocol == packet.ProtoUDP && dst == EdgeIPv4 && f.e.iso != nil && f.e.iso.relay.permits(p.DstPort, p.Src)
 }

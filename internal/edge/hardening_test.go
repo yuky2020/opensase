@@ -395,3 +395,64 @@ func TestSupersededSessionExpires(t *testing.T) {
 		t.Fatalf("hasPeer within grace %v, after grace %v; want true, false", within, after)
 	}
 }
+
+// The Edge tunnel address accepts isolation media only on an open session's relay port and
+// only from that session's device (ADR-0059); everything else but DNS and ping is refused.
+func TestFilterIsolationMedia(t *testing.T) {
+	fx := newFixture(t)
+	for _, id := range []string{"d1", "d2"} {
+		fx.setPeer(id, 1)
+	}
+	_ = fx.e.syncPeers(context.Background())
+	d1, d2 := fx.e.reg.get("d1"), fx.e.reg.get("d2")
+	fx.e.reg.mu.Lock()
+	_ = fx.e.reg.allocateLocked(d1)
+	_ = fx.e.reg.allocateLocked(d2)
+	fx.e.reg.mu.Unlock()
+
+	const port = 40000
+	relay := newMediaRelay(EdgeIPv4, port, port+9)
+	// Seeded directly: the test cannot bind the Edge tunnel address.
+	relay.byPort[port] = &relaySession{id: "s1", device: d1.ip4, port: port}
+	fx.e.iso = newIsolationHub(fx.e.log, relay)
+
+	ft := newFakeTUN()
+	f := newFilter(ft, fx.e)
+	defer f.Close()
+	rd := startReader(f)
+	edge := EdgeIPv4.String()
+	tests := []struct {
+		name string
+		pkt  []byte
+		pass bool
+	}{
+		{"session device to its relay port", ipv4(d1.ip4.String(), edge, packet.ProtoUDP, udpDgram(42000, port)), true},
+		{"another device to the same port", ipv4(d2.ip4.String(), edge, packet.ProtoUDP, udpDgram(42001, port)), false},
+		{"session device to a port without a session", ipv4(d1.ip4.String(), edge, packet.ProtoUDP, udpDgram(42002, port+1)), false},
+		{"tcp to the relay port", ipv4(d1.ip4.String(), edge, packet.ProtoTCP, tcpSeg(42003, port, packet.FlagSYN)), false},
+		{"dns still allowed", ipv4(d2.ip4.String(), edge, packet.ProtoUDP, udpDgram(42004, 53)), true},
+	}
+	for _, tc := range tests {
+		before := ft.nWrites()
+		if _, err := f.Write([][]byte{tc.pkt}, 0); err != nil {
+			t.Fatal(err)
+		}
+		if got := ft.nWrites() > before; got != tc.pass {
+			t.Errorf("%s: pass=%v, want %v", tc.name, got, tc.pass)
+		}
+		if !tc.pass {
+			if _, ok := readOne(t, rd); !ok {
+				t.Errorf("%s: no RST/ICMP unreachable", tc.name)
+			}
+		}
+	}
+
+	fx.e.iso = nil // no inspection, no relay: the port is closed
+	before := ft.nWrites()
+	if _, err := f.Write([][]byte{ipv4(d1.ip4.String(), edge, packet.ProtoUDP, udpDgram(42005, port))}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if ft.nWrites() > before {
+		t.Error("relay port open without an isolation hub")
+	}
+}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
@@ -53,7 +54,7 @@ type Node struct {
 	base string
 	id   *identity
 	cp   *http.Client
-	cpTr *http.Transport
+	cpTr *swapTransport
 	a    *agent
 	etag string
 }
@@ -98,16 +99,8 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	u2 := *u
 	u2.Fragment = ""
 	n.base = strings.TrimRight(u2.String(), "/")
-	n.cpTr = &http.Transport{
-		TLSClientConfig: pqsession.Harden(&tls.Config{
-			RootCAs:              id.rootPool,
-			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return id.cert.Load(), nil },
-			VerifyConnection:     pki.ExpectServer(pki.ServerControlPlane, ""),
-		}),
-		ForceAttemptHTTP2: true,
-		MaxIdleConns:      4,
-		IdleConnTimeout:   90 * time.Second,
-	}
+	n.cpTr = &swapTransport{}
+	n.cpTr.cur.Store(newCPTransport(id))
 	n.cp = &http.Client{Transport: n.cpTr}
 	n.a = newAgent(n.log, cfg.Runtime, cfg.Sessions, cfg.StateDir)
 	n.a.image, n.a.ociRuntime, n.a.seccomp, n.a.version = cfg.Image, cfg.OCIRuntime, cfg.Seccomp, cfg.Version
@@ -142,7 +135,7 @@ func (n *Node) Run(ctx context.Context) error {
 	n.configLoop(ctx)
 	n.a.closeAll(ctx)
 	<-done
-	n.cpTr.CloseIdleConnections()
+	n.cpTr.cur.Load().CloseIdleConnections()
 	return nil
 }
 
@@ -182,6 +175,31 @@ func (n *Node) renewLoop(ctx context.Context) {
 	}
 }
 
+// swapTransport sends each request through the current Control Plane transport. renew replaces
+// it, so requests after a renewal open new connections with the new certificate.
+type swapTransport struct {
+	cur atomic.Pointer[http.Transport]
+}
+
+func (s *swapTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	return s.cur.Load().RoundTrip(r)
+}
+
+// newCPTransport is the mTLS transport to the Control Plane, presenting the node's current
+// certificate.
+func newCPTransport(id *identity) *http.Transport {
+	return &http.Transport{
+		TLSClientConfig: pqsession.Harden(&tls.Config{
+			RootCAs:              id.rootPool,
+			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return id.cert.Load(), nil },
+			VerifyConnection:     pki.ExpectServer(pki.ServerControlPlane, ""),
+		}),
+		ForceAttemptHTTP2: true,
+		MaxIdleConns:      4,
+		IdleConnTimeout:   90 * time.Second,
+	}
+}
+
 // renew gets a certificate for a new key and hot-swaps it: new Control Plane and Edge
 // connections use it. Edge links keep the old one until the Edge closes them at its expiry.
 func (n *Node) renew(ctx context.Context) error {
@@ -204,7 +222,12 @@ func (n *Node) renew(ctx context.Context) error {
 		return fmt.Errorf("renew: persist: %w", err)
 	}
 	n.id.cert.Store(cert)
-	n.cpTr.CloseIdleConnections()
+	// A fresh transport: the config long poll keeps the old connection busy, so closing idle
+	// connections would leave it, and its old certificate, in use (the Control Plane refuses
+	// the previous serial outside renewal).
+	old := n.cpTr.cur.Swap(newCPTransport(n.id))
+	old.CloseIdleConnections()
+	time.AfterFunc(2*time.Duration(configWait)*time.Second, old.CloseIdleConnections) // after the poll in flight
 	n.log.Info("isolation node certificate renewed", "notAfter", cert.Leaf.NotAfter.UTC().Format(time.RFC3339))
 	return nil
 }

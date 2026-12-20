@@ -29,6 +29,9 @@ type fakeCP struct {
 	renews   atomic.Int32
 	validity time.Duration
 	edges    []api.IsolationEdge
+	hold     atomic.Pointer[chan struct{}] // when set, config polls wait on it (a long poll in flight)
+	held     chan struct{}                 // receives once per held poll
+	serial   atomic.Pointer[string]        // client certificate serial of the last config poll
 }
 
 func newFakeCP(t *testing.T) *fakeCP {
@@ -46,7 +49,7 @@ func newFakeCP(t *testing.T) *fakeCP {
 		t.Fatal(err)
 	}
 	cert.Certificate = append(cert.Certificate, root.Cert.Raw) // the chain carries the root, as the Control Plane's does
-	f := &fakeCP{root: root, validity: time.Hour, edges: []api.IsolationEdge{{EdgeID: "edge-1", Addr: "127.0.0.1:1"}}}
+	f := &fakeCP{root: root, validity: time.Hour, edges: []api.IsolationEdge{{EdgeID: "edge-1", Addr: "127.0.0.1:1"}}, held: make(chan struct{}, 1)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/isolation/enroll", func(w http.ResponseWriter, r *http.Request) {
 		f.enrolls.Add(1)
@@ -81,6 +84,12 @@ func newFakeCP(t *testing.T) *fakeCP {
 		if len(r.TLS.PeerCertificates) == 0 {
 			http.Error(w, "no client cert", http.StatusUnauthorized)
 			return
+		}
+		serial := r.TLS.PeerCertificates[0].SerialNumber.String()
+		f.serial.Store(&serial)
+		if h := f.hold.Load(); h != nil {
+			f.held <- struct{}{}
+			<-*h
 		}
 		if r.Header.Get("If-None-Match") == `"1"` {
 			w.Header().Set("ETag", `"1"`)
@@ -181,5 +190,41 @@ func TestNewRefusesBadConfig(t *testing.T) {
 		if _, err := New(context.Background(), c); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// After a renewal, the next config poll presents the new certificate even though a long poll
+// kept the old connection busy during the renewal: the Control Plane refuses the old serial.
+func TestRenewWhileLongPolling(t *testing.T) {
+	cp := newFakeCP(t)
+	ctx := context.Background()
+	n, err := New(ctx, testConfig(cp, t.TempDir(), "osi_good"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := n.pollConfig(ctx); err != nil { // opens the connection
+		t.Fatal(err)
+	}
+	release := make(chan struct{})
+	cp.hold.Store(&release)
+	polled := make(chan error, 1)
+	go func() {
+		_, _, err := n.pollConfig(ctx)
+		polled <- err
+	}()
+	<-cp.held
+	if err := n.renew(ctx); err != nil {
+		t.Fatal(err)
+	}
+	cp.hold.Store(nil)
+	close(release)
+	if err := <-polled; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := n.pollConfig(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := *cp.serial.Load(), n.id.leaf().SerialNumber.String(); got != want {
+		t.Fatalf("config poll after renewal presented serial %s, want the renewed %s", got, want)
 	}
 }

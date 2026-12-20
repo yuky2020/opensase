@@ -178,6 +178,7 @@ isolation. Those clients get a block instead.
 | Viewer says *No isolation capacity right now* | All slots are in use, or no node is connected to the user's Edge. Add a node or raise `-sessions` if the host has room. |
 | The remote page shows a certificate error | The tenant's inspection root is missing or out of date in `-inspection-roots`. |
 | The session stops when it starts | Run `make isolation-smoke` with the node's image. With Docker, pass `-seccomp`. |
+| The viewer opens but the page stays black | The device's video reaches the Edge on UDP `40000-40999` of its tunnel address. On an Edge host with its own `INPUT` rules for the tunnel, accept those ports (the Edge container image does). The metric `opensase_isolation_relay_dropped_total` counts datagrams the relay dropped because they came from another device. |
 | An isolated site is blocked, not isolated | The device's client is older than 1.1.0, or the Edge could not inspect the connection. Look for flows with rule `isolate:uninspected`. |
 
 Flows record a device's visit to an isolated site with rule `isolate:<rule>`. They record the

@@ -1143,7 +1143,7 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
   done
   if has "$f" '"ruleId": "isolate:url:e2e-iso"'; then ok "isolation: flow record isolate:url:e2e-iso"; else ko "isolation: no isolate:url:e2e-iso flow record"; fi
   if has "$f" '"where": "isolation"'; then ok "isolation: the session's own requests are recorded (where: isolation)"; else ko "isolation: no where:isolation flow record"; fi
-  if printf '%s' "$f" | jq -e '[.[] | select(.where == "isolation" and (.ruleId // "") == "url:e2e-iso-block")] | length > 0' >/dev/null 2>&1; then
+  if printf '%s' "$f" | jq -e '[.records[] | select(.where == "isolation" and (.decision.ruleId // "") == "url:e2e-iso-block")] | length > 0' >/dev/null 2>&1; then
     ok "isolation: blocked.test stays blocked inside the session (url:e2e-iso-block)"
   else
     ko "isolation: no block for blocked.test from the session"

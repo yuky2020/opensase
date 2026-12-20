@@ -46,6 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   3478-3481, 19302) and NTP (UDP 123), DNS redirected to the Edge resolver, ECH removed,
   users' own rules off, and `newly-registered` and `unknown` blocked; existing tenants are
   unchanged.
+- Dev stack: `ISOLATION=1 ./bootstrap.sh` starts an isolation node, and `e2e.sh` section 17
+  opens an isolated page with a headless WebRTC viewer over the tunnel and checks the video, the
+  flow records, a blocked site inside the remote browser and the cleanup. A `testdns` service
+  answers `.test` names with the e2e origin.
 
 ### Changed
 
@@ -57,6 +61,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
   underlying network on the VPN. It followed its own VPN as default network and missed every
   change, so per-network rules kept the network seen at connect time (#128).
+- Browser isolation: the Edge refused the viewer's video on its tunnel address, so an isolated
+  page never showed. The Edge now accepts UDP to an open session's relay port, only from that
+  session's device, and the Edge container entrypoint accepts the relay ports
+  (`EDGE_ISOLATION_PORTS`, default `40000-40999`) in its tunnel `INPUT` rules.
+- Browser isolation: flow records of the remote browser's own requests are stored with
+  `where: "isolation"`; the Control Plane recorded them as `edge`.
+- Clients now report their release version (`pkg/version`, stamped by the release build) in the
+  device posture, and the headless Linux client `opensase-client` reports posture at all.
+  Before, a client built without VCS information reported `dev` and `opensase-client` reported
+  nothing, so `isolate` rules reached those devices as `block`.
+- Dev stack: `e2e.sh` ran bash-only syntax under `/bin/sh` (`$RANDOM`, `$'\n'`), which stopped
+  the nightly suite at the risk categories section.
 
 ## [1.1.0-rc.1] - 2026-12-12
 

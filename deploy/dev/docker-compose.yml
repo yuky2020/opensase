@@ -255,8 +255,8 @@ services:
         condition: service_started
     command: ["-http-listen", ":80", "-http-body", "hello from intranet\n", "-udp-echo", ":7"]
 
-  # What a forwarded name reaches through the Connector (ADR-0060): exit.test is this service on
-  # exitnet, which only the Connector can reach. The Edge resolves the same name to the origin,
+  # What forwarded traffic reaches through the Connector or a site (ADR-0060): exit.test is this
+  # service on exitnet, which only the Connector and the Workload Gateway can reach. The Edge resolves the same name to the origin,
   # so the answer shows where the flow left the network.
   exitsite:
     image: opensase/e2e-origin:dev # built by the origin service
@@ -269,6 +269,7 @@ services:
       net.ipv4.ip_unprivileged_port_start: 0
     networks:
       exitnet:
+        ipv4_address: 192.0.2.80
         aliases:
           - exit.test
     depends_on:
@@ -412,6 +413,7 @@ services:
       default: {}
       vpc:
         ipv4_address: 10.30.0.2
+      exitnet: {} # the internet line of site vpc for forwarding rules (ADR-0060)
     depends_on:
       edge:
         condition: service_started

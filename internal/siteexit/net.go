@@ -28,10 +28,11 @@ const (
 // Net is a userspace TCP/IP stack without a kernel interface. It accepts packets to any
 // address and may send from any address; its user decides which.
 type Net struct {
-	st     *stack.Stack
-	ep     *channel.Endpoint
-	cancel context.CancelFunc
-	done   chan struct{}
+	st   *stack.Stack
+	ep   *channel.Endpoint
+	wake wakeup
+	stop chan struct{}
+	done chan struct{}
 }
 
 // NewNet starts a stack that passes every packet it sends to out, one at a time.
@@ -42,28 +43,46 @@ func NewNet(mtu int, out func(pkt []byte)) (*Net, error) {
 			TransportProtocols: []stack.TransportProtocolFactory{tcp.NewProtocol, udp.NewProtocol},
 		}),
 		ep:   channel.New(outQueue, uint32(mtu), ""), //nolint:gosec // G115: a small positive MTU
+		wake: make(wakeup, 1),
+		stop: make(chan struct{}),
 		done: make(chan struct{}),
 	}
+	n.ep.AddNotify(n.wake)
 	if err := n.configure(); err != nil {
 		n.st.Close()
 		return nil, err
 	}
-	ctx, cancel := context.WithCancel(context.Background())
-	n.cancel = cancel
-	go func() {
-		defer close(n.done)
-		for {
-			p := n.ep.ReadContext(ctx)
-			if p == nil {
-				return
-			}
+	go n.send(out)
+	return n, nil
+}
+
+// wakeup is signalled when the stack queued a packet.
+type wakeup chan struct{}
+
+// WriteNotify implements channel.Notification.
+func (w wakeup) WriteNotify() {
+	select {
+	case w <- struct{}{}:
+	default:
+	}
+}
+
+// send passes the packets that the stack queues to out until Close.
+func (n *Net) send(out func(pkt []byte)) {
+	defer close(n.done)
+	for {
+		select {
+		case <-n.stop:
+			return
+		case <-n.wake:
+		}
+		for p := n.ep.Read(); p != nil; p = n.ep.Read() {
 			v := p.ToView()
 			p.DecRef()
 			out(append([]byte(nil), v.AsSlice()...))
 			v.Release()
 		}
-	}()
-	return n, nil
+	}
 }
 
 func (n *Net) configure() error {
@@ -128,7 +147,7 @@ func (n *Net) Dial(ctx context.Context, network string, local, remote netip.Addr
 
 // Close stops the stack and ends its connections.
 func (n *Net) Close() {
-	n.cancel()
+	close(n.stop)
 	<-n.done
 	n.st.Close()
 	n.ep.Close()

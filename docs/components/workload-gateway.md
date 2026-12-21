@@ -35,6 +35,10 @@ opensase-client -gateway 10.30.0.0/24,fd00:1::/64 -gateway-routed -enroll -contr
 - **Gateway host:** IPv6 forwarding (`net.ipv6.conf.all.forwarding`) and `ip6tables` rules (`OSASE_GW_FWD`, `OSASE_GW_NAT`, `OSASE_GW_DNS`, `OSASE_GW_MSS`) are enabled only when at least one IPv6 subnet is configured. Return traffic, unsolicited-tunnel drops, TCP MSS clamping, and the shutdown kill switch mirror IPv4. Workload IPv6 port-53 DNS is redirected to the Edge's IPv6 resolver when the session provides one, and dropped otherwise.
 - **Edge requirements:** Routed IPv6 subnets require IPv6 enabled on the Edge (IPv6 forwarding active and `ip6tables` NAT66 available). The Edge installs `ip -6 route` entries into the tunnel, restricts each peer to its authorized prefixes via WireGuard allowed IPs, and applies egress NAT66 (`MASQUERADE`) for `fc00::/7` leaving the WAN interface.
 
+### Internet exit of the site
+
+When internet exit (`egress`) is turned on for a site, its active Branch Connector (`opensase-client` in gateway mode on Linux, version 1.1.0 or later) carries forwarded TCP and UDP traffic out through the site's internet line ([ADR-0060](../adr/0060-forwarding-control.md)). The connector checks the signed policy itself and connects only to public addresses, never to the site's subnets, private ranges, or its own addresses; turning the setting off also stops running traffic. It needs no inbound firewall rule, only outbound internet access, and packets between the Edge and the connector are 36 bytes larger (keep the Edge `-mtu` at 1380 or less; the default 1280 needs no change). See [How to send traffic out through a site](../kb/send-traffic-out-through-a-site.md).
+
 Not yet built:
 - GENEVE behind a cloud gateway load balancer;
 - per-workload identity (flows currently carry the gateway's device ID);

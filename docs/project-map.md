@@ -19,7 +19,6 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Forwarding control, site exit ([ADR-0060](adr/0060-forwarding-control.md)) | 📋 To do | `Site.Egress`, Edge steering and the Connector's WAN rules, with their e2e |
 | Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
 
 ## Network and tunnel
@@ -40,8 +39,8 @@ changes a state ([how to update](#how-to-update)).
 | WireGuard over TLS on TCP 443 | ✅ Done | next 1.1 | [ADR-0056](adr/0056-wireguard-over-tls-443.md) |
 | Local names while connected | ✅ Done | next 1.1 | [ADR-0058](adr/0058-local-names-while-connected.md) |
 | Forwarding: exit through an App Connector | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
-| Forwarding: exit through a site | 📋 To do | | [ADR-0060](adr/0060-forwarding-control.md), step 4 |
-| Forwarding: end-to-end tests of the Connector exit | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
+| Forwarding: exit through a site | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 4 and its amendment |
+| Forwarding: end-to-end tests of the Connector and site exits | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps
 

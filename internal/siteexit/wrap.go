@@ -89,8 +89,11 @@ func Unwrap(pkt []byte) (dir Direction, src, dst netip.Addr, inner []byte, ok bo
 		return 0, netip.Addr{}, netip.Addr{}, nil, false
 	}
 	dir = Direction(h.VNI)
-	v := inner[0] >> 4
-	if (dir != ToSite && dir != FromSite) || !(h.Protocol == geneve.ProtoIPv4 && v == 4 || h.Protocol == geneve.ProtoIPv6 && v == 6) {
+	want := geneve.ProtoIPv4
+	if inner[0]>>4 == 6 {
+		want = geneve.ProtoIPv6
+	}
+	if (dir != ToSite && dir != FromSite) || h.Protocol != want {
 		return 0, netip.Addr{}, netip.Addr{}, nil, false
 	}
 	return dir, netip.AddrFrom4([4]byte(pkt[12:16])), netip.AddrFrom4([4]byte(pkt[16:20])), inner, true

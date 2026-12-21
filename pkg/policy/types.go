@@ -97,6 +97,10 @@ type Snapshot struct {
 	// Forwarding chooses where allowed flows to public destinations leave the network
 	// (ADR-0060). Only the Edge applies it; devices validate it and otherwise ignore it.
 	Forwarding []ForwardingRule `json:"forwarding,omitempty"`
+	// SiteEgress is the ID of the site whose internet line this device opens to forwarding
+	// rules: it is the site's active connector and the site sets Egress (ADR-0060). Empty:
+	// neither the Edge nor the device lets forwarded traffic out here.
+	SiteEgress string `json:"siteEgress,omitempty"`
 }
 
 // ForwardingRule sends the matching flows out through Via (ADR-0060). The first match by

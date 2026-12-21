@@ -328,3 +328,88 @@ func TestSiteCmdErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestSiteCmdEgress(t *testing.T) {
+	tests := []struct {
+		name       string
+		args       []string
+		cur        api.Site
+		wantMethod string
+		wantPath   string
+		wantName   string
+		wantEgress bool
+	}{
+		{
+			name:       "add with egress",
+			args:       []string{"add", "-tenant", "acme", "-name", "milan", "-subnets", "10.40.0.0/24", "-mode", "routed", "-egress"},
+			wantMethod: http.MethodPost,
+			wantPath:   "/v1/admin/tenants/acme/sites",
+			wantName:   "milan",
+			wantEgress: true,
+		},
+		{
+			name:       "set egress false",
+			args:       []string{"set", "-tenant", "acme", "-id", "X", "-egress=false"},
+			cur:        api.Site{ID: "X", Name: "milan", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Egress: true},
+			wantMethod: http.MethodPut,
+			wantPath:   "/v1/admin/tenants/acme/sites/X",
+			wantName:   "milan",
+			wantEgress: false,
+		},
+		{
+			name:       "set name keeps egress true",
+			args:       []string{"set", "-tenant", "acme", "-id", "X", "-name", "N"},
+			cur:        api.Site{ID: "X", Name: "milan", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Egress: true},
+			wantMethod: http.MethodPut,
+			wantPath:   "/v1/admin/tenants/acme/sites/X",
+			wantName:   "N",
+			wantEgress: true,
+		},
+		{
+			name:       "set name keeps egress false",
+			args:       []string{"set", "-tenant", "acme", "-id", "X", "-name", "N"},
+			cur:        api.Site{ID: "X", Name: "milan", Mode: api.SiteModeRouted, Subnets: []string{"10.40.0.0/24"}, Egress: false},
+			wantMethod: http.MethodPut,
+			wantPath:   "/v1/admin/tenants/acme/sites/X",
+			wantName:   "N",
+			wantEgress: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var sent api.Site
+			d := &fakeSiteDoer{
+				handler: func(method, _ string, in any) (any, error) {
+					if method == http.MethodGet {
+						return tt.cur, nil
+					}
+					sent = in.(api.Site)
+					sent.ID = tt.cur.ID
+					if sent.ID == "" {
+						sent.ID = "site-new"
+					}
+					return sent, nil
+				},
+			}
+			var stdout, stderr bytes.Buffer
+			if err := runSiteCmd(context.Background(), d, tt.args, &stdout, &stderr); err != nil {
+				t.Fatalf("runSiteCmd: %v", err)
+			}
+			wantCalls := 1
+			if tt.wantMethod == http.MethodPut {
+				wantCalls = 2
+			}
+			if len(d.calls) != wantCalls {
+				t.Fatalf("calls = %+v, want %d", d.calls, wantCalls)
+			}
+			last := d.calls[len(d.calls)-1]
+			if last.method != tt.wantMethod || last.path != tt.wantPath {
+				t.Fatalf("last call = %s %s, want %s %s", last.method, last.path, tt.wantMethod, tt.wantPath)
+			}
+			if sent.Name != tt.wantName || sent.Egress != tt.wantEgress {
+				t.Fatalf("sent = %+v, want name=%q egress=%v", sent, tt.wantName, tt.wantEgress)
+			}
+		})
+	}
+}

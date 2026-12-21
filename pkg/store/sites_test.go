@@ -342,3 +342,87 @@ func TestSiteMappings(t *testing.T) {
 		}
 	})
 }
+
+func TestSiteEgress(t *testing.T) {
+	runOnBothEngines(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		seed(t, s)
+		now := time.Unix(1_800_000_000, 0)
+		subnet := []netip.Prefix{netip.MustParsePrefix("10.40.0.0/24")}
+
+		// CreateSite stores Egress (false by default); GetSite and ListSites return it.
+		created := []struct {
+			id     string
+			name   string
+			egress bool
+		}{
+			{id: "s-default", name: "alpha"},
+			{id: "s-egress", name: "beta", egress: true},
+		}
+		for _, tc := range created {
+			st, err := s.CreateSite(ctx, Site{
+				ID: tc.id, TenantID: "acme", Name: tc.name,
+				Subnets: subnet, Mode: api.SiteModeNAT, Egress: tc.egress,
+			}, now)
+			if err != nil {
+				t.Fatalf("CreateSite %s: %v", tc.id, err)
+			}
+			if st.Egress != tc.egress {
+				t.Fatalf("CreateSite %s: egress = %v, want %v", tc.id, st.Egress, tc.egress)
+			}
+			got, err := s.GetSite(ctx, "acme", tc.id)
+			if err != nil {
+				t.Fatalf("GetSite %s: %v", tc.id, err)
+			}
+			if got.Egress != tc.egress {
+				t.Fatalf("GetSite %s: egress = %v, want %v", tc.id, got.Egress, tc.egress)
+			}
+		}
+
+		list, err := s.ListSites(ctx, "acme")
+		if err != nil {
+			t.Fatalf("ListSites: %v", err)
+		}
+		if len(list) != 2 || list[0].ID != "s-default" || list[0].Egress || list[1].ID != "s-egress" || !list[1].Egress {
+			t.Fatalf("ListSites egress = %+v", list)
+		}
+
+		// UpdateSite toggles Egress both ways; GetSite and ListSites return the updated value.
+		updates := []struct {
+			name   string
+			id     string
+			site   string
+			egress bool
+		}{
+			{"enable egress", "s-default", "alpha", true},
+			{"disable egress", "s-egress", "beta", false},
+		}
+		for i, tc := range updates {
+			st, err := s.UpdateSite(ctx, Site{
+				ID: tc.id, TenantID: "acme", Name: tc.site,
+				Subnets: subnet, Mode: api.SiteModeNAT, Egress: tc.egress,
+			}, now.Add(time.Duration(i+1)*time.Second))
+			if err != nil {
+				t.Fatalf("%s: UpdateSite: %v", tc.name, err)
+			}
+			if st.Egress != tc.egress {
+				t.Fatalf("%s: UpdateSite egress = %v, want %v", tc.name, st.Egress, tc.egress)
+			}
+			got, err := s.GetSite(ctx, "acme", tc.id)
+			if err != nil {
+				t.Fatalf("%s: GetSite: %v", tc.name, err)
+			}
+			if got.Egress != tc.egress {
+				t.Fatalf("%s: GetSite egress = %v, want %v", tc.name, got.Egress, tc.egress)
+			}
+		}
+
+		list, err = s.ListSites(ctx, "acme")
+		if err != nil {
+			t.Fatalf("ListSites after update: %v", err)
+		}
+		if len(list) != 2 || !list[0].Egress || list[1].Egress {
+			t.Fatalf("ListSites after update = %+v", list)
+		}
+	})
+}

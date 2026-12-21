@@ -169,3 +169,7 @@ func (c *Compiled) ForwardsName(name string) bool {
 	}
 	return false
 }
+
+// SiteEgress returns the ID of the site whose internet line this device, the site's active
+// connector, opens to forwarding rules (ADR-0060), "" for every other device.
+func (c *Compiled) SiteEgress() string { return c.siteEgress }

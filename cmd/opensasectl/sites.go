@@ -69,6 +69,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		mode := fs.String("mode", "", "forwarding mode: nat | routed")
 		rawConnectors := fs.String("connectors", "", "optional comma-separated device IDs (at most 2)")
 		rawMap := fs.String("map", "", "optional comma-separated subnet mappings (subnet=mappedTo)")
+		egress := fs.Bool("egress", false, "let forwarding rules send traffic out of the site's internet line")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
@@ -95,6 +96,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 			Name:       trimmedName,
 			Subnets:    subnets,
 			Mode:       *mode,
+			Egress:     *egress,
 			Connectors: connectors,
 			Mappings:   mappings,
 		}
@@ -132,13 +134,14 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		mode := fs.String("mode", "", "forwarding mode: nat | routed")
 		rawConnectors := fs.String("connectors", "", "comma-separated device IDs (at most 2; empty clears)")
 		rawMap := fs.String("map", "", "comma-separated subnet mappings (subnet=mappedTo; empty clears)")
+		egress := fs.Bool("egress", false, "let forwarding rules send traffic out of the site's internet line (-egress=false turns it off)")
 		if err := fs.Parse(args); err != nil {
 			return err
 		}
 		if *id == "" {
 			return errors.New("-id is required")
 		}
-		var setName, setSubnets, setMode, setConnectors, setMap bool
+		var setName, setSubnets, setMode, setConnectors, setMap, setEgress bool
 		fs.Visit(func(f *flag.Flag) {
 			switch f.Name {
 			case "name":
@@ -151,10 +154,12 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 				setConnectors = true
 			case "map":
 				setMap = true
+			case "egress":
+				setEgress = true
 			}
 		})
-		if !setName && !setSubnets && !setMode && !setConnectors && !setMap {
-			return errors.New("at least one of -name, -subnets, -mode, -connectors or -map is required")
+		if !setName && !setSubnets && !setMode && !setConnectors && !setMap && !setEgress {
+			return errors.New("at least one of -name, -subnets, -mode, -connectors, -map or -egress is required")
 		}
 		if setName && strings.TrimSpace(*name) == "" {
 			return errors.New("-name cannot be empty")
@@ -194,6 +199,7 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 			Name:       cur.Name,
 			Subnets:    cur.Subnets,
 			Mode:       cur.Mode,
+			Egress:     cur.Egress,
 			Connectors: cur.Connectors,
 			Mappings:   cur.Mappings,
 		}
@@ -211,6 +217,9 @@ func runSiteCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io
 		}
 		if setMap {
 			req.Mappings = newMappings
+		}
+		if setEgress {
+			req.Egress = *egress
 		}
 		var out api.Site
 		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
@@ -325,6 +334,7 @@ func printSite(w io.Writer, st api.Site) error {
 	fmt.Fprintf(w, "Mode:    %s\n", st.Mode)
 	fmt.Fprintf(w, "Subnets: %s\n", strings.Join(st.Subnets, ", "))
 	fmt.Fprintf(w, "Mappings: %s\n", dash(formatSiteMappings(st.Mappings)))
+	fmt.Fprintf(w, "Egress:  %s\n", onOff(st.Egress))
 	fmt.Fprintf(w, "Active:  %s\n", dash(st.Active))
 	fmt.Fprintf(w, "Epoch:   %d\n", st.Epoch)
 	if len(st.Status) == 0 {
@@ -353,4 +363,11 @@ func printSite(w io.Writer, st api.Site) error {
 			c.DeviceID, dash(c.Name), status, role, dash(c.EdgeID), lastSeen, dash(c.Version))
 	}
 	return tw.Flush()
+}
+
+func onOff(b bool) string {
+	if b {
+		return "on"
+	}
+	return "off"
 }

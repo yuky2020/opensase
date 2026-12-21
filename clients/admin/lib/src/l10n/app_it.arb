@@ -781,6 +781,9 @@
   "forwardingGroups": "Gruppi",
   "forwardingGroupsHelp": "Gruppi dell'identity provider, uno per riga; vuoto = tutti i gruppi",
   "forwardingDuplicateId": "ID regola duplicato",
-  "forwardingSiteUnsupported": "Le regole con uscita su sito non sono ancora modificabili qui.",
+  "siteFieldEgress": "Uscita internet per le regole di inoltro",
+  "siteEgressHelp": "Le regole di inoltro possono inviare il traffico verso indirizzi pubblici sulla linea internet di questo sito. Il connettore richiede la versione 1.1.0 o successiva.",
+  "siteEgressChip": "Uscita internet",
+  "forwardingNoEgressSites": "Nessun sito consente l'uscita internet. Attiva prima \"Uscita internet per le regole di inoltro\" in un sito.",
   "flowsExit": "Uscita"
 }

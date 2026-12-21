@@ -190,8 +190,17 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | None -> `TenantOIDC` | No | Retrieves the tenant OIDC identity provider configuration and group-to-role mappings, omitting `clientSecret` ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | `TenantOIDC` -> `TenantOIDC` | Yes | Configures or updates the tenant OIDC identity provider and group-to-role mappings. |
 | `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant OIDC identity provider configuration. |
+| `GET` | `/v1/admin/tenants/{t}/sites` | `viewer` | None -> `[]Site` | No | Lists branch sites configured for the tenant ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)). |
+| `POST` | `/v1/admin/tenants/{t}/sites` | `admin` | `Site` -> `201 Created`, `Site` | Yes | Creates a branch site (`name`, `subnets`, `mode`, optional `connectors`, `mappings`, and `egress`). |
+| `GET` | `/v1/admin/tenants/{t}/sites/{id}` | `viewer` | None -> `Site` | No | Retrieves a single branch site and the live status of its connectors. |
+| `PUT` | `/v1/admin/tenants/{t}/sites/{id}` | `admin` | `Site` -> `Site` | Yes | Updates a branch site, including `egress` (internet exit for forwarding rules, [ADR-0060](../adr/0060-forwarding-control.md)). |
+| `DELETE` | `/v1/admin/tenants/{t}/sites/{id}` | `admin` | None -> `204 No Content` | Yes | Deletes a branch site. |
 | `GET` | `/v1/admin/tenants/{t}/retention` | `viewer` | None -> `TenantRetention` | No | Retrieves the tenant's data retention settings (`flowDays`, `experienceDays`, where `0` uses the Control Plane default) along with read-only `defaultFlowDays` and global `auditDays` ([ADR-0039](../adr/0039-per-tenant-retention.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/retention` | `admin` | `TenantRetention` -> `TenantRetention` | Yes | Updates per-tenant `flowDays` and `experienceDays` (`0` for the Control Plane default, or `1` to `365`; ignores `defaultFlowDays` and `auditDays`) and returns the updated `TenantRetention`. |
+
+**Branch site (`Site`) notes ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md), [ADR-0060](../adr/0060-forwarding-control.md)):**
+- **Fields:** `name`, `subnets`, `mode` (`"nat"` or `"routed"`), optional `connectors` (at most 2 device IDs), optional `mappings` (`subnet` and `mappedTo`), and optional `egress` (`boolean`, default `false`). Read-only fields `id`, `active`, `epoch`, `status`, `createdAt`, and `updatedAt` are populated in responses.
+- **Internet exit (`egress`):** When `true`, forwarding rules may target the site with `"via": {"kind": "site", "site": "<site ID>"}` to send allowed TCP and UDP traffic to public addresses out of the site's internet line. When `false`, the Control Plane refuses forwarding rules targeting the site and the connector stops forwarding traffic.
 
 **Per-tenant data retention notes ([ADR-0039](../adr/0039-per-tenant-retention.md)):**
 - **Roles:** Every tenant role (`viewer`, `policy-editor`, `admin`) and the super-admin may `GET`; only the tenant `admin` role and the super-admin may `PUT` (`403 Forbidden` for `viewer` and `policy-editor`).

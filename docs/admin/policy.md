@@ -119,21 +119,25 @@ both fields from the snapshot, ensuring devices and Edges never see user or grou
 ### Forwarding
 
 By default, allowed traffic to public destinations leaves from the Edge. Forwarding rules
-(`forwarding`) send matching traffic out through an App Connector instead, so the destination sees
-the public address of the Connector's network and the Connector's own DNS resolver resolves the
-name ([ADR-0060](../adr/0060-forwarding-control.md)).
+(`forwarding`) send matching traffic out through an App Connector or a branch site instead, so the
+destination sees the public address of that network ([ADR-0060](../adr/0060-forwarding-control.md)).
 
 Manage forwarding rules on the **Forwarding** tab of the **Policy** page. Rules run by lowest
 `priority` first, and the first match wins. Each rule picks an exit (`connector` with a Connector
-group, or `edge` for an exception) and a `fallback` (`block` by default, or `edge`) for when no
-Connector in the group is connected.
+group, `site` with a site whose **Internet exit for forwarding rules** setting is on, or `edge` for
+an exception) and a `fallback` (`block` by default, or `edge`) for when no target is online.
 
-Forwarding never allows a flow that the firewall or web policy blocks. The Connector dials only
-names in its rules and refuses names that resolve to private, loopback, or link-local addresses.
-Use the **Exit** column on the **Activity** page to see whether each flow left from `edge` or
-`connector:<id>`.
+A `connector` rule matches by domain, protocol, and port, and resolves the name with the
+Connector's own DNS resolver. A `site` rule supports every match condition (`domains`, `cidrs`,
+`countries`, `asns`, `srcCidrs`, `protocols`, and `ports`) and carries TCP and UDP through the
+site's active Branch Connector (version 1.1.0 or later), while DNS stays on the Edge resolver.
 
-See [How to send traffic out through a Connector](../kb/send-traffic-out-through-a-connector.md).
+Forwarding never allows a flow that the firewall or web policy blocks. Both targets refuse private
+and local addresses. Use the **Exit** column on the **Activity** page to see whether each flow left
+from `edge`, `connector:<id>`, or `site:<id>`.
+
+See [How to send traffic out through a Connector](../kb/send-traffic-out-through-a-connector.md) and
+[How to send traffic out through a site](../kb/send-traffic-out-through-a-site.md).
 
 ### Mandatory app policies (`apps`)
 

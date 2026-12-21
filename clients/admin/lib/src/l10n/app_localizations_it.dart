@@ -2494,8 +2494,7 @@ class AppLocalizationsIt extends AppLocalizations {
       'Scegli da dove escono dalla rete i flussi consentiti verso destinazioni pubbliche. Valutate per priorità crescente; la prima corrispondenza vince.';
 
   @override
-  String get forwardingEmpty =>
-      'Nessuna regola di inoltro. Senza regole ogni flusso esce dall\'Edge.';
+  String get forwardingEmpty => 'Nessuna regola di inoltro. Senza regole ogni flusso esce dall\'Edge.';
 
   @override
   String get forwardingNew => 'Nuova regola di inoltro';
@@ -2534,12 +2533,10 @@ class AppLocalizationsIt extends AppLocalizations {
   String get forwardingConnectorGroup => 'Gruppo connettori';
 
   @override
-  String get forwardingNoConnectors =>
-      'Nessun gruppo di connettori attivo trovato per questo tenant.';
+  String get forwardingNoConnectors => 'Nessun gruppo di connettori attivo trovato per questo tenant.';
 
   @override
-  String get forwardingConnectorNeedsDomain =>
-      'È richiesto almeno un dominio per l\'uscita tramite Connettore.';
+  String get forwardingConnectorNeedsDomain => 'È richiesto almeno un dominio per l\'uscita tramite Connettore.';
 
   @override
   String get forwardingUsers => 'Utenti';
@@ -2551,15 +2548,24 @@ class AppLocalizationsIt extends AppLocalizations {
   String get forwardingGroups => 'Gruppi';
 
   @override
-  String get forwardingGroupsHelp =>
-      'Gruppi dell\'identity provider, uno per riga; vuoto = tutti i gruppi';
+  String get forwardingGroupsHelp => 'Gruppi dell\'identity provider, uno per riga; vuoto = tutti i gruppi';
 
   @override
   String get forwardingDuplicateId => 'ID regola duplicato';
 
   @override
-  String get forwardingSiteUnsupported =>
-      'Le regole con uscita su sito non sono ancora modificabili qui.';
+  String get siteFieldEgress => 'Uscita internet per le regole di inoltro';
+
+  @override
+  String get siteEgressHelp =>
+      'Le regole di inoltro possono inviare il traffico verso indirizzi pubblici sulla linea internet di questo sito. Il connettore richiede la versione 1.1.0 o successiva.';
+
+  @override
+  String get siteEgressChip => 'Uscita internet';
+
+  @override
+  String get forwardingNoEgressSites =>
+      'Nessun sito consente l\'uscita internet. Attiva prima \"Uscita internet per le regole di inoltro\" in un sito.';
 
   @override
   String get flowsExit => 'Uscita';

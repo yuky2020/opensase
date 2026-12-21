@@ -31,6 +31,7 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/yuky2020/opensase/internal/tuninject"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/dnsfilter"
 	"github.com/yuky2020/opensase/pkg/firewall"
@@ -117,6 +118,8 @@ type Engine struct {
 
 	// enrollHook edits the enrolment request before it is sent (SetEnrollRequestHook).
 	enrollHook atomic.Pointer[func(*api.EnrollRequest)]
+	// edgeTap takes packets from the Edge out of the data path (SetEdgeTap).
+	edgeTap atomic.Pointer[func(pkt []byte) bool]
 
 	// Options for tests and the headless Linux client.
 	flowInterval           time.Duration
@@ -573,6 +576,7 @@ type runState struct {
 	postureNotify chan struct{}
 
 	meshTUN    *meshTUN
+	edgeInject *tuninject.Device // nil without SetEdgeTap
 	meshRouter *swapMeshRouter
 	meshNotify chan struct{}
 
@@ -737,7 +741,12 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	if e.transportTCP.Load() {
 		rs.tb.SetMode(modeTCP)
 	}
-	rs.dev = device.NewDevice(edgeDevTUN, rs.tb, &device.Logger{
+	var wgTUN tun.Device = edgeDevTUN
+	if tap := e.edgeTap.Load(); tap != nil {
+		rs.edgeInject = tuninject.New(edgeDevTUN, *tap)
+		wgTUN = rs.edgeInject
+	}
+	rs.dev = device.NewDevice(wgTUN, rs.tb, &device.Logger{
 		Verbosef: device.DiscardLogf,
 		Errorf:   func(format string, args ...any) { wgLog.Warn(fmt.Sprintf(format, args...)) },
 	})

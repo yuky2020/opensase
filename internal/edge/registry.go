@@ -122,7 +122,8 @@ type registry struct {
 	byIP     atomic.Pointer[map[netip.Addr]*device]
 	byName   atomic.Pointer[map[string]*device] // tenant + "/" + dnsName (issue #62)
 	routes   atomic.Pointer[[]routeEntry]
-	serials  atomic.Pointer[map[string]string] // device ID -> current cert serial (ST-01)
+	serials  atomic.Pointer[map[string]string]    // device ID -> current cert serial (ST-01)
+	exits    atomic.Pointer[map[string][]*device] // tenant + "/" + site ID -> connectors that open the site's exit (ADR-0060)
 }
 
 func newRegistry() *registry {
@@ -382,6 +383,16 @@ func (r *registry) sync(peers api.EdgePeers, keys map[string]ed25519.PublicKey) 
 	}
 	if len(res.removed) > 0 || routesChanged {
 		r.reindexLocked()
+	}
+	if len(res.removed) > 0 || res.updated > 0 {
+		exits := map[string][]*device{}
+		for _, d := range r.devices {
+			if c := d.compiled.Load(); c != nil && c.SiteEgress() != "" {
+				k := d.tenantID + "/" + c.SiteEgress()
+				exits[k] = append(exits[k], d)
+			}
+		}
+		r.exits.Store(&exits)
 	}
 	return res
 }

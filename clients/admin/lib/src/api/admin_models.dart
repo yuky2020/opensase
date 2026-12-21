@@ -1925,6 +1925,7 @@ class Site {
     this.mode = modeNat,
     List<String>? connectors,
     List<SiteMapping>? mappings,
+    this.egress = false,
     this.active = '',
     this.epoch = 0,
     List<SiteConnectorStatus>? status,
@@ -1946,6 +1947,9 @@ class Site {
   String mode;
   List<String> connectors;
   List<SiteMapping> mappings;
+
+  /// Allow forwarding rules to send public traffic out of this site's internet line (ADR-0060).
+  bool egress;
   String active;
   int epoch;
   List<SiteConnectorStatus> status;
@@ -1959,6 +1963,7 @@ class Site {
     mode: str(j, 'mode'),
     connectors: strList(j, 'connectors'),
     mappings: objList(j, 'mappings', SiteMapping.fromJson),
+    egress: boolean(j, 'egress'),
     active: str(j, 'active'),
     epoch: integer(j, 'epoch'),
     status: objList(j, 'status', SiteConnectorStatus.fromJson),
@@ -1974,6 +1979,7 @@ class Site {
     if (mappings.isNotEmpty) {
       j['mappings'] = [for (final m in mappings) m.toJson()];
     }
+    if (egress) j['egress'] = true;
     return j;
   }
 }

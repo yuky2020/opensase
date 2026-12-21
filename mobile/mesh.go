@@ -1479,7 +1479,8 @@ func meshLocalCandidates(addrs []netip.Addr, port uint16) []api.MeshCandidate {
 			continue
 		}
 		addr := raw.Unmap()
-		if !meshCandidateAddrAllowed(addr) {
+		// One address that is not private makes the Control Plane refuse the whole report.
+		if !meshCandidateAddrAllowed(addr) || !meshPrivateAddr(addr) {
 			continue
 		}
 		if _, dup := seen[addr]; dup {
@@ -1506,6 +1507,10 @@ var meshPrivatePrefixes = []netip.Prefix{
 	netip.MustParsePrefix("fc00::/7"),
 }
 
+func meshPrivateAddr(addr netip.Addr) bool {
+	return slices.ContainsFunc(meshPrivatePrefixes, func(p netip.Prefix) bool { return p.Contains(addr) })
+}
+
 // meshPublicCandidates reports whether public candidates are tried on this platform. Linux and
 // Android send mesh sockets outside the tunnel per socket (mark, VpnService.protect); Windows
 // would need a host-wide route to the peer's public address, which would also take every other
@@ -1528,7 +1533,7 @@ func orderMeshCandidates(cands []api.MeshCandidate, allowLoopback bool) []meshCa
 		if !meshCandidateAddrAllowed(addr) && (!allowLoopback || !addr.IsLoopback()) {
 			continue
 		}
-		if c.Kind == api.MeshCandidateLAN && !addr.IsLoopback() && !slices.ContainsFunc(meshPrivatePrefixes, func(p netip.Prefix) bool { return p.Contains(addr) }) {
+		if c.Kind == api.MeshCandidateLAN && !addr.IsLoopback() && !meshPrivateAddr(addr) {
 			continue
 		}
 		if c.Kind == api.MeshCandidatePublic && !meshPublicCandidates {

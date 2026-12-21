@@ -104,6 +104,7 @@ type Compiled struct {
 	forwarders  []CompiledForwarder         // issue #62, longest zone first
 	logQueries  bool                        // issue #62
 	mesh        []compiledGrant             // ADR-0034
+	siteEgress  string                      // ADR-0060
 	meshDirect  bool                        // ADR-0034
 	userID      string
 	forwarding  []compiledForward // ADR-0060, sorted by priority
@@ -364,6 +365,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	if err := compileMesh(c, s.MeshInbound); err != nil {
 		return nil, err
 	}
+	c.siteEgress = s.SiteEgress
 	if err := c.compileForwarding(s.Forwarding); err != nil {
 		return nil, err
 	}

@@ -47,6 +47,8 @@ class ForwardingTab extends ConsumerWidget {
     BuildContext context,
     int? index,
     List<String> connectorGroups,
+    List<Site> egressSites,
+    Map<String, String> siteNames,
   ) async {
     final isNew = index == null;
     final existingIds = {for (final r in _p.forwarding) r.id};
@@ -56,11 +58,7 @@ class ForwardingTab extends ConsumerWidget {
       n++;
     }
     final rule = isNew
-        ? ForwardingRule(
-            id: 'forward-$n',
-            priority: maxPrio + 10,
-            fallback: ForwardingFallbacks.block,
-          )
+        ? ForwardingRule(id: 'forward-$n', priority: maxPrio + 10, fallback: ForwardingFallbacks.block)
         : _p.forwarding[index];
     final out = await showDialog<ForwardingRule>(
       context: context,
@@ -69,6 +67,8 @@ class ForwardingTab extends ConsumerWidget {
         isNew: isNew,
         existingIds: existingIds,
         connectorGroups: connectorGroups,
+        egressSites: egressSites,
+        siteNames: siteNames,
       ),
     );
     if (out == null) return;
@@ -76,9 +76,7 @@ class ForwardingTab extends ConsumerWidget {
       isNew ? _p.forwarding.add(out) : _p.forwarding[index] = out;
       final indexed = _p.forwarding.indexed.toList()
         ..sort(
-          (a, b) => a.$2.priority != b.$2.priority
-              ? a.$2.priority.compareTo(b.$2.priority)
-              : a.$1.compareTo(b.$1),
+          (a, b) => a.$2.priority != b.$2.priority ? a.$2.priority.compareTo(b.$2.priority) : a.$1.compareTo(b.$1),
         );
       _p.forwarding = [for (final e in indexed) e.$2];
     });
@@ -111,14 +109,13 @@ class ForwardingTab extends ConsumerWidget {
     return parts.isEmpty ? l.ruleMatchAny : parts.join(' · ');
   }
 
-  Widget _exitChip(BuildContext context, ForwardingTarget via) {
+  Widget _exitChip(BuildContext context, ForwardingTarget via, Map<String, String> siteNames) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final siteName = siteNames[via.site];
+    final siteLabel = siteName != null && siteName.isNotEmpty ? siteName : via.site;
     return switch (via.kind) {
-      '' || ForwardingKinds.edge => StatusChip(
-        label: l.forwardingExitEdge,
-        color: scheme.secondary,
-      ),
+      '' || ForwardingKinds.edge => StatusChip(label: l.forwardingExitEdge, color: scheme.secondary),
       ForwardingKinds.connector => StatusChip(
         label: via.connectorGroup.isEmpty
             ? l.forwardingExitConnector
@@ -126,7 +123,7 @@ class ForwardingTab extends ConsumerWidget {
         color: scheme.primary,
       ),
       ForwardingKinds.site => StatusChip(
-        label: via.site.isEmpty ? l.forwardingExitSite : '${l.forwardingExitSite}: ${via.site}',
+        label: via.site.isEmpty ? l.forwardingExitSite : '${l.forwardingExitSite}: $siteLabel',
         color: scheme.tertiary,
       ),
       final other => StatusChip(label: other, color: scheme.outline),
@@ -135,9 +132,7 @@ class ForwardingTab extends ConsumerWidget {
 
   String _fallbackLabel(BuildContext context, String fallback) {
     final l = context.l10n;
-    return fallback == ForwardingFallbacks.edge
-        ? l.forwardingFallbackEdge
-        : l.forwardingFallbackBlock;
+    return fallback == ForwardingFallbacks.edge ? l.forwardingFallbackEdge : l.forwardingFallbackBlock;
   }
 
   @override
@@ -148,9 +143,14 @@ class ForwardingTab extends ConsumerWidget {
       for (final c in connectors)
         if (!c.revoked && c.group.isNotEmpty) c.group,
     }.toList()..sort();
+    final sites = ref.watch(sitesProvider(tenant)).value ?? const <Site>[];
+    final siteNames = {for (final s in sites) s.id: s.name};
+    final egressSites = [
+      for (final s in sites)
+        if (s.egress) s,
+    ]..sort((a, b) => a.name.compareTo(b.name));
     final identity = ref.watch(identityProvider).value;
-    final editable =
-        canEdit ?? (identity == null || identity.isSuper || identity.tenantRole != 'viewer');
+    final editable = canEdit ?? (identity == null || identity.isSuper || identity.tenantRole != 'viewer');
 
     return ListenableBuilder(
       listenable: editor,
@@ -158,9 +158,7 @@ class ForwardingTab extends ConsumerWidget {
         final on = editor.canEditForm;
         final ordered = _p.forwarding.indexed.toList()
           ..sort(
-            (a, b) => a.$2.priority != b.$2.priority
-                ? a.$2.priority.compareTo(b.$2.priority)
-                : a.$1.compareTo(b.$1),
+            (a, b) => a.$2.priority != b.$2.priority ? a.$2.priority.compareTo(b.$2.priority) : a.$1.compareTo(b.$1),
           );
         return ListView(
           padding: const EdgeInsets.symmetric(vertical: 12),
@@ -185,7 +183,7 @@ class ForwardingTab extends ConsumerWidget {
                   trailing: editable
                       ? FilledButton.tonalIcon(
                           key: const Key('forwarding_add'),
-                          onPressed: () => _editRule(context, null, connectorGroups),
+                          onPressed: () => _editRule(context, null, connectorGroups, egressSites, siteNames),
                           icon: const Icon(Icons.add),
                           label: Text(l.actionAdd),
                         )
@@ -212,11 +210,7 @@ class ForwardingTab extends ConsumerWidget {
                               DataRow(
                                 cells: [
                                   DataCell(Text('${r.priority}')),
-                                  DataCell(
-                                    Text(
-                                      r.description.isEmpty ? r.id : '${r.id}\n${r.description}',
-                                    ),
-                                  ),
+                                  DataCell(Text(r.description.isEmpty ? r.id : '${r.id}\n${r.description}')),
                                   DataCell(
                                     ConstrainedBox(
                                       constraints: const BoxConstraints(maxWidth: 360),
@@ -227,7 +221,7 @@ class ForwardingTab extends ConsumerWidget {
                                       ),
                                     ),
                                   ),
-                                  DataCell(_exitChip(context, r.via)),
+                                  DataCell(_exitChip(context, r.via, siteNames)),
                                   DataCell(Text(_fallbackLabel(context, r.fallback))),
                                   if (editable)
                                     DataCell(
@@ -236,24 +230,16 @@ class ForwardingTab extends ConsumerWidget {
                                         children: [
                                           IconButton(
                                             key: Key('forwarding_edit_${r.id}'),
-                                            tooltip: r.via.kind == ForwardingKinds.site
-                                                ? l.forwardingSiteUnsupported
-                                                : l.actionEdit,
+                                            tooltip: l.actionEdit,
                                             icon: const Icon(Icons.edit),
-                                            onPressed: r.via.kind == ForwardingKinds.site
-                                                ? null
-                                                : () => _editRule(
-                                                    context,
-                                                    origIndex,
-                                                    connectorGroups,
-                                                  ),
+                                            onPressed: () =>
+                                                _editRule(context, origIndex, connectorGroups, egressSites, siteNames),
                                           ),
                                           IconButton(
                                             key: Key('forwarding_delete_${r.id}'),
                                             tooltip: l.actionDelete,
                                             icon: const Icon(Icons.delete_outline),
-                                            onPressed: () =>
-                                                _set(() => _p.forwarding.removeAt(origIndex)),
+                                            onPressed: () => _set(() => _p.forwarding.removeAt(origIndex)),
                                           ),
                                         ],
                                       ),
@@ -282,12 +268,16 @@ class ForwardingRuleDialog extends StatefulWidget {
     required this.isNew,
     required this.existingIds,
     required this.connectorGroups,
+    this.egressSites = const [],
+    this.siteNames = const {},
   });
 
   final ForwardingRule rule;
   final bool isNew;
   final Set<String> existingIds;
   final List<String> connectorGroups;
+  final List<Site> egressSites;
+  final Map<String, String> siteNames;
 
   @override
   State<ForwardingRuleDialog> createState() => _ForwardingRuleDialogState();
@@ -300,23 +290,32 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
   late final _priority = TextEditingController(text: '${_r.priority}');
   late final _desc = TextEditingController(text: _r.description);
   late final _domains = TextEditingController(text: _r.match.domains.join('\n'));
+  late final _cidrs = TextEditingController(text: _r.match.cidrs.join(', '));
+  late final _srcCidrs = TextEditingController(text: _r.match.srcCidrs.join(', '));
+  late final _countries = TextEditingController(text: _r.match.countries.join(', '));
+  late final _asns = TextEditingController(text: _r.match.asns.join(', '));
   late final _ports = TextEditingController(text: formatPorts(_r.match.ports));
   late final _users = TextEditingController(text: _r.users.join('\n'));
   late final _groups = TextEditingController(text: _r.groups.join('\n'));
   late String _posture = _r.posture;
-  late String _viaKind = _r.via.kind == ForwardingKinds.connector
-      ? ForwardingKinds.connector
-      : ForwardingKinds.edge;
+  late String _viaKind = switch (_r.via.kind) {
+    ForwardingKinds.connector => ForwardingKinds.connector,
+    ForwardingKinds.site => ForwardingKinds.site,
+    _ => ForwardingKinds.edge,
+  };
   late String _connectorGroup = _r.via.connectorGroup.isNotEmpty
       ? _r.via.connectorGroup
       : (widget.connectorGroups.isNotEmpty ? widget.connectorGroups.first : '');
+  late String _siteId = _r.via.site.isNotEmpty
+      ? _r.via.site
+      : (widget.egressSites.isNotEmpty ? widget.egressSites.first.id : '');
   late String _fallback = _r.fallback == ForwardingFallbacks.edge
       ? ForwardingFallbacks.edge
       : ForwardingFallbacks.block;
 
   @override
   void dispose() {
-    for (final c in [_id, _priority, _desc, _domains, _ports, _users, _groups]) {
+    for (final c in [_id, _priority, _desc, _domains, _cidrs, _srcCidrs, _countries, _asns, _ports, _users, _groups]) {
       c.dispose();
     }
     super.dispose();
@@ -324,7 +323,8 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
 
   void _save() {
     if (!_form.currentState!.validate()) return;
-    final protocols = _viaKind == ForwardingKinds.connector
+    final isConnector = _viaKind == ForwardingKinds.connector;
+    final protocols = isConnector
         ? _r.match.protocols.where((p) => p != 'icmp' && p != 'icmpv6').toList()
         : _r.match.protocols;
     _r
@@ -338,9 +338,16 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
       ..groups = parseList(_groups.text)
       ..posture = _posture
       ..via.kind = _viaKind
-      ..via.connectorGroup = _viaKind == ForwardingKinds.connector ? _connectorGroup : ''
-      ..via.site = ''
+      ..via.connectorGroup = isConnector ? _connectorGroup : ''
+      ..via.site = _viaKind == ForwardingKinds.site ? _siteId : ''
       ..fallback = _fallback;
+    if (!isConnector) {
+      _r.match
+        ..cidrs = parseList(_cidrs.text)
+        ..srcCidrs = parseList(_srcCidrs.text)
+        ..countries = parseCountries(_countries.text)
+        ..asns = parseAsns(_asns.text);
+    }
     Navigator.pop(context, _r);
   }
 
@@ -348,14 +355,17 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final tt = Theme.of(context).textTheme;
+    final scheme = Theme.of(context).colorScheme;
     final groupOptions = [
-      if (_connectorGroup.isNotEmpty && !widget.connectorGroups.contains(_connectorGroup))
-        _connectorGroup,
+      if (_connectorGroup.isNotEmpty && !widget.connectorGroups.contains(_connectorGroup)) _connectorGroup,
       ...widget.connectorGroups,
     ];
-    final availableProtocols = _viaKind == ForwardingKinds.connector
-        ? _connectorProtocols
-        : Protocols.all;
+    final siteOptions = <(String id, String label)>[
+      if (_siteId.isNotEmpty && !widget.egressSites.any((s) => s.id == _siteId))
+        (_siteId, (widget.siteNames[_siteId]?.isNotEmpty ?? false) ? widget.siteNames[_siteId]! : _siteId),
+      for (final s in widget.egressSites) (s.id, s.name.isEmpty ? s.id : s.name),
+    ];
+    final availableProtocols = _viaKind == ForwardingKinds.connector ? _connectorProtocols : Protocols.all;
     final postureOptions = const ['', 'compliant', 'noncompliant'];
     String postureLabel(String v) => switch (v) {
       'compliant' => l.postureConditionCompliant,
@@ -395,11 +405,7 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
           ),
         ],
       ),
-      TextFormField(
-        key: const Key('forwarding_description'),
-        controller: _desc,
-        decoration: _dec(l.ruleDescription),
-      ),
+      TextFormField(key: const Key('forwarding_description'), controller: _desc, decoration: _dec(l.ruleDescription)),
       DropdownButtonFormField<String>(
         key: const Key('forwarding_exit'),
         isExpanded: true,
@@ -407,10 +413,8 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
         decoration: _dec(l.forwardingExit),
         items: [
           DropdownMenuItem(value: ForwardingKinds.edge, child: Text(l.forwardingExitEdge)),
-          DropdownMenuItem(
-            value: ForwardingKinds.connector,
-            child: Text(l.forwardingExitConnector),
-          ),
+          DropdownMenuItem(value: ForwardingKinds.connector, child: Text(l.forwardingExitConnector)),
+          DropdownMenuItem(value: ForwardingKinds.site, child: Text(l.forwardingExitSite)),
         ],
         onChanged: (v) {
           if (v == null) return;
@@ -421,6 +425,10 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
               if (_connectorGroup.isEmpty && widget.connectorGroups.isNotEmpty) {
                 _connectorGroup = widget.connectorGroups.first;
               }
+            } else if (v == ForwardingKinds.site) {
+              if (_siteId.isEmpty && widget.egressSites.isNotEmpty) {
+                _siteId = widget.egressSites.first.id;
+              }
             }
           });
         },
@@ -430,30 +438,38 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
           key: const Key('forwarding_connector_group'),
           isExpanded: true,
           initialValue: groupOptions.contains(_connectorGroup) ? _connectorGroup : null,
-          decoration: _dec(
-            l.forwardingConnectorGroup,
-            helper: groupOptions.isEmpty ? l.forwardingNoConnectors : null,
-          ),
+          decoration: _dec(l.forwardingConnectorGroup, helper: groupOptions.isEmpty ? l.forwardingNoConnectors : null),
           items: [for (final g in groupOptions) DropdownMenuItem(value: g, child: Text(g))],
-          onChanged: groupOptions.isEmpty
-              ? null
-              : (v) => setState(() => _connectorGroup = v ?? ''),
+          onChanged: groupOptions.isEmpty ? null : (v) => setState(() => _connectorGroup = v ?? ''),
           validator: (v) => (v ?? '').isEmpty ? l.fieldRequired : null,
         ),
+      if (_viaKind == ForwardingKinds.site)
+        siteOptions.isEmpty
+            ? FormField<String>(
+                validator: (_) => _siteId.isEmpty ? l.forwardingNoEgressSites : null,
+                builder: (state) => Text(
+                  l.forwardingNoEgressSites,
+                  key: const Key('fwd_no_egress_sites'),
+                  style: tt.bodySmall?.copyWith(color: state.hasError ? scheme.error : scheme.onSurfaceVariant),
+                ),
+              )
+            : DropdownButtonFormField<String>(
+                key: const Key('fwd_site'),
+                isExpanded: true,
+                initialValue: siteOptions.any((s) => s.$1 == _siteId) ? _siteId : null,
+                decoration: _dec(l.forwardingExitSite),
+                items: [for (final s in siteOptions) DropdownMenuItem(value: s.$1, child: Text(s.$2))],
+                onChanged: (v) => setState(() => _siteId = v ?? ''),
+                validator: (v) => (v ?? '').isEmpty ? l.fieldRequired : null,
+              ),
       DropdownButtonFormField<String>(
         key: const Key('forwarding_fallback'),
         isExpanded: true,
         initialValue: _fallback,
         decoration: _dec(l.forwardingFallback, helper: l.forwardingFallbackHelp),
         items: [
-          DropdownMenuItem(
-            value: ForwardingFallbacks.block,
-            child: Text(l.forwardingFallbackBlock),
-          ),
-          DropdownMenuItem(
-            value: ForwardingFallbacks.edge,
-            child: Text(l.forwardingFallbackEdge),
-          ),
+          DropdownMenuItem(value: ForwardingFallbacks.block, child: Text(l.forwardingFallbackBlock)),
+          DropdownMenuItem(value: ForwardingFallbacks.edge, child: Text(l.forwardingFallbackEdge)),
         ],
         onChanged: (v) {
           if (v != null) setState(() => _fallback = v);
@@ -478,6 +494,59 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
           return null;
         },
       ),
+      if (_viaKind != ForwardingKinds.connector) ...[
+        TextFormField(
+          key: const Key('forwarding_cidrs'),
+          controller: _cidrs,
+          decoration: _dec(l.matchCidrs, hint: '198.51.100.0/24'),
+          validator: (s) {
+            for (final c in parseList(s ?? '')) {
+              final e = cidrError(c);
+              if (e != null) return e;
+            }
+            return null;
+          },
+        ),
+        TextFormField(
+          key: const Key('forwarding_src_cidrs'),
+          controller: _srcCidrs,
+          decoration: _dec(l.matchSrcCidrs, hint: l.matchSrcCidrsHint),
+          validator: (s) {
+            for (final c in parseList(s ?? '')) {
+              final e = cidrError(c);
+              if (e != null) return e;
+            }
+            return null;
+          },
+        ),
+        TextFormField(
+          key: const Key('forwarding_countries'),
+          controller: _countries,
+          decoration: _dec(l.matchCountries, hint: l.matchCountriesHint),
+          validator: (s) {
+            final codes = parseCountries(s ?? '');
+            if (codes.length > 300) return l.matchCountriesTooMany;
+            for (final cc in codes) {
+              if (countryError(cc) != null) return l.matchCountriesInvalid(cc);
+            }
+            return null;
+          },
+        ),
+        TextFormField(
+          key: const Key('forwarding_asns'),
+          controller: _asns,
+          decoration: _dec(l.matchAsns, hint: l.matchAsnsHint),
+          validator: (s) {
+            try {
+              final asns = parseAsns(s ?? '');
+              if (asns.length > 1000) return l.matchAsnsTooMany;
+              return null;
+            } on FormatException {
+              return l.matchAsnsInvalid;
+            }
+          },
+        ),
+      ],
       TextFormField(
         key: const Key('forwarding_ports'),
         controller: _ports,
@@ -523,9 +592,7 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
         isExpanded: true,
         initialValue: postureOptions.contains(_posture) ? _posture : postureOptions.first,
         decoration: _dec(l.fieldPosture),
-        items: [
-          for (final a in postureOptions) DropdownMenuItem(value: a, child: Text(postureLabel(a))),
-        ],
+        items: [for (final a in postureOptions) DropdownMenuItem(value: a, child: Text(postureLabel(a)))],
         onChanged: (v) => _posture = v ?? '',
       ),
     ];
@@ -540,10 +607,7 @@ class _ForwardingRuleDialogState extends State<ForwardingRuleDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final c in children)
-                  Padding(padding: const EdgeInsets.only(bottom: 12), child: c),
-              ],
+              children: [for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 12), child: c)],
             ),
           ),
         ),

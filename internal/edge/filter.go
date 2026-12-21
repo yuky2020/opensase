@@ -10,6 +10,7 @@ import (
 
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/yuky2020/opensase/internal/siteexit"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -18,7 +19,7 @@ import (
 const (
 	pumpOffset   = 16    // headroom for the Linux TUN virtio header
 	maxPacket    = 65535 // largest IP packet
-	injectQueue  = 256
+	injectQueue  = 2048
 	maxConns     = 1 << 18
 	blockedHold  = 10 * time.Second
 	closedHold   = 10 * time.Second
@@ -66,7 +67,19 @@ func newFilter(inner tun.Device, e *Edge) *Filter {
 		closed: make(chan struct{}),
 	}
 	go f.pump()
+	e.sites.setPeers(f.toPeer)
 	return f
+}
+
+// toPeer queues a packet for the WireGuard peer that owns its destination address, without a
+// policy check. pkt must not change afterwards. A full queue drops it and returns false.
+func (f *Filter) toPeer(pkt []byte) bool {
+	select {
+	case f.inject <- pkt:
+		return true
+	default:
+		return false
+	}
 }
 
 // pump reads the kernel TUN so that Read can also deliver injected packets promptly.
@@ -209,6 +222,12 @@ func (f *Filter) outbound(pkt []byte) bool {
 	_, synthetic := synthV4(dst) // ZTNA address, IPv4 or its IPv6 form (issue #92)
 	key := p.FlowKey()
 	now := time.Now()
+	if siteexit.Is(&p) && (TunnelPrefix4.Contains(dst) || TunnelPrefix6.Contains(dst)) {
+		// Replies of a site exit (ADR-0060). From any other device this would be a way to use
+		// the exit without the checks below.
+		f.e.sites.fromDevice(d, pkt, now)
+		return false
+	}
 	if !local && !synthetic {
 		if TunnelPrefix4.Contains(dst) || TunnelPrefix6.Contains(dst) {
 			return f.meshOutbound(&p, pkt, d, key, dst, now, false) // device to device (ADR-0034)
@@ -233,6 +252,10 @@ func (f *Filter) outbound(pkt []byte) bool {
 			return false
 		}
 		cn.touch(now, len(pkt), true, &p)
+		if cn.site != "" {
+			f.e.sites.send(d, cn.site, pkt, now) // never the kernel: the flow must not change exit
+			return false
+		}
 		return true
 	}
 	proto := protoName(p.Protocol)
@@ -319,7 +342,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 	}
 	// Forwarding control (ADR-0060): the exit of an allowed flow. A steered flow gets it from
 	// the broker.
-	forwardRule := ""
+	forwardRule, site := "", ""
 	if dec.Action == policy.ActionAllow {
 		switch {
 		case steered && isICMP(proto):
@@ -327,15 +350,17 @@ func (f *Filter) outbound(pkt []byte) bool {
 		case steered && p.Protocol == packet.ProtoUDP && !f.e.ztnaUDPEnabled():
 			dec = policy.Decision{Action: policy.ActionBlock, RuleID: ruleForwardUDP, Layer: LayerEdge, Log: true}
 		case !steered:
-			fd, rule, block := f.unsteeredExit(c, flow)
-			if forwardRule = rule; block {
-				dec = fd
+			x := f.unsteeredExit(c, d, flow, dst, now)
+			if forwardRule, site = x.rule, x.site; x.block {
+				dec = unavailable(x.rule)
 			}
 		}
 	}
-	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, real: orig, forwardRule: forwardRule}
+	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, real: orig, forwardRule: forwardRule, site: site}
 	if forwardRule != "" && dec.Action == policy.ActionAllow {
-		cn.egress = egressEdge
+		if cn.egress = egressEdge; site != "" {
+			cn.egress = egressSite + site
+		}
 	}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)
@@ -358,6 +383,10 @@ func (f *Filter) outbound(pkt []byte) bool {
 		if cur := f.ct.get(key); cur == cn && !f.inspectQUIC(cn, c, d, &p, pkt, dst, now) {
 			return false
 		}
+	}
+	if site != "" {
+		f.e.sites.send(d, site, pkt, now)
+		return false
 	}
 	return true
 }
@@ -573,6 +602,7 @@ type conn struct {
 	quic     *quicPeek // allowed UDP 443 flows until their QUIC server name is known; nil otherwise
 
 	real netip.Addr // real destination of a steered flow (ADR-0060); invalid otherwise
+	site string     // ID of the site the packets leave from (ADR-0060); "" for the kernel's route
 
 	mu          sync.Mutex // guards the fields below, which web control and the broker may update
 	flow        policy.Flow

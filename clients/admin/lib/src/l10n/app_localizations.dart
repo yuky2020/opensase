@@ -4778,11 +4778,29 @@ abstract class AppLocalizations {
   /// **'Duplicate rule ID'**
   String get forwardingDuplicateId;
 
-  /// No description provided for @forwardingSiteUnsupported.
+  /// No description provided for @siteFieldEgress.
   ///
   /// In en, this message translates to:
-  /// **'Site exit rules cannot be edited here yet.'**
-  String get forwardingSiteUnsupported;
+  /// **'Internet exit for forwarding rules'**
+  String get siteFieldEgress;
+
+  /// No description provided for @siteEgressHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Forwarding rules may send traffic to public addresses out of this site\'s own internet line. The connector needs version 1.1.0 or later.'**
+  String get siteEgressHelp;
+
+  /// No description provided for @siteEgressChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Internet exit'**
+  String get siteEgressChip;
+
+  /// No description provided for @forwardingNoEgressSites.
+  ///
+  /// In en, this message translates to:
+  /// **'No site allows internet exit. Turn on \"Internet exit for forwarding rules\" in a site first.'**
+  String get forwardingNoEgressSites;
 
   /// No description provided for @flowsExit.
   ///

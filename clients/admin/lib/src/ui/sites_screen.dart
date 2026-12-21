@@ -145,6 +145,12 @@ class _SiteCard extends StatelessWidget {
                             label: isRouted ? l.siteModeRouted : l.siteModeNat,
                             color: isRouted ? scheme.primary : scheme.secondary,
                           ),
+                          if (site.egress)
+                            StatusChip(
+                              key: Key('site_egress_${site.id}'),
+                              label: l.siteEgressChip,
+                              color: scheme.tertiary,
+                            ),
                         ],
                       ),
                       const SizedBox(height: 6),
@@ -280,6 +286,7 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
   late final _subnets = TextEditingController(text: widget.existing?.subnets.join(', ') ?? '');
   late String _mode = widget.existing?.mode ?? Site.modeNat;
+  late bool _egress = widget.existing?.egress ?? false;
   late final List<String> _connectors = [...?widget.existing?.connectors];
   final List<TextEditingController> _mapControllers = [];
   bool _saving = false;
@@ -333,6 +340,7 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
       subnets: subnets,
       connectors: [..._connectors],
       mappings: mappings,
+      egress: _egress,
     );
     final saved = await runAction(
       context,
@@ -388,7 +396,16 @@ class _SiteDialogState extends ConsumerState<_SiteDialog> {
                   ],
                   onChanged: _saving ? null : (v) => setState(() => _mode = v ?? Site.modeNat),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const Key('site_egress'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.siteFieldEgress),
+                  subtitle: Text(l.siteEgressHelp),
+                  value: _egress,
+                  onChanged: _saving ? null : (v) => setState(() => _egress = v),
+                ),
+                const SizedBox(height: 8),
                 TextFormField(
                   key: const Key('site_subnets'),
                   controller: _subnets,

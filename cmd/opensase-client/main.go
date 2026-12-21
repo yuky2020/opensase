@@ -29,6 +29,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -375,6 +376,18 @@ func run(o options, log *slog.Logger) error {
 
 	if runtime.GOOS == "linux" {
 		eng.SetSocketMark(clientnet.MeshMark) // mesh UDP socket passes the kill switch (ADR-0034)
+	}
+	if gwCIDRs != nil {
+		siteNets := slices.Clone(gwCIDRs)
+		for _, m := range gwMaps {
+			siteNets = append(siteNets, m.mappedTo)
+		}
+		closeExit, err := startSiteExit(eng, tc.MTU, siteNets, meshMark, log)
+		if err != nil {
+			dev.Close()
+			return fmt.Errorf("site exit: %w", err)
+		}
+		defer closeExit()
 	}
 	if err := eng.StartDevice(dev, o.network); err != nil {
 		return err

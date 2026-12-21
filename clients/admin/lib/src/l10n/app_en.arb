@@ -1707,6 +1707,9 @@
   "forwardingGroups": "Groups",
   "forwardingGroupsHelp": "Identity provider groups, one per line; empty = every group",
   "forwardingDuplicateId": "Duplicate rule ID",
-  "forwardingSiteUnsupported": "Site exit rules cannot be edited here yet.",
+  "siteFieldEgress": "Internet exit for forwarding rules",
+  "siteEgressHelp": "Forwarding rules may send traffic to public addresses out of this site's own internet line. The connector needs version 1.1.0 or later.",
+  "siteEgressChip": "Internet exit",
+  "forwardingNoEgressSites": "No site allows internet exit. Turn on \"Internet exit for forwarding rules\" in a site first.",
   "flowsExit": "Exit"
 }

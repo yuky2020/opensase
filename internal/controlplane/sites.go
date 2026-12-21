@@ -76,7 +76,7 @@ func siteFromRequest(req api.Site) (store.Site, string) {
 	if len(req.Connectors) > api.MaxSiteConnectors {
 		return store.Site{}, "a site has at most 2 connectors"
 	}
-	return store.Site{Name: name, Mode: req.Mode, Subnets: subnets, Mappings: mappings, Connectors: req.Connectors}, ""
+	return store.Site{Name: name, Mode: req.Mode, Egress: req.Egress, Subnets: subnets, Mappings: mappings, Connectors: req.Connectors}, ""
 }
 
 // writeSiteStoreErr maps store errors of site writes to HTTP answers; it reports false for
@@ -102,7 +102,7 @@ func writeSiteStoreErr(w http.ResponseWriter, err error) bool {
 // siteView builds the API form of st with the live state of its connectors.
 func (s *Server) siteView(ctx context.Context, st store.Site) (api.Site, error) {
 	out := api.Site{
-		ID: st.ID, Name: st.Name, Mode: st.Mode, Connectors: st.Connectors, Active: st.Active,
+		ID: st.ID, Name: st.Name, Mode: st.Mode, Egress: st.Egress, Connectors: st.Connectors, Active: st.Active,
 		Epoch: st.Epoch, CreatedAt: st.CreatedAt, UpdatedAt: st.UpdatedAt,
 		Subnets: make([]string, 0, len(st.Subnets)),
 	}
@@ -210,7 +210,7 @@ func (s *Server) handleCreateSite(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+	if err := errors.Join(s.recompileSiteRules(r.Context(), t), s.recompileEgress(r.Context(), t, st)); err != nil {
 		s.internalErr(w, r, "recompile", err)
 		return
 	}
@@ -237,14 +237,23 @@ func (s *Server) handlePutSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st.ID, st.TenantID = chi.URLParam(r, "id"), t
-	st, err := s.cfg.Store.UpdateSite(r.Context(), st, s.now())
+	prev, err := s.cfg.Store.GetSite(r.Context(), t, st.ID)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "site not found")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, "get site", err)
+		return
+	}
+	st, err = s.cfg.Store.UpdateSite(r.Context(), st, s.now())
 	if err != nil {
 		if !writeSiteStoreErr(w, err) {
 			s.internalErr(w, r, "update site", err)
 		}
 		return
 	}
-	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+	if err := errors.Join(s.recompileSiteRules(r.Context(), t), s.recompileEgress(r.Context(), t, prev, st)); err != nil {
 		s.internalErr(w, r, "recompile", err)
 		return
 	}
@@ -261,13 +270,18 @@ func (s *Server) handleDeleteSite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	prev, err := s.cfg.Store.GetSite(r.Context(), t, chi.URLParam(r, "id"))
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.internalErr(w, r, "get site", err)
+		return
+	}
 	if err := s.cfg.Store.DeleteSite(r.Context(), t, chi.URLParam(r, "id")); err != nil {
 		if !writeSiteStoreErr(w, err) {
 			s.internalErr(w, r, "delete site", err)
 		}
 		return
 	}
-	if err := s.recompileSiteRules(r.Context(), t); err != nil {
+	if err := errors.Join(s.recompileSiteRules(r.Context(), t), s.recompileEgress(r.Context(), t, prev)); err != nil {
 		s.internalErr(w, r, "recompile", err)
 		return
 	}
@@ -309,6 +323,14 @@ func (s *Server) handleSiteActive(w http.ResponseWriter, r *http.Request) {
 			Path: "site=" + st.ID + " epoch=" + strconv.FormatUint(st.Epoch, 10), Status: http.StatusOK,
 		}); err != nil {
 			s.log.ErrorContext(r.Context(), "audit write failed", "err", err)
+		}
+		// The site exit moves with the active connector (ADR-0060).
+		if full, err := s.cfg.Store.GetSite(r.Context(), st.TenantID, st.ID); err != nil {
+			s.internalErr(w, r, "get site", err)
+			return
+		} else if err := s.recompileEgress(r.Context(), st.TenantID, full); err != nil {
+			s.internalErr(w, r, "recompile", err)
+			return
 		}
 	}
 	writeJSON(w, http.StatusOK, api.SiteActiveResponse{SiteID: st.ID, Active: st.Active, Epoch: st.Epoch})

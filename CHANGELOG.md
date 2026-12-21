@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Forwarding through a site (ADR-0060): forwarding rules can now target a branch site
+  (`"via": {"kind": "site", "site": "<site ID>"}`) with every match condition (domains, CIDRs,
+  countries, ASNs, source CIDRs, protocols and ports). Turn the site's internet exit on with
+  `opensasectl site set -tenant T -id <ID> -egress` (or **Internet exit for forwarding rules**
+  in the portal; API field `egress`). Traffic leaves from the site's active Branch Connector
+  (version 1.1.0 or later) for TCP and UDP, including inspected web traffic, and only to public
+  addresses; the connector checks the signed policy itself, so turning the setting off stops
+  running traffic. Flow records show `site:<site ID>` and the forwarding rule ID; older or
+  offline connectors and ping apply the rule's fallback (`block` or `edge`). Intrusion
+  prevention does not see traffic that leaves through a site or a connector.
 - Usage charts in the client apps (Android, Windows and Linux): the new **Insights** screen shows
   data received and sent, allowed and blocked connections over the last 24 hours or 7 days, top
   sites and apps, most blocked sites and why connections were blocked. The data stays on the
@@ -80,6 +90,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Direct links between devices work again when a device has a public address on one of its own
+  network interfaces, for example a global IPv6 address on Wi-Fi or a cloud host: the client
+  reported it as a LAN address, and the Control Plane refused the whole report (ADR-0034).
 - Android: changing your own rules (for example which apps bypass the tunnel) no longer drops
   rules you set on another device. The app now reads your current rules from the Control Plane
   before it saves, and falls back to the local copy only when the Control Plane is unreachable.

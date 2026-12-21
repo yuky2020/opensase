@@ -200,6 +200,7 @@ type Edge struct {
 	egress        *egressState                                                         // dedicated egress addresses per tenant (ADR-0045)
 	ips           *ipsState                                                            // Suricata IPS steering and EVE reader (ADR-0046); nil when disabled
 	bb            *backbone                                                            // inter-Edge backbone (ADR-0050); nil when disabled
+	sites         *siteExits                                                           // exits through a site (ADR-0060)
 	// origDst recovers the pre-REDIRECT destination of a broker connection (tests stub it).
 	origDst func(*net.TCPConn) (netip.AddrPort, error)
 	// natCmd runs iptables or ip6tables for ensureRedirect and egress NAT (tests stub it).
@@ -251,6 +252,8 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		egress:      newEgressState(),
 		kroutes:     newKernelRoutes("", cfg.Logger),
 	}
+	e.sites = newSiteExits(e)
+	context.AfterFunc(ctx, e.sites.close)
 	e.initMetrics()
 	if cfg.IPSEVESocket != "" {
 		e.ips = newIPSState(cfg, e.reg, e.snoop, e.flows, cfg.Logger)

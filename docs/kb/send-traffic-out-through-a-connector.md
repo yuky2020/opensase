@@ -10,7 +10,8 @@ Use a forwarding rule when:
 - A public name has different addresses when resolved from your network.
 
 Forwarding never allows a flow that the firewall or web policy blocks. For internal destinations,
-publish a private app instead.
+publish a private app instead. To choose traffic by IP address, country, ASN, or source subnet,
+see [How to send traffic out through a site](send-traffic-out-through-a-site.md).
 
 **Who:** Tenant admin (role: `admin` or `policy-editor`)
 **Before you start:**
@@ -139,7 +140,6 @@ out through the Edge instead of the Connector, add a rule with a lower priority 
     have at least one Connector that is not revoked.
   - Addresses, countries, ASNs, and source addresses are refused on `connector` rules because the
     Connector receives a name, not an address.
-  - The value `site` for `via.kind` exists in the format for a later release and is refused today.
 - **Flow is blocked with rule `forward-unavailable:<rule id>`:** No Connector in the group is
   connected and `fallback` is `block` (or empty). Bring a Connector in the group online, or set
   `fallback` to `edge` if leaving from the Edge is acceptable during an outage.

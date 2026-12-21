@@ -140,6 +140,7 @@ nav:
       - "Private apps and networks":
           - "Publish a private app through a Connector": kb/publish-a-private-app.md
           - "Send traffic out through a Connector": kb/send-traffic-out-through-a-connector.md
+          - "Send traffic out through a site": kb/send-traffic-out-through-a-site.md
           - "Publish a UDP app": kb/publish-a-udp-app.md
           - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
           - "Connect a branch office": kb/connect-a-branch-office.md

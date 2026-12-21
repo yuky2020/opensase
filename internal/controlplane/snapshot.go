@@ -459,7 +459,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		}
 	}
 	var sites []store.Site
-	if len(devs) > 0 && (hasMeshSites(tp.Mesh) || hasExcluded) {
+	if len(devs) > 0 {
 		sites, err = s.cfg.Store.ListSites(ctx, tenantID)
 		if err != nil {
 			return nil, fmt.Errorf("list sites: %w", err)
@@ -576,6 +576,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		snapApps := apps
 		snapMesh := meshInbound(tp.Mesh, d, sites)
 		snapDirect := tp.Mesh.DirectLinks
+		snapEgress := siteEgress(sites, d, clientVersion)
 		var postureFailingList []string
 		if !compliant {
 			postureFailingList = failing
@@ -666,6 +667,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			snapFW.LocalDomains, snapFW.LocalMDNS = effectiveLocalNames(tp)
 			snapApps = nil
 			snapMesh = nil
+			snapEgress = ""
 			snapDirect = false
 		}
 
@@ -689,6 +691,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				MeshDirectLinks: snapDirect,
 				IPS:             tp.IPS,
 				Forwarding:      forwarding,
+				SiteEgress:      snapEgress,
 				PostureFailing:  postureFailingList,
 				AuthAt:          d.AuthAt,
 			}

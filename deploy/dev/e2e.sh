@@ -20,6 +20,8 @@
 #      internet and the private app only through the gateway; policy and DNS policy apply;
 #      forwarded traffic cannot bypass the tunnel; healthz answers 200; GENEVE encapsulated DNS
 #      query answered with same VNI and option; routed mode flow records show workload source.
+#      Site exit (ADR-0060): with the site's egress setting on, a forwarding rule by address
+#      sends TCP, UDP and inspected traffic out of the gateway's own line; off, it blocks.
 #  11. Web and SaaS control (ADR-0017): a blocked SaaS app fails DNS, and connecting to it by
 #      address (curl --connect-to, no DNS) is reset by the Edge on its TLS SNI, while the
 #      same request naming the address's own host completes.
@@ -357,6 +359,57 @@ if [ -n "$gw_dev" ]; then
       ctl app set -tenant "$TENANT" -file /work/apps.example.json
       rm -f .e2e-policy-site.json
     fi
+    # Exit through a site (ADR-0060, step 4): 192.0.2.80 (exitsite) is reachable only from the
+    # gateway and the Connector, never from the Edge.
+    site_exit_policy() { # $1: fallback
+      jq --arg s "$vpc_id" --arg fb "$1" '.forwarding = [{id: "e2e-site", priority: 10, match: {cidrs: ["192.0.2.0/24"]}, via: {kind: "site", site: $s}, fallback: $fb}]' \
+        policy.example.json >.e2e-policy-site.json
+      ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-site.json
+    }
+    site_exit_get() { cexec wget -qO- -T 4 http://192.0.2.80/ 2>/dev/null || true; }
+    if [ -n "$(site_exit_get)" ]; then ko "site exit: 192.0.2.80 answers without a rule"; else ok "site exit: 192.0.2.80 does not answer from the Edge (no rule yet)"; fi
+    if site_exit_policy block >/dev/null 2>&1; then
+      ko "site exit: a rule through a site that does not allow egress was accepted"
+    else
+      ok "site exit: a rule through a site that does not allow egress is refused"
+    fi
+    ctl site set -tenant "$TENANT" -id "$vpc_id" -egress >/dev/null
+    site_exit_policy block
+    body=""
+    for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+      body="$(site_exit_get)"
+      [ -n "$body" ] && break
+      sleep 2
+    done
+    if [ "$body" = "hello from the connector exit" ]; then ok "site exit: http://192.0.2.80/ -> '$body' through site vpc"; else ko "site exit: http://192.0.2.80/ through site vpc failed"; fi
+    udp_out="$(cexec sh -c 'printf "site udp\n" | nc -4 -u -w 2 192.0.2.80 7' 2>/dev/null || true)"
+    if [ "$udp_out" = "site udp" ]; then ok "site exit: UDP 192.0.2.80:7 echoes through site vpc"; else ko "site exit: UDP 192.0.2.80:7: '$udp_out'"; fi
+    i=0
+    until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | jq -e --arg e "site:$vpc_id" '[.records[] | select(.forwardRule == "e2e-site" and .egress == $e)] | length > 0' >/dev/null 2>&1; do
+      i=$((i + 1))
+      [ "$i" -ge 30 ] && break
+      sleep 3
+    done
+    if [ "$i" -lt 30 ]; then ok "site exit: flow recorded with exit site:$vpc_id"; else ko "site exit: no flow with exit site:$vpc_id"; fi
+    # The same through the inspection proxy, whose upstream connection takes the exit too.
+    jq '.web = ((.web // {}) + {inspect: true})' .e2e-policy-site.json >.e2e-policy-site2.json
+    ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-site2.json
+    sleep 10
+    body="$(site_exit_get)"
+    if [ "$body" = "hello from the connector exit" ]; then ok "site exit: an inspected flow leaves through site vpc"; else ko "site exit: inspected flow failed ('$body')"; fi
+    # Turning the setting off stops the exit although the rule is still there.
+    ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-site.json
+    ctl site set -tenant "$TENANT" -id "$vpc_id" -egress=false >/dev/null
+    i=0
+    while [ -n "$(site_exit_get)" ]; do
+      i=$((i + 1))
+      [ "$i" -ge 20 ] && break
+      sleep 2
+    done
+    if [ "$i" -lt 20 ]; then ok "site exit: setting off, the rule's fallback blocks"; else ko "site exit: 192.0.2.80 still answers with the setting off"; fi
+    ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+    ctl app set -tenant "$TENANT" -file /work/apps.example.json
+    rm -f .e2e-policy-site.json .e2e-policy-site2.json
     [ -n "$vpc_id" ] && ctl site rm -tenant "$TENANT" -id "$vpc_id" >/dev/null 2>&1 || true
   fi
   ctl device-routes set -tenant "$TENANT" -device "$gw_dev" -cidr 10.30.0.0/24 -cidr 10.31.0.0/24

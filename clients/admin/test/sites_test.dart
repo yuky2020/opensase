@@ -314,6 +314,92 @@ void main() {
     expect(match['srcCidrs'], ['10.40.0.0/24', '10.40.0.10/32']);
   });
 
+  testWidgets('sites screen toggles egress switch, keeps it on edit and shows chip', (t) async {
+    Object? posted;
+    final puts = <Map<String, dynamic>>[];
+    var sites = <Map<String, Object?>>[];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/devices', const <Object>[]);
+    cp.routes['GET /v1/admin/tenants/acme/sites'] = (_) => _jsonResponse(sites);
+    cp.routes['POST /v1/admin/tenants/acme/sites'] = (r) {
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      posted = body;
+      sites = [
+        {
+          'id': 'site-naples',
+          'name': body['name'],
+          'mode': body['mode'],
+          'subnets': body['subnets'],
+          if (body['egress'] == true) 'egress': true,
+          'connectors': const <Object>[],
+          'status': const <Object>[],
+        },
+      ];
+      return _jsonResponse(sites.single, status: 201);
+    };
+    cp.routes['PUT /v1/admin/tenants/acme/sites/site-naples'] = (r) {
+      final body = jsonDecode(r.body) as Map<String, dynamic>;
+      puts.add(body);
+      sites = [
+        {
+          'id': 'site-naples',
+          'name': body['name'],
+          'mode': body['mode'],
+          'subnets': body['subnets'],
+          if (body['egress'] == true) 'egress': true,
+          'connectors': const <Object>[],
+          'status': const <Object>[],
+        },
+      ];
+      return _jsonResponse(sites.single);
+    };
+
+    await _pump(t, cp, const SitesScreen());
+    await t.tap(find.byKey(const Key('site_add')));
+    await t.pumpAndSettle();
+
+    expect(t.widget<SwitchListTile>(find.byKey(const Key('site_egress'))).value, isFalse);
+    expect(find.text('Internet exit for forwarding rules'), findsOneWidget);
+    expect(find.textContaining('1.1.0'), findsOneWidget);
+
+    await t.enterText(find.byKey(const Key('site_name')), 'Naples');
+    await t.enterText(find.byKey(const Key('site_subnets')), '10.70.0.0/24');
+    await t.tap(find.byKey(const Key('site_egress')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+
+    expect(posted, {
+      'name': 'Naples',
+      'subnets': ['10.70.0.0/24'],
+      'mode': 'nat',
+      'egress': true,
+    });
+    expect(find.byKey(const Key('site_egress_site-naples')), findsOneWidget);
+    expect(find.text('Internet exit'), findsOneWidget);
+
+    // Editing keeps the egress setting.
+    await t.tap(find.byKey(const Key('site_edit_site-naples')));
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(find.byKey(const Key('site_egress'))).value, isTrue);
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+    expect(puts, hasLength(1));
+    expect(puts.last['egress'], isTrue);
+
+    // Turning egress off omits it from the payload and hides the chip.
+    await t.tap(find.byKey(const Key('site_edit_site-naples')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('site_egress')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+    expect(puts, hasLength(2));
+    expect(puts.last.containsKey('egress'), isFalse);
+    expect(find.byKey(const Key('site_egress_site-naples')), findsNothing);
+  });
+
   test('Site model and Match.srcCidrs JSON + validation', () {
     final site = Site.fromJson({
       'id': 's1',
@@ -337,6 +423,7 @@ void main() {
     });
     expect(site.name, 'Milan');
     expect(site.mappings, isEmpty);
+    expect(site.egress, isFalse);
     expect(site.status.single.online, isTrue);
     expect(site.toJson(), {
       'id': 's1',
@@ -344,6 +431,23 @@ void main() {
       'subnets': ['10.40.0.0/24'],
       'mode': 'routed',
       'connectors': ['d1'],
+    });
+    expect(site.toJson().containsKey('egress'), isFalse);
+
+    final egressSite = Site.fromJson({
+      'id': 's3',
+      'name': 'Naples',
+      'mode': 'nat',
+      'subnets': ['10.70.0.0/24'],
+      'egress': true,
+    });
+    expect(egressSite.egress, isTrue);
+    expect(egressSite.toJson(), {
+      'id': 's3',
+      'name': 'Naples',
+      'subnets': ['10.70.0.0/24'],
+      'mode': 'nat',
+      'egress': true,
     });
 
     final mappedSite = Site.fromJson({

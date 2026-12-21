@@ -15,6 +15,7 @@ import (
 	"github.com/yuky2020/opensase/internal/udpframe"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/metrics"
+	"github.com/yuky2020/opensase/pkg/netset"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
@@ -276,6 +277,14 @@ func (ub *udpBroker) forwardDatagram(ctx context.Context, key udpFlowKey, d *dev
 	var conns []udpConnector
 	if ok && fw.Via.Kind == policy.ForwardingConnector {
 		conns = ub.pick(tenant, fw.Via.ConnectorGroup)
+	}
+	if ok && fw.Via.Kind == policy.ForwardingSite {
+		if !netset.IsPublic(dst.Addr()) {
+			ok = false // forwarding is only for public destinations
+		} else if _, up := ub.e.sites.route(d.tenantID, fw.Via.Site, now); up {
+			ub.e.noteExit(fk, egressSite+fw.Via.Site, fw.RuleID)
+			conns = []udpConnector{directUDP{e: ub.e, tenant: tenant, dst: dst, d: d, site: fw.Via.Site}}
+		}
 	}
 	if len(conns) == 0 {
 		if ok && fw.Via.Kind != policy.ForwardingEdge && fw.Fallback != policy.ForwardingFallbackEdge {

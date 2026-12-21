@@ -253,3 +253,44 @@ func (a *Authority) storedCA(ctx context.Context, tenantID, kind string, create 
 	}
 	return a.fromStoreRow(r)
 }
+
+// secretAAD separates secrets sealed by SealSecret from CA keys sealed with the same key.
+func secretAAD(aad string) []byte { return []byte("opensase-secret:" + aad) }
+
+// SealSecret encrypts pt with the installation's key encryption key (AES-256-GCM, output
+// nonce || ciphertext). aad names the purpose and the owner, for example "totp:<user id>", so
+// a sealed value cannot be moved to another row or used for another purpose.
+func (a *Authority) SealSecret(aad string, pt []byte) ([]byte, error) {
+	a.mu.Lock()
+	kek := a.kek
+	a.mu.Unlock()
+	g, err := newGCM(kek)
+	if err != nil {
+		return nil, fmt.Errorf("pki: no key encryption key: %w", err)
+	}
+	nonce := make([]byte, g.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return g.Seal(nonce, nonce, pt, secretAAD(aad)), nil
+}
+
+// OpenSecret decrypts a value sealed by SealSecret with the same aad.
+func (a *Authority) OpenSecret(aad string, ct []byte) ([]byte, error) {
+	a.mu.Lock()
+	kek := a.kek
+	a.mu.Unlock()
+	g, err := newGCM(kek)
+	if err != nil {
+		return nil, fmt.Errorf("pki: no key encryption key: %w", err)
+	}
+	n := g.NonceSize()
+	if len(ct) < n+g.Overhead() {
+		return nil, errors.New("pki: sealed secret too short")
+	}
+	pt, err := g.Open(nil, ct[:n], ct[n:], secretAAD(aad))
+	if err != nil {
+		return nil, errors.New("pki: open sealed secret: wrong key or tampered value")
+	}
+	return pt, nil
+}

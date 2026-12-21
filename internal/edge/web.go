@@ -137,6 +137,11 @@ func (f *Filter) inspect(cn *conn, c *policy.Compiled, d *device, p *packet.Pack
 		}
 	}
 	if !block {
+		if fd, fb := f.wireExit(c, cn, flow, resolved); fb { // ADR-0060
+			dec, block = fd, true
+		}
+	}
+	if !block {
 		if dec.Log { // fail-open read-only host (ADR-0057): the flow record says so
 			cn.mu.Lock()
 			cn.decision = dec

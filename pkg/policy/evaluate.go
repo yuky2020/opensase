@@ -106,7 +106,8 @@ type Compiled struct {
 	mesh        []compiledGrant             // ADR-0034
 	meshDirect  bool                        // ADR-0034
 	userID      string
-	addrAllow   map[string]bool // IDs of tenant allow rules with destination addresses
+	forwarding  []compiledForward // ADR-0060, sorted by priority
+	addrAllow   map[string]bool   // IDs of tenant allow rules with destination addresses
 }
 
 // compiledPrivateApp is a PrivateApp with normalized ports and a precomputed rule ID.
@@ -206,13 +207,17 @@ func (d Decision) StepUp() bool {
 func (c *Compiled) IPSMode() string { return c.ipsMode }
 
 // GeoSets returns the sorted, de-duplicated destination countries and ASNs that the tenant
-// and user rules use (ADR-0044), so the Edge fetches only that data.
+// and user rules and the forwarding rules use (ADR-0044), so the Edge fetches only that data.
 func (c *Compiled) GeoSets() (countries []string, asns []uint32) {
 	for _, rules := range [][]compiledRule{c.tenantRules, c.userRules} {
 		for i := range rules {
 			countries = append(countries, rules[i].countries...)
 			asns = append(asns, rules[i].asns...)
 		}
+	}
+	for i := range c.forwarding { // ADR-0060
+		countries = append(countries, c.forwarding[i].rule.countries...)
+		asns = append(asns, c.forwarding[i].rule.asns...)
 	}
 	slices.Sort(countries)
 	slices.Sort(asns)
@@ -357,6 +362,9 @@ func Compile(s *Snapshot) (*Compiled, error) {
 	c.userID = s.UserID
 	c.meshDirect = s.MeshDirectLinks
 	if err := compileMesh(c, s.MeshInbound); err != nil {
+		return nil, err
+	}
+	if err := c.compileForwarding(s.Forwarding); err != nil {
 		return nil, err
 	}
 	if s.Web.Inspect || s.Web.BlockECH || len(s.Web.Bypass) > 0 || len(s.Web.Rules) > 0 || len(s.Web.Headers) > 0 || len(s.Web.DLP) > 0 || s.Web.Malware != (MalwarePolicy{}) ||

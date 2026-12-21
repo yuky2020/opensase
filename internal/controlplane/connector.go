@@ -213,7 +213,7 @@ func (s *Server) connectorConfig(ctx context.Context, c store.Connector) (api.Co
 	if err != nil {
 		return api.ConnectorConfig{}, err
 	}
-	cfg := api.ConnectorConfig{Edges: edges, Apps: connectorApps(tp, c.Group)}
+	cfg := api.ConnectorConfig{Edges: edges, Apps: connectorApps(tp, c.Group), Forward: connectorForward(tp, c.Group)}
 	raw, err := json.Marshal(struct {
 		PolicyVersion uint64
 		Config        api.ConnectorConfig

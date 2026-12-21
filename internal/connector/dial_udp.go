@@ -61,17 +61,13 @@ func (h *DialHandler) serveUDP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad target", http.StatusBadRequest)
 		return
 	}
-	var apps []policy.PrivateApp
-	if h.Apps != nil {
-		apps = h.Apps()
-	}
-	app, ok := MatchAppUDP(apps, host, uint16(port))
+	appID, addrOK, ok := h.permit(r.URL.Path, host, uint16(port))
 	if !ok {
-		lg.Info("udp dial refused: target not in connector apps")
+		lg.Info("udp dial refused: target not in connector config", "path", r.URL.Path)
 		http.Error(w, "target not allowed", http.StatusForbidden)
 		return
 	}
-	lg = lg.With("app", app.ID)
+	lg = lg.With("app", appID)
 	res := h.Resolver
 	if res == nil {
 		res = net.DefaultResolver
@@ -86,7 +82,7 @@ func (h *DialHandler) serveUDP(w http.ResponseWriter, r *http.Request) {
 	}
 	var ok2 []netip.Addr
 	for _, a := range addrs {
-		if h.allowedAddr(a) {
+		if addrOK(a) {
 			ok2 = append(ok2, a.Unmap())
 		}
 	}

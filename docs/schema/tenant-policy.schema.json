@@ -823,6 +823,183 @@
       },
       "additionalProperties": false
     },
+    "forwarding": {
+      "type": "array",
+      "description": "Where allowed flows to public destinations leave the network (ADR-0060); first match by priority, no match leaves from the Edge.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "match",
+          "via"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "priority": {
+            "type": "integer"
+          },
+          "description": {
+            "type": "string"
+          },
+          "match": {
+            "type": "object",
+            "properties": {
+              "apps": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "networks": {
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "wifi",
+                    "cellular",
+                    "roaming",
+                    "ethernet",
+                    "unknown"
+                  ]
+                }
+              },
+              "protocols": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "cidrs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "ports": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    },
+                    "to": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 65535
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              },
+              "domains": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "countries": {
+                "description": "Destination countries, ISO 3166-1 alpha-2 upper case (ADR-0044). Evaluated by the Edge and the Control Plane.",
+                "type": "array",
+                "maxItems": 300,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Z]{2}$"
+                }
+              },
+              "asns": {
+                "description": "Destination autonomous system numbers (ADR-0044).",
+                "type": "array",
+                "maxItems": 1000,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 4294967295
+                }
+              },
+              "authMaxAge": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2592000,
+                "description": "Seconds since the last identity provider sign-in (ADR-0048); 0 = no condition, otherwise at least 300; allow rules only"
+              },
+              "srcCidrs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Source prefixes (LAN hosts behind a routed connector); evaluated at the Edge only (ADR-0041)"
+              }
+            },
+            "additionalProperties": false,
+            "description": "A connector target needs domains and supports only domains, ports and protocols; apps, networks and authMaxAge are refused."
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Limit the rule to these users (ID or email), issue #68."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Limit the rule to these identity provider groups, issue #68."
+          },
+          "posture": {
+            "type": "string",
+            "enum": [
+              "",
+              "compliant",
+              "noncompliant"
+            ],
+            "description": "Limit the rule to devices matching the posture condition (ADR-0035)."
+          },
+          "via": {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "edge",
+                  "connector",
+                  "site"
+                ]
+              },
+              "connectorGroup": {
+                "type": "string",
+                "description": "Connector target: any live connector of this group."
+              },
+              "site": {
+                "type": "string",
+                "description": "Site target: site ID; the site must allow egress."
+              }
+            },
+            "additionalProperties": false
+          },
+          "fallback": {
+            "type": "string",
+            "enum": [
+              "",
+              "block",
+              "edge"
+            ],
+            "description": "When the target is not reachable; empty means block."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
     "posture": {
       "type": "object",
       "description": "Device posture policy defining minimum OS/client versions and required signals (ADR-0035).",

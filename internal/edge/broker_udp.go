@@ -15,6 +15,7 @@ import (
 	"github.com/yuky2020/opensase/internal/udpframe"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/metrics"
+	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
@@ -61,7 +62,8 @@ type udpFlowKey struct {
 type udpFlow struct {
 	key      udpFlowKey
 	deviceID string
-	app      policy.PrivateApp
+	app      policy.PrivateApp // for a forwarded flow only its ID is set, to the rule ID
+	forward  *packet.FlowKey   // tracked flow of a forwarded name (ADR-0060); nil for private apps
 	name     string
 	flow     policy.Flow
 	start    time.Time
@@ -230,6 +232,10 @@ func (ub *udpBroker) handleDatagram(ctx context.Context, src, dst netip.AddrPort
 		deny(d.id, "ztna:unknown-address", "denied", "denied", "address does not map to a name of this tenant")
 		return
 	}
+	if fname, _, fwd := ub.e.steeredAddr(d, c4, dst.Addr(), now); fwd {
+		ub.forwardDatagram(ctx, key, d, c4, tenant, fname, payload, now)
+		return
+	}
 	flow.Domain = name
 	app, ok := v.accessUDP(name, dst.Port())
 	if !ok {
@@ -254,6 +260,40 @@ func (ub *udpBroker) handleDatagram(ctx context.Context, src, dst netip.AddrPort
 		return
 	}
 
+	ub.start(ctx, &udpFlow{key: key, deviceID: d.id, app: app, name: name, flow: flow}, conns, payload, now)
+}
+
+// forwardDatagram opens the exit of a UDP flow to a forwarded name (ADR-0060) that the packet
+// filter allowed. The packet filter reports the flow.
+func (ub *udpBroker) forwardDatagram(ctx context.Context, key udpFlowKey, d *device, c *policy.Compiled, tenant, name string, payload []byte, now time.Time) {
+	fk, cn := ub.e.steeredConn(packet.ProtoUDP, d, key.src, key.dst)
+	if cn == nil {
+		ub.dropped.Inc("denied")
+		return
+	}
+	dst := netip.AddrPortFrom(cn.real, key.dst.Port())
+	fw, _, ok := ub.e.forward("udp", outFlow{d: d, c: c, tenant: tenant, key: fk, src: key.src, dst: dst, names: []string{name}})
+	var conns []udpConnector
+	if ok && fw.Via.Kind == policy.ForwardingConnector {
+		conns = ub.pick(tenant, fw.Via.ConnectorGroup)
+	}
+	if len(conns) == 0 {
+		if ok && fw.Via.Kind != policy.ForwardingEdge && fw.Fallback != policy.ForwardingFallbackEdge {
+			ub.dropped.Inc("denied")
+			ub.e.exitFailed(fk, fw.RuleID)
+			return
+		}
+		if ok {
+			ub.e.noteExit(fk, egressEdge, fw.RuleID)
+		}
+		conns = []udpConnector{directUDP{e: ub.e, tenant: tenant, dst: dst}}
+	}
+	ub.start(ctx, &udpFlow{key: key, deviceID: d.id, app: policy.PrivateApp{ID: fw.RuleID}, forward: &fk, name: name, flow: cn.record(now).Flow}, conns, payload, now)
+}
+
+// start registers f, whose identity fields are set, and relays it over one of conns.
+func (ub *udpBroker) start(ctx context.Context, f *udpFlow, conns []udpConnector, payload []byte, now time.Time) {
+	key := f.key
 	ub.mu.Lock()
 	if ub.shuttingDown {
 		ub.mu.Unlock()
@@ -264,31 +304,22 @@ func (ub *udpBroker) handleDatagram(ctx context.Context, src, dst netip.AddrPort
 		ub.enqueue(existing, payload, now)
 		return
 	}
-	if ub.byDevice[d.id] >= ub.maxPerDevice {
+	if ub.byDevice[f.deviceID] >= ub.maxPerDevice {
 		ub.mu.Unlock()
-		deny(d.id, "ztna:udp-limit", "limit", "denied", "per-device UDP flow limit reached", "limit", ub.maxPerDevice)
+		dec := policy.Decision{Action: policy.ActionBlock, RuleID: "ztna:udp-limit", Layer: LayerZTNA, Log: true}
+		ub.recordDeny(key, f.deviceID, f.flow, dec, "limit", "denied", "per-device UDP flow limit reached", "limit", ub.maxPerDevice)
 		return
 	}
 	idle := ub.idle
-	if dst.Port() == 53 && ub.dnsIdle > 0 {
+	if key.dst.Port() == 53 && ub.dnsIdle > 0 {
 		idle = ub.dnsIdle
 	}
 	fctx, fcancel := context.WithCancel(ctx)
-	f := &udpFlow{
-		key:      key,
-		deviceID: d.id,
-		app:      app,
-		name:     name,
-		flow:     flow,
-		start:    now,
-		idle:     idle,
-		queue:    make(chan []byte, ub.queueCap),
-		cancel:   fcancel,
-	}
+	f.start, f.idle, f.queue, f.cancel = now, idle, make(chan []byte, ub.queueCap), fcancel
 	f.lastSeen.Store(now.UnixNano())
 	f.queue <- append([]byte(nil), payload...)
 	ub.flows[key] = f
-	ub.byDevice[d.id]++
+	ub.byDevice[f.deviceID]++
 	ub.wg.Add(1)
 	ub.mu.Unlock()
 
@@ -366,7 +397,10 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 	}()
 
 	target := net.JoinHostPort(f.name, strconv.Itoa(int(f.key.dst.Port())))
-	ruleID := "ztna:" + f.app.ID
+	ruleID, path := "ztna:"+f.app.ID, "/v1/dial-udp"
+	if f.forward != nil {
+		path = "/v1/forward-udp"
+	}
 	var resp *http.Response
 	var pw *io.PipeWriter
 	var used udpConnector
@@ -374,7 +408,7 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 
 	for _, b := range conns[:min(len(conns), 2)] {
 		pr, w := io.Pipe()
-		req, err := http.NewRequestWithContext(sctx, http.MethodPost, "https://connector/v1/dial-udp", pr)
+		req, err := http.NewRequestWithContext(sctx, http.MethodPost, "https://connector"+path, pr)
 		if err != nil {
 			_ = w.CloseWithError(err)
 			break
@@ -404,6 +438,11 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 		if sctx.Err() != nil && !timedOut.Load() {
 			return
 		}
+		if f.forward != nil {
+			ub.dropped.Inc("denied")
+			ub.e.exitFailed(*f.forward, f.app.ID)
+			return
+		}
 		dec := policy.Decision{Action: policy.ActionBlock, RuleID: ruleID + ":connector-error", Layer: LayerZTNA, Log: true}
 		ub.recordDeny(f.key, f.deviceID, f.flow, dec, "denied", "error", "connector stream failed", "app", f.app.ID)
 		return
@@ -411,6 +450,11 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		_ = pw.CloseWithError(errors.New("refused"))
+		if f.forward != nil {
+			ub.dropped.Inc("denied")
+			ub.e.exitFailed(*f.forward, f.app.ID)
+			return
+		}
 		rule := ruleID + ":connector-" + strconv.Itoa(resp.StatusCode)
 		result := "error"
 		if resp.StatusCode == http.StatusForbidden {
@@ -419,6 +463,10 @@ func (ub *udpBroker) runFlow(sctx context.Context, f *udpFlow, conns []udpConnec
 		dec := policy.Decision{Action: policy.ActionBlock, RuleID: rule, Layer: LayerZTNA, Log: true}
 		ub.recordDeny(f.key, f.deviceID, f.flow, dec, "denied", result, "connector refused", "app", f.app.ID, "connector", used.id(), "status", resp.StatusCode)
 		return
+	}
+
+	if f.forward != nil && used.id() != "" {
+		ub.e.noteExit(*f.forward, egressConnector+used.id(), f.app.ID)
 	}
 
 	reply, err := ub.openReply(sctx, f.key.dst)
@@ -486,6 +534,9 @@ writeLoop:
 	closeIO()
 	<-readDone
 	ub.flowsTotal.Inc("allowed")
+	if f.forward != nil {
+		return // reported by the packet filter
+	}
 	ub.e.flows.add(api.FlowRecord{
 		Start:    f.start,
 		End:      ub.now(),

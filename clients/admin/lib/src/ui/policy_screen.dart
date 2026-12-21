@@ -9,6 +9,7 @@ import '../data/providers.dart';
 import '../data/session.dart';
 import '../data/validation.dart';
 import 'common.dart';
+import 'forwarding_tab.dart';
 import 'policy_dialogs.dart';
 
 final policyProvider = FutureProvider.family<TenantPolicy, String>((ref, t) => ref.watch(apiProvider).getPolicy(t));
@@ -94,17 +95,26 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     final siteSubnets = <String>{for (final s in sites) ...s.subnets}.toList()..sort();
     final identity = ref.watch(identityProvider).value;
     final canEditIps =
-        identity == null || identity.isSuper || identity.tenantRole == 'admin' || identity.tenantRole.isEmpty;
+        identity == null ||
+        identity.isSuper ||
+        identity.tenantRole == 'admin' ||
+        identity.tenantRole.isEmpty;
     final showIpsAdminOnly = identity != null && !canEditIps;
+    final canEditPolicy = identity == null || identity.isSuper || identity.tenantRole != 'viewer';
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: ListenableBuilder(
         listenable: _editor,
         builder: (context, _) => PageFrame(
           title: l.navPolicy,
           actions: [
-            if (_editor.dirty) Chip(label: Text(l.policyUnsaved), avatar: const Icon(Icons.edit_note, size: 18)),
-            OutlinedButton.icon(onPressed: _reload, icon: const Icon(Icons.restore), label: Text(l.actionReload)),
+            if (_editor.dirty)
+              Chip(label: Text(l.policyUnsaved), avatar: const Icon(Icons.edit_note, size: 18)),
+            OutlinedButton.icon(
+              onPressed: _reload,
+              icon: const Icon(Icons.restore),
+              label: Text(l.actionReload),
+            ),
             FilledButton.icon(
               key: const Key('policy_save'),
               onPressed: _saving ? null : _save,
@@ -116,7 +126,11 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_serverError != null)
-                _Banner(key: const Key('policy_server_error'), color: scheme.errorContainer, text: _serverError!),
+                _Banner(
+                  key: const Key('policy_server_error'),
+                  color: scheme.errorContainer,
+                  text: _serverError!,
+                ),
               if (_issues.isNotEmpty)
                 _Banner(
                   key: const Key('policy_issues'),
@@ -126,6 +140,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
               TabBar(
                 tabs: [
                   Tab(key: const Key('tab_form'), text: l.policyTabForm),
+                  Tab(key: const Key('tab_forwarding'), text: l.policyTabForwarding),
                   Tab(key: const Key('tab_json'), text: l.policyTabJson),
                 ],
               ),
@@ -137,6 +152,11 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
                       siteSubnets: siteSubnets,
                       canEditIps: canEditIps,
                       showIpsAdminOnly: showIpsAdminOnly,
+                    ),
+                    ForwardingTab(
+                      editor: _editor,
+                      tenant: widget.tenant,
+                      canEdit: canEditPolicy,
                     ),
                     PolicyJsonTab(editor: _editor),
                   ],

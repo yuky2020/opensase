@@ -166,6 +166,7 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
                                 DataColumn(label: Text(l.flowsDestination)),
                                 DataColumn(label: Text(l.flowsApp)),
                                 DataColumn(label: Text(l.flowsWhere)),
+                                DataColumn(label: Text(l.flowsExit)),
                                 DataColumn(label: Text(l.flowsDevice)),
                                 DataColumn(label: Text(l.flowsBytes), numeric: true),
                               ],
@@ -198,6 +199,16 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
     3 => Theme.of(context).colorScheme.secondary,
     _ => Theme.of(context).colorScheme.outline,
   };
+
+  Widget _exitCell(BuildContext context, FlowRecord r) {
+    final text = switch (r.egress) {
+      '' => '',
+      ForwardingKinds.edge => context.l10n.forwardingExitEdge,
+      final v => v,
+    };
+    final child = Text(text);
+    return r.forwardRule.isEmpty ? child : Tooltip(message: r.forwardRule, child: child);
+  }
 
   DataRow _row(BuildContext context, FlowRecord r) {
     final f = r.flow;
@@ -257,6 +268,7 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
         DataCell(Text('${f.protocol.toUpperCase()} $dst')),
         DataCell(Text(f.app)),
         DataCell(Text(r.where)),
+        DataCell(_exitCell(context, r)),
         DataCell(Text(r.deviceId)),
         DataCell(Text('${r.bytesOut}/${r.bytesIn}')),
       ],

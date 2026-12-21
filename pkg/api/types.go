@@ -169,6 +169,9 @@
 //
 // with a streaming body (client->app bytes); the connector answers 200 and streams app->client
 // bytes, 403 if the target is not in one of its ConnectorConfig.Apps (name AND port), 502 if the dial fails.
+// POST /v1/forward and /v1/forward-udp are the same for forwarded public names (ADR-0060): the
+// target must be in ConnectorConfig.Forward and resolve to a public address. BrokerHeaderApp then
+// holds the forwarding rule ID, for the connector's logs only.
 // For each brokered UDP flow (ADR-0049) the Edge sends
 //
 //	POST /v1/dial-udp   same headers; the target port must be in the app's UDPPorts
@@ -391,6 +394,12 @@ type FlowRecord struct {
 	// Alert is set on IPS records (Decision.Layer "ips", ADR-0046). The Control Plane keeps it
 	// only on records sent with an edge cert.
 	Alert *FlowAlert `json:"alert,omitempty"`
+	// Egress is where a forwarded flow left the network (ADR-0060): "edge", "connector:<id>"
+	// or "site:<id>"; empty when no forwarding rule matched. The Control Plane keeps it only
+	// on records sent with an edge cert.
+	Egress string `json:"egress,omitempty"`
+	// ForwardRule is the ID of the forwarding rule that matched.
+	ForwardRule string `json:"forwardRule,omitempty"`
 }
 
 // FlowAlert is a Suricata alert attached to a flow record (ADR-0046).
@@ -537,7 +546,10 @@ type Site struct {
 	// Mappings translate LAN subnets of a routed site to other subnets of the same size
 	// (ADR-0051), so sites with the same LAN can coexist. The network sees only MappedTo;
 	// the connector translates both directions with NETMAP.
-	Mappings  []SiteMapping         `json:"mappings,omitempty"`
+	Mappings []SiteMapping `json:"mappings,omitempty"`
+	// Egress lets forwarding rules send traffic to public addresses out of the site's own
+	// internet line (ADR-0060). Off: the connector forwards only to its subnets.
+	Egress    bool                  `json:"egress,omitempty"`
 	Active    string                `json:"active,omitempty"` // device ID holding the routes
 	Epoch     uint64                `json:"epoch,omitempty"`  // increases on every active change
 	Status    []SiteConnectorStatus `json:"status,omitempty"`
@@ -814,6 +826,8 @@ type TenantPolicy struct {
 	CustomLists []CustomList `json:"customLists,omitempty"`
 	// Mesh controls device-to-device traffic (ADR-0034); off without rules.
 	Mesh MeshPolicy `json:"mesh,omitzero"`
+	// Forwarding chooses where flows to public destinations leave the network (ADR-0060).
+	Forwarding []policy.ForwardingRule `json:"forwarding,omitempty"`
 	// IPS is the intrusion prevention mode on the Edge (ADR-0046), copied into snapshots.
 	IPS policy.IPSPolicy `json:"ips,omitzero"`
 	// Posture holds the device posture checks (ADR-0035).
@@ -1079,6 +1093,17 @@ type ConnectorConfig struct {
 	Version uint64              `json:"version"`
 	Edges   []EdgeInfo          `json:"edges"`
 	Apps    []policy.PrivateApp `json:"apps"`
+	// Forward lists the public names the connector may dial for forwarding rules (ADR-0060).
+	// It refuses a listed name that resolves to a private, loopback or link-local address.
+	Forward []ConnectorForward `json:"forward,omitempty"`
+}
+
+// ConnectorForward is one forwarding permission of a connector (ADR-0060), compiled from the
+// tenant's forwarding rules that target its group.
+type ConnectorForward struct {
+	Domains  []string           `json:"domains"`            // same syntax as Match.Domains
+	Ports    []policy.PortRange `json:"ports,omitempty"`    // TCP; empty = no TCP
+	UDPPorts []policy.PortRange `json:"udpPorts,omitempty"` // UDP; empty = no UDP
 }
 
 // AdminConnectorRequest creates a connector in the admin API.

@@ -67,6 +67,7 @@ type Connector struct {
 	cpTr *swapTransport
 
 	apps    atomic.Pointer[[]policy.PrivateApp]
+	forward atomic.Pointer[[]api.ConnectorForward]
 	version uint64
 
 	linksMu sync.Mutex
@@ -138,6 +139,14 @@ func (c *Connector) Run(ctx context.Context) error {
 
 // Apps returns the current ConnectorConfig.Apps.
 func (c *Connector) Apps() []policy.PrivateApp { return *c.apps.Load() }
+
+// Forward returns the current ConnectorConfig.Forward (ADR-0060).
+func (c *Connector) Forward() []api.ConnectorForward {
+	if p := c.forward.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
 
 // --- enrollment ---
 
@@ -456,6 +465,8 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 	c.version = cfg.Version
 	apps := append([]policy.PrivateApp(nil), cfg.Apps...)
 	c.apps.Store(&apps)
+	forward := append([]api.ConnectorForward(nil), cfg.Forward...)
+	c.forward.Store(&forward)
 	want := map[string]api.EdgeInfo{}
 	for _, e := range cfg.Edges {
 		if e.BrokerAddr == "" || !pki.ValidID(e.ID) {
@@ -486,7 +497,7 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 			Edge: e,
 			TLS:  EdgeTLSConfig(c.id.rootPool, c.id.cert.Load, e.ID, host),
 			Handler: &DialHandler{
-				Apps: c.Apps, Resolver: c.cfg.Resolver, AllowLoopback: c.cfg.AllowLoopback,
+				Apps: c.Apps, Forward: c.Forward, Resolver: c.cfg.Resolver, AllowLoopback: c.cfg.AllowLoopback,
 				Log: c.log, EdgeID: e.ID,
 			},
 			Log: c.log,
@@ -502,7 +513,7 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 			l.Run(lctx)
 		}()
 	}
-	c.log.Info("connector config applied", "version", cfg.Version, "apps", len(apps), "edges", len(want))
+	c.log.Info("connector config applied", "version", cfg.Version, "apps", len(apps), "forward", len(forward), "edges", len(want))
 }
 
 // LinksUp returns how many broker links are currently up.

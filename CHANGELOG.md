@@ -13,6 +13,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   sites and apps, most blocked sites and why connections were blocked. The data stays on the
   device: only hourly totals and numeric fingerprints of recent connections are stored, never
   sites, addresses or apps. The per-app statistics moved to its **Apps** tab.
+- Forwarding control (ADR-0060): forwarding rules send allowed traffic for chosen names out
+  through an App Connector, so the destination sees the address of the Connector's network. Rules
+  match names, ports, protocols, users, groups and posture; when no Connector of the group is
+  connected, the flow is blocked (default) or leaves from the Edge. Firewall, web and DLP rules
+  still decide first. The portal has a **Forwarding** tab and an **Exit** column in the flows.
+  Connectors must be updated to take part. Exit through a site is not available yet.
 - Local names while connected (ADR-0058): on Windows and Linux, names under the tenant's local
   suffixes (`localDomains`, by default `lan`, `home`, `home.arpa` and `localdomain`) resolve
   through the resolver of the device's own network, so `nas.lan` works while the tunnel is up.
@@ -105,6 +111,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   host Unix sockets by default. The operations guide now installs `runsc` with
   `--host-uds=open` (and from the release archive, as gVisor no longer publishes a bare
   `runsc`), and the node logs a hint when a session container exits before reaching it.
+
+## [1.0.4] - 2026-12-20
+
+### Fixed
+
+- Connector: after its first certificate renewal (12 hours after enrolment) the Control Plane
+  refused every configuration poll with 403, because the long-poll kept the old HTTP/2
+  connection, and its previous certificate, in use. The Connector kept serving with its last
+  configuration but missed every change until restarted. A renewal now moves the Connector
+  to a new connection pool and closes the old one once the poll has ended.
+
+### Security
+
+- Go 1.27.5 and golang.org/x/net 0.64.0: fixes GO-2026-7052, GO-2026-7051, GO-2026-7049,
+  GO-2026-7038, GO-2026-7037 and GO-2026-6859 in `net/http`, HTTP/2 and `encoding/json`.
+
+### Changed
+
+- Release workflow: Wintun is extracted with PowerShell, because the Windows runner image
+  no longer has `unzip`.
 
 ## [1.1.0-rc.1] - 2026-12-12
 

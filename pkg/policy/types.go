@@ -94,7 +94,47 @@ type Snapshot struct {
 	// auth_time or SAML AuthnInstant), zero when unknown (ADR-0048). Rules with
 	// Match.AuthMaxAge compare against it.
 	AuthAt time.Time `json:"authAt,omitzero"`
+	// Forwarding chooses where allowed flows to public destinations leave the network
+	// (ADR-0060). Only the Edge applies it; devices validate it and otherwise ignore it.
+	Forwarding []ForwardingRule `json:"forwarding,omitempty"`
 }
+
+// ForwardingRule sends the matching flows out through Via (ADR-0060). The first match by
+// Priority wins, as for Rule; without a match a flow leaves from the Edge. It never changes
+// whether a flow is allowed.
+type ForwardingRule struct {
+	ID          string `json:"id"`
+	Priority    int    `json:"priority"`
+	Description string `json:"description,omitempty"`
+	// Match supports Domains, Ports and Protocols; CIDRs, Countries, ASNs and SrcCIDRs only
+	// with a site target, because a Connector receives a name, not a packet.
+	Match Match `json:"match"`
+	// Users, Groups and Posture limit the rule like those of Rule: resolved by the Control
+	// Plane and cleared in snapshots.
+	Users   []string         `json:"users,omitempty"`
+	Groups  []string         `json:"groups,omitempty"`
+	Posture PostureCondition `json:"posture,omitempty"`
+	Via     ForwardingTarget `json:"via"`
+	// Fallback applies when Via is not reachable: ForwardingFallbackBlock (also "") or
+	// ForwardingFallbackEdge.
+	Fallback string `json:"fallback,omitempty"`
+}
+
+// ForwardingTarget is the exit of a ForwardingRule.
+type ForwardingTarget struct {
+	Kind           string `json:"kind"`                     // ForwardingEdge, ForwardingConnector or ForwardingSite
+	ConnectorGroup string `json:"connectorGroup,omitempty"` // ForwardingConnector: any live connector of the group
+	Site           string `json:"site,omitempty"`           // ForwardingSite: site ID; the site must set Egress
+}
+
+// Forwarding targets and fallbacks (ADR-0060).
+const (
+	ForwardingEdge          = "edge"
+	ForwardingConnector     = "connector"
+	ForwardingSite          = "site"
+	ForwardingFallbackBlock = "block"
+	ForwardingFallbackEdge  = "edge"
+)
 
 // IPSPolicy selects the Suricata mode for the tenant's forwarded tunnel traffic (ADR-0046):
 // IPSOff, IPSDetect (alerts only, fail-open NFQUEUE; also "", the default) or IPSPrevent (inline,

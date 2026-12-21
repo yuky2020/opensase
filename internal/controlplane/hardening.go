@@ -485,6 +485,8 @@ func sanitizeFlow(rec api.FlowRecord, now time.Time) api.FlowRecord {
 	// Alerts are only accepted from authenticated Edges on IPS records (ADR-0046); handleFlows
 	// re-attaches a sanitised copy when both hold.
 	rec.Alert = nil
+	// Likewise the exit of a forwarded flow (ADR-0060).
+	rec.Egress, rec.ForwardRule = "", ""
 	return rec
 }
 

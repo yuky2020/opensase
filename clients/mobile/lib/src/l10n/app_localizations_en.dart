@@ -965,14 +965,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String insightsSemanticsTraffic(String received, String sent, int activeBuckets) {
-    return 'Traffic over time chart. Total received $received, total sent $sent, '
-        'across $activeBuckets intervals with data.';
+    return 'Traffic over time chart. Total received $received, total sent $sent, across $activeBuckets intervals with data.';
   }
 
   @override
   String insightsSemanticsConnections(int allowed, int blocked, int activeBuckets) {
-    return 'Connections over time chart. $allowed allowed and $blocked blocked '
-        'across $activeBuckets intervals with data.';
+    return 'Connections over time chart. $allowed allowed and $blocked blocked across $activeBuckets intervals with data.';
   }
 
   @override

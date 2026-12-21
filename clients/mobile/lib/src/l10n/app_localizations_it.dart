@@ -881,8 +881,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String insightsRecentCoverageBufferFull(int count, String from, String to) {
-    return 'Gli elenchi seguenti coprono le ultime $count connessioni ($from – $to); '
-        'quelle più vecchie non sono più in memoria';
+    return 'Gli elenchi seguenti coprono le ultime $count connessioni ($from – $to); quelle più vecchie non sono più in memoria';
   }
 
   @override
@@ -968,32 +967,27 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String insightsSemanticsTraffic(String received, String sent, int activeBuckets) {
-    return 'Grafico del traffico nel tempo. Totale ricevuti $received, totale inviati $sent, '
-        'in $activeBuckets intervalli con dati.';
+    return 'Grafico del traffico nel tempo. Totale ricevuti $received, totale inviati $sent, in $activeBuckets intervalli con dati.';
   }
 
   @override
   String insightsSemanticsConnections(int allowed, int blocked, int activeBuckets) {
-    return 'Grafico delle connessioni nel tempo. $allowed consentite e $blocked bloccate '
-        'in $activeBuckets intervalli con dati.';
+    return 'Grafico delle connessioni nel tempo. $allowed consentite e $blocked bloccate in $activeBuckets intervalli con dati.';
   }
 
   @override
   String insightsSemanticsTopSites(int count, String topName, String topValue) {
-    return 'Grafico dei siti principali per traffico con $count siti. '
-        'Il primo è $topName con $topValue.';
+    return 'Grafico dei siti principali per traffico con $count siti. Il primo è $topName con $topValue.';
   }
 
   @override
   String insightsSemanticsMostBlocked(int count, String topName, int topCount) {
-    return 'Grafico dei siti più bloccati con $count siti. '
-        'Il primo è $topName con $topCount blocchi.';
+    return 'Grafico dei siti più bloccati con $count siti. Il primo è $topName con $topCount blocchi.';
   }
 
   @override
   String insightsSemanticsTopApps(int count, String topName, String topValue) {
-    return 'Grafico delle app principali per traffico con $count app. '
-        'La prima è $topName con $topValue.';
+    return 'Grafico delle app principali per traffico con $count app. La prima è $topName con $topValue.';
   }
 
   @override

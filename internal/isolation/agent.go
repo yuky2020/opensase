@@ -570,6 +570,14 @@ func (ss *sessionStreams) signal(ctx context.Context, c net.Conn) {
 	}
 }
 
+// relayBody is the request body of a relayed stream. The HTTP/2 transport closes it as soon as
+// the Edge ends the stream, while the last bytes for the helper may still be on their way: Close
+// only stops the reads. The session socket closes the connection when relay returns.
+type relayBody struct{ c net.Conn }
+
+func (b relayBody) Read(p []byte) (int, error) { return b.c.Read(p) }
+func (b relayBody) Close() error               { return b.c.SetReadDeadline(time.Unix(1, 0)) }
+
 // relay joins c to one stream on the link: the media stream, or a CONNECT for the browser's
 // egress. It returns when either side ends.
 func (ss *sessionStreams) relay(ctx context.Context, c net.Conn, method, path, target string) {
@@ -582,14 +590,14 @@ func (ss *sessionStreams) relay(ctx context.Context, c net.Conn, method, path, t
 	}
 	var err error
 	if method == http.MethodConnect {
-		req, err = http.NewRequestWithContext(ctx, method, "", c)
+		req, err = http.NewRequestWithContext(ctx, method, "", relayBody{c})
 		if err == nil {
 			req.URL = &url.URL{Host: target}
 			req.Host = target
 			hdr.Set(api.IsolationSessionHeader, s.id)
 		}
 	} else {
-		req, err = http.NewRequestWithContext(ctx, method, "https://edge"+path, c)
+		req, err = http.NewRequestWithContext(ctx, method, "https://edge"+path, relayBody{c})
 	}
 	if err != nil {
 		return

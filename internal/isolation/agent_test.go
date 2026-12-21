@@ -92,6 +92,12 @@ func (r *fakeRuntime) spec(id string) (SessionSpec, bool) {
 	return SessionSpec{}, false
 }
 
+// A CONNECT to bigTarget answers bigSize bytes and ends without reading the request.
+const (
+	bigTarget = "big.example:443"
+	bigSize   = 1 << 20
+)
+
 // fakeEdge serves node links over pipes and records what the node sends.
 type fakeEdge struct {
 	t        *testing.T
@@ -134,6 +140,10 @@ func (e *fakeEdge) serve(w http.ResponseWriter, r *http.Request) {
 		e.connects = append(e.connects, r.Header.Get(api.IsolationSessionHeader)+" "+r.Host)
 		e.mu.Unlock()
 		w.WriteHeader(http.StatusOK)
+		if r.Host == bigTarget { // the site sends its answer and closes at once
+			_, _ = w.Write(make([]byte, bigSize))
+			return
+		}
 		rc := http.NewResponseController(w)
 		_ = rc.Flush()
 		buf := make([]byte, 64)
@@ -330,6 +340,18 @@ func TestAgentSession(t *testing.T) {
 	waitUntil(t, "ended", func() bool { r, ok := f.edge.endedReason(id); return ok && r == "stopped" })
 	waitUntil(t, "socket dir removed", func() bool { _, err := os.Stat(spec.SocketDir); return os.IsNotExist(err) })
 	waitUntil(t, "capacity 2", func() bool { return f.edge.lastFree() == 2 })
+}
+
+// The end of an answer reaches a slow helper even when the site has already closed.
+func TestAgentProxyDeliversTail(t *testing.T) {
+	f := newAgentFixture(t, 1)
+	spec := f.start(sid(1))
+	p := helper(t, spec, `{"kind":"proxy","target":"`+bigTarget+`"}`)
+	time.Sleep(100 * time.Millisecond) // let the Edge end the stream while the socket buffer is full
+	n, err := io.Copy(io.Discard, p)
+	if err != nil || n != bigSize {
+		t.Fatalf("got %d of %d bytes: %v", n, bigSize, err)
+	}
 }
 
 func TestAgentNoFreeSlot(t *testing.T) {

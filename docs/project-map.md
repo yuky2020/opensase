@@ -20,8 +20,6 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Forwarding control, site exit ([ADR-0060](adr/0060-forwarding-control.md)) | 📋 To do | `Site.Egress`, Edge steering and the Connector's WAN rules, with their e2e |
-| Usage charts in the client apps | 🚧 In progress | Screen with traffic, connections, top sites and apps, on Android, Windows and Linux |
-| Downloads from isolated sites (ADR-0061) | 🚧 In progress | Owner's decision on [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
 
 ## Network and tunnel

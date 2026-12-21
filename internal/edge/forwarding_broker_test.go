@@ -91,11 +91,11 @@ func newFwdBrokerFixture(t *testing.T, rules []policy.ForwardingRule, extraPeers
 	return &fwdBrokerFixture{fixture: fx, ctx: ctx, dev: d}
 }
 
-func (f *fwdBrokerFixture) assignReal(name string, real netip.Addr) netip.Addr {
+func (f *fwdBrokerFixture) assignReal(name string, orig netip.Addr) netip.Addr {
 	f.t.Helper()
-	ip, err := f.e.synth.assignReal("acme", name, real, time.Now())
+	ip, err := f.e.synth.assignReal("acme", name, orig, time.Now())
 	if err != nil {
-		f.t.Fatalf("assignReal(%q, %v): %v", name, real, err)
+		f.t.Fatalf("assignReal(%q, %v): %v", name, orig, err)
 	}
 	return ip
 }
@@ -124,8 +124,10 @@ func (f *fwdBrokerFixture) dial(src, dst netip.AddrPort) (*net.TCPConn, <-chan s
 	return c.(*net.TCPConn), done
 }
 
-func fwdStartConnector(t *testing.T, fx *fixture, ctx context.Context, id, group string, h http.Handler) {
+func fwdStartConnector(t *testing.T, fx *fixture, id, group string, h http.Handler) {
 	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -156,7 +158,7 @@ func fwdStartConnector(t *testing.T, fx *fixture, ctx context.Context, id, group
 	waitFor(t, func() bool { return slices.Contains(fx.e.hub.liveIDs(), id) })
 }
 
-func fwdInsertFlow(e *Edge, proto uint8, deviceID string, src, dst netip.AddrPort, real netip.Addr, domain string, blocked bool) *conn {
+func fwdInsertFlow(e *Edge, proto uint8, deviceID string, src, dst netip.AddrPort, orig netip.Addr, domain string, blocked bool) *conn {
 	now := time.Now()
 	key := packet.FlowKey{
 		Proto:   proto,
@@ -169,11 +171,11 @@ func fwdInsertFlow(e *Edge, proto uint8, deviceID string, src, dst netip.AddrPor
 		deviceID: deviceID,
 		proto:    proto,
 		start:    now,
-		real:     real,
+		real:     orig,
 		flow: policy.Flow{
 			Protocol: protoName(proto),
 			SrcIP:    src.Addr().String(),
-			DstIP:    real.String(),
+			DstIP:    orig.String(),
 			DstPort:  dst.Port(),
 			Domain:   domain,
 		},
@@ -325,7 +327,7 @@ func TestForwardConn(t *testing.T) {
 			AllowLoopback: true,
 			Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
-		fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			connHits.Add(1)
 			mu.Lock()
 			gotPath = r.URL.Path
@@ -471,7 +473,7 @@ func TestForwardConn(t *testing.T) {
 						}}
 					}
 				}
-				fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					connHits.Add(1)
 					sr := &fwdStatusRecorder{ResponseWriter: w, code: &gotCode}
 					dh.ServeHTTP(sr, r)
@@ -516,7 +518,7 @@ func TestForwardConn(t *testing.T) {
 				}})
 
 				var connHits atomic.Int64
-				fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					connHits.Add(1)
 					http.NotFound(w, r)
 				}))
@@ -592,7 +594,7 @@ func TestForwardConn(t *testing.T) {
 			AllowLoopback: true,
 			Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
-		fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			connHits.Add(1)
 			dh.ServeHTTP(w, r)
 		}))
@@ -655,7 +657,7 @@ func TestForwardConn(t *testing.T) {
 					AllowLoopback: true,
 					Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 				}
-				fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					connHits.Add(1)
 					dh.ServeHTTP(w, r)
 				}))
@@ -706,7 +708,7 @@ func TestForwardConn(t *testing.T) {
 				AllowLoopback: true,
 				Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 			}
-			fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				startOnce.Do(func() { close(started) })
 				defer endOnce.Do(func() { close(ended) })
 				dh.ServeHTTP(w, r)
@@ -789,7 +791,7 @@ func TestForwardConn(t *testing.T) {
 				AllowLoopback: true,
 				Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 			}
-			fwdStartConnector(t, f.fixture, f.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			fwdStartConnector(t, f.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				startOnce.Do(func() { close(started) })
 				defer endOnce.Do(func() { close(ended) })
 				dh.ServeHTTP(w, r)
@@ -1021,7 +1023,7 @@ func TestForwardInspected(t *testing.T) {
 			AllowLoopback: true,
 			Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		}
-		fwdStartConnector(t, z.fixture, z.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fwdStartConnector(t, z.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			connHits.Add(1)
 			mu.Lock()
 			gotPath = r.URL.Path
@@ -1128,7 +1130,7 @@ func TestForwardInspected(t *testing.T) {
 						AllowLoopback: true,
 						Log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 					}
-					fwdStartConnector(t, z.fixture, z.ctx, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					fwdStartConnector(t, z.fixture, "c1", "default", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 						connHits.Add(1)
 						dh.ServeHTTP(w, r)
 					}))

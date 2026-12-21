@@ -601,8 +601,8 @@ func TestFilterSteered(t *testing.T) {
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
-				real := netip.MustParseAddr(tc.realIP)
-				synthIP, err := env.fx.e.synth.assignReal("acme", tc.domain, real, time.Now())
+				orig := netip.MustParseAddr(tc.realIP)
+				synthIP, err := env.fx.e.synth.assignReal("acme", tc.domain, orig, time.Now())
 				if err != nil {
 					t.Fatalf("assignReal: %v", err)
 				}
@@ -621,7 +621,7 @@ func TestFilterSteered(t *testing.T) {
 				steeredRec := recs[before]
 
 				if tc.snoopDirect {
-					env.fx.e.snoop.add(env.d.id, real, tc.domain, time.Minute, time.Now())
+					env.fx.e.snoop.add(env.d.id, orig, tc.domain, time.Minute, time.Now())
 				}
 				before = len(env.records())
 				if env.write(ipv4(env.me, tc.realIP, packet.ProtoTCP, tcpSeg(tc.sportDirect, 443, packet.FlagSYN))) {

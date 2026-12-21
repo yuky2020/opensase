@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-21 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.1
+**Last update:** 2026-12-21 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.2
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -19,7 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
+| Release 1.1.0 | 🚧 In progress | [Manual checklist](testing/manual-checklist.md) on 1.1.0-rc.2, then the final release |
 
 ## Network and tunnel
 
@@ -36,11 +36,11 @@ changes a state ([how to update](#how-to-update)).
 | Same subnet in several sites | ✅ Done | 1.1 rc.1 | [ADR-0051](adr/0051-site-address-mapping.md) |
 | Two Internet lines at a branch | ✅ Done | 1.1 rc.1 | [ADR-0052](adr/0052-branch-multi-wan.md) |
 | Local networks outside the tunnel | ✅ Done | 1.1 rc.1 | [ADR-0054](adr/0054-local-networks-outside-the-tunnel.md) |
-| WireGuard over TLS on TCP 443 | ✅ Done | next 1.1 | [ADR-0056](adr/0056-wireguard-over-tls-443.md) |
-| Local names while connected | ✅ Done | next 1.1 | [ADR-0058](adr/0058-local-names-while-connected.md) |
-| Forwarding: exit through an App Connector | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
-| Forwarding: exit through a site | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 4 and its amendment |
-| Forwarding: end-to-end tests of the Connector and site exits | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
+| WireGuard over TLS on TCP 443 | ✅ Done | 1.1 rc.2 | [ADR-0056](adr/0056-wireguard-over-tls-443.md) |
+| Local names while connected | ✅ Done | 1.1 rc.2 | [ADR-0058](adr/0058-local-names-while-connected.md) |
+| Forwarding: exit through an App Connector | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
+| Forwarding: exit through a site | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 4 and its amendment |
+| Forwarding: end-to-end tests of the Connector and site exits | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps
 
@@ -65,9 +65,9 @@ changes a state ([how to update](#how-to-update)).
 | DLP: patterns, documents, images, exact match | ✅ Done | 1.0 | [ADR-0019](adr/0019-dlp-request-bodies.md), [0021](adr/0021-dlp-documents-downloads.md), [0024](adr/0024-dlp-legacy-office-ocr.md), [0026](adr/0026-pdf-structure-cid-images.md), [0029](adr/0029-dlp-exact-data-match.md) |
 | Firewall rules by country and ASN | ✅ Done | 1.1 rc.1 | [ADR-0044](adr/0044-geo-asn-criteria.md) |
 | Intrusion prevention | ✅ Done | 1.1 rc.1 | [ADR-0046](adr/0046-edge-ips.md) |
-| Read-only browsing | ✅ Done | next 1.1 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
-| Newly registered and unknown sites | ✅ Done | next 1.1 | [Article](kb/block-newly-registered-domains.md) |
-| Remote browser isolation | ✅ Done | next 1.1 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
+| Read-only browsing | ✅ Done | 1.1 rc.2 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
+| Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
+| Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
 | Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
@@ -95,7 +95,7 @@ changes a state ([how to update](#how-to-update)).
 | Linux client and desktop app | ✅ Done | 1.0 | [Guide](user/linux.md) |
 | Windows client and desktop app | ✅ Done | 1.0 | [Guide](user/windows.md) |
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
-| Usage charts (Insights) | ✅ Done | next 1.1 | [Guide](user/android.md#insights); data stays on the device |
+| Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |

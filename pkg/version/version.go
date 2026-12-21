@@ -23,7 +23,7 @@ func Release() string {
 
 // Client is the version a client reports to the Control Plane (posture clientVersion): the
 // release stamped at build time, else the module version Go recorded from the VCS tag, else
-// "dev". The Control Plane gates features on it (ADR-0059: isolate needs 1.1.0), so the
+// "dev". The Control Plane gates features on it (ADR-0059: isolate needs 1.1.0-rc.2), so the
 // stamp wins: the release pipeline always sets it, the VCS tag depends on the checkout.
 func Client() string {
 	info, _ := debug.ReadBuildInfo()

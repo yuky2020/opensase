@@ -23,7 +23,7 @@ You need `cosign` (v2 or later) and `sha256sum`. To check build provenance, you 
     The command prints `Verified OK`. Any other output means the file was not produced by the
     OpenSASE release workflow: do not install it.
 
-    Releases up to 1.0.3 use the older cosign bundle format: for those, leave out
+    The 1.0.x releases use the older cosign bundle format: for those, leave out
     `--new-bundle-format`.
 
 3. Check your downloads against the signed checksums:

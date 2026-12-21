@@ -25,7 +25,7 @@ signed: see [Verify a download](verify.md).
 |---|---|---|
 | Windows (x64) | [`opensase-1.0.4-x64.msi`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-x64.msi) | Installs the `OpenSASE` service, Wintun, the desktop app and `opensase-cli.exe`. Not code-signed yet: SmartScreen warns. |
 | Debian, Ubuntu (amd64) | [`opensase_1.0.4_amd64.deb`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase_1.0.4_amd64.deb) | Installs the `opensased` service, the `opensase` group, the `opensase` CLI and the desktop app (`opensase-app`). `sudo apt install ./opensase_1.0.4_amd64.deb` |
-| Fedora, RHEL 9, openSUSE (x86_64) | [`opensase-1.0.4-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.4-1.x86_64.rpm` |
+| Fedora (x86_64) | [`opensase-1.0.4-1.x86_64.rpm`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-1.x86_64.rpm) | Same contents as the `.deb`. `sudo dnf install ./opensase-1.0.4-1.x86_64.rpm` |
 | Arch Linux (x86_64) | [`opensase-1.0.4-1-x86_64.pkg.tar.zst`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-1-x86_64.pkg.tar.zst) | Same contents as the `.deb`. `sudo pacman -U ./opensase-1.0.4-1-x86_64.pkg.tar.zst` |
 | Android | [`opensase-1.0.4-android.apk`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-android.apk) | Signed with the project's release key. |
 

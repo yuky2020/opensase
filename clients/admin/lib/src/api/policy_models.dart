@@ -326,17 +326,7 @@ class ForwardingRule {
   Map<String, dynamic> extra;
 
   factory ForwardingRule.fromJson(Json j) {
-    const known = {
-      'id',
-      'priority',
-      'description',
-      'match',
-      'users',
-      'groups',
-      'posture',
-      'via',
-      'fallback',
-    };
+    const known = {'id', 'priority', 'description', 'match', 'users', 'groups', 'posture', 'via', 'fallback'};
     final extra = <String, dynamic>{
       for (final e in j.entries)
         if (!known.contains(e.key)) e.key: e.value,

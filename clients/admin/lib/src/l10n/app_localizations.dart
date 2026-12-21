@@ -4855,6 +4855,282 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Save the policy first: the test uses the saved policy.'**
   String get forwardingTestSaveFirst;
+
+  /// No description provided for @loginLocalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local account'**
+  String get loginLocalTitle;
+
+  /// No description provided for @loginLocalFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in failed. Check your email, password and code.'**
+  String get loginLocalFailed;
+
+  /// No description provided for @localFieldPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get localFieldPassword;
+
+  /// No description provided for @localFieldRepeatPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat password'**
+  String get localFieldRepeatPassword;
+
+  /// No description provided for @localFieldCode.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get localFieldCode;
+
+  /// No description provided for @localSetupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your account'**
+  String get localSetupTitle;
+
+  /// No description provided for @localSetupScanHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan this QR code with your authenticator app, or enter the secret key manually.'**
+  String get localSetupScanHelp;
+
+  /// No description provided for @localSetupManualSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual entry key'**
+  String get localSetupManualSecret;
+
+  /// No description provided for @localSetupSubmit.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete setup'**
+  String get localSetupSubmit;
+
+  /// No description provided for @localSetupPasswordLength.
+  ///
+  /// In en, this message translates to:
+  /// **'Password must be 12 to 128 characters'**
+  String get localSetupPasswordLength;
+
+  /// No description provided for @localSetupPasswordMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Passwords do not match'**
+  String get localSetupPasswordMismatch;
+
+  /// No description provided for @localSetupCodeInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code from your authenticator app'**
+  String get localSetupCodeInvalid;
+
+  /// No description provided for @localSetupDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is ready. Sign in on the portal, or enrol your device from the OpenSASE app.'**
+  String get localSetupDone;
+
+  /// No description provided for @localSetupInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This setup link is not valid any more. Ask your administrator for a new one.'**
+  String get localSetupInvalid;
+
+  /// No description provided for @localAccountsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Local accounts'**
+  String get localAccountsTitle;
+
+  /// No description provided for @localAccountsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No local accounts yet.'**
+  String get localAccountsEmpty;
+
+  /// No description provided for @localUserAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add local account'**
+  String get localUserAdd;
+
+  /// No description provided for @localUserEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit local account'**
+  String get localUserEdit;
+
+  /// No description provided for @localUserColRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Portal role'**
+  String get localUserColRole;
+
+  /// No description provided for @localUserColDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get localUserColDevices;
+
+  /// No description provided for @localUserColNetworks.
+  ///
+  /// In en, this message translates to:
+  /// **'Networks'**
+  String get localUserColNetworks;
+
+  /// No description provided for @localUserColCountries.
+  ///
+  /// In en, this message translates to:
+  /// **'Countries'**
+  String get localUserColCountries;
+
+  /// No description provided for @localUserRoleNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No portal access'**
+  String get localUserRoleNone;
+
+  /// No description provided for @localUserRoleViewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Viewer'**
+  String get localUserRoleViewer;
+
+  /// No description provided for @localUserRolePolicyEditor.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy editor'**
+  String get localUserRolePolicyEditor;
+
+  /// No description provided for @localUserRoleAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Admin'**
+  String get localUserRoleAdmin;
+
+  /// No description provided for @localUserDevicesChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices'**
+  String get localUserDevicesChip;
+
+  /// No description provided for @localUserCanEnrolDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'Can enrol devices'**
+  String get localUserCanEnrolDevices;
+
+  /// No description provided for @localUserStateSetupPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup pending'**
+  String get localUserStateSetupPending;
+
+  /// No description provided for @localUserStateActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get localUserStateActive;
+
+  /// No description provided for @localUserStateLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Locked'**
+  String get localUserStateLocked;
+
+  /// No description provided for @localUserStateDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabled'**
+  String get localUserStateDisabled;
+
+  /// No description provided for @localUserAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get localUserAny;
+
+  /// No description provided for @localUserNetworksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'10.0.0.0/8, 2001:db8::/32'**
+  String get localUserNetworksHint;
+
+  /// No description provided for @localUserNetworksHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma or newline separated CIDRs. Leave empty to allow any network.'**
+  String get localUserNetworksHelp;
+
+  /// No description provided for @localUserCountriesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Comma-separated two-letter ISO country codes (e.g. IT, DE). Leave empty to allow any country.'**
+  String get localUserCountriesHelp;
+
+  /// No description provided for @localUserCountriesGeoWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Country limits need geolocation data on the Control Plane; without it this user cannot sign in to the portal.'**
+  String get localUserCountriesGeoWarning;
+
+  /// No description provided for @localUserDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable'**
+  String get localUserDisable;
+
+  /// No description provided for @localUserEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable'**
+  String get localUserEnable;
+
+  /// No description provided for @localUserReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get localUserReset;
+
+  /// No description provided for @localUserResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset {email}?'**
+  String localUserResetTitle(String email);
+
+  /// No description provided for @localUserResetBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This signs the user out of all sessions and clears their password and authenticator. They must set a new password and authenticator using the new setup link.'**
+  String get localUserResetBody;
+
+  /// No description provided for @localUserDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete local account {email}?'**
+  String localUserDeleteTitle(String email);
+
+  /// No description provided for @localUserDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the local account and signs the user out. The user\'s directory entry stays.'**
+  String get localUserDeleteBody;
+
+  /// No description provided for @localUserSetupLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup link for {email}'**
+  String localUserSetupLinkTitle(String email);
+
+  /// No description provided for @localUserSetupLinkHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Send this link to the user. It works once and expires in 72 hours.'**
+  String get localUserSetupLinkHelp;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

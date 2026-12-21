@@ -10,6 +10,7 @@ import 'ui/activity_screen.dart';
 import 'ui/security_events_screen.dart';
 import 'ui/common.dart';
 import 'ui/infra_screens.dart';
+import 'ui/local_setup_screen.dart';
 import 'ui/login_screen.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/overview_screen.dart';
@@ -205,7 +206,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     refreshListenable: auth,
     redirect: (context, state) {
       final loc = state.matchedLocation;
-      if (loc == '/oidc-signin') return null;
+      if (loc == '/oidc-signin' || loc == '/local-setup') return null;
       final atLogin = loc == '/login';
       if (!auth.signedIn) return atLogin ? null : '/login';
       return atLogin ? '/overview' : null;
@@ -215,6 +216,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/oidc-signin',
         builder: (context, state) => OidcSignInScreen(token: state.uri.queryParameters['token']),
+      ),
+      GoRoute(
+        path: '/local-setup',
+        builder: (context, state) => LocalSetupScreen(token: state.uri.queryParameters['token']),
       ),
       ShellRoute(
         builder: (context, state, child) => AdminShell(location: state.matchedLocation, child: child),

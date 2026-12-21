@@ -1719,5 +1719,72 @@
   "policyTestExitUnavailableEdge": "This exit is not available now: the flow would leave from the Edge.",
   "policyTestExitUnavailableBlock": "This exit is not available now: the flow would be blocked.",
   "forwardingTestDestination": "Test a destination",
-  "forwardingTestSaveFirst": "Save the policy first: the test uses the saved policy."
+  "forwardingTestSaveFirst": "Save the policy first: the test uses the saved policy.",
+  "loginLocalTitle": "Local account",
+  "loginLocalFailed": "Sign-in failed. Check your email, password and code.",
+  "localFieldPassword": "Password",
+  "localFieldRepeatPassword": "Repeat password",
+  "localFieldCode": "6-digit code",
+  "localSetupTitle": "Set up your account",
+  "localSetupScanHelp": "Scan this QR code with your authenticator app, or enter the secret key manually.",
+  "localSetupManualSecret": "Manual entry key",
+  "localSetupSubmit": "Complete setup",
+  "localSetupPasswordLength": "Password must be 12 to 128 characters",
+  "localSetupPasswordMismatch": "Passwords do not match",
+  "localSetupCodeInvalid": "Enter the 6-digit code from your authenticator app",
+  "localSetupDone": "Your account is ready. Sign in on the portal, or enrol your device from the OpenSASE app.",
+  "localSetupInvalid": "This setup link is not valid any more. Ask your administrator for a new one.",
+  "localAccountsTitle": "Local accounts",
+  "localAccountsEmpty": "No local accounts yet.",
+  "localUserAdd": "Add local account",
+  "localUserEdit": "Edit local account",
+  "localUserColRole": "Portal role",
+  "localUserColDevices": "Devices",
+  "localUserColNetworks": "Networks",
+  "localUserColCountries": "Countries",
+  "localUserRoleNone": "No portal access",
+  "localUserRoleViewer": "Viewer",
+  "localUserRolePolicyEditor": "Policy editor",
+  "localUserRoleAdmin": "Admin",
+  "localUserDevicesChip": "Devices",
+  "localUserCanEnrolDevices": "Can enrol devices",
+  "localUserStateSetupPending": "Setup pending",
+  "localUserStateActive": "Active",
+  "localUserStateLocked": "Locked",
+  "localUserStateDisabled": "Disabled",
+  "localUserAny": "Any",
+  "localUserNetworksHint": "10.0.0.0/8, 2001:db8::/32",
+  "localUserNetworksHelp": "Comma or newline separated CIDRs. Leave empty to allow any network.",
+  "localUserCountriesHelp": "Comma-separated two-letter ISO country codes (e.g. IT, DE). Leave empty to allow any country.",
+  "localUserCountriesGeoWarning": "Country limits need geolocation data on the Control Plane; without it this user cannot sign in to the portal.",
+  "localUserDisable": "Disable",
+  "localUserEnable": "Enable",
+  "localUserReset": "Reset",
+  "localUserResetTitle": "Reset {email}?",
+  "@localUserResetTitle": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "localUserResetBody": "This signs the user out of all sessions and clears their password and authenticator. They must set a new password and authenticator using the new setup link.",
+  "localUserDeleteTitle": "Delete local account {email}?",
+  "@localUserDeleteTitle": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "localUserDeleteBody": "This removes the local account and signs the user out. The user's directory entry stays.",
+  "localUserSetupLinkTitle": "Setup link for {email}",
+  "@localUserSetupLinkTitle": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "localUserSetupLinkHelp": "Send this link to the user. It works once and expires in 72 hours."
 }

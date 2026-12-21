@@ -17,10 +17,7 @@ class _SignedIn extends SessionNotifier {
   String? build() => 'good-token';
 }
 
-Map<String, dynamic> _basePolicy({
-  List<Map<String, dynamic>>? forwarding,
-  Map<String, dynamic>? extra,
-}) => {
+Map<String, dynamic> _basePolicy({List<Map<String, dynamic>>? forwarding, Map<String, dynamic>? extra}) => {
   'defaultAction': 'allow',
   'allowUserRules': false,
   'lockdown': false,
@@ -136,9 +133,7 @@ void main() {
     expect(jsonDecode(jsonEncode(rec.toJson())), equals(raw));
   });
 
-  testWidgets('Forwarding tab shows empty state and lists rules in stable priority order', (
-    t,
-  ) async {
+  testWidgets('Forwarding tab shows empty state and lists rules in stable priority order', (t) async {
     final emptyCp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
       ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
@@ -210,12 +205,7 @@ void main() {
   testWidgets('adding a connector rule sends expected JSON with fallback block', (t) async {
     final puts = <Map<String, dynamic>>[];
     final cp = FakeControlPlane()
-      ..json('GET /v1/admin/whoami', {
-        'role': 'tenant',
-        'tenantId': 'acme',
-        'tokenId': 't1',
-        'tenantRole': 'admin',
-      })
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})
       ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
       ..json('GET /v1/admin/tenants/acme/connectors', [
         {'id': 'c1', 'tenantId': 'acme', 'name': 'dc1-a', 'group': 'dc1', 'revoked': false},
@@ -236,16 +226,20 @@ void main() {
     await t.tap(find.byKey(const Key('forwarding_add')));
     await t.pumpAndSettle();
 
-    // Site exit is not offered; switch Exit to Connector.
+    // Site exit is offered alongside Edge and Connector; switch Exit to Connector.
     await t.tap(find.byKey(const Key('forwarding_exit')));
     await t.pumpAndSettle();
-    expect(find.text('Site'), findsNothing);
+    expect(find.text('Site'), findsWidgets);
     await t.tap(find.text('Connector').last);
     await t.pumpAndSettle();
 
-    // ICMP is not offered with exit Connector.
+    // ICMP and address conditions are not offered with exit Connector.
     expect(find.byKey(const Key('forwarding_proto_icmp')), findsNothing);
     expect(find.byKey(const Key('forwarding_proto_icmpv6')), findsNothing);
+    expect(find.byKey(const Key('forwarding_cidrs')), findsNothing);
+    expect(find.byKey(const Key('forwarding_src_cidrs')), findsNothing);
+    expect(find.byKey(const Key('forwarding_countries')), findsNothing);
+    expect(find.byKey(const Key('forwarding_asns')), findsNothing);
     expect(find.byKey(const Key('forwarding_proto_tcp')), findsOneWidget);
     expect(find.byKey(const Key('forwarding_proto_udp')), findsOneWidget);
 
@@ -343,13 +337,12 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.byKey(const Key('forwarding_domains')), findsOneWidget);
-    expect(
-      find.text('At least one domain is required when exiting through a Connector.'),
-      findsOneWidget,
-    );
+    expect(find.text('At least one domain is required when exiting through a Connector.'), findsOneWidget);
   });
 
-  testWidgets('a site rule has edit disabled and survives an edit of another rule', (t) async {
+  testWidgets('a site rule with unknown site ID shows ID, is editable, and survives an edit of another rule', (
+    t,
+  ) async {
     final puts = <Map<String, dynamic>>[];
     final siteRule = {
       'id': 'to-milan',
@@ -400,7 +393,7 @@ void main() {
     expect(find.text('to-milan'), findsOneWidget);
     expect(find.text('Site: milan'), findsOneWidget);
     final siteEdit = t.widget<IconButton>(find.byKey(const Key('forwarding_edit_to-milan')));
-    expect(siteEdit.onPressed, isNull);
+    expect(siteEdit.onPressed, isNotNull);
 
     await t.tap(find.byKey(const Key('forwarding_edit_to-dc')));
     await t.pumpAndSettle();
@@ -433,14 +426,218 @@ void main() {
     ]);
   });
 
+  testWidgets('adding a site rule offers only egress sites and sends via.kind=site and site ID', (t) async {
+    final puts = <Map<String, dynamic>>[];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/sites', [
+        {
+          'id': 'site-milan',
+          'name': 'Milan office',
+          'mode': 'routed',
+          'subnets': ['10.40.0.0/24'],
+          'egress': true,
+        },
+        {
+          'id': 'site-rome',
+          'name': 'Rome branch',
+          'mode': 'nat',
+          'subnets': ['10.41.0.0/24'],
+          'egress': false,
+        },
+        {
+          'id': 'site-turin',
+          'name': 'Turin hub',
+          'mode': 'nat',
+          'subnets': ['10.42.0.0/24'],
+          'egress': true,
+        },
+      ])
+      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy());
+    cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+      puts.add(jsonDecode(r.body) as Map<String, dynamic>);
+      return http204();
+    };
+
+    await _pump(t, cp, const PolicyScreen());
+    await t.tap(find.byKey(const Key('tab_forwarding')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('forwarding_add')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('forwarding_exit')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Site').last);
+    await t.pumpAndSettle();
+
+    // Only sites with egress enabled are offered.
+    await t.tap(find.byKey(const Key('fwd_site')));
+    await t.pumpAndSettle();
+    expect(find.text('Milan office'), findsWidgets);
+    expect(find.text('Turin hub'), findsWidgets);
+    expect(find.text('Rome branch'), findsNothing);
+    await t.tap(find.text('Turin hub').last);
+    await t.pumpAndSettle();
+
+    // All match conditions are available and domains are not required.
+    expect(find.byKey(const Key('forwarding_proto_icmp')), findsOneWidget);
+    await t.enterText(find.byKey(const Key('forwarding_id')), 'via-turin');
+
+    final cidrsField = find.byKey(const Key('forwarding_cidrs'));
+    await t.ensureVisible(cidrsField);
+    await t.pumpAndSettle();
+    await t.enterText(cidrsField, '198.51.100.0/24');
+
+    final srcCidrsField = find.byKey(const Key('forwarding_src_cidrs'));
+    await t.ensureVisible(srcCidrsField);
+    await t.pumpAndSettle();
+    await t.enterText(srcCidrsField, '10.40.0.0/24');
+
+    final countriesField = find.byKey(const Key('forwarding_countries'));
+    await t.ensureVisible(countriesField);
+    await t.pumpAndSettle();
+    await t.enterText(countriesField, 'IT');
+
+    final asnsField = find.byKey(const Key('forwarding_asns'));
+    await t.ensureVisible(asnsField);
+    await t.pumpAndSettle();
+    await t.enterText(asnsField, '64500');
+
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('forwarding_id')), findsNothing);
+    expect(find.text('Site: Turin hub'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('policy_save')));
+    await t.pumpAndSettle();
+
+    expect(puts, hasLength(1));
+    expect(puts.single['forwarding'], [
+      {
+        'id': 'via-turin',
+        'priority': 10,
+        'match': {
+          'cidrs': ['198.51.100.0/24'],
+          'countries': ['IT'],
+          'asns': [64500],
+          'srcCidrs': ['10.40.0.0/24'],
+        },
+        'via': {'kind': 'site', 'site': 'site-turin'},
+        'fallback': 'block',
+      },
+    ]);
+  });
+
+  testWidgets('site exit shows hint when no site allows egress', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/sites', [
+        {
+          'id': 'site-rome',
+          'name': 'Rome branch',
+          'mode': 'nat',
+          'subnets': ['10.41.0.0/24'],
+          'egress': false,
+        },
+      ])
+      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy());
+
+    await _pump(t, cp, const PolicyScreen());
+    await t.tap(find.byKey(const Key('tab_forwarding')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('forwarding_add')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('forwarding_exit')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Site').last);
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('fwd_site')), findsNothing);
+    expect(find.textContaining('Internet exit for forwarding rules'), findsOneWidget);
+
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('forwarding_id')), findsOneWidget);
+  });
+
+  testWidgets('editing a site rule with CIDRs keeps them and shows site name', (t) async {
+    final puts = <Map<String, dynamic>>[];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/whoami', {'role': 'super'})
+      ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/sites', [
+        {
+          'id': 'site-milan',
+          'name': 'Milan office',
+          'mode': 'routed',
+          'subnets': ['10.40.0.0/24'],
+          'egress': true,
+        },
+      ])
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        _basePolicy(
+          forwarding: [
+            {
+              'id': 'to-milan',
+              'priority': 10,
+              'description': 'old',
+              'match': {
+                'cidrs': ['203.0.113.0/24', '198.51.100.0/24'],
+              },
+              'via': {'kind': 'site', 'site': 'site-milan'},
+              'fallback': 'block',
+            },
+          ],
+        ),
+      );
+    cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+      puts.add(jsonDecode(r.body) as Map<String, dynamic>);
+      return http204();
+    };
+
+    await _pump(t, cp, const PolicyScreen());
+    await t.tap(find.byKey(const Key('tab_forwarding')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Site: Milan office'), findsOneWidget);
+    await t.tap(find.byKey(const Key('forwarding_edit_to-milan')));
+    await t.pumpAndSettle();
+
+    expect(
+      t.widget<TextFormField>(find.byKey(const Key('forwarding_cidrs'))).controller?.text,
+      '203.0.113.0/24, 198.51.100.0/24',
+    );
+    await t.enterText(find.byKey(const Key('forwarding_description')), 'updated');
+    await t.tap(find.byKey(const Key('dialog_save')));
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('policy_save')));
+    await t.pumpAndSettle();
+
+    expect(puts, hasLength(1));
+    expect(puts.single['forwarding'], [
+      {
+        'id': 'to-milan',
+        'priority': 10,
+        'description': 'updated',
+        'match': {
+          'cidrs': ['203.0.113.0/24', '198.51.100.0/24'],
+        },
+        'via': {'kind': 'site', 'site': 'site-milan'},
+        'fallback': 'block',
+      },
+    ]);
+  });
+
   testWidgets('read-only viewer sees forwarding list without edit actions', (t) async {
     final cp = FakeControlPlane()
-      ..json('GET /v1/admin/whoami', {
-        'role': 'tenant',
-        'tenantId': 'acme',
-        'tokenId': 't2',
-        'tenantRole': 'viewer',
-      })
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't2', 'tenantRole': 'viewer'})
       ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
       ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[])
       ..json(
@@ -470,14 +667,8 @@ void main() {
     expect(find.byKey(const Key('forwarding_delete_r1')), findsNothing);
   });
 
-  testWidgets('Activity Exit column renders edge, connector:abc, empty and rule tooltip', (
-    t,
-  ) async {
-    Map<String, Object> record({
-      required String domain,
-      String egress = '',
-      String forwardRule = '',
-    }) => {
+  testWidgets('Activity Exit column renders edge, connector:abc, empty and rule tooltip', (t) async {
+    Map<String, Object> record({required String domain, String egress = '', String forwardRule = ''}) => {
       'start': '2026-12-21T11:00:00Z',
       'flow': {'protocol': 'tcp', 'dstIp': '93.184.216.34', 'dstPort': 443, 'domain': domain},
       'decision': {'action': 'allow', 'ruleId': '', 'layer': 'default', 'log': false},

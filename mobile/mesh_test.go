@@ -473,13 +473,15 @@ func TestMeshLocalCandidates(t *testing.T) {
 				netip.MustParseAddr("192.168.1.10"),
 				netip.MustParseAddr("192.168.1.10"),
 				netip.MustParseAddr("10.0.0.5"),
-				netip.MustParseAddr("2001:db8::5"),
+				netip.MustParseAddr("fd00:1::5"),
+				netip.MustParseAddr("2001:db8::5"), // public: the Control Plane refuses it as LAN
+				netip.MustParseAddr("192.0.2.5"),
 			},
 			port: 51821,
 			want: []api.MeshCandidate{
 				{Addr: "192.168.1.10:51821", Kind: api.MeshCandidateLAN},
 				{Addr: "10.0.0.5:51821", Kind: api.MeshCandidateLAN},
-				{Addr: "[2001:db8::5]:51821", Kind: api.MeshCandidateLAN},
+				{Addr: "[fd00:1::5]:51821", Kind: api.MeshCandidateLAN},
 			},
 		},
 		{
@@ -1709,7 +1711,7 @@ func TestEngineSetLocalAddrsReportsCandidates(t *testing.T) {
 	}
 
 	// Set addresses before starting; disallowed ones must still be filtered by meshLocalCandidates.
-	if err := e.SetLocalAddrs(`["192.168.10.20","127.0.0.1","fe80::1","224.0.0.251","100.64.0.7","fd7a:5a5e::7","100.127.0.5","2001:db8::20"]`); err != nil {
+	if err := e.SetLocalAddrs(`["192.168.10.20","127.0.0.1","fe80::1","224.0.0.251","100.64.0.7","fd7a:5a5e::7","100.127.0.5","2001:db8::20","fd00:1::20"]`); err != nil {
 		t.Fatalf("SetLocalAddrs initial: %v", err)
 	}
 
@@ -1728,19 +1730,19 @@ func TestEngineSetLocalAddrsReportsCandidates(t *testing.T) {
 	first, count1 := latestReport()
 	wantFirst := []api.MeshCandidate{
 		{Addr: netip.AddrPortFrom(netip.MustParseAddr("192.168.10.20"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
-		{Addr: netip.AddrPortFrom(netip.MustParseAddr("2001:db8::20"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("fd00:1::20"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
 	}
 	if !slices.Equal(first.Candidates, wantFirst) {
 		t.Fatalf("initial candidates = %+v, want %+v", first.Candidates, wantFirst)
 	}
 
 	// Changing local addresses wakes the running manager promptly without waiting 2 minutes.
-	if err := e.SetLocalAddrs(`["10.20.30.40","2001:db8:1::40"]`); err != nil {
+	if err := e.SetLocalAddrs(`["10.20.30.40","fd00:1::40"]`); err != nil {
 		t.Fatalf("SetLocalAddrs update: %v", err)
 	}
 	wantSecond := []api.MeshCandidate{
 		{Addr: netip.AddrPortFrom(netip.MustParseAddr("10.20.30.40"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
-		{Addr: netip.AddrPortFrom(netip.MustParseAddr("2001:db8:1::40"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
+		{Addr: netip.AddrPortFrom(netip.MustParseAddr("fd00:1::40"), first.MeshPort).String(), Kind: api.MeshCandidateLAN},
 	}
 	waitUntil(t, "updated candidates reported promptly after SetLocalAddrs", func() bool {
 		req, n := latestReport()

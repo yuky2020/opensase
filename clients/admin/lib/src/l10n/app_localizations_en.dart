@@ -2473,8 +2473,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Choose where allowed flows to public destinations leave the network. Evaluated by priority, lowest first; the first match wins.';
 
   @override
-  String get forwardingEmpty =>
-      'No forwarding rules yet. Without rules, every flow leaves from the Edge.';
+  String get forwardingEmpty => 'No forwarding rules yet. Without rules, every flow leaves from the Edge.';
 
   @override
   String get forwardingNew => 'New forwarding rule';
@@ -2516,8 +2515,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get forwardingNoConnectors => 'No active connector groups found for this tenant.';
 
   @override
-  String get forwardingConnectorNeedsDomain =>
-      'At least one domain is required when exiting through a Connector.';
+  String get forwardingConnectorNeedsDomain => 'At least one domain is required when exiting through a Connector.';
 
   @override
   String get forwardingUsers => 'Users';
@@ -2535,7 +2533,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get forwardingDuplicateId => 'Duplicate rule ID';
 
   @override
-  String get forwardingSiteUnsupported => 'Site exit rules cannot be edited here yet.';
+  String get siteFieldEgress => 'Internet exit for forwarding rules';
+
+  @override
+  String get siteEgressHelp =>
+      'Forwarding rules may send traffic to public addresses out of this site\'s own internet line. The connector needs version 1.1.0 or later.';
+
+  @override
+  String get siteEgressChip => 'Internet exit';
+
+  @override
+  String get forwardingNoEgressSites =>
+      'No site allows internet exit. Turn on \"Internet exit for forwarding rules\" in a site first.';
 
   @override
   String get flowsExit => 'Exit';

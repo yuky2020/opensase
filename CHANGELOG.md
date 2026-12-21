@@ -90,6 +90,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Direct links between devices work again when a device has a public address on one of its own
+  network interfaces, for example a global IPv6 address on Wi-Fi or a cloud host: the client
+  reported it as a LAN address, and the Control Plane refused the whole report (ADR-0034).
 - Android: changing your own rules (for example which apps bypass the tunnel) no longer drops
   rules you set on another device. The app now reads your current rules from the Control Plane
   before it saves, and falls back to the local copy only when the Control Plane is unreachable.

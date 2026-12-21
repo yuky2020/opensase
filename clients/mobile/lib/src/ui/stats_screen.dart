@@ -75,13 +75,24 @@ class StatsScreen extends ConsumerWidget {
                           Text('↓ ${Fmt.bytes(s.bytesIn)}   ↑ ${Fmt.bytes(s.bytesOut)}'),
                         ],
                       ),
-                      trailing: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          Text('${s.allowed}', style: t.textTheme.labelLarge?.copyWith(color: context.verdicts.allow)),
-                          Text('${s.blocked}', style: t.textTheme.labelLarge?.copyWith(color: context.verdicts.block)),
-                        ],
+                      trailing: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              '${s.allowed}',
+                              style: t.textTheme.labelLarge?.copyWith(color: context.verdicts.allow),
+                            ),
+                            Text(
+                              '${s.blocked}',
+                              style: t.textTheme.labelLarge?.copyWith(color: context.verdicts.block),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

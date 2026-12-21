@@ -1594,6 +1594,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Dark'**
   String get themeDark;
+
+  /// Title and tooltip for the Insights screen
+  ///
+  /// In en, this message translates to:
+  /// **'Insights'**
+  String get navInsights;
+
+  /// First tab of the Insights screen showing charts and summaries
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get insightsTabOverview;
+
+  /// Period selector option for the last 24 hours
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get insightsPeriod24h;
+
+  /// Period selector option for the last 7 days
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get insightsPeriod7d;
+
+  /// Privacy notice explaining that insights data stays local to the device
+  ///
+  /// In en, this message translates to:
+  /// **'Data stays on this device. Hourly totals are kept for 7 days and never sent anywhere.'**
+  String get insightsPrivacyNote;
+
+  /// Action button to delete stored hourly insights totals
+  ///
+  /// In en, this message translates to:
+  /// **'Clear data'**
+  String get insightsClearData;
+
+  /// Confirmation dialog title before deleting stored insights totals
+  ///
+  /// In en, this message translates to:
+  /// **'Clear insights data?'**
+  String get insightsClearConfirmTitle;
+
+  /// Confirmation dialog body explaining that stored hourly totals will be deleted
+  ///
+  /// In en, this message translates to:
+  /// **'This deletes the stored hourly totals from this device. This cannot be undone.'**
+  String get insightsClearConfirmBody;
+
+  /// Snackbar confirmation after clearing stored insights totals
+  ///
+  /// In en, this message translates to:
+  /// **'Insights data cleared'**
+  String get insightsCleared;
+
+  /// Summary card label for total bytes received
+  ///
+  /// In en, this message translates to:
+  /// **'Data received'**
+  String get insightsSummaryReceived;
+
+  /// Summary card label for total bytes sent
+  ///
+  /// In en, this message translates to:
+  /// **'Data sent'**
+  String get insightsSummarySent;
+
+  /// Summary card label for total connection count
+  ///
+  /// In en, this message translates to:
+  /// **'Connections'**
+  String get insightsSummaryConnections;
+
+  /// Summary card label for blocked connection count
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get insightsSummaryBlocked;
+
+  /// Subtitle on the blocked summary card showing the percentage of connections blocked
+  ///
+  /// In en, this message translates to:
+  /// **'{percent} of total'**
+  String insightsBlockedPercent(String percent);
+
+  /// Chart card title for received and sent traffic over time
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic over time'**
+  String get insightsTrafficOverTime;
+
+  /// Chart card title for allowed and blocked connections over time
+  ///
+  /// In en, this message translates to:
+  /// **'Connections over time'**
+  String get insightsConnectionsOverTime;
+
+  /// Caption shown when hourly history has gaps because the app was closed or newly started
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded data covers {covered} of {total} hours'**
+  String insightsPartialHistory(int covered, int total);
+
+  /// Caption shown when 7-day history has days without recorded data
+  ///
+  /// In en, this message translates to:
+  /// **'Recorded data covers {covered} of {total} days'**
+  String insightsPartialDays(int covered, int total);
+
+  /// Caption stating the count and local time range of in-memory recent flows
+  ///
+  /// In en, this message translates to:
+  /// **'Lists below cover {count} recent connections ({from} – {to})'**
+  String insightsRecentCoverage(int count, String from, String to);
+
+  /// Caption shown when the in-memory recent connections buffer is full
+  ///
+  /// In en, this message translates to:
+  /// **'Lists below cover the latest {count} connections ({from} – {to}); older entries rolled off'**
+  String insightsRecentCoverageBufferFull(int count, String from, String to);
+
+  /// Card title for top 8 hosts by traffic volume
+  ///
+  /// In en, this message translates to:
+  /// **'Top sites by traffic'**
+  String get insightsTopSites;
+
+  /// Card title for top 8 most blocked hosts
+  ///
+  /// In en, this message translates to:
+  /// **'Most blocked sites'**
+  String get insightsMostBlockedSites;
+
+  /// Card title for top 8 apps by traffic volume
+  ///
+  /// In en, this message translates to:
+  /// **'Top apps by traffic'**
+  String get insightsTopApps;
+
+  /// Caption under Top apps by traffic clarifying that per-app stats are from the current session
+  ///
+  /// In en, this message translates to:
+  /// **'Current session totals'**
+  String get insightsTopAppsSubtitle;
+
+  /// Card title for the donut chart of blocked connections by decision layer
+  ///
+  /// In en, this message translates to:
+  /// **'Why connections were blocked'**
+  String get insightsWhyBlocked;
+
+  /// Group label for flows that do not have a host name
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown destination'**
+  String get insightsUnknownDestination;
+
+  /// Blocked reason label for tenant and user firewall rules
+  ///
+  /// In en, this message translates to:
+  /// **'Firewall rules'**
+  String get insightsReasonFirewall;
+
+  /// Blocked reason label for DNS filtering
+  ///
+  /// In en, this message translates to:
+  /// **'DNS'**
+  String get insightsReasonDns;
+
+  /// Blocked reason label for web filtering
+  ///
+  /// In en, this message translates to:
+  /// **'Web'**
+  String get insightsReasonWeb;
+
+  /// Blocked reason label for per-app policies
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get insightsReasonApp;
+
+  /// Blocked reason label for other decision layers
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get insightsReasonOther;
+
+  /// Empty state for the traffic over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'No traffic recorded in this period'**
+  String get insightsEmptyTraffic;
+
+  /// Empty state for the connections over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'No connections recorded in this period'**
+  String get insightsEmptyConnections;
+
+  /// Empty state for the top sites by traffic card
+  ///
+  /// In en, this message translates to:
+  /// **'No site traffic in recent connections'**
+  String get insightsEmptySites;
+
+  /// Empty state for the most blocked sites card
+  ///
+  /// In en, this message translates to:
+  /// **'No blocked sites in recent connections'**
+  String get insightsEmptyBlockedSites;
+
+  /// Empty state for the top apps by traffic card
+  ///
+  /// In en, this message translates to:
+  /// **'No app traffic recorded yet'**
+  String get insightsEmptyApps;
+
+  /// Empty state for the why connections were blocked donut chart
+  ///
+  /// In en, this message translates to:
+  /// **'No blocked connections in recent activity'**
+  String get insightsEmptyWhyBlocked;
+
+  /// Readout shown when hovering or tapping an empty bar interval
+  ///
+  /// In en, this message translates to:
+  /// **'{slot} · No data recorded'**
+  String insightsNoDataTooltip(String slot);
+
+  /// Readout shown when hovering or tapping a bar in the traffic over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'{slot} · Received {received} · Sent {sent}'**
+  String insightsTrafficTooltip(String slot, String received, String sent);
+
+  /// Readout shown when hovering or tapping a bar in the connections over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'{slot} · {allowed} allowed · {blocked} blocked'**
+  String insightsConnectionsTooltip(String slot, int allowed, int blocked);
+
+  /// Readout shown when hovering or tapping a site or app traffic bar
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · Received {received} · Sent {sent}'**
+  String insightsTrafficBreakdown(String name, String received, String sent);
+
+  /// Readout shown when hovering or tapping a most blocked site bar
+  ///
+  /// In en, this message translates to:
+  /// **'{name} · {count} blocked'**
+  String insightsBlockedSiteTooltip(String name, int count);
+
+  /// Legend entry and semantics item for a blocked reason slice
+  ///
+  /// In en, this message translates to:
+  /// **'{reason}: {count} ({percent})'**
+  String insightsReasonLegend(String reason, int count, String percent);
+
+  /// Accessibility summary for the traffic over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic over time chart. Total received {received}, total sent {sent}, across {activeBuckets} intervals with data.'**
+  String insightsSemanticsTraffic(String received, String sent, int activeBuckets);
+
+  /// Accessibility summary for the connections over time chart
+  ///
+  /// In en, this message translates to:
+  /// **'Connections over time chart. {allowed} allowed and {blocked} blocked across {activeBuckets} intervals with data.'**
+  String insightsSemanticsConnections(int allowed, int blocked, int activeBuckets);
+
+  /// Accessibility summary for the top sites by traffic chart
+  ///
+  /// In en, this message translates to:
+  /// **'Top sites by traffic chart showing {count} sites. Highest is {topName} with {topValue}.'**
+  String insightsSemanticsTopSites(int count, String topName, String topValue);
+
+  /// Accessibility summary for the most blocked sites chart
+  ///
+  /// In en, this message translates to:
+  /// **'Most blocked sites chart showing {count} sites. Highest is {topName} with {topCount} blocked.'**
+  String insightsSemanticsMostBlocked(int count, String topName, int topCount);
+
+  /// Accessibility summary for the top apps by traffic chart
+  ///
+  /// In en, this message translates to:
+  /// **'Top apps by traffic chart showing {count} apps. Highest is {topName} with {topValue}.'**
+  String insightsSemanticsTopApps(int count, String topName, String topValue);
+
+  /// Accessibility summary for the why connections were blocked donut chart
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked reasons chart. {total} blocked connections: {summary}.'**
+  String insightsSemanticsWhyBlocked(int total, String summary);
+
+  /// Short lowercase label shown under the total count inside the blocked reasons donut chart
+  ///
+  /// In en, this message translates to:
+  /// **'blocked'**
+  String get insightsBlockedTotalLabel;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

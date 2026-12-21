@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Usage charts in the client apps (Android, Windows and Linux): the new **Insights** screen shows
+  data received and sent, allowed and blocked connections over the last 24 hours or 7 days, top
+  sites and apps, most blocked sites and why connections were blocked. The data stays on the
+  device: only hourly totals and numeric fingerprints of recent connections are stored, never
+  sites, addresses or apps. The per-app statistics moved to its **Apps** tab.
 - Forwarding control (ADR-0060): forwarding rules send allowed traffic for chosen names out
   through an App Connector, so the destination sees the address of the Connector's network. Rules
   match names, ports, protocols, users, groups and posture; when no Connector of the group is

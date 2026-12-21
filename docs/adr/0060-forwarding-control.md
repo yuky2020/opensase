@@ -32,8 +32,9 @@ A tenant policy gets an ordered list of forwarding rules, evaluated only by the 
 
 ```go
 type ForwardingRule struct {
-	ID       string
-	Priority int
+	ID          string
+	Priority    int
+	Description string
 	Match    Match            // Domains, Ports, Protocols; CIDRs, Countries, ASNs, SrcCIDRs (site target only)
 	Users    []string         // resolved by the Control Plane, like Rule.Users
 	Groups   []string
@@ -97,8 +98,9 @@ its network, and the destination sees the Connector's public address.
 
 ### Visibility
 
-- `FlowRecord.Egress` (contract change): `edge`, `connector:<id>` or `site:<id>`, plus the rule ID
-  in `Decision` for forwarded flows. The portal's flow view gets an *Exit* column.
+- `FlowRecord.Egress` (contract change): `edge`, `connector:<id>` or `site:<id>`, and
+  `FlowRecord.ForwardRule` holds the forwarding rule ID, so `Decision` keeps the rule that allowed
+  the flow. The portal's flow view gets an *Exit* column.
 - Portal: a **Forwarding** tab next to the firewall rules, with the rule list, target picker and
   a "test a destination" box that shows which rule and exit a user's flow to a name would take.
 

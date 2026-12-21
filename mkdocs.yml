@@ -48,7 +48,7 @@ theme:
     - toc.follow
 
 extra_css: [stylesheets/extra.css]
-extra_javascript: [javascripts/carousel.js]
+extra_javascript: [javascripts/carousel.js, javascripts/project-map.js]
 
 plugins:
   - search
@@ -76,6 +76,7 @@ nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Use cases: use-cases.md
+  - Project map: project-map.md
   - Admin guide:
       - Overview: admin/index.md
       - Onboarding: admin/onboarding.md

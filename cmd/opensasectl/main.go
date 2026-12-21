@@ -186,6 +186,11 @@ commands:
   saml get -tenant ID [-json]
   saml set -tenant ID (-metadata-file FILE | -metadata-url URL) -group-attribute ATTR -group-role G=ROLE...
   saml delete -tenant ID
+  local-user add -tenant ID -email E [-name N] [-role admin|policy-editor|viewer] [-devices] [-cidrs A,B] [-countries IT,FR]
+  local-user list -tenant ID [-json]
+  local-user set -tenant ID -id ID [-role R|none] [-devices=true|false] [-cidrs A,B] [-countries IT,FR] [-disabled=true|false]
+  local-user reset -tenant ID -id ID
+  local-user rm -tenant ID -id ID
   retention get -tenant ID [-json]
   retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
   client-updates get -tenant ID [-json]
@@ -275,6 +280,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return oidcCmd(ctx, g, rest)
 	case "saml":
 		return samlCmd(ctx, g, rest)
+	case "local-user":
+		return localUserCmd(ctx, g, rest)
 	case "retention":
 		return retentionCmd(ctx, g, rest)
 	case "client-updates":

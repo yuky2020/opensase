@@ -51,6 +51,7 @@ type Site struct {
 	Subnets    []netip.Prefix
 	Mappings   []SiteMapping
 	Mode       string
+	Egress     bool // forwarding rules may use the site's internet line (ADR-0060)
 	Connectors []string
 	Active     string
 	Epoch      uint64
@@ -401,9 +402,9 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 			}
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO sites(id, tenant_id, name, subnets, mappings, routes, mode, active, epoch, active_at, created_at, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, '', 0, 0, ?, ?)`,
-			site.ID, site.TenantID, site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, ts, ts); err != nil {
+			`INSERT INTO sites(id, tenant_id, name, subnets, mappings, routes, mode, egress, active, epoch, active_at, created_at, updated_at)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, '', 0, 0, ?, ?)`,
+			site.ID, site.TenantID, site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, boolInt(site.Egress), ts, ts); err != nil {
 			return mapErr(err)
 		}
 		for _, devID := range conns {
@@ -430,8 +431,8 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 func scanSiteRow(sc interface{ Scan(...any) error }) (Site, error) {
 	var st Site
 	var rawSubnets, rawMappings string
-	var epoch, activeAt, createdAt, updatedAt int64
-	if err := sc.Scan(&st.ID, &st.TenantID, &st.Name, &rawSubnets, &rawMappings, &st.Mode, &st.Active, &epoch, &activeAt, &createdAt, &updatedAt); err != nil {
+	var egress, epoch, activeAt, createdAt, updatedAt int64
+	if err := sc.Scan(&st.ID, &st.TenantID, &st.Name, &rawSubnets, &rawMappings, &st.Mode, &egress, &st.Active, &epoch, &activeAt, &createdAt, &updatedAt); err != nil {
 		return Site{}, err
 	}
 	ps, err := parsePrefixes(rawSubnets)
@@ -442,6 +443,7 @@ func scanSiteRow(sc interface{ Scan(...any) error }) (Site, error) {
 	if err != nil {
 		return Site{}, err
 	}
+	st.Egress = egress != 0
 	st.Subnets = ps
 	st.Mappings = ms
 	st.Epoch = uint64(epoch) //nolint:gosec // G115: epoch is non-negative
@@ -451,7 +453,7 @@ func scanSiteRow(sc interface{ Scan(...any) error }) (Site, error) {
 	return st, nil
 }
 
-const siteCols = `id, tenant_id, name, subnets, mappings, mode, active, epoch, active_at, created_at, updated_at`
+const siteCols = `id, tenant_id, name, subnets, mappings, mode, egress, active, epoch, active_at, created_at, updated_at`
 
 func (s *Store) siteConnectors(ctx context.Context, siteID string) ([]string, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT device_id FROM site_connectors WHERE site_id = ? ORDER BY device_id`, siteID)
@@ -567,9 +569,9 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			activeAt = 0
 		}
 		if _, err := tx.ExecContext(ctx,
-			`UPDATE sites SET name = ?, subnets = ?, mappings = ?, routes = ?, mode = ?, active = ?, active_at = ?, updated_at = ?
+			`UPDATE sites SET name = ?, subnets = ?, mappings = ?, routes = ?, mode = ?, egress = ?, active = ?, active_at = ?, updated_at = ?
 			 WHERE tenant_id = ? AND id = ?`,
-			site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, active, activeAt, ts, site.TenantID, site.ID); err != nil {
+			site.Name, formatPrefixes(norm), formatMappings(mappings), formatPrefixes(routes), site.Mode, boolInt(site.Egress), active, activeAt, ts, site.TenantID, site.ID); err != nil {
 			return mapErr(err)
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM site_connectors WHERE site_id = ?`, site.ID); err != nil {
@@ -587,6 +589,7 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			Subnets:    norm,
 			Mappings:   mappings,
 			Mode:       site.Mode,
+			Egress:     site.Egress,
 			Connectors: conns,
 			Active:     active,
 			Epoch:      cur.Epoch,

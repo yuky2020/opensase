@@ -28,6 +28,8 @@ import (
 	wgdevice "golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/yuky2020/opensase/internal/siteexit"
+	"github.com/yuky2020/opensase/internal/tuninject"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/pki"
@@ -821,7 +823,9 @@ func (e *Edge) startBackbone(ctx context.Context, wglog *wgdevice.Logger, errc c
 		return nil, nil, fmt.Errorf("edge: create backbone TUN %s: %w", e.cfg.BackboneTUN, err)
 	}
 	bbf := newBBFilter(bbTUN, e)
-	bbWG := wgdevice.NewDevice(bbf, wgconn.NewDefaultBind(), wglog)
+	inject := tuninject.New(bbf, nil)
+	e.sites.setBackbone(inject.Send)
+	bbWG := wgdevice.NewDevice(inject, wgconn.NewDefaultBind(), wglog)
 
 	var b bytes.Buffer
 	b.Grow(256)
@@ -977,6 +981,10 @@ func (f *bbFilter) inbound(pkt []byte) bool {
 	srcLocal := src.liveLocked()
 	f.e.reg.mu.Unlock()
 	if !dstLocal || srcLocal {
+		return false
+	}
+	if siteexit.Is(&p) {
+		f.e.sites.fromBackbone(src, dst, pkt) // ADR-0060; never handed to the kernel
 		return false
 	}
 

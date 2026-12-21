@@ -2,6 +2,7 @@ package controlplane
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -30,7 +31,16 @@ func validateForwardingRules(rules []policy.ForwardingRule) error {
 // validateForwardingTargets checks that every target exists in tenantID: a connector group
 // needs a connector that is not revoked, a site must allow egress.
 func (s *Server) validateForwardingTargets(ctx context.Context, tenantID string, rules []policy.ForwardingRule) error {
-	groups := map[string]bool{}
+	groups, exits := map[string]bool{}, map[string]bool{}
+	if slices.ContainsFunc(rules, func(r policy.ForwardingRule) bool { return r.Via.Kind == policy.ForwardingSite }) {
+		sites, err := s.cfg.Store.ListSites(ctx, tenantID)
+		if err != nil {
+			return fmt.Errorf("list sites: %w", err)
+		}
+		for _, st := range sites {
+			exits[st.ID] = st.Egress
+		}
+	}
 	if slices.ContainsFunc(rules, func(r policy.ForwardingRule) bool { return r.Via.Kind == policy.ForwardingConnector }) {
 		cs, err := s.cfg.Store.ListConnectors(ctx, store.ConnectorFilter{TenantID: tenantID})
 		if err != nil {
@@ -48,8 +58,13 @@ func (s *Server) validateForwardingTargets(ctx context.Context, tenantID string,
 				return &policy.ValidationError{Field: field + ".connectorGroup", Msg: fmt.Sprintf("no connector in group %q", r.Via.ConnectorGroup)}
 			}
 		case policy.ForwardingSite:
-			// Sites cannot allow egress yet (ADR-0060, order of work 4), so no site qualifies.
-			return &policy.ValidationError{Field: field + ".site", Msg: fmt.Sprintf("site %q does not allow egress", r.Via.Site)}
+			egress, found := exits[r.Via.Site]
+			switch {
+			case !found:
+				return &policy.ValidationError{Field: field + ".site", Msg: fmt.Sprintf("no site with ID %q", r.Via.Site)}
+			case !egress:
+				return &policy.ValidationError{Field: field + ".site", Msg: fmt.Sprintf("site %q does not allow egress", r.Via.Site)}
+			}
 		}
 	}
 	return nil
@@ -105,4 +120,59 @@ func connectorForward(tp api.TenantPolicy, group string) []api.ConnectorForward 
 		out = append(out, f)
 	}
 	return out
+}
+
+// siteEgressMinClientVersion is the first connector that can let forwarded traffic out of its
+// site. The forwarding rules of older ones apply their fallback. handlePutPosture recompiles
+// the snapshot when a client crosses isolateMinClientVersion, the same version.
+const siteEgressMinClientVersion = isolateMinClientVersion
+
+// siteEgress returns the ID of the site that device d, running clientVersion, lets forwarded
+// traffic out of: a site with Egress whose active connector is d, "" if none. The only
+// connector of a site that nobody has claimed counts as the active one.
+func siteEgress(sites []store.Site, d store.Device, clientVersion string) string {
+	if !semverAtLeast(clientVersion, siteEgressMinClientVersion) {
+		return ""
+	}
+	for _, st := range sites {
+		active := st.Active
+		if active == "" && len(st.Connectors) == 1 {
+			active = st.Connectors[0]
+		}
+		if st.Egress && active == d.ID {
+			return st.ID
+		}
+	}
+	return ""
+}
+
+// recompileEgress rebuilds the snapshots of the connectors of sites when one of them lets
+// forwarded traffic out: the versions of one site before and after a change.
+func (s *Server) recompileEgress(ctx context.Context, tenantID string, sites ...store.Site) error {
+	if !slices.ContainsFunc(sites, func(st store.Site) bool { return st.Egress }) {
+		return nil
+	}
+	seen := map[string]bool{}
+	var devs []store.Device
+	for _, st := range sites {
+		for _, id := range st.Connectors {
+			if seen[id] {
+				continue
+			}
+			seen[id] = true
+			d, err := s.cfg.Store.GetDevice(ctx, id)
+			if errors.Is(err, store.ErrNotFound) || (err == nil && d.Revoked) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			devs = append(devs, d)
+		}
+	}
+	if len(devs) == 0 {
+		return nil
+	}
+	_, err := s.compileDevices(ctx, tenantID, devs)
+	return err
 }

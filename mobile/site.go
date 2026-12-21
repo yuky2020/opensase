@@ -54,3 +54,33 @@ func (e *Engine) ClaimSiteActive(ctx context.Context, site string, mappings ...a
 // HTTPStatus returns the status code of the non-2xx answer, so callers outside the package
 // can tell permanent (4xx) from temporary failures with errors.As.
 func (e *httpError) HTTPStatus() int { return e.Status }
+
+// SetEdgeTap sets a function that sees every packet arriving from the Edge before the
+// firewall and the operating system do, and returns true to consume it. Packets of direct
+// links never reach it. It applies to the next StartDevice. Go-only (ADR-0060, site exits).
+func (e *Engine) SetEdgeTap(fn func(pkt []byte) bool) {
+	if fn == nil {
+		e.edgeTap.Store(nil)
+		return
+	}
+	e.edgeTap.Store(&fn)
+}
+
+// SendToEdge sends pkt, an IP packet from this device's tunnel address, straight to the Edge.
+// It needs SetEdgeTap, never blocks and returns false when the packet is dropped. The caller
+// must not change pkt afterwards. Go-only.
+func (e *Engine) SendToEdge(pkt []byte) bool {
+	rs := e.running.Load()
+	return rs != nil && rs.edgeInject != nil && rs.edgeInject.Send(pkt)
+}
+
+// SiteEgress returns the ID of the site whose internet line the signed policy tells this
+// connector to open to forwarding rules, "" for none (ADR-0060). Go-only.
+func (e *Engine) SiteEgress() string {
+	e.snapMu.RLock()
+	defer e.snapMu.RUnlock()
+	if e.compiled == nil {
+		return ""
+	}
+	return e.compiled.SiteEgress()
+}

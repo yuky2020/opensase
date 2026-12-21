@@ -14,6 +14,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/udpframe"
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/netset"
 	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
@@ -27,6 +28,9 @@ import (
 //     with every check of a normal flow, and only then lets the kernel hand it to the broker.
 //   - The broker opens the exit: a Connector's /v1/forward stream or a direct connection. Web
 //     flows of inspected devices go through the inspection proxy first, which uses the same exit.
+//   - A site takes packets, so its rules apply to every flow, steered or not: the packet filter
+//     sends the packets of a flow whose exit is a site to the site's connector (siteExits), and
+//     the broker and the inspection proxy open their connections the same way.
 //   - A flow that a connector rule matches but that did not come through a synthetic address
 //     (hard-coded address, answer cached before the rule existed) cannot be carried to the
 //     Connector: the rule's fallback applies.
@@ -36,6 +40,7 @@ const (
 	ruleForwardUDP         = "forward-udp-off"      // the UDP broker is not running
 	egressEdge             = "edge"
 	egressConnector        = "connector:" // + connector ID
+	egressSite             = "site:"      // + site ID
 )
 
 // errNoConnector reports that no connector of the group could take the stream.
@@ -128,18 +133,37 @@ func (f *Filter) webPath(flow policy.Flow) bool {
 	return err == nil && f.e.redir.redirected(src)
 }
 
-// unsteeredExit applies the forwarding rules to an allowed flow whose destination is not a
-// synthetic address: it leaves from the Edge or, when the matching rule names another exit
-// and does not fall back to the Edge, is blocked. rule is the matching rule, if any.
-func (f *Filter) unsteeredExit(c *policy.Compiled, flow policy.Flow) (dec policy.Decision, rule string, block bool) {
+// flowExit is the exit of an allowed flow: the matching rule, if any, and the site it leaves
+// from. Without a site it leaves from the Edge, or is blocked when block is set.
+type flowExit struct {
+	rule, site string
+	block      bool
+}
+
+// unsteeredExit applies the forwarding rules to an allowed flow of d to dst that is not a
+// synthetic address: it leaves from the site the matching rule names, or from the Edge. When
+// the rule's exit cannot carry it (a Connector, a site that is not available, ping to a site)
+// and the rule does not fall back to the Edge, it is blocked.
+func (f *Filter) unsteeredExit(c *policy.Compiled, d *device, flow policy.Flow, dst netip.Addr, now time.Time) flowExit {
 	fw, ok := c.Forward(flow)
 	if !ok || f.webPath(flow) {
-		return policy.Decision{}, "", false
+		return flowExit{}
 	}
-	if fw.Via.Kind != policy.ForwardingEdge && fw.Fallback != policy.ForwardingFallbackEdge {
-		return unavailable(fw.RuleID), fw.RuleID, true
+	x := flowExit{rule: fw.RuleID}
+	switch fw.Via.Kind {
+	case policy.ForwardingEdge:
+		return x
+	case policy.ForwardingSite:
+		if !netset.IsPublic(dst) {
+			return flowExit{} // forwarding is only for public destinations
+		}
+		if _, up := f.e.sites.route(d.tenantID, fw.Via.Site, now); up && !isICMP(flow.Protocol) {
+			x.site = fw.Via.Site
+			return x
+		}
 	}
-	return policy.Decision{}, fw.RuleID, false
+	x.block = fw.Fallback != policy.ForwardingFallbackEdge
+	return x
 }
 
 // wireExit re-applies the forwarding rules when the first bytes of cn named its host. A host
@@ -149,6 +173,9 @@ func (f *Filter) wireExit(c *policy.Compiled, cn *conn, flow policy.Flow, resolv
 	fw, ok := c.Forward(flow)
 	if !ok || f.webPath(flow) || fw.Via.Kind == policy.ForwardingEdge || fw.Fallback == policy.ForwardingFallbackEdge {
 		return policy.Decision{}, false
+	}
+	if fw.Via.Kind == policy.ForwardingSite && fw.Via.Site == cn.site {
+		return policy.Decision{}, false // it already leaves from there
 	}
 	if cn.real.IsValid() {
 		flow.Domain = resolved
@@ -227,6 +254,16 @@ func (e *Edge) dialOut(ctx context.Context, o outFlow) (net.Conn, error) {
 			if id != "" {
 				e.noteExit(o.key, egressConnector+id, fw.RuleID)
 			}
+			return c, err
+		}
+	}
+	if fw.Via.Kind == policy.ForwardingSite {
+		if !netset.IsPublic(o.dst.Addr()) {
+			return direct()
+		}
+		c, err := e.sites.dial(ctx, "tcp", o.d, fw.Via.Site, o.dst)
+		if !errors.Is(err, errNoSite) {
+			e.noteExit(o.key, egressSite+fw.Via.Site, fw.RuleID)
 			return c, err
 		}
 	}
@@ -353,20 +390,30 @@ type directUDP struct {
 	e      *Edge
 	tenant string
 	dst    netip.AddrPort
+	d      *device // with site: the exit is the site, not the Edge (ADR-0060)
+	site   string
 }
 
 func (directUDP) id() string { return "" }
 
-// roundTrip relays the framed datagrams of r to dst and back until r's context ends or its
-// body is closed.
-func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
+// dial opens the socket of u at its exit.
+func (u directUDP) dial(ctx context.Context) (net.Conn, error) {
+	if u.site != "" {
+		return u.e.sites.dial(ctx, "udp", u.d, u.site, u.dst)
+	}
 	dialer := &net.Dialer{Timeout: inspectDialTimeout}
 	if u.e.egress != nil {
 		if ip, ok := u.e.egress.addrFor(u.tenant, u.dst.Addr().Is6()); ok {
 			dialer.LocalAddr = &net.UDPAddr{IP: ip.AsSlice()}
 		}
 	}
-	c, err := dialer.DialContext(r.Context(), "udp", u.dst.String())
+	return dialer.DialContext(ctx, "udp", u.dst.String())
+}
+
+// roundTrip relays the framed datagrams of r to dst and back until r's context ends or its
+// body is closed.
+func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
+	c, err := u.dial(r.Context())
 	if err != nil {
 		return nil, err
 	}

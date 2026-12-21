@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/yuky2020/opensase/pkg/oidc"
+	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/store"
 )
 
@@ -64,6 +65,11 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 	cstate := r.URL.Query().Get("state")
 	if !validReturnTo(returnTo) || len(cstate) > 128 {
 		writeOIDCErrorPage(w, http.StatusBadRequest, "Invalid Request", "The enrolment request has an invalid return address.")
+		return
+	}
+	// Local users allowed to enrol devices sign in on a Control Plane form (ADR-0061); its
+	// "company account" link comes back here with sso=1.
+	if r.URL.Query().Get("sso") != "1" && pki.ValidID(tenant) && s.serveLocalEnrollForm(w, r, tenant, returnTo, cstate) {
 		return
 	}
 	cfg, err := s.cfg.Store.GetTenantOIDC(r.Context(), tenant)

@@ -21,8 +21,6 @@ changes a state ([how to update](#how-to-update)).
 |---|---|---|
 | Release 1.0.4 (Connector certificate renewal fix, Go 1.27.5) | 🚧 In progress | Checks on `release/1.0`, then tag and publish |
 | Forwarding control ([ADR-0060](adr/0060-forwarding-control.md)) | 🚧 In progress | Tests for the Edge, portal tab, then the site exit and e2e |
-| Usage charts in the client apps | 🚧 In progress | Screen with traffic, connections, top sites and apps, on Android, Windows and Linux |
-| Downloads from isolated sites (ADR-0061) | 🚧 In progress | Owner's decision on [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
 
 ## Network and tunnel
@@ -72,7 +70,7 @@ changes a state ([how to update](#how-to-update)).
 | Read-only browsing | ✅ Done | next 1.1 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
 | Newly registered and unknown sites | ✅ Done | next 1.1 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | next 1.1 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
-| Downloads from isolated sites | 🚧 In progress | | ADR-0061, proposed in #149 |
+| Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
 
@@ -99,7 +97,7 @@ changes a state ([how to update](#how-to-update)).
 | Linux client and desktop app | ✅ Done | 1.0 | [Guide](user/linux.md) |
 | Windows client and desktop app | ✅ Done | 1.0 | [Guide](user/windows.md) |
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
-| Usage charts | 🚧 In progress | | Data stays on the device |
+| Usage charts (Insights) | ✅ Done | next 1.1 | [Guide](user/android.md#insights); data stays on the device |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |

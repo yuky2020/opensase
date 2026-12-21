@@ -13,10 +13,10 @@ import 'ui/apps_screen.dart';
 import 'ui/common.dart';
 import 'ui/dns_screen.dart';
 import 'ui/home_screen.dart';
+import 'ui/insights_screen.dart';
 import 'ui/onboarding_screen.dart';
 import 'ui/rules_screen.dart';
 import 'ui/settings_screen.dart';
-import 'ui/stats_screen.dart';
 import 'ui/theme.dart';
 import 'ui/tray.dart';
 
@@ -106,12 +106,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, state) => AppDetailScreen(pkg: state.pathParameters['pkg']!),
       ),
       GoRoute(
-        path: '/stats',
-        builder: (context, _) => _Page(
-          title: context.l10n.navStats,
-          child: StatsScreen(onOpenApp: (p) => context.push('/app/$p')),
-        ),
+        path: '/insights',
+        builder: (context, _) => InsightsScreen(onOpenApp: (p) => context.push('/app/$p')),
       ),
+      GoRoute(path: '/stats', redirect: (_, _) => '/insights'),
       GoRoute(
         path: '/settings',
         builder: (context, _) => _Page(
@@ -154,7 +152,7 @@ List<_NavDestination> _navDestinations(AppLocalizations l) => [
   (icon: Icons.list_alt_outlined, selectedIcon: Icons.list_alt, label: l.navActivity),
 ];
 
-/// Adaptive navigation shell (rail on wide windows, bottom bar on narrow); Stats and Settings in the app bar.
+/// Adaptive navigation shell (rail on wide windows, bottom bar on narrow); Insights and Settings in the app bar.
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.shell});
   final StatefulNavigationShell shell;
@@ -192,8 +190,8 @@ class AppShell extends StatelessWidget {
             actions: [
               IconButton(
                 icon: const Icon(Icons.insights),
-                tooltip: l.navStats,
-                onPressed: () => context.push('/stats'),
+                tooltip: l.navInsights,
+                onPressed: () => context.push('/insights'),
               ),
               IconButton(
                 icon: const Icon(Icons.settings),

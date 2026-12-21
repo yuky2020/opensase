@@ -183,7 +183,7 @@ The application provides real-time status and activity details across several ta
     - **Activity tab:** Live stream of network flows showing timestamps, destinations, protocols, and verdicts
       (`allow`, `block`, or `ask`).
     - **DNS tab:** DNS policy status, active blocklists, and blocked domain queries.
-    - **Statistics tab:** Per-app traffic counters, allowed and blocked flow counts, and DNS totals.
+    - **Insights button (top bar):** Traffic and connection charts on the **Overview** tab, plus the sortable per-app breakdown on the **Apps** tab.
 
 <div class="grid" markdown>
 
@@ -227,6 +227,21 @@ The application provides real-time status and activity details across several ta
 </figure>
 
 </div>
+
+### Insights
+
+Tap the **Insights** icon in the top app bar to inspect on-device traffic and Policy enforcement across the **Last 24 hours** or **Last 7 days**:
+
+- **Overview tab:** Summary totals (data received, data sent, connections, and blocked percentage), traffic and allowed/blocked connections over time, top sites by traffic, most blocked sites, top apps by traffic, and a breakdown of why connections were blocked (firewall rules, DNS, web, app, or other).
+- **Apps tab:** The sortable per-app traffic and verdict list.
+
+All insights stay on the device and are never sent to the Control Plane or any other server. Site rankings and block reasons are computed in memory from recent flows. The app saves only:
+
+- hourly totals (bytes, allowed and blocked connections), kept for 7 days;
+- up to 2000 numeric fingerprints of recent connections, so that none is counted twice. They are computed from times, byte counts, protocol, port and verdict, never from site names, addresses or apps;
+- the time of the last **Clear data**.
+
+**Clear data** deletes the hourly totals and keeps the fingerprints, so that old connections do not come back. Unenrolling the device deletes everything.
 
 ### Device needs attention
 

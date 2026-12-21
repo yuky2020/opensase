@@ -160,6 +160,19 @@ In the app, open **Settings** (gear icon) and choose **Theme**: System (follows 
 operating system setting), Light or Dark. The dark theme uses the Dracula colors. The choice is
 saved for your user.
 
+## Insights
+
+In the desktop app, click the **Insights** icon in the top bar to view on-device charts for the
+**Last 24 hours** or **Last 7 days**: summary totals, traffic and connections over time, top
+sites, most blocked sites, top apps, and why connections were blocked by Policy layer. The
+sortable per-app breakdown is available on the **Apps** tab.
+
+All insights stay on your computer and are never sent anywhere. The app stores hourly totals for
+7 days, the time of the last **Clear data**, and up to 2000 numeric fingerprints of recent
+connections, so that none is counted twice. The fingerprints are computed from times, byte counts,
+protocol, port and verdict, never from site names, addresses or apps. **Clear data** deletes the
+totals and keeps the fingerprints; unenrolling the device deletes everything.
+
 ## Status and telemetry
 
 Check current tunnel status:

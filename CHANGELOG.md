@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Usage charts in the client apps (Android, Windows and Linux): the new **Insights** screen shows
+  data received and sent, allowed and blocked connections over the last 24 hours or 7 days, top
+  sites and apps, most blocked sites and why connections were blocked. The data stays on the
+  device: only hourly totals and numeric fingerprints of recent connections are stored, never
+  sites, addresses or apps. The per-app statistics moved to its **Apps** tab.
 - Local names while connected (ADR-0058): on Windows and Linux, names under the tenant's local
   suffixes (`localDomains`, by default `lan`, `home`, `home.arpa` and `localdomain`) resolve
   through the resolver of the device's own network, so `nas.lan` works while the tunnel is up.

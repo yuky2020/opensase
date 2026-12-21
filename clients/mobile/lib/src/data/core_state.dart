@@ -9,6 +9,7 @@ import '../contracts/policy.dart';
 import '../engine/engine.dart';
 import '../platform_info.dart';
 import 'desktop_sso.dart';
+import 'insights_store.dart';
 import 'parsers.dart';
 import 'policy_logic.dart';
 import 'user_layer_store.dart';
@@ -248,7 +249,10 @@ class CoreNotifier extends Notifier<CoreState> {
 
   Future<void> refreshFlows() async {
     final flows = Parsers.flows(await _guard(() => _engine.recentFlows(maxFlows), '[]'));
-    if (ref.mounted) state = state.copyWith(flows: flows);
+    if (ref.mounted) {
+      state = state.copyWith(flows: flows);
+      ref.read(insightsHistoryProvider.notifier).ingestBatch(flows);
+    }
   }
 
   Future<void> refreshSnapshot() async {
@@ -267,7 +271,10 @@ class CoreNotifier extends Notifier<CoreState> {
   Future<void> unenroll() async {
     await _engine.unenroll();
     await _store.save(null);
-    if (ref.mounted) state = const CoreState(enrolled: false);
+    if (ref.mounted) {
+      await ref.read(insightsHistoryProvider.notifier).erase();
+      if (ref.mounted) state = const CoreState(enrolled: false);
+    }
   }
 
   /// Asks for VPN consent if needed, then starts the VpnService. Returns false if denied.
@@ -380,6 +387,7 @@ class CoreNotifier extends Notifier<CoreState> {
         if (r != null) {
           final list = [r, ...state.flows];
           state = state.copyWith(flows: list.length > maxFlows ? list.sublist(0, maxFlows) : list);
+          ref.read(insightsHistoryProvider.notifier).ingestEvent(r);
         }
       case EngineEvent.stats:
         state = state.copyWith(stats: Parsers.appStats(ev.payload));

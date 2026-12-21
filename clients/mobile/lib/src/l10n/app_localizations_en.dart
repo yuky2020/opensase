@@ -809,4 +809,192 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get themeDark => 'Dark';
+
+  @override
+  String get navInsights => 'Insights';
+
+  @override
+  String get insightsTabOverview => 'Overview';
+
+  @override
+  String get insightsPeriod24h => 'Last 24 hours';
+
+  @override
+  String get insightsPeriod7d => 'Last 7 days';
+
+  @override
+  String get insightsPrivacyNote =>
+      'Data stays on this device. Hourly totals are kept for 7 days and never sent anywhere.';
+
+  @override
+  String get insightsClearData => 'Clear data';
+
+  @override
+  String get insightsClearConfirmTitle => 'Clear insights data?';
+
+  @override
+  String get insightsClearConfirmBody =>
+      'This deletes the stored hourly totals from this device. This cannot be undone.';
+
+  @override
+  String get insightsCleared => 'Insights data cleared';
+
+  @override
+  String get insightsSummaryReceived => 'Data received';
+
+  @override
+  String get insightsSummarySent => 'Data sent';
+
+  @override
+  String get insightsSummaryConnections => 'Connections';
+
+  @override
+  String get insightsSummaryBlocked => 'Blocked';
+
+  @override
+  String insightsBlockedPercent(String percent) {
+    return '$percent of total';
+  }
+
+  @override
+  String get insightsTrafficOverTime => 'Traffic over time';
+
+  @override
+  String get insightsConnectionsOverTime => 'Connections over time';
+
+  @override
+  String insightsPartialHistory(int covered, int total) {
+    return 'Recorded data covers $covered of $total hours';
+  }
+
+  @override
+  String insightsPartialDays(int covered, int total) {
+    return 'Recorded data covers $covered of $total days';
+  }
+
+  @override
+  String insightsRecentCoverage(int count, String from, String to) {
+    return 'Lists below cover $count recent connections ($from – $to)';
+  }
+
+  @override
+  String insightsRecentCoverageBufferFull(int count, String from, String to) {
+    return 'Lists below cover the latest $count connections ($from – $to); older entries rolled off';
+  }
+
+  @override
+  String get insightsTopSites => 'Top sites by traffic';
+
+  @override
+  String get insightsMostBlockedSites => 'Most blocked sites';
+
+  @override
+  String get insightsTopApps => 'Top apps by traffic';
+
+  @override
+  String get insightsTopAppsSubtitle => 'Current session totals';
+
+  @override
+  String get insightsWhyBlocked => 'Why connections were blocked';
+
+  @override
+  String get insightsUnknownDestination => 'Unknown destination';
+
+  @override
+  String get insightsReasonFirewall => 'Firewall rules';
+
+  @override
+  String get insightsReasonDns => 'DNS';
+
+  @override
+  String get insightsReasonWeb => 'Web';
+
+  @override
+  String get insightsReasonApp => 'App';
+
+  @override
+  String get insightsReasonOther => 'Other';
+
+  @override
+  String get insightsEmptyTraffic => 'No traffic recorded in this period';
+
+  @override
+  String get insightsEmptyConnections => 'No connections recorded in this period';
+
+  @override
+  String get insightsEmptySites => 'No site traffic in recent connections';
+
+  @override
+  String get insightsEmptyBlockedSites => 'No blocked sites in recent connections';
+
+  @override
+  String get insightsEmptyApps => 'No app traffic recorded yet';
+
+  @override
+  String get insightsEmptyWhyBlocked => 'No blocked connections in recent activity';
+
+  @override
+  String insightsNoDataTooltip(String slot) {
+    return '$slot · No data recorded';
+  }
+
+  @override
+  String insightsTrafficTooltip(String slot, String received, String sent) {
+    return '$slot · Received $received · Sent $sent';
+  }
+
+  @override
+  String insightsConnectionsTooltip(String slot, int allowed, int blocked) {
+    return '$slot · $allowed allowed · $blocked blocked';
+  }
+
+  @override
+  String insightsTrafficBreakdown(String name, String received, String sent) {
+    return '$name · Received $received · Sent $sent';
+  }
+
+  @override
+  String insightsBlockedSiteTooltip(String name, int count) {
+    return '$name · $count blocked';
+  }
+
+  @override
+  String insightsReasonLegend(String reason, int count, String percent) {
+    return '$reason: $count ($percent)';
+  }
+
+  @override
+  String insightsSemanticsTraffic(String received, String sent, int activeBuckets) {
+    return 'Traffic over time chart. Total received $received, total sent $sent, '
+        'across $activeBuckets intervals with data.';
+  }
+
+  @override
+  String insightsSemanticsConnections(int allowed, int blocked, int activeBuckets) {
+    return 'Connections over time chart. $allowed allowed and $blocked blocked '
+        'across $activeBuckets intervals with data.';
+  }
+
+  @override
+  String insightsSemanticsTopSites(int count, String topName, String topValue) {
+    return 'Top sites by traffic chart showing $count sites. Highest is $topName with $topValue.';
+  }
+
+  @override
+  String insightsSemanticsMostBlocked(int count, String topName, int topCount) {
+    return 'Most blocked sites chart showing $count sites. Highest is $topName with $topCount blocked.';
+  }
+
+  @override
+  String insightsSemanticsTopApps(int count, String topName, String topValue) {
+    return 'Top apps by traffic chart showing $count apps. Highest is $topName with $topValue.';
+  }
+
+  @override
+  String insightsSemanticsWhyBlocked(int total, String summary) {
+    return 'Blocked reasons chart. $total blocked connections: $summary.';
+  }
+
+  @override
+  String get insightsBlockedTotalLabel => 'blocked';
 }

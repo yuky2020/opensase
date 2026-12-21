@@ -469,5 +469,368 @@
   "themeDark": "Dark",
   "@themeDark": {
     "description": "Theme mode option for the dark color scheme"
+  },
+  "navInsights": "Insights",
+  "@navInsights": {
+    "description": "Title and tooltip for the Insights screen"
+  },
+  "insightsTabOverview": "Overview",
+  "@insightsTabOverview": {
+    "description": "First tab of the Insights screen showing charts and summaries"
+  },
+  "insightsPeriod24h": "Last 24 hours",
+  "@insightsPeriod24h": {
+    "description": "Period selector option for the last 24 hours"
+  },
+  "insightsPeriod7d": "Last 7 days",
+  "@insightsPeriod7d": {
+    "description": "Period selector option for the last 7 days"
+  },
+  "insightsPrivacyNote": "Data stays on this device. Hourly totals are kept for 7 days and never sent anywhere.",
+  "@insightsPrivacyNote": {
+    "description": "Privacy notice explaining that insights data stays local to the device"
+  },
+  "insightsClearData": "Clear data",
+  "@insightsClearData": {
+    "description": "Action button to delete stored hourly insights totals"
+  },
+  "insightsClearConfirmTitle": "Clear insights data?",
+  "@insightsClearConfirmTitle": {
+    "description": "Confirmation dialog title before deleting stored insights totals"
+  },
+  "insightsClearConfirmBody": "This deletes the stored hourly totals from this device. This cannot be undone.",
+  "@insightsClearConfirmBody": {
+    "description": "Confirmation dialog body explaining that stored hourly totals will be deleted"
+  },
+  "insightsCleared": "Insights data cleared",
+  "@insightsCleared": {
+    "description": "Snackbar confirmation after clearing stored insights totals"
+  },
+  "insightsSummaryReceived": "Data received",
+  "@insightsSummaryReceived": {
+    "description": "Summary card label for total bytes received"
+  },
+  "insightsSummarySent": "Data sent",
+  "@insightsSummarySent": {
+    "description": "Summary card label for total bytes sent"
+  },
+  "insightsSummaryConnections": "Connections",
+  "@insightsSummaryConnections": {
+    "description": "Summary card label for total connection count"
+  },
+  "insightsSummaryBlocked": "Blocked",
+  "@insightsSummaryBlocked": {
+    "description": "Summary card label for blocked connection count"
+  },
+  "insightsBlockedPercent": "{percent} of total",
+  "@insightsBlockedPercent": {
+    "description": "Subtitle on the blocked summary card showing the percentage of connections blocked",
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTrafficOverTime": "Traffic over time",
+  "@insightsTrafficOverTime": {
+    "description": "Chart card title for received and sent traffic over time"
+  },
+  "insightsConnectionsOverTime": "Connections over time",
+  "@insightsConnectionsOverTime": {
+    "description": "Chart card title for allowed and blocked connections over time"
+  },
+  "insightsPartialHistory": "Recorded data covers {covered} of {total} hours",
+  "@insightsPartialHistory": {
+    "description": "Caption shown when hourly history has gaps because the app was closed or newly started",
+    "placeholders": {
+      "covered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsPartialDays": "Recorded data covers {covered} of {total} days",
+  "@insightsPartialDays": {
+    "description": "Caption shown when 7-day history has days without recorded data",
+    "placeholders": {
+      "covered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsRecentCoverage": "Lists below cover {count} recent connections ({from} – {to})",
+  "@insightsRecentCoverage": {
+    "description": "Caption stating the count and local time range of in-memory recent flows",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsRecentCoverageBufferFull": "Lists below cover the latest {count} connections ({from} – {to}); older entries rolled off",
+  "@insightsRecentCoverageBufferFull": {
+    "description": "Caption shown when the in-memory recent connections buffer is full",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTopSites": "Top sites by traffic",
+  "@insightsTopSites": {
+    "description": "Card title for top 8 hosts by traffic volume"
+  },
+  "insightsMostBlockedSites": "Most blocked sites",
+  "@insightsMostBlockedSites": {
+    "description": "Card title for top 8 most blocked hosts"
+  },
+  "insightsTopApps": "Top apps by traffic",
+  "@insightsTopApps": {
+    "description": "Card title for top 8 apps by traffic volume"
+  },
+  "insightsTopAppsSubtitle": "Current session totals",
+  "@insightsTopAppsSubtitle": {
+    "description": "Caption under Top apps by traffic clarifying that per-app stats are from the current session"
+  },
+  "insightsWhyBlocked": "Why connections were blocked",
+  "@insightsWhyBlocked": {
+    "description": "Card title for the donut chart of blocked connections by decision layer"
+  },
+  "insightsUnknownDestination": "Unknown destination",
+  "@insightsUnknownDestination": {
+    "description": "Group label for flows that do not have a host name"
+  },
+  "insightsReasonFirewall": "Firewall rules",
+  "@insightsReasonFirewall": {
+    "description": "Blocked reason label for tenant and user firewall rules"
+  },
+  "insightsReasonDns": "DNS",
+  "@insightsReasonDns": {
+    "description": "Blocked reason label for DNS filtering"
+  },
+  "insightsReasonWeb": "Web",
+  "@insightsReasonWeb": {
+    "description": "Blocked reason label for web filtering"
+  },
+  "insightsReasonApp": "App",
+  "@insightsReasonApp": {
+    "description": "Blocked reason label for per-app policies"
+  },
+  "insightsReasonOther": "Other",
+  "@insightsReasonOther": {
+    "description": "Blocked reason label for other decision layers"
+  },
+  "insightsEmptyTraffic": "No traffic recorded in this period",
+  "@insightsEmptyTraffic": {
+    "description": "Empty state for the traffic over time chart"
+  },
+  "insightsEmptyConnections": "No connections recorded in this period",
+  "@insightsEmptyConnections": {
+    "description": "Empty state for the connections over time chart"
+  },
+  "insightsEmptySites": "No site traffic in recent connections",
+  "@insightsEmptySites": {
+    "description": "Empty state for the top sites by traffic card"
+  },
+  "insightsEmptyBlockedSites": "No blocked sites in recent connections",
+  "@insightsEmptyBlockedSites": {
+    "description": "Empty state for the most blocked sites card"
+  },
+  "insightsEmptyApps": "No app traffic recorded yet",
+  "@insightsEmptyApps": {
+    "description": "Empty state for the top apps by traffic card"
+  },
+  "insightsEmptyWhyBlocked": "No blocked connections in recent activity",
+  "@insightsEmptyWhyBlocked": {
+    "description": "Empty state for the why connections were blocked donut chart"
+  },
+  "insightsNoDataTooltip": "{slot} · No data recorded",
+  "@insightsNoDataTooltip": {
+    "description": "Readout shown when hovering or tapping an empty bar interval",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsTrafficTooltip": "{slot} · Received {received} · Sent {sent}",
+  "@insightsTrafficTooltip": {
+    "description": "Readout shown when hovering or tapping a bar in the traffic over time chart",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      },
+      "received": {
+        "type": "String"
+      },
+      "sent": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsConnectionsTooltip": "{slot} · {allowed} allowed · {blocked} blocked",
+  "@insightsConnectionsTooltip": {
+    "description": "Readout shown when hovering or tapping a bar in the connections over time chart",
+    "placeholders": {
+      "slot": {
+        "type": "String"
+      },
+      "allowed": {
+        "type": "int"
+      },
+      "blocked": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsTrafficBreakdown": "{name} · Received {received} · Sent {sent}",
+  "@insightsTrafficBreakdown": {
+    "description": "Readout shown when hovering or tapping a site or app traffic bar",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "received": {
+        "type": "String"
+      },
+      "sent": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsBlockedSiteTooltip": "{name} · {count} blocked",
+  "@insightsBlockedSiteTooltip": {
+    "description": "Readout shown when hovering or tapping a most blocked site bar",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsReasonLegend": "{reason}: {count} ({percent})",
+  "@insightsReasonLegend": {
+    "description": "Legend entry and semantics item for a blocked reason slice",
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsSemanticsTraffic": "Traffic over time chart. Total received {received}, total sent {sent}, across {activeBuckets} intervals with data.",
+  "@insightsSemanticsTraffic": {
+    "description": "Accessibility summary for the traffic over time chart",
+    "placeholders": {
+      "received": {
+        "type": "String"
+      },
+      "sent": {
+        "type": "String"
+      },
+      "activeBuckets": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsSemanticsConnections": "Connections over time chart. {allowed} allowed and {blocked} blocked across {activeBuckets} intervals with data.",
+  "@insightsSemanticsConnections": {
+    "description": "Accessibility summary for the connections over time chart",
+    "placeholders": {
+      "allowed": {
+        "type": "int"
+      },
+      "blocked": {
+        "type": "int"
+      },
+      "activeBuckets": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsSemanticsTopSites": "Top sites by traffic chart showing {count} sites. Highest is {topName} with {topValue}.",
+  "@insightsSemanticsTopSites": {
+    "description": "Accessibility summary for the top sites by traffic chart",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "topName": {
+        "type": "String"
+      },
+      "topValue": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsSemanticsMostBlocked": "Most blocked sites chart showing {count} sites. Highest is {topName} with {topCount} blocked.",
+  "@insightsSemanticsMostBlocked": {
+    "description": "Accessibility summary for the most blocked sites chart",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "topName": {
+        "type": "String"
+      },
+      "topCount": {
+        "type": "int"
+      }
+    }
+  },
+  "insightsSemanticsTopApps": "Top apps by traffic chart showing {count} apps. Highest is {topName} with {topValue}.",
+  "@insightsSemanticsTopApps": {
+    "description": "Accessibility summary for the top apps by traffic chart",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "topName": {
+        "type": "String"
+      },
+      "topValue": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsSemanticsWhyBlocked": "Blocked reasons chart. {total} blocked connections: {summary}.",
+  "@insightsSemanticsWhyBlocked": {
+    "description": "Accessibility summary for the why connections were blocked donut chart",
+    "placeholders": {
+      "total": {
+        "type": "int"
+      },
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "insightsBlockedTotalLabel": "blocked",
+  "@insightsBlockedTotalLabel": {
+    "description": "Short lowercase label shown under the total count inside the blocked reasons donut chart"
   }
 }

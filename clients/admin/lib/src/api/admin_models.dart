@@ -192,6 +192,8 @@ class TenantPolicy {
     this.safeSearch = false,
     List<CustomList>? customLists,
     List<String>? builtinLists,
+    List<ForwardingRule>? forwarding,
+    Map<String, dynamic>? extra,
   }) : saas = saas ?? SaasPolicy(),
        excludedNetworks = excludedNetworks ?? [],
        localDomains = localDomains ?? [],
@@ -206,7 +208,9 @@ class TenantPolicy {
        decideBlockDomains = decideBlockDomains ?? [],
        decideBlockCidrs = decideBlockCidrs ?? [],
        customLists = customLists ?? [],
-       builtinLists = builtinLists ?? [];
+       builtinLists = builtinLists ?? [],
+       forwarding = forwarding ?? [],
+       extra = extra ?? {};
 
   String defaultAction;
   bool allowUserRules;
@@ -260,10 +264,45 @@ class TenantPolicy {
   /// Built-in lists enabled by ID from the built-in catalog (issue #63).
   List<String> builtinLists;
 
+  /// Forwarding rules choosing where flows to public destinations leave (ADR-0060).
+  List<ForwardingRule> forwarding;
+
+  /// Unknown JSON fields preserved across edits.
+  Map<String, dynamic> extra;
+
   /// The ETag the policy was read at; sent as If-Match when saving. Not part of the JSON.
   String etag = '';
 
   factory TenantPolicy.fromJson(Json j) {
+    const known = {
+      'defaultAction',
+      'allowUserRules',
+      'lockdown',
+      'excludedNetworks',
+      'enforceFullTunnel',
+      'localDomains',
+      'localMdns',
+      'rules',
+      'apps',
+      'dns',
+      'privateApps',
+      'decideBlockDomains',
+      'decideBlockCidrs',
+      'decideDefault',
+      'saas',
+      'web',
+      'ips',
+      'posture',
+      'categories',
+      'safeSearch',
+      'customLists',
+      'builtinLists',
+      'forwarding',
+    };
+    final extra = <String, dynamic>{
+      for (final e in j.entries)
+        if (!known.contains(e.key)) e.key: e.value,
+    };
     final apps = objOrEmpty(j, 'apps');
     return TenantPolicy(
       defaultAction: str(j, 'defaultAction'),
@@ -274,7 +313,9 @@ class TenantPolicy {
       localDomains: strList(j, 'localDomains'),
       localMdns: boolean(j, 'localMdns'),
       rules: objList(j, 'rules', Rule.fromJson),
-      apps: {for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}'))},
+      apps: {
+        for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}')),
+      },
       dns: DnsPolicy.fromJson(objOrEmpty(j, 'dns')),
       privateApps: objList(j, 'privateApps', TenantPrivateApp.fromJson),
       decideBlockDomains: strList(j, 'decideBlockDomains'),
@@ -288,18 +329,21 @@ class TenantPolicy {
       safeSearch: boolean(j, 'safeSearch'),
       customLists: objList(j, 'customLists', CustomList.fromJson),
       builtinLists: strList(j, 'builtinLists'),
+      forwarding: objList(j, 'forwarding', ForwardingRule.fromJson),
+      extra: extra,
     );
   }
 
   Json toJson() {
-    final j = <String, dynamic>{
-      'defaultAction': defaultAction,
-      'allowUserRules': allowUserRules,
-      'lockdown': lockdown,
-      'rules': [for (final r in rules) r.toJson()],
-      'apps': {for (final e in apps.entries) e.key: e.value.toJson()},
-      'dns': dns.toJson(),
-    };
+    final j = Map<String, dynamic>.from(extra)
+      ..addAll({
+        'defaultAction': defaultAction,
+        'allowUserRules': allowUserRules,
+        'lockdown': lockdown,
+        'rules': [for (final r in rules) r.toJson()],
+        'apps': {for (final e in apps.entries) e.key: e.value.toJson()},
+        'dns': dns.toJson(),
+      });
     putOmit(j, 'excludedNetworks', excludedNetworks);
     if (enforceFullTunnel) j['enforceFullTunnel'] = true;
     putOmit(j, 'localDomains', localDomains);
@@ -316,6 +360,7 @@ class TenantPolicy {
     if (safeSearch) j['safeSearch'] = true;
     putOmit(j, 'customLists', [for (final l in customLists) l.toJson()]);
     putOmit(j, 'builtinLists', builtinLists);
+    putOmit(j, 'forwarding', [for (final f in forwarding) f.toJson()]);
     return j;
   }
 
@@ -361,6 +406,8 @@ class FlowRecord {
     this.saasApp = '',
     List<String>? categories,
     this.alert,
+    this.egress = '',
+    this.forwardRule = '',
   }) : flow = flow ?? Flow(),
        decision = decision ?? Decision(),
        categories = categories ?? [];
@@ -385,6 +432,12 @@ class FlowRecord {
   /// Suricata IPS alert attached by the Edge (Decision.Layer "ips", ADR-0046).
   FlowAlert? alert;
 
+  /// Where a forwarded flow left the network: `edge`, `connector:<id>` or `site:<id>` (ADR-0060).
+  String egress;
+
+  /// ID of the forwarding rule that matched (ADR-0060).
+  String forwardRule;
+
   factory FlowRecord.fromJson(Json j) => FlowRecord(
     start: time(j, 'start'),
     end: time(j, 'end'),
@@ -397,6 +450,8 @@ class FlowRecord {
     saasApp: str(j, 'saasApp'),
     categories: strList(j, 'categories'),
     alert: j['alert'] == null ? null : FlowAlert.fromJson(obj(j['alert'], 'alert')),
+    egress: str(j, 'egress'),
+    forwardRule: str(j, 'forwardRule'),
   );
 
   Json toJson() {
@@ -414,6 +469,8 @@ class FlowRecord {
     putOmit(j, 'saasApp', saasApp);
     putOmit(j, 'categories', categories);
     if (alert != null) j['alert'] = alert!.toJson();
+    putOmit(j, 'egress', egress);
+    putOmit(j, 'forwardRule', forwardRule);
     return j;
   }
 }

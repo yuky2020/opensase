@@ -2482,4 +2482,85 @@ class AppLocalizationsIt extends AppLocalizations {
   String webIsolateSessions(int count) {
     return 'Sessioni aperte: $count';
   }
+
+  @override
+  String get policyTabForwarding => 'Inoltro';
+
+  @override
+  String get forwardingTitle => 'Regole di inoltro';
+
+  @override
+  String get forwardingHelp =>
+      'Scegli da dove escono dalla rete i flussi consentiti verso destinazioni pubbliche. Valutate per priorità crescente; la prima corrispondenza vince.';
+
+  @override
+  String get forwardingEmpty =>
+      'Nessuna regola di inoltro. Senza regole ogni flusso esce dall\'Edge.';
+
+  @override
+  String get forwardingNew => 'Nuova regola di inoltro';
+
+  @override
+  String get forwardingEdit => 'Modifica regola di inoltro';
+
+  @override
+  String get forwardingConditions => 'Condizioni';
+
+  @override
+  String get forwardingExit => 'Uscita';
+
+  @override
+  String get forwardingExitEdge => 'Edge';
+
+  @override
+  String get forwardingExitConnector => 'Connettore';
+
+  @override
+  String get forwardingExitSite => 'Sito';
+
+  @override
+  String get forwardingFallback => 'Fallback';
+
+  @override
+  String get forwardingFallbackBlock => 'Blocca il traffico';
+
+  @override
+  String get forwardingFallbackEdge => 'Esci dall\'Edge';
+
+  @override
+  String get forwardingFallbackHelp => 'Usato quando nessun connettore del gruppo è connesso.';
+
+  @override
+  String get forwardingConnectorGroup => 'Gruppo connettori';
+
+  @override
+  String get forwardingNoConnectors =>
+      'Nessun gruppo di connettori attivo trovato per questo tenant.';
+
+  @override
+  String get forwardingConnectorNeedsDomain =>
+      'È richiesto almeno un dominio per l\'uscita tramite Connettore.';
+
+  @override
+  String get forwardingUsers => 'Utenti';
+
+  @override
+  String get forwardingUsersHelp => 'ID utente o email, uno per riga; vuoto = tutti gli utenti';
+
+  @override
+  String get forwardingGroups => 'Gruppi';
+
+  @override
+  String get forwardingGroupsHelp =>
+      'Gruppi dell\'identity provider, uno per riga; vuoto = tutti i gruppi';
+
+  @override
+  String get forwardingDuplicateId => 'ID regola duplicato';
+
+  @override
+  String get forwardingSiteUnsupported =>
+      'Le regole con uscita su sito non sono ancora modificabili qui.';
+
+  @override
+  String get flowsExit => 'Uscita';
 }

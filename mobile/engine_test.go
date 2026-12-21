@@ -145,6 +145,8 @@ type fakeCloud struct {
 	psks     map[uint64][32]byte // epoch -> PSK derived by the Edge
 	rotate   int
 	userPuts int
+	// userRules is the stored user layer: PUT replaces it, GET returns it.
+	userRules api.UserRules
 
 	postures      []api.Posture
 	lastEnrollReq *api.EnrollRequest
@@ -210,6 +212,12 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 		})
 	}))
 	cpMux.HandleFunc("PUT /v1/self/rules", fc.requireCert(fc.putRules))
+	cpMux.HandleFunc("GET /v1/self/rules", fc.requireCert(func(w http.ResponseWriter, _ *http.Request) {
+		fc.mu.Lock()
+		ur := fc.userRules
+		fc.mu.Unlock()
+		json.NewEncoder(w).Encode(ur)
+	}))
 	cpMux.HandleFunc("POST /v1/decide", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(api.DecideResponse{Decision: policy.Decision{Action: policy.ActionAllow}, TTL: 60})
 	}))
@@ -466,6 +474,7 @@ func (fc *fakeCloud) putRules(w http.ResponseWriter, r *http.Request) {
 	}
 	fc.mu.Lock()
 	fc.userPuts++
+	fc.userRules = ur
 	fc.mu.Unlock()
 	fc.publish(func(s *policy.Snapshot) {
 		s.Firewall.AllowUserRules = true
@@ -754,9 +763,30 @@ func TestEngineLifecycle(t *testing.T) {
 		t.Fatalf("AppStats %s", e.AppStats())
 	}
 
-	// User rules round trip through PUT /v1/self/rules and install the returned snapshot.
+	// User rules round trip through PUT /v1/self/rules and install the returned snapshot. The
+	// change starts from the stored layer (GET /v1/self/rules): a rule the user set on another
+	// device stays, and the tenant's app policy merged into the snapshot is not copied into it.
+	fc.mu.Lock()
+	fc.userRules = api.UserRules{Apps: map[string]policy.AppPolicy{"com.other": {WiFi: policy.ActionBlock}}}
+	fc.mu.Unlock()
+	fc.publish(func(s *policy.Snapshot) {
+		s.Firewall.Apps = map[string]policy.AppPolicy{"com.tenant": {WiFi: policy.ActionBlock}}
+	})
+	waitUntil(t, "tenant app policy", func() bool { return strings.Contains(e.Snapshot(), `"com.tenant"`) })
 	if err := e.SetAppPolicy("com.game", "allow", "block", ""); err != nil {
 		t.Fatalf("SetAppPolicy: %v", err)
+	}
+	fc.mu.Lock()
+	sent := fc.userRules
+	fc.mu.Unlock()
+	if _, ok := sent.Apps["com.other"]; !ok {
+		t.Fatalf("the user layer lost the rule set on another device: %+v", sent.Apps)
+	}
+	if _, ok := sent.Apps["com.tenant"]; ok {
+		t.Fatalf("the tenant's app policy was copied into the user layer: %+v", sent.Apps)
+	}
+	if sent.Apps["com.game"].WiFi != policy.ActionAllow {
+		t.Fatalf("new app policy not sent: %+v", sent.Apps)
 	}
 	if !strings.Contains(e.Snapshot(), `"com.game"`) {
 		t.Fatal("user rules snapshot not installed")

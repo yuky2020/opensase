@@ -61,6 +61,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Android: changing your own rules (for example which apps bypass the tunnel) no longer drops
+  rules you set on another device. The app now reads your current rules from the Control Plane
+  before it saves, and falls back to the local copy only when the Control Plane is unreachable.
 - Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
   underlying network on the VPN. It followed its own VPN as default network and missed every
   change, so per-network rules kept the network seen at connect time (#128).

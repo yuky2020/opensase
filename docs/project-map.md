@@ -20,7 +20,7 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Release 1.0.4 (Connector certificate renewal fix, Go 1.27.5) | 🚧 In progress | Checks on `release/1.0`, then tag and publish |
-| Forwarding control ([ADR-0060](adr/0060-forwarding-control.md)) | 🚧 In progress | Tests for the Edge, portal tab, then the site exit and e2e |
+| Forwarding control ([ADR-0060](adr/0060-forwarding-control.md)) | 🚧 In progress | End-to-end tests for the Connector exit, then the site exit |
 | Usage charts in the client apps | 🚧 In progress | Screen with traffic, connections, top sites and apps, on Android, Windows and Linux |
 | Downloads from isolated sites (ADR-0061) | 🚧 In progress | Owner's decision on [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
@@ -42,9 +42,9 @@ changes a state ([how to update](#how-to-update)).
 | Local networks outside the tunnel | ✅ Done | 1.1 rc.1 | [ADR-0054](adr/0054-local-networks-outside-the-tunnel.md) |
 | WireGuard over TLS on TCP 443 | ✅ Done | next 1.1 | [ADR-0056](adr/0056-wireguard-over-tls-443.md) |
 | Local names while connected | ✅ Done | next 1.1 | [ADR-0058](adr/0058-local-names-while-connected.md) |
-| Forwarding: exit through an App Connector | 🚧 In progress | | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
+| Forwarding: exit through an App Connector | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
 | Forwarding: exit through a site | 📋 To do | | [ADR-0060](adr/0060-forwarding-control.md), step 4 |
-| Forwarding: end-to-end tests | 📋 To do | | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
+| Forwarding: end-to-end tests | 🚧 In progress | | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps
 

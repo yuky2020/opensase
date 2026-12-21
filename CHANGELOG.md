@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-20
+
+### Fixed
+
+- Connector: after its first certificate renewal (12 hours after enrolment) the Control Plane
+  refused every configuration poll with 403, because the long-poll kept the old HTTP/2
+  connection, and its previous certificate, in use. The Connector kept serving with its last
+  configuration but missed every change until restarted. A renewal now moves the Connector
+  to a new connection pool and closes the old one once the poll has ended.
+
+### Security
+
+- Go 1.27.5 and golang.org/x/net 0.64.0: fixes GO-2026-7052, GO-2026-7051, GO-2026-7049,
+  GO-2026-7038, GO-2026-7037 and GO-2026-6859 in `net/http`, HTTP/2 and `encoding/json`.
+
+### Changed
+
+- Release workflow: Wintun is extracted with PowerShell, because the Windows runner image
+  no longer has `unzip`.
+
 ## [1.0.3] - 2026-12-06
 
 ### Added

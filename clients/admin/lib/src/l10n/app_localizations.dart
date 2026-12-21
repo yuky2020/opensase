@@ -4639,6 +4639,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open sessions: {count}'**
   String webIsolateSessions(int count);
+
+  /// No description provided for @policyTabForwarding.
+  ///
+  /// In en, this message translates to:
+  /// **'Forwarding'**
+  String get policyTabForwarding;
+
+  /// No description provided for @forwardingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Forwarding rules'**
+  String get forwardingTitle;
+
+  /// No description provided for @forwardingHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose where allowed flows to public destinations leave the network. Evaluated by priority, lowest first; the first match wins.'**
+  String get forwardingHelp;
+
+  /// No description provided for @forwardingEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No forwarding rules yet. Without rules, every flow leaves from the Edge.'**
+  String get forwardingEmpty;
+
+  /// No description provided for @forwardingNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New forwarding rule'**
+  String get forwardingNew;
+
+  /// No description provided for @forwardingEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit forwarding rule'**
+  String get forwardingEdit;
+
+  /// No description provided for @forwardingConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions'**
+  String get forwardingConditions;
+
+  /// No description provided for @forwardingExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get forwardingExit;
+
+  /// No description provided for @forwardingExitEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge'**
+  String get forwardingExitEdge;
+
+  /// No description provided for @forwardingExitConnector.
+  ///
+  /// In en, this message translates to:
+  /// **'Connector'**
+  String get forwardingExitConnector;
+
+  /// No description provided for @forwardingExitSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Site'**
+  String get forwardingExitSite;
+
+  /// No description provided for @forwardingFallback.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback'**
+  String get forwardingFallback;
+
+  /// No description provided for @forwardingFallbackBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Block the traffic'**
+  String get forwardingFallbackBlock;
+
+  /// No description provided for @forwardingFallbackEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave from the Edge'**
+  String get forwardingFallbackEdge;
+
+  /// No description provided for @forwardingFallbackHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Used when no connector of the group is connected.'**
+  String get forwardingFallbackHelp;
+
+  /// No description provided for @forwardingConnectorGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Connector group'**
+  String get forwardingConnectorGroup;
+
+  /// No description provided for @forwardingNoConnectors.
+  ///
+  /// In en, this message translates to:
+  /// **'No active connector groups found for this tenant.'**
+  String get forwardingNoConnectors;
+
+  /// No description provided for @forwardingConnectorNeedsDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'At least one domain is required when exiting through a Connector.'**
+  String get forwardingConnectorNeedsDomain;
+
+  /// No description provided for @forwardingUsers.
+  ///
+  /// In en, this message translates to:
+  /// **'Users'**
+  String get forwardingUsers;
+
+  /// No description provided for @forwardingUsersHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'User IDs or emails, one per line; empty = every user'**
+  String get forwardingUsersHelp;
+
+  /// No description provided for @forwardingGroups.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get forwardingGroups;
+
+  /// No description provided for @forwardingGroupsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity provider groups, one per line; empty = every group'**
+  String get forwardingGroupsHelp;
+
+  /// No description provided for @forwardingDuplicateId.
+  ///
+  /// In en, this message translates to:
+  /// **'Duplicate rule ID'**
+  String get forwardingDuplicateId;
+
+  /// No description provided for @forwardingSiteUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Site exit rules cannot be edited here yet.'**
+  String get forwardingSiteUnsupported;
+
+  /// No description provided for @flowsExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get flowsExit;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

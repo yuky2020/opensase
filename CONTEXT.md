@@ -9,6 +9,7 @@ Use these terms exactly in code, docs and UI. One term per concept.
 - **PoP** — a location hosting one or more Edges.
 - **Client** — agent on a user device. Not "agent", not "VPN client".
 - **Connector** — customer-run component that makes private applications reachable through outbound tunnels.
+- **Forwarding rule** — a policy rule that sends allowed traffic to public destinations out through an App Connector (or back to the Edge as an exception) instead of leaving from the Edge.
 - **Connector Group** — set of Connectors serving the same apps; unit of load balancing and HA.
 - **Workload Gateway** — customer-run component that forwards workload (non-user) traffic from a VPC/VNet into the fabric.
 - **Application Segment** — a private application defined by FQDN/IP patterns plus ports, served by one or more Connector Groups.

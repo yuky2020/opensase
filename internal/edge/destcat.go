@@ -160,6 +160,11 @@ func (f *Filter) inspectQUIC(cn *conn, c *policy.Compiled, d *device, p *packet.
 			}
 		}
 	}
+	if !block && named {
+		if fd, fb := f.wireExit(c, cn, flow, resolved); fb { // ADR-0060
+			dec, block = fd, true
+		}
+	}
 	if !block {
 		if dec.Log { // fail-open read-only host: the flow record says so
 			cn.mu.Lock()

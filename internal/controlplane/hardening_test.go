@@ -124,7 +124,7 @@ func TestRenew(t *testing.T) {
 func TestEdgeRegistryAndSessionScope(t *testing.T) {
 	e := newEnv(t)
 	key := e.setupTenant(2)
-	d1, _ := e.enroll(key)
+	d1, c1 := e.enroll(key)
 	d2, _ := e.enroll(key)
 	auth, err := pki.OpenAuthority(e.dir)
 	if err != nil {
@@ -187,6 +187,21 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 		}
 		if got := e.flows(); got[0].Where != tc.want {
 			t.Errorf("edge record with where %q stored as %q, want %q", tc.sent, got[0].Where, tc.want)
+		}
+	}
+
+	// Only an Edge says where a flow left the network (ADR-0060): a device's claim is dropped.
+	for _, tc := range []struct {
+		name         string
+		c            *http.Client
+		egress, rule string
+	}{{"edge", e1, "connector:c1", "fwd"}, {"device", e.client(&c1), "", ""}} {
+		rec := api.FlowRecord{Start: time.Now(), DeviceID: d1.DeviceID, Egress: "connector:c1", ForwardRule: "fwd"}
+		if resp, _ := e.do(tc.c, "POST", "/v1/flows", api.FlowBatch{Records: []api.FlowRecord{rec}}, nil); resp.StatusCode != 202 {
+			t.Fatal(resp.StatusCode)
+		}
+		if got := e.flows()[0]; got.Egress != tc.egress || got.ForwardRule != tc.rule {
+			t.Errorf("%s: exit stored as %q %q, want %q %q", tc.name, got.Egress, got.ForwardRule, tc.egress, tc.rule)
 		}
 	}
 

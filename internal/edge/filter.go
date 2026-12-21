@@ -222,6 +222,9 @@ func (f *Filter) outbound(pkt []byte) bool {
 			f.reject(&p, pkt)
 			return false
 		}
+		if cn.real.IsValid() {
+			dst = cn.real // steered flow (ADR-0060): decided on its real address
+		}
 		// Web control (ADR-0017): the first bytes of an allowed TCP flow name its host.
 		if cn.peek != nil && len(p.Payload) > 0 && !f.inspect(cn, c, d, &p, pkt, dst, now) {
 			return false
@@ -241,6 +244,15 @@ func (f *Filter) outbound(pkt []byte) bool {
 	case isICMP(proto) && !isEchoRequest(&p):
 		return false
 	}
+	var steeredName string
+	var orig netip.Addr
+	if synthetic {
+		var ok bool
+		if steeredName, orig, ok = f.e.steeredAddr(d, c, dst, now); ok {
+			dst, synthetic = orig, false // from here on, a normal flow to the real address
+		}
+	}
+	steered := orig.IsValid()
 	if synthetic {
 		return f.ztnaOutbound(&p, pkt, d, key, dst, now)
 	}
@@ -254,12 +266,15 @@ func (f *Filter) outbound(pkt []byte) bool {
 		return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, start: now}, now, len(pkt), &p)
 	}
 	flow := policy.Flow{Protocol: proto, SrcIP: p.Src.Unmap().String(), DstIP: dst.String(), DstPort: p.DstPort, Domain: f.e.snoop.lookup(d.id, dst)}
+	if steered {
+		flow.Domain = steeredName
+	}
 	if isICMP(proto) {
 		flow.DstPort = 0
 	}
 	// Built-in Edge rules (metadata, internal networks, DNS bypass) come before any policy.
 	dec, builtin := f.e.guard.check(dst, flow)
-	if builtin && dec.RuleID == RuleDNSBypass && flow.DstPort == dnsPort && (dst.Is4() || f.e.ipv6) && c.RedirectDNS() {
+	if builtin && !steered && dec.RuleID == RuleDNSBypass && flow.DstPort == dnsPort && (dst.Is4() || f.e.ipv6) && c.RedirectDNS() {
 		// Forced DNS (issue #63): the kernel DNATs it to the Edge resolver (redirectDNS).
 		dec = policy.Decision{Action: policy.ActionAllow, RuleID: RuleDNSRedirect, Layer: LayerEdge, Log: true}
 	}
@@ -302,7 +317,26 @@ func (f *Filter) outbound(pkt []byte) bool {
 			dec, _ = uninspected(c, act)
 		}
 	}
-	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now}
+	// Forwarding control (ADR-0060): the exit of an allowed flow. A steered flow gets it from
+	// the broker.
+	forwardRule := ""
+	if dec.Action == policy.ActionAllow {
+		switch {
+		case steered && isICMP(proto):
+			dec = policy.Decision{Action: policy.ActionBlock, RuleID: ruleForwardICMP, Layer: LayerEdge, Log: true}
+		case steered && p.Protocol == packet.ProtoUDP && !f.e.ztnaUDPEnabled():
+			dec = policy.Decision{Action: policy.ActionBlock, RuleID: ruleForwardUDP, Layer: LayerEdge, Log: true}
+		case !steered:
+			fd, rule, block := f.unsteeredExit(c, flow)
+			if forwardRule = rule; block {
+				dec = fd
+			}
+		}
+	}
+	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, real: orig, forwardRule: forwardRule}
+	if forwardRule != "" && dec.Action == policy.ActionAllow {
+		cn.egress = egressEdge
+	}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)
 		if f.ct.add(key, cn, now, len(pkt), &p) {
@@ -538,9 +572,13 @@ type conn struct {
 	peek     *hostPeek // allowed TCP flows until their host is known (ADR-0017); nil otherwise
 	quic     *quicPeek // allowed UDP 443 flows until their QUIC server name is known; nil otherwise
 
-	mu       sync.Mutex // guards flow and decision, which web control may update
-	flow     policy.Flow
-	decision policy.Decision
+	real netip.Addr // real destination of a steered flow (ADR-0060); invalid otherwise
+
+	mu          sync.Mutex // guards the fields below, which web control and the broker may update
+	flow        policy.Flow
+	decision    policy.Decision
+	egress      string // FlowRecord.Egress (ADR-0060)
+	forwardRule string // FlowRecord.ForwardRule
 
 	blocked atomic.Bool
 
@@ -590,7 +628,7 @@ func (c *conn) touch(now time.Time, n int, out bool, p *packet.Packet) {
 
 func (c *conn) record(end time.Time) api.FlowRecord {
 	c.mu.Lock()
-	flow, dec := c.flow, c.decision
+	flow, dec, egress, forwardRule := c.flow, c.decision, c.egress, c.forwardRule
 	c.mu.Unlock()
 	return api.FlowRecord{
 		Start:    c.start,
@@ -601,6 +639,7 @@ func (c *conn) record(end time.Time) api.FlowRecord {
 		BytesIn:  c.bytesIn.Load(),
 		Where:    "edge",
 		DeviceID: c.deviceID,
+		Egress:   egress, ForwardRule: forwardRule,
 	}
 }
 

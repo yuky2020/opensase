@@ -193,6 +193,16 @@ func (rs *resolver) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 			}
 		}
 	}
+	// Forwarded names (ADR-0060) get their synthetic address, so the broker carries the flow.
+	if rs.e.steerable() && c.ForwardsName(name) {
+		if resp, err = rs.steerAnswer(resp, d.tenantID, name, q); err != nil {
+			rs.e.log.Warn("synthetic address not assigned", "tenant", d.tenantID, "name", name, "err", err)
+			m := new(dns.Msg)
+			m.SetRcode(req, dns.RcodeServerFailure)
+			_ = w.WriteMsg(m)
+			return
+		}
+	}
 	now := time.Now()
 	for _, rr := range resp.Answer {
 		var ip netip.Addr

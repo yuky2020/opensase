@@ -316,6 +316,13 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 // Under originIsolation, want is the host the session asked to CONNECT to: the TLS server name
 // or Host header must name it, since the host-level checks were made for that name.
 func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string) {
+	key := packet.FlowKey{Proto: packet.ProtoTCP, Src: src.Addr(), Dst: dst.Addr(), SrcPort: src.Port(), DstPort: dst.Port()}
+	e.webConnKeyed(ctx, c, src, dst, origin, want, key, "")
+}
+
+// webConnKeyed is webConnFrom for the tracked flow key, whose destination may be the synthetic
+// address of the forwarded name steered (ADR-0060; "" for a flow to dst itself).
+func (e *Edge) webConnKeyed(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string, key packet.FlowKey, steered string) {
 	d := e.reg.byTunnelIP(src.Addr())
 	var cp *policy.Compiled
 	var v *ztnaView
@@ -333,7 +340,10 @@ func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrP
 		resetClose(c)
 		return
 	}
-	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host, origin: origin}
+	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host, origin: origin, key: key, resolved: steered}
+	if steered == "" {
+		w.resolved = e.snoop.lookup(d.id, dst.Addr())
+	}
 	if origin == originIsolation && (host == "" || host != want) {
 		w.block(ruleIsolationHostWire, "")
 		resetClose(c)
@@ -352,7 +362,7 @@ func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrP
 		// or literal wire name must not carry a read-only host past read-only.
 		act, _, ro := e.inspectedHost(cp, host)
 		if !ro {
-			act, _, ro = e.inspectedHost(cp, e.snoop.lookup(d.id, dst.Addr()))
+			act, _, ro = e.inspectedHost(cp, w.resolved)
 		}
 		// Inside an isolation session, read-only and isolate act as allow (ADR-0059).
 		if ro && origin != originIsolation {
@@ -364,7 +374,7 @@ func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrP
 			}
 			w.record(policy.ActionAllow, dec.RuleID)
 		}
-		e.spliceTo(ctx, c, head, w.tenant, dst)
+		w.splice(ctx, c, head)
 	}
 }
 
@@ -410,11 +420,24 @@ func (p *prefixConn) Read(b []byte) (int, error) {
 	return p.Conn.Read(b)
 }
 
-// spliceTo forwards c to dst unchanged, starting with head.
-func (e *Edge) spliceTo(ctx context.Context, c net.Conn, head []byte, tenant string, dst netip.AddrPort) {
+// dial opens the upstream connection of w. An isolation session leaves from the Edge: forwarding
+// rules do not apply to it yet (ADR-0060).
+func (w *webFlow) dial(ctx context.Context) (net.Conn, error) {
+	if w.origin == originIsolation {
+		return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.e.insp.upstreamAddr(w.dst))
+	}
+	return w.e.dialOut(ctx, outFlow{d: w.d, c: w.c, tenant: w.tenant, key: w.key, src: w.src, dst: w.dst, names: []string{w.host, w.resolved}})
+}
+
+// splice forwards c to the destination unchanged, starting with head.
+func (w *webFlow) splice(ctx context.Context, c net.Conn, head []byte) {
 	defer c.Close()
-	up, err := e.egressTCPDialer(tenant, dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", e.insp.upstreamAddr(dst))
+	up, err := w.dial(ctx)
 	if err != nil {
+		var fu *forwardUnavailableError
+		if errors.As(err, &fu) {
+			w.e.exitFailed(w.key, fu.rule)
+		}
 		resetClose(c)
 		return
 	}
@@ -480,6 +503,9 @@ type webFlow struct {
 	host   string // SNI (or first Host header for plain HTTP), lowercase
 	scheme string
 	origin flowOrigin
+	// key is the tracked flow, and resolved the name the device resolved for dst (ADR-0060).
+	key      packet.FlowKey
+	resolved string
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -520,7 +546,7 @@ func (w *webFlow) intercept(ctx context.Context, c net.Conn) {
 func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return w.e.egressTCPDialer(w.tenant, w.dst.Addr(), inspectDialTimeout).DialContext(ctx, "tcp", w.e.insp.upstreamAddr(w.dst))
+			return w.dial(ctx)
 		},
 		TLSClientConfig:     &tls.Config{ServerName: w.host, RootCAs: w.e.insp.roots, MinVersion: tls.VersionTLS12},
 		TLSHandshakeTimeout: inspectDialTimeout,
@@ -551,6 +577,12 @@ func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
 			if errors.As(err, &ce) {
 				w.block(ruleUpstreamCert, r.URL.Path)
 				blockPage(rw, http.StatusBadGateway, w.host, "the server's certificate is not trusted")
+				return
+			}
+			var fu *forwardUnavailableError
+			if errors.As(err, &fu) {
+				w.block(fu.Error(), r.URL.Path)
+				blockPage(rw, http.StatusBadGateway, w.host, "the network exit your organisation chose for this site is not available")
 				return
 			}
 			if ctx.Err() == nil && r.Context().Err() == nil {

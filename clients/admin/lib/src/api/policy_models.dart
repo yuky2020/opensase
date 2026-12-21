@@ -35,6 +35,21 @@ abstract final class IpsModes {
   static const all = [off, detect, prevent];
 }
 
+/// policy.ForwardingTarget kinds (ADR-0060).
+abstract final class ForwardingKinds {
+  static const edge = 'edge';
+  static const connector = 'connector';
+  static const site = 'site';
+  static const all = [edge, connector, site];
+}
+
+/// policy.ForwardingRule fallback values (ADR-0060).
+abstract final class ForwardingFallbacks {
+  static const block = 'block';
+  static const edge = 'edge';
+  static const all = [block, edge];
+}
+
 /// policy.IPSPolicy (ADR-0046).
 class IpsPolicy {
   IpsPolicy({this.mode = ''});
@@ -93,6 +108,7 @@ class Match {
     List<int>? asns,
     this.authMaxAge = 0,
     List<String>? srcCidrs,
+    Map<String, dynamic>? extra,
   }) : apps = apps ?? [],
        networks = networks ?? [],
        protocols = protocols ?? [],
@@ -101,7 +117,8 @@ class Match {
        domains = domains ?? [],
        countries = countries ?? [],
        asns = asns ?? [],
-       srcCidrs = srcCidrs ?? [];
+       srcCidrs = srcCidrs ?? [],
+       extra = extra ?? {};
 
   List<String> apps;
   List<String> networks;
@@ -117,6 +134,7 @@ class Match {
 
   /// Source prefixes evaluated at the Edge only (routed sites and Workload Gateways, ADR-0041).
   List<String> srcCidrs;
+  Map<String, dynamic> extra;
 
   bool get isEmpty =>
       apps.isEmpty &&
@@ -128,23 +146,43 @@ class Match {
       countries.isEmpty &&
       asns.isEmpty &&
       authMaxAge == 0 &&
-      srcCidrs.isEmpty;
+      srcCidrs.isEmpty &&
+      extra.isEmpty;
 
-  factory Match.fromJson(Json j) => Match(
-    apps: strList(j, 'apps'),
-    networks: strList(j, 'networks'),
-    protocols: strList(j, 'protocols'),
-    cidrs: strList(j, 'cidrs'),
-    ports: objList(j, 'ports', PortRange.fromJson),
-    domains: strList(j, 'domains'),
-    countries: strList(j, 'countries'),
-    asns: intList(j, 'asns'),
-    authMaxAge: integer(j, 'authMaxAge'),
-    srcCidrs: strList(j, 'srcCidrs'),
-  );
+  factory Match.fromJson(Json j) {
+    const known = {
+      'apps',
+      'networks',
+      'protocols',
+      'cidrs',
+      'ports',
+      'domains',
+      'countries',
+      'asns',
+      'authMaxAge',
+      'srcCidrs',
+    };
+    final extra = <String, dynamic>{
+      for (final e in j.entries)
+        if (!known.contains(e.key)) e.key: e.value,
+    };
+    return Match(
+      apps: strList(j, 'apps'),
+      networks: strList(j, 'networks'),
+      protocols: strList(j, 'protocols'),
+      cidrs: strList(j, 'cidrs'),
+      ports: objList(j, 'ports', PortRange.fromJson),
+      domains: strList(j, 'domains'),
+      countries: strList(j, 'countries'),
+      asns: intList(j, 'asns'),
+      authMaxAge: integer(j, 'authMaxAge'),
+      srcCidrs: strList(j, 'srcCidrs'),
+      extra: extra,
+    );
+  }
 
   Json toJson() {
-    final j = <String, dynamic>{};
+    final j = Map<String, dynamic>.from(extra);
     putOmit(j, 'apps', apps);
     putOmit(j, 'networks', networks);
     putOmit(j, 'protocols', protocols);
@@ -216,6 +254,122 @@ class Rule {
   }
 
   Rule copy() => Rule.fromJson(toJson());
+}
+
+/// policy.ForwardingTarget (ADR-0060).
+class ForwardingTarget {
+  ForwardingTarget({
+    this.kind = ForwardingKinds.edge,
+    this.connectorGroup = '',
+    this.site = '',
+    Map<String, dynamic>? extra,
+  }) : extra = extra ?? {};
+
+  String kind;
+  String connectorGroup;
+  String site;
+  Map<String, dynamic> extra;
+
+  factory ForwardingTarget.fromJson(Json j) {
+    const known = {'kind', 'connectorGroup', 'site'};
+    final extra = <String, dynamic>{
+      for (final e in j.entries)
+        if (!known.contains(e.key)) e.key: e.value,
+    };
+    return ForwardingTarget(
+      kind: str(j, 'kind'),
+      connectorGroup: str(j, 'connectorGroup'),
+      site: str(j, 'site'),
+      extra: extra,
+    );
+  }
+
+  Json toJson() {
+    final j = Map<String, dynamic>.from(extra);
+    j['kind'] = kind;
+    putOmit(j, 'connectorGroup', connectorGroup);
+    putOmit(j, 'site', site);
+    return j;
+  }
+
+  ForwardingTarget copy() => ForwardingTarget.fromJson(toJson());
+}
+
+/// policy.ForwardingRule (ADR-0060).
+class ForwardingRule {
+  ForwardingRule({
+    this.id = '',
+    this.priority = 0,
+    this.description = '',
+    Match? match,
+    List<String>? users,
+    List<String>? groups,
+    this.posture = '',
+    ForwardingTarget? via,
+    this.fallback = '',
+    Map<String, dynamic>? extra,
+  }) : match = match ?? Match(),
+       users = users ?? [],
+       groups = groups ?? [],
+       via = via ?? ForwardingTarget(),
+       extra = extra ?? {};
+
+  String id;
+  int priority;
+  String description;
+  Match match;
+  List<String> users;
+  List<String> groups;
+  String posture;
+  ForwardingTarget via;
+  String fallback;
+  Map<String, dynamic> extra;
+
+  factory ForwardingRule.fromJson(Json j) {
+    const known = {
+      'id',
+      'priority',
+      'description',
+      'match',
+      'users',
+      'groups',
+      'posture',
+      'via',
+      'fallback',
+    };
+    final extra = <String, dynamic>{
+      for (final e in j.entries)
+        if (!known.contains(e.key)) e.key: e.value,
+    };
+    return ForwardingRule(
+      id: str(j, 'id'),
+      priority: integer(j, 'priority'),
+      description: str(j, 'description'),
+      match: Match.fromJson(objOrEmpty(j, 'match')),
+      users: strList(j, 'users'),
+      groups: strList(j, 'groups'),
+      posture: str(j, 'posture'),
+      via: ForwardingTarget.fromJson(objOrEmpty(j, 'via')),
+      fallback: str(j, 'fallback'),
+      extra: extra,
+    );
+  }
+
+  Json toJson() {
+    final j = Map<String, dynamic>.from(extra);
+    j['id'] = id;
+    j['priority'] = priority;
+    putOmit(j, 'description', description);
+    j['match'] = match.toJson();
+    putOmit(j, 'users', users);
+    putOmit(j, 'groups', groups);
+    putOmit(j, 'posture', posture);
+    j['via'] = via.toJson();
+    putOmit(j, 'fallback', fallback);
+    return j;
+  }
+
+  ForwardingRule copy() => ForwardingRule.fromJson(toJson());
 }
 
 class AppPolicy {

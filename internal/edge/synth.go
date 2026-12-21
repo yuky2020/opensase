@@ -54,6 +54,9 @@ type synthEntry struct {
 	key  synthKey
 	ip   netip.Addr
 	last time.Time
+	// real4 and real6 are the resolved addresses of a forwarded name (ADR-0060); invalid for
+	// private apps.
+	real4, real6 netip.Addr
 }
 
 // synthMap is the sticky, bidirectional (tenant, name) <-> synthetic IPv4 mapping. Entries
@@ -97,9 +100,52 @@ var errSynthExhausted = errors.New("edge: synthetic address pool exhausted")
 // assign returns the synthetic address of (tenant, name), allocating one if needed, and
 // marks the mapping as used. name must be normalized.
 func (m *synthMap) assign(tenant, name string, now time.Time) (netip.Addr, error) {
-	k := synthKey{tenant, name}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	return m.assignLocked(tenant, name, now)
+}
+
+// assignReal is assign for a forwarded name (ADR-0060) that resolved to orig, which replaces
+// the previous address of its family.
+func (m *synthMap) assignReal(tenant, name string, orig netip.Addr, now time.Time) (netip.Addr, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ip, err := m.assignLocked(tenant, name, now)
+	if err != nil {
+		return ip, err
+	}
+	e := m.byIP[ip].Value.(*synthEntry)
+	if orig.Is4() {
+		e.real4 = orig
+	} else {
+		e.real6 = orig
+	}
+	return ip, nil
+}
+
+// lookupReal is lookup for a forwarded name; it also returns the real address of the family.
+// ok is false when the name has none.
+func (m *synthMap) lookupReal(ip netip.Addr, v6 bool, now time.Time) (tenant, name string, orig netip.Addr, ok bool) {
+	tenant, name, ok = m.lookup(ip, now)
+	if !ok {
+		return "", "", netip.Addr{}, false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	el := m.byIP[ip.Unmap()]
+	if el == nil {
+		return "", "", netip.Addr{}, false
+	}
+	e := el.Value.(*synthEntry)
+	orig = e.real4
+	if v6 {
+		orig = e.real6
+	}
+	return tenant, name, orig, orig.IsValid() && e.key == synthKey{tenant, name}
+}
+
+func (m *synthMap) assignLocked(tenant, name string, now time.Time) (netip.Addr, error) {
+	k := synthKey{tenant, name}
 	if el, ok := m.byKey[k]; ok {
 		e := el.Value.(*synthEntry)
 		if now.Sub(e.last) <= m.idle {

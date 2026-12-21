@@ -220,22 +220,23 @@ func (f *fakeWG) psk(pub []byte) (string, bool) {
 // --- fixture ---
 
 type fixture struct {
-	t      *testing.T
-	dir    string
-	auth   *pki.Authority
-	sk     ed25519.PrivateKey
-	kid    string
-	cp     *fakeCP
-	wg     *fakeWG
-	e      *Edge
-	cancel context.CancelFunc
-	apps   []policy.PrivateApp     // PrivateApps of the snapshots setPeer publishes
-	web    policy.WebPolicy        // Web policy of the snapshots setPeer publishes
-	cats   []string                // Categories of the snapshots setPeer publishes
-	safe   bool                    // SafeSearch of the snapshots setPeer publishes
-	redir  bool                    // dns.redirectQueries of the snapshots setPeer publishes
-	dnsMod func(*policy.DNSPolicy) // adjusts the DNS policy setPeer publishes
-	rules  []policy.Rule           // extra tenant rules of the snapshots setPeer publishes
+	forwarding []policy.ForwardingRule // ADR-0060
+	t          *testing.T
+	dir        string
+	auth       *pki.Authority
+	sk         ed25519.PrivateKey
+	kid        string
+	cp         *fakeCP
+	wg         *fakeWG
+	e          *Edge
+	cancel     context.CancelFunc
+	apps       []policy.PrivateApp     // PrivateApps of the snapshots setPeer publishes
+	web        policy.WebPolicy        // Web policy of the snapshots setPeer publishes
+	cats       []string                // Categories of the snapshots setPeer publishes
+	safe       bool                    // SafeSearch of the snapshots setPeer publishes
+	redir      bool                    // dns.redirectQueries of the snapshots setPeer publishes
+	dnsMod     func(*policy.DNSPolicy) // adjusts the DNS policy setPeer publishes
+	rules      []policy.Rule           // extra tenant rules of the snapshots setPeer publishes
 }
 
 func newFixture(t *testing.T) *fixture { t.Helper(); return newFixtureCfg(t, nil) }
@@ -301,6 +302,7 @@ func (fx *fixture) setPeer(id string, v uint64) {
 		Web:         fx.web,
 		Categories:  fx.cats,
 		SafeSearch:  fx.safe,
+		Forwarding:  fx.forwarding,
 	}
 	if fx.dnsMod != nil {
 		fx.dnsMod(&snap.DNS)

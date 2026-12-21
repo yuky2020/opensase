@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Forwarding control (ADR-0060): forwarding rules send allowed traffic for chosen names out
+  through an App Connector, so the destination sees the address of the Connector's network. Rules
+  match names, ports, protocols, users, groups and posture; when no Connector of the group is
+  connected, the flow is blocked (default) or leaves from the Edge. Firewall, web and DLP rules
+  still decide first. The portal has a **Forwarding** tab and an **Exit** column in the flows.
+  Connectors must be updated to take part. Exit through a site is not available yet.
 - Local names while connected (ADR-0058): on Windows and Linux, names under the tenant's local
   suffixes (`localDomains`, by default `lan`, `home`, `home.arpa` and `localdomain`) resolve
   through the resolver of the device's own network, so `nas.lan` works while the tunnel is up.

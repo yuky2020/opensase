@@ -26,15 +26,17 @@ type Resolver interface {
 	LookupNetIP(ctx context.Context, network, host string) ([]netip.Addr, error)
 }
 
-// DialHandler serves POST /v1/dial (ADR-0013) and POST /v1/dial-udp (ADR-0049), the
+// DialHandler serves POST /v1/dial (ADR-0013), POST /v1/dial-udp (ADR-0049) and their
+// /v1/forward variants for forwarded public names (ADR-0060, see permit), the
 // connector side of the broker channel. It is the second enforcement point: only name:port
 // pairs of Apps are dialled, and resolved addresses that are loopback (unless AllowLoopback),
 // link-local, multicast or unspecified are refused, so a compromised Edge cannot use the
 // connector to scan its LAN.
 type DialHandler struct {
-	Apps          func() []policy.PrivateApp // current ConnectorConfig.Apps
-	Resolver      Resolver                   // default net.DefaultResolver
-	AllowLoopback bool                       // tests only
+	Apps          func() []policy.PrivateApp    // current ConnectorConfig.Apps
+	Forward       func() []api.ConnectorForward // current ConnectorConfig.Forward (ADR-0060)
+	Resolver      Resolver                      // default net.DefaultResolver
+	AllowLoopback bool                          // tests only
 	Log           *slog.Logger
 	EdgeID        string // for logs
 	Idle          time.Duration
@@ -66,8 +68,8 @@ func (h *DialHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch r.URL.Path {
-	case "/v1/dial":
-	case "/v1/dial-udp":
+	case pathDial, pathForward:
+	case pathDialUDP, pathForwardUDP:
 		h.serveUDP(w, r)
 		return
 	default:
@@ -85,17 +87,13 @@ func (h *DialHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad target", http.StatusBadRequest)
 		return
 	}
-	var apps []policy.PrivateApp
-	if h.Apps != nil {
-		apps = h.Apps()
-	}
-	app, ok := MatchApp(apps, host, uint16(port))
+	appID, addrOK, ok := h.permit(r.URL.Path, host, uint16(port))
 	if !ok {
-		lg.Info("dial refused: target not in connector apps")
+		lg.Info("dial refused: target not in connector config", "path", r.URL.Path)
 		http.Error(w, "target not allowed", http.StatusForbidden)
 		return
 	}
-	lg = lg.With("app", app.ID)
+	lg = lg.With("app", appID)
 	res := h.Resolver
 	if res == nil {
 		res = net.DefaultResolver
@@ -110,7 +108,7 @@ func (h *DialHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	var ok2 []netip.Addr
 	for _, a := range addrs {
-		if h.allowedAddr(a) {
+		if addrOK(a) {
 			ok2 = append(ok2, a.Unmap())
 		}
 	}

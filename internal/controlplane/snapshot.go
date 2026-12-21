@@ -160,6 +160,9 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 	if err := validateMesh(tp.Mesh); err != nil {
 		return err
 	}
+	if err := validateForwardingRules(tp.Forwarding); err != nil {
+		return err
+	}
 	if err := validatePosturePolicy(tp.Posture); err != nil {
 		return err
 	}
@@ -171,7 +174,7 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 	}
 	fw, dns := MergeLayers(tp, nil)
 	_, err := policy.Compile(&policy.Snapshot{SchemaVersion: policy.CurrentSchemaVersion, TenantID: "t", DeviceID: "d", Firewall: fw, DNS: dns,
-		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories, IPS: tp.IPS,
+		PrivateApps: stripUsers(tp.PrivateApps), Web: tp.Web, Categories: tp.Categories, IPS: tp.IPS, Forwarding: tp.Forwarding,
 		MeshInbound: meshInbound(api.MeshPolicy{Rules: allTo(tp.Mesh.Rules)}, store.Device{}, nil)})
 	return remapField(err, 0)
 }
@@ -540,6 +543,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		}
 		fw.Rules = filteredRules
 
+		var forwarding []policy.ForwardingRule
 		if needsUserScope(tp) {
 			u, err := s.cfg.Store.GetUser(ctx, tenantID, d.UserID)
 			if err != nil {
@@ -550,6 +554,9 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				return nil, err
 			}
 			fw.Rules = scopeRules(fw.Rules, u, groups)
+			forwarding = scopeForwarding(tp.Forwarding, u, groups, compliant)
+		} else {
+			forwarding = scopeForwarding(tp.Forwarding, store.User{}, nil, compliant)
 		}
 
 		var apps []policy.PrivateApp
@@ -681,6 +688,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				MeshInbound:     snapMesh,
 				MeshDirectLinks: snapDirect,
 				IPS:             tp.IPS,
+				Forwarding:      forwarding,
 				PostureFailing:  postureFailingList,
 				AuthAt:          d.AuthAt,
 			}
@@ -1013,14 +1021,15 @@ func meshInbound(m api.MeshPolicy, d store.Device, sites []store.Site) []policy.
 	return out
 }
 
-// needsUserScope reports whether some tenant rule is limited to users or groups (issue #68).
+// needsUserScope reports whether some tenant or forwarding rule is limited to users or groups
+// (issue #68, ADR-0060).
 func needsUserScope(tp api.TenantPolicy) bool {
 	for _, r := range tp.Rules {
 		if len(r.Users) > 0 || len(r.Groups) > 0 {
 			return true
 		}
 	}
-	return false
+	return slices.ContainsFunc(tp.Forwarding, func(r policy.ForwardingRule) bool { return len(r.Users) > 0 || len(r.Groups) > 0 })
 }
 
 // scopeRules keeps the rules that apply to user u (in groups) and clears their Users and
@@ -1028,18 +1037,10 @@ func needsUserScope(tp api.TenantPolicy) bool {
 func scopeRules(rules []policy.Rule, u store.User, groups []string) []policy.Rule {
 	out := rules[:0:0]
 	for _, r := range rules {
-		if len(r.Users) > 0 || len(r.Groups) > 0 {
-			match := slices.Contains(r.Users, u.ID) || slices.ContainsFunc(r.Users, func(x string) bool { return strings.EqualFold(x, u.Email) })
-			for _, g := range r.Groups {
-				if slices.Contains(groups, g) {
-					match = true
-				}
-			}
-			if !match {
-				continue
-			}
-			r.Users, r.Groups = nil, nil
+		if !inScope(r.Users, r.Groups, u, groups) {
+			continue
 		}
+		r.Users, r.Groups = nil, nil
 		out = append(out, r)
 	}
 	return out

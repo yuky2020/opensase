@@ -2461,4 +2461,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String webIsolateSessions(int count) {
     return 'Open sessions: $count';
   }
+
+  @override
+  String get policyTabForwarding => 'Forwarding';
+
+  @override
+  String get forwardingTitle => 'Forwarding rules';
+
+  @override
+  String get forwardingHelp =>
+      'Choose where allowed flows to public destinations leave the network. Evaluated by priority, lowest first; the first match wins.';
+
+  @override
+  String get forwardingEmpty =>
+      'No forwarding rules yet. Without rules, every flow leaves from the Edge.';
+
+  @override
+  String get forwardingNew => 'New forwarding rule';
+
+  @override
+  String get forwardingEdit => 'Edit forwarding rule';
+
+  @override
+  String get forwardingConditions => 'Conditions';
+
+  @override
+  String get forwardingExit => 'Exit';
+
+  @override
+  String get forwardingExitEdge => 'Edge';
+
+  @override
+  String get forwardingExitConnector => 'Connector';
+
+  @override
+  String get forwardingExitSite => 'Site';
+
+  @override
+  String get forwardingFallback => 'Fallback';
+
+  @override
+  String get forwardingFallbackBlock => 'Block the traffic';
+
+  @override
+  String get forwardingFallbackEdge => 'Leave from the Edge';
+
+  @override
+  String get forwardingFallbackHelp => 'Used when no connector of the group is connected.';
+
+  @override
+  String get forwardingConnectorGroup => 'Connector group';
+
+  @override
+  String get forwardingNoConnectors => 'No active connector groups found for this tenant.';
+
+  @override
+  String get forwardingConnectorNeedsDomain =>
+      'At least one domain is required when exiting through a Connector.';
+
+  @override
+  String get forwardingUsers => 'Users';
+
+  @override
+  String get forwardingUsersHelp => 'User IDs or emails, one per line; empty = every user';
+
+  @override
+  String get forwardingGroups => 'Groups';
+
+  @override
+  String get forwardingGroupsHelp => 'Identity provider groups, one per line; empty = every group';
+
+  @override
+  String get forwardingDuplicateId => 'Duplicate rule ID';
+
+  @override
+  String get forwardingSiteUnsupported => 'Site exit rules cannot be edited here yet.';
+
+  @override
+  String get flowsExit => 'Exit';
 }

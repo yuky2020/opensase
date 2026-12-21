@@ -918,14 +918,17 @@ func (e *Engine) SetAppPolicy(pkg string, wifi, cellular, roaming string) error 
 	return e.putUserRules(ur)
 }
 
-// currentUserRules returns the last user layer sent from this device, or the user rules
-// visible in the snapshot.
-//
-// CONTRACT-CHANGE-REQUEST: there is no GET /v1/self/rules, and Snapshot.Firewall.Apps
-// merges tenant and user app policies, so a fresh device cannot reconstruct the user layer
-// exactly. Proposed: GET /v1/self/rules -> api.UserRules.
+// currentUserRules returns the user layer as the Control Plane stores it (GET /v1/self/rules),
+// so a change made on another device of the user, or the tenant's app policies merged into
+// the snapshot, are never confused with it. Offline it falls back to the last layer sent from
+// this device, then to the user rules visible in the snapshot.
 func (e *Engine) currentUserRules() *api.UserRules {
-	ur := &api.UserRules{}
+	ur, err := e.fetchUserRules()
+	if err == nil {
+		return ur
+	}
+	e.log.Warn("user rules from the control plane", "err", err)
+	ur = &api.UserRules{}
 	if b, err := readStateFile(e.stateDir, fileUserRules); err == nil && json.Unmarshal(b, ur) == nil {
 		if ur.Apps == nil {
 			ur.Apps = map[string]policy.AppPolicy{}
@@ -946,6 +949,29 @@ func (e *Engine) currentUserRules() *api.UserRules {
 		}
 	}
 	return ur
+}
+
+// fetchUserRules reads the stored user layer from the Control Plane and caches it.
+func (e *Engine) fetchUserRules() (*api.UserRules, error) {
+	id := e.en.Load()
+	if id == nil {
+		return nil, errors.New("mobile: not enrolled")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var ur api.UserRules
+	if _, err := doJSON(ctx, id.cp, http.MethodGet, joinURL(id.resp.ControlURL, "/v1/self/rules"), nil, nil, &ur); err != nil {
+		return nil, err
+	}
+	if ur.Apps == nil {
+		ur.Apps = map[string]policy.AppPolicy{}
+	}
+	if b, err := json.Marshal(&ur); err == nil {
+		if err := writeFileAtomic(e.stateDir, fileUserRules, b); err != nil {
+			e.log.Warn("persist user rules", "err", err)
+		}
+	}
+	return &ur, nil
 }
 
 // RecentFlows returns JSON []api.FlowRecord, newest first.
@@ -1138,6 +1164,18 @@ func (e *Engine) LocalNetworks() []netip.Prefix {
 		return nil
 	}
 	return netset.Bypass(e.snap.Firewall.ExcludedNetworks, e.snap.Firewall.TunnelNetworks)
+}
+
+// LocalNames returns the DNS suffixes resolved by the physical network's resolver and whether
+// mDNS is permitted (ADR-0058). The Control Plane leaves both empty when local networks are not
+// reachable. Go-only: Android does not support local names.
+func (e *Engine) LocalNames() (suffixes []string, mdns bool) {
+	e.snapMu.RLock()
+	defer e.snapMu.RUnlock()
+	if e.snap == nil {
+		return nil, false
+	}
+	return slices.Clone(e.snap.Firewall.LocalDomains), e.snap.Firewall.LocalMDNS
 }
 
 // TunnelRoutes returns the JSON array of VpnService routes (ADR-0054): every address except

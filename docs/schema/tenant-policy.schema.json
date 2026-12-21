@@ -697,6 +697,19 @@
       "type": "boolean",
       "description": "Send all traffic into the tunnel and keep local networks closed, ignoring excludedNetworks (ADR-0054)."
     },
+    "localDomains": {
+      "type": "array",
+      "maxItems": 16,
+      "items": {
+        "type": "string",
+        "pattern": "^(-|[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*)$"
+      },
+      "description": "DNS suffixes that devices resolve through their own network's resolver while connected; empty uses the default list (lan, home, home.arpa, localdomain); [\"-\"] turns local names off. No public suffix and no overlap with the internal zone, forwarder zones or private app domains. Ignored when enforceFullTunnel is set; not supported on Android (ADR-0058)."
+    },
+    "localMdns": {
+      "type": "boolean",
+      "description": "Permit mDNS (.local) on the physical interfaces while connected; ignored when enforceFullTunnel is set (ADR-0058)."
+    },
     "mesh": {
       "type": "object",
       "description": "Device-to-device traffic (ADR-0034); off without rules.",

@@ -102,9 +102,8 @@ func dialPQTLS(ctx context.Context, dial func(ctx context.Context, network, addr
 // Whatever the trust source, the server must also prove the Control Plane identity
 // (spiffe://opensase/controlplane, review #1): an Edge certificate chains to the same root.
 //
-// CONTRACT-CHANGE-REQUEST: the enrollment trust bootstrap is not specified by mobile/api.go
-// or pkg/api. Proposal: the provisioning key (or a QR code) carries the CA fingerprint, as
-// implemented here with the URL fragment.
+// The enrollment trust bootstrap is the one pkg/api specifies: the control URL's
+// "#sha256=<hex>" fragment pins the provider root, and the QR code carries URL, key and pin.
 func bootstrapTLS(controlURL *url.URL, bootstrapPEM []byte) (*tls.Config, error) {
 	cfg := &tls.Config{
 		ServerName: controlURL.Hostname(),

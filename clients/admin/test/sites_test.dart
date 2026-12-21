@@ -284,6 +284,7 @@ void main() {
     await _pump(t, cp, PolicyEditorView(tenant: 'acme', initial: initial));
 
     await t.ensureVisible(find.byKey(const Key('rule_add')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('rule_add')));
     await t.pumpAndSettle();
 

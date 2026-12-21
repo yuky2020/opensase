@@ -79,6 +79,8 @@ void main() {
     expect(puts, hasLength(1));
     expect(puts.last['ips'], {'mode': 'prevent'});
 
+    await t.ensureVisible(find.text('Detect'));
+    await t.pumpAndSettle();
     await t.tap(find.text('Detect'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const Key('policy_save')));

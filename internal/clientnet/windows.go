@@ -11,6 +11,8 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -27,7 +29,10 @@ const defaultTUNName = "OpenSASE"
 // smart multi-homed name resolution cannot race A/AAAA queries to the physical
 // interfaces' resolvers (DHCP, IPv6 RDNSS/DHCPv6) when the kill switch is off.
 const (
-	nrptRuleKey                 = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{2f6b4c1e-8d3a-4f57-b9e0-6a1c5d7e3b42}`
+	nrptRuleKey = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{2f6b4c1e-8d3a-4f57-b9e0-6a1c5d7e3b42}`
+	// nrptLocalRuleKey holds the local suffixes rule (ADR-0058): one rule, one namespace per
+	// suffix, pointing at the physical network's resolvers. More specific than ".", so it wins.
+	nrptLocalRuleKey            = `SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{2f6b4c1e-8d3a-4f57-b9e0-6a1c5d7e3b43}`
 	nrptGroupPolicyKey          = `SOFTWARE\Policies\Microsoft\Windows NT\DNSClient\DnsPolicyConfig`
 	nrptVersion                 = 2
 	nrptConfigGenericDNSServers = 0x8
@@ -371,12 +376,51 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 		log.InfoContext(ctx, "DNS policy rule set: every name resolves through the tunnel resolvers", "servers", len(tunnelDNS))
 	}
 
+	// Local names (ADR-0058): the local suffixes go to the physical network's resolvers, when
+	// those sit in a local network kept outside the tunnel.
+	var localResolvers []netip.Addr
+	if suffixes := localSuffixes(c.LocalDomains); len(suffixes) > 0 && len(c.LocalNetworks) > 0 && len(tunnelDNS) > 0 {
+		var phys []netip.Addr
+		for _, gw := range []physicalGateway{gw4, gw6} {
+			if gw.nextHop.IsValid() {
+				if dns, err := gw.luid.DNS(); err == nil {
+					phys = append(phys, dns...)
+				}
+			}
+		}
+		localResolvers = localDNSServers(phys, c.LocalNetworks)
+		if len(localResolvers) == 0 {
+			log.WarnContext(ctx, "local names: the network has no resolver inside the local networks; they resolve through the tunnel")
+		} else {
+			names := make([]string, len(suffixes))
+			for i, s := range suffixes {
+				names[i] = "." + s
+			}
+			rb.push(func() {
+				if rerr := removeNRPTRuleAt(nrptLocalRuleKey); rerr != nil {
+					log.Warn("remove local names DNS policy rule failed", "err", rerr)
+				}
+			})
+			if err := setNRPTRuleAt(nrptLocalRuleKey, names, localResolvers); err != nil {
+				return nil, fmt.Errorf("set local names DNS policy rule: %w", err)
+			}
+			log.InfoContext(ctx, "local names resolve through the network's resolver", "suffixes", strings.Join(suffixes, ","), "resolvers", len(localResolvers))
+		}
+	}
+
 	if c.KillSwitch {
 		opts := wfp.Options{
 			TunLUID:    uint64(tunLUID),
 			DNSServers: tunnelDNS,
 			Bypass:     bypassIPs,
 			Networks:   c.LocalNetworks,
+			// Only the DNS Client service may reach these, on port 53 (ADR-0058).
+			LocalResolvers: localResolvers,
+		}
+		if c.LocalMDNS && len(c.LocalNetworks) > 0 {
+			// mDNS queries go to the multicast groups; answers come from the local networks,
+			// which are already permitted.
+			opts.Networks = append(slices.Clone(c.LocalNetworks), netip.PrefixFrom(mdnsGroup4, 32), netip.PrefixFrom(mdnsGroup6, 128))
 		}
 		if err := wfp.Enable(opts); err != nil {
 			return nil, fmt.Errorf("kill switch: %w", err)
@@ -393,11 +437,16 @@ func configurePlatform(ctx context.Context, dev tun.Device, c Config, log *slog.
 
 // setNRPTRule installs the catch-all DNS policy rule: the namespace "."
 // matches every name and the generic DNS servers are the tunnel resolvers.
-func setNRPTRule(servers []netip.Addr) (err error) {
+func setNRPTRule(servers []netip.Addr) error {
+	return setNRPTRuleAt(nrptRuleKey, []string{"."}, servers)
+}
+
+// setNRPTRuleAt writes one DNS policy rule: the namespaces and their resolvers.
+func setNRPTRuleAt(key string, names []string, servers []netip.Addr) (err error) {
 	if len(servers) == 0 {
 		return errors.New("no DNS servers for DNS policy rule")
 	}
-	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, nrptRuleKey, registry.SET_VALUE)
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, key, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
@@ -420,7 +469,7 @@ func setNRPTRule(servers []netip.Addr) (err error) {
 	}
 	// The namespace is written last, so the DNS client never sees a rule that
 	// matches every name but has no servers.
-	if err = k.SetStringsValue("Name", []string{"."}); err != nil {
+	if err = k.SetStringsValue("Name", names); err != nil {
 		return err
 	}
 	flushResolverCache()
@@ -430,7 +479,11 @@ func setNRPTRule(servers []netip.Addr) (err error) {
 // removeNRPTRule deletes the catch-all DNS policy rule. A missing rule is not
 // an error.
 func removeNRPTRule() error {
-	if err := registry.DeleteKey(registry.LOCAL_MACHINE, nrptRuleKey); err != nil {
+	return removeNRPTRuleAt(nrptRuleKey)
+}
+
+func removeNRPTRuleAt(key string) error {
+	if err := registry.DeleteKey(registry.LOCAL_MACHINE, key); err != nil {
 		if errors.Is(err, registry.ErrNotExist) {
 			return nil
 		}
@@ -468,7 +521,7 @@ func cleanupKillSwitchPlatform(context.Context) error {
 	wfp.Disable()
 	// A DNS policy rule left by a daemon that did not stop cleanly would send
 	// every query to the unreachable tunnel resolvers.
-	return removeNRPTRule()
+	return errors.Join(removeNRPTRuleAt(nrptLocalRuleKey), removeNRPTRule())
 }
 
 // adoptExisting turns ERROR_OBJECT_ALREADY_EXISTS from AddRoute into success, reporting that

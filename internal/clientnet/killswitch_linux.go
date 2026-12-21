@@ -25,8 +25,18 @@ import (
 
 const ksTable = "opensase_killswitch"
 
+// localNameRules are the kill switch exceptions for local names (ADR-0058).
+type localNameRules struct {
+	// DNS are the physical network's resolvers that systemd-resolved may query on port 53.
+	DNS []netip.Addr
+	// ResolverUID is the uid of systemd-resolved: only that user may reach DNS.
+	ResolverUID uint32
+	// MDNS permits UDP 5353 to the mDNS multicast groups.
+	MDNS bool
+}
+
 // killSwitchScript returns the nft script installing the kill switch.
-func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32) string {
+func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules) string {
 	var v4, v6 []string
 	seen := make(map[netip.Addr]bool, len(allow))
 	for _, a := range allow {
@@ -70,8 +80,30 @@ func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefi
 	}
 	if len(n4)+len(n6) > 0 {
 		// Local networks outside the tunnel (ADR-0054), but not their DNS servers: names
-		// resolve through the tunnel.
+		// resolve through the tunnel, except the local suffixes that systemd-resolved sends to
+		// the physical network's resolver (ADR-0058). Only its uid may do that, so no other
+		// process can use the LAN resolver for arbitrary names.
+		var d4, d6 []string
+		for _, a := range ln.DNS {
+			if a.Is4() {
+				d4 = append(d4, a.String())
+			} else {
+				d6 = append(d6, a.String())
+			}
+		}
+		if ln.ResolverUID != 0 {
+			if len(d4) > 0 {
+				fmt.Fprintf(&b, "\t\tmeta skuid %d ip daddr { %s } meta l4proto { tcp, udp } th dport 53 accept\n", ln.ResolverUID, strings.Join(d4, ", "))
+			}
+			if len(d6) > 0 {
+				fmt.Fprintf(&b, "\t\tmeta skuid %d ip6 daddr { %s } meta l4proto { tcp, udp } th dport 53 accept\n", ln.ResolverUID, strings.Join(d6, ", "))
+			}
+		}
 		b.WriteString("\t\tmeta l4proto { tcp, udp } th dport 53 reject\n")
+		if ln.MDNS {
+			fmt.Fprintf(&b, "\t\tip daddr %s udp dport 5353 accept\n", mdnsGroup4)
+			fmt.Fprintf(&b, "\t\tip6 daddr %s udp dport 5353 accept\n", mdnsGroup6)
+		}
 	}
 	if len(n4) > 0 {
 		fmt.Fprintf(&b, "\t\tip daddr { %s } accept\n", strings.Join(n4, ", "))
@@ -125,14 +157,14 @@ var nft = func(ctx context.Context, script string, args ...string) error {
 }
 
 // enableKillSwitch installs the kill switch and returns the function that removes it.
-func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, log *slog.Logger) (func(), error) {
+func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules, log *slog.Logger) (func(), error) {
 	if lookNft() != nil {
 		return nil, errors.New("nft not found: install nftables, or turn the kill switch off with the tenant policy's disableKillSwitch")
 	}
-	if err := nft(ctx, killSwitchScript(tunDev, allow, localNets, meshMark), "-f", "-"); err != nil {
+	if err := nft(ctx, killSwitchScript(tunDev, allow, localNets, meshMark, ln), "-f", "-"); err != nil {
 		return nil, err
 	}
-	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow), "localNetworks", len(localNets))
+	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow), "localNetworks", len(localNets), "localResolvers", len(ln.DNS), "mdns", ln.MDNS)
 	return func() { //nolint:contextcheck // runs at teardown, after the connect request's context is gone
 		if err := nft(context.Background(), fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", ksTable, ksTable), "-f", "-"); err != nil {
 			log.Error("kill switch not removed; run: nft delete table inet "+ksTable, "err", err)

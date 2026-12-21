@@ -162,9 +162,9 @@ opensase events -f
 While connected, printers, NAS devices, file shares, and other hosts on your own local network
 remain reachable directly outside the tunnel by default (RFC 1918 private ranges and IPv6
 link-local `fe80::/10`), unless your organisation enforces a full tunnel (`enforceFullTunnel`).
-Company sites and subnets behind OpenSASE remain in the tunnel even when they use private IP
-addresses, and DNS queries still resolve through the tunnel. So names that only your home or
-office router knows (such as `nas.lan`) and `.local` names do not resolve while connected:
+Company sites remain in the tunnel. Names under your organisation's local suffixes (by default
+`.lan`, `.home`, `.home.arpa`, and `.localdomain`, for example `nas.lan`) resolve through your own
+router. `.local` names work only if your organisation turned on mDNS. If a name does not resolve,
 use the device's IP address, for example `\\192.168.1.20\scans`.
 
 ## When UDP is blocked

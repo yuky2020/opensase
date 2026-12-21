@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Local names while connected (ADR-0058): on Windows and Linux, names under the tenant's local
+  suffixes (`localDomains`, by default `lan`, `home`, `home.arpa` and `localdomain`) resolve
+  through the resolver of the device's own network, so `nas.lan` works while the tunnel is up.
+  Only the operating system resolver (the DNS Client service on Windows, systemd-resolved on
+  Linux) may reach that resolver, and only when it sits in a local network kept outside the
+  tunnel. `localMdns` permits `.local` names. Every other name stays in the tunnel. Android is
+  not supported. The portal's **Local networks** card has a **Local names** list and an mDNS
+  switch.
 - Browser isolation (ADR-0059): `isolate` is a new outcome for web URL rules and web
   categories. A visit to an isolated site opens a viewer page from the Edge that shows the site
   as a live VP8 video from a disposable Chromium on an isolation node; clicks, scrolling,
@@ -61,6 +69,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Android: changing your own rules (for example which apps bypass the tunnel) no longer drops
+  rules you set on another device. The app now reads your current rules from the Control Plane
+  before it saves, and falls back to the local copy only when the Control Plane is unreachable.
 - Android: the app now reports network changes (Wi-Fi, cellular) to the core and sets the right
   underlying network on the VPN. It followed its own VPN as default network and missed every
   change, so per-network rules kept the network seen at connect time (#128).

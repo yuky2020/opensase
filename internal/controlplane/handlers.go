@@ -297,9 +297,8 @@ func (s *Server) handleSelfRules(w http.ResponseWriter, r *http.Request) {
 // handleDecide evaluates the device snapshot; if the verdict is still "ask", the tenant's
 // cloud-only data (DecideBlockDomains, DecideBlockCIDRs, DecideDefault) decides.
 //
-// CONTRACT-CHANGE-REQUEST: Edges call this route with their edge certificate and
-// "?device=<id>" to resolve "ask" verdicts for tunnel traffic (edgeMode evaluation). The
-// endpoint list in pkg/api documents device mTLS only.
+// Edges call this route with their edge certificate and "?device=<id>" to resolve "ask"
+// verdicts for tunnel traffic (edgeMode evaluation), as documented in pkg/api.
 func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 	p, _ := peerFrom(r.Context())
 	var req api.DecideRequest
@@ -347,8 +346,7 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 		d = de.cloudDecide(req.Flow)
 	}
 	now := s.now()
-	// CONTRACT-CHANGE-REQUEST: FlowRecord.Where documents "device"|"edge"; cloud decisions are
-	// recorded with Where="cloud". Decision records count against the device's flow rate.
+	// Cloud decisions are recorded with Where="cloud" and count against the device's flow rate.
 	req.Flow = sanitizeFlow(api.FlowRecord{Flow: req.Flow}, now).Flow
 	// When rate limited the verdict is still returned; only the record is dropped.
 	if s.flowLimit.take(dev.ID, 1) == 1 {
@@ -367,8 +365,8 @@ const stepUpDecideTTL = 30
 // handleFlows stores flow records. Devices may only report their own flows; Edges report
 // flows of any device they serve (the tenant is taken from the device).
 //
-// CONTRACT-CHANGE-REQUEST: pkg/api lists POST /v1/flows as device mTLS only; Edges post
-// their Where="edge" records here with the edge certificate.
+// Devices post their records with the device certificate, and Edges their Where="edge" and
+// "isolation" records with the edge certificate (pkg/api).
 func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 	p, _ := peerFrom(r.Context())
 	var b api.FlowBatch
@@ -958,7 +956,7 @@ func (s *Server) handleListFlows(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, api.FlowBatch{Records: recs})
 }
 
-// AdminDevice is the admin view of a device (see the CONTRACT-CHANGE-REQUEST in Handler).
+// AdminDevice is the admin view of a device, answered by GET /v1/admin/tenants/{t}/devices.
 type AdminDevice struct {
 	ID        string    `json:"id"`
 	UserID    string    `json:"userId"`

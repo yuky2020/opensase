@@ -156,6 +156,8 @@ func (f *fakeEngine) LocalNetworks() []netip.Prefix {
 	return f.localNets
 }
 
+func (f *fakeEngine) LocalNames() ([]string, bool) { return nil, false }
+
 func (f *fakeEngine) BypassHosts() []string {
 	return []string{"cp.example.com", "edge.example.com"}
 }

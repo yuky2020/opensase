@@ -1592,6 +1592,38 @@
   "@policyLocalNetworksPublicWarning": {
     "description": "Warning shown when an excluded network lies outside private and link-local ranges"
   },
+  "policyLocalNames": "Local names",
+  "@policyLocalNames": {
+    "description": "Subsection title for local DNS suffixes resolved through the device's own network (ADR-0058)"
+  },
+  "policyLocalNamesHelp": "Names under these suffixes resolve through the device's own network while connected, so nas.lan or printer.home work. The network's router sees those queries and they are not filtered. Android does not support local names.",
+  "@policyLocalNamesHelp": {
+    "description": "Helper text explaining local DNS suffix resolution and its limitations"
+  },
+  "policyLocalNamesDefaultList": "Default suffixes",
+  "@policyLocalNamesDefaultList": {
+    "description": "Caption above the default local DNS suffixes shown when the custom list is empty"
+  },
+  "policyLocalNamesNone": "Off: every name resolves through the tunnel.",
+  "@policyLocalNamesNone": {
+    "description": "Text shown when local DNS suffix resolution is explicitly turned off"
+  },
+  "policyLocalNamesInputLabel": "DNS suffix",
+  "@policyLocalNamesInputLabel": {
+    "description": "Input label for adding a local DNS suffix"
+  },
+  "policyLocalNamesTurnOff": "Turn off",
+  "@policyLocalNamesTurnOff": {
+    "description": "Button label to turn off local DNS suffix resolution"
+  },
+  "policyLocalNamesMdns": "Resolve .local names (mDNS)",
+  "@policyLocalNamesMdns": {
+    "description": "Switch title to allow mDNS resolution for .local names on the local network"
+  },
+  "policyLocalNamesMdnsHelp": "Lets devices find printers and other hosts that announce themselves on the local network.",
+  "@policyLocalNamesMdnsHelp": {
+    "description": "Switch subtitle explaining mDNS .local name resolution"
+  },
   "webReadOnly": "Read-only browsing",
   "@webReadOnly": {
     "description": "Section title for read-only browsing settings on the Web inspection screen"

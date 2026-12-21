@@ -152,6 +152,11 @@ func requireTenantRole(next http.Handler) http.Handler {
 
 // roleAllows decides one request on /v1/admin/tenants/{tenant}/....
 func roleAllows(role, method, path, tenant string) bool {
+	// Local accounts (ADR-0061): even listing them is for admins only, since it shows who can
+	// sign in and from where.
+	if p := "/v1/admin/tenants/" + tenant + "/local-users"; path == p || strings.HasPrefix(path, p+"/") {
+		return role == api.TenantRoleAdmin
+	}
 	read := method == http.MethodGet || method == http.MethodHead ||
 		method == http.MethodPost && path == "/v1/admin/tenants/"+tenant+"/policy-test" // evaluates, changes nothing
 	switch role {

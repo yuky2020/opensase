@@ -477,3 +477,23 @@ func TestLocalSecretsNotLogged(t *testing.T) {
 		}
 	}
 }
+
+func TestRoleAllowsLocalUsers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		role, method, path string
+		want               bool
+	}{
+		{api.TenantRoleAdmin, "GET", "/v1/admin/tenants/acme/local-users", true},
+		{api.TenantRoleAdmin, "POST", "/v1/admin/tenants/acme/local-users/u1/reset", true},
+		{api.TenantRoleViewer, "GET", "/v1/admin/tenants/acme/local-users", false},
+		{api.TenantRoleViewer, "GET", "/v1/admin/tenants/acme/local-users/u1", false},
+		{api.TenantRolePolicyEditor, "GET", "/v1/admin/tenants/acme/local-users", false},
+		{api.TenantRolePolicyEditor, "PUT", "/v1/admin/tenants/acme/local-users/u1", false},
+		{api.TenantRoleViewer, "GET", "/v1/admin/tenants/acme/local-users-x", true}, // not the local users route
+	} {
+		if got := roleAllows(tc.role, tc.method, tc.path, "acme"); got != tc.want {
+			t.Errorf("%s %s %s = %v, want %v", tc.role, tc.method, tc.path, got, tc.want)
+		}
+	}
+}

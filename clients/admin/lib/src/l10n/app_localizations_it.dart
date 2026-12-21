@@ -2345,6 +2345,32 @@ class AppLocalizationsIt extends AppLocalizations {
       'Il traffico verso reti pubbliche in questo elenco esce senza protezione.';
 
   @override
+  String get policyLocalNames => 'Nomi locali';
+
+  @override
+  String get policyLocalNamesHelp =>
+      'I nomi sotto questi suffissi si risolvono tramite la rete del dispositivo mentre è connesso, quindi nas.lan o printer.home funzionano. Il router della rete vede queste richieste, che non vengono filtrate. Android non supporta i nomi locali.';
+
+  @override
+  String get policyLocalNamesDefaultList => 'Suffissi predefiniti';
+
+  @override
+  String get policyLocalNamesNone => 'Disattivati: ogni nome si risolve nel tunnel.';
+
+  @override
+  String get policyLocalNamesInputLabel => 'Suffisso DNS';
+
+  @override
+  String get policyLocalNamesTurnOff => 'Disattiva';
+
+  @override
+  String get policyLocalNamesMdns => 'Risolvi i nomi .local (mDNS)';
+
+  @override
+  String get policyLocalNamesMdnsHelp =>
+      'Permette ai dispositivi di trovare stampanti e altri host che si annunciano sulla rete locale.';
+
+  @override
   String get webReadOnly => 'Navigazione in sola lettura';
 
   @override

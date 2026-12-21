@@ -1,6 +1,6 @@
 # ADR-0058: Local names while connected
 
-Status: Proposed (2026-12-12). Needs the lead's approval for the contract changes
+Status: Accepted (2026-12-21). The lead approved it and applied the contract changes
 (`pkg/api/types.go`, `pkg/policy/types.go`).
 
 ## Context
@@ -31,7 +31,7 @@ Tenant policy (`api.TenantPolicy`, contract change):
 - Validation (Control Plane, on `policy set`): at most 16 suffixes; each a valid DNS name in
   lower case without a trailing dot; no public suffix (`golang.org/x/net/publicsuffix`, already a
   dependency: `com`, `co.uk` and the like are rejected; `lan`, `home` and `localdomain` are not
-  on the list); no suffix equal to,
+  on the list, and `home.arpa`, which is, stays allowed because RFC 8375 reserves it for homes); no suffix equal to,
   inside or containing the tenant internal zone (`dns.zone`), a conditional forwarder zone
   (`dns.forwarders`) or a private app domain (ADR-0013), so company names always stay in the tunnel.
 
@@ -48,7 +48,8 @@ Device behaviour:
   so another process cannot use the LAN resolver for arbitrary names. With `localMdns`, it permits
   UDP 5353 to and from `224.0.0.251` and `ff02::fb` on the physical interfaces.
 - **Linux:** with systemd-resolved, the physical link gets the routing domains `~lan`, `~home` and
-  so on (`resolvectl domain`), while the tunnel link keeps `~.`; the nft kill switch permits port
+  so on (`resolvectl domain`), while the tunnel link keeps `~.`; the link's own search domains
+  (from DHCP) are removed until disconnect, so no name outside the list goes to the LAN resolver; the nft kill switch permits port
   53 to the link's DNS servers in the bypass set only for the `systemd-resolve` user
   (`meta skuid`). Without systemd-resolved (managed `/etc/resolv.conf` fallback) local names stay
   unsupported and the client logs it once. `localMdns` permits UDP 5353 multicast as on Windows
@@ -80,6 +81,7 @@ tunnel" is on.
   excluded networks: an address outside them still goes through the tunnel and the tenant policy.
 - mDNS stays off unless the admin turns it on, because it announces and queries on the local link.
 - Clients older than this release ignore both fields and keep resolving every name in the tunnel.
-- Tests: unit tests for validation and the NRPT/resolvectl/nft/WFP rule builders; e2e: a dnsmasq
-  container on the client's LAN answers `nas.lan`, which must resolve while connected, while
-  `example.com` sent to the same server must stay blocked.
+- Tests: unit tests for validation, the resolvectl parsing and the nft rules. The e2e client image
+  has no systemd-resolved, so the e2e checks that a public suffix is refused, that mDNS opens and
+  that port 53 stays closed. Real lookups of `nas.lan` on Windows and on Linux with
+  systemd-resolved still need a manual test.

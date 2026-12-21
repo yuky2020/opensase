@@ -10,7 +10,7 @@ import (
 )
 
 func TestKillSwitchScript(t *testing.T) {
-	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")}, nil, 0)
+	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("203.0.113.9"), netip.MustParseAddr("198.51.100.1"), netip.MustParseAddr("2001:db8::1")}, nil, 0, localNameRules{})
 	for _, want := range []string{
 		"delete table inet opensase_killswitch",
 		"policy drop;",
@@ -29,7 +29,7 @@ func TestKillSwitchScript(t *testing.T) {
 			t.Errorf("script lacks %q:\n%s", want, s)
 		}
 	}
-	if strings.Contains(killSwitchScript("osase0", nil, nil, 0), "daddr") {
+	if strings.Contains(killSwitchScript("osase0", nil, nil, 0, localNameRules{}), "daddr") {
 		t.Error("empty allow list must not produce an empty set")
 	}
 }
@@ -83,7 +83,7 @@ func TestKillSwitchForwardChain(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := killSwitchScript(tc.tunDev, tc.allow, nil, 0)
+			s := killSwitchScript(tc.tunDev, tc.allow, nil, 0, localNameRules{})
 			outPart, fwdPart, ok := strings.Cut(s, "\tchain forward {\n")
 			if !ok {
 				t.Fatalf("script missing forward chain:\n%s", s)
@@ -116,7 +116,7 @@ func TestEnableKillSwitch(t *testing.T) {
 	}
 	lookNft = func() error { return nil }
 	defer func() { nft, lookNft = orig, origLook }()
-	undo, err := enableKillSwitch(context.Background(), "osase0", []netip.Addr{netip.MustParseAddr("192.0.2.1")}, nil, MeshMark, discardLog())
+	undo, err := enableKillSwitch(context.Background(), "osase0", []netip.Addr{netip.MustParseAddr("192.0.2.1")}, nil, MeshMark, localNameRules{}, discardLog())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +154,7 @@ func TestKillSwitchMeshMark(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil, tc.meshMark)
+			s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nil, tc.meshMark, localNameRules{})
 			outPart, fwdPart, ok := strings.Cut(s, "\tchain forward {\n")
 			if !ok {
 				t.Fatalf("script missing forward chain:\n%s", s)
@@ -185,7 +185,7 @@ func discardLog() *slog.Logger { return slog.New(slog.NewTextHandler(io.Discard,
 
 func TestKillSwitchScriptLocalNetworks(t *testing.T) {
 	nets := []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16"), netip.MustParsePrefix("10.0.0.0/8"), netip.MustParsePrefix("fe80::/10")}
-	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nets, 0)
+	s := killSwitchScript("osase0", []netip.Addr{netip.MustParseAddr("198.51.100.1")}, nets, 0, localNameRules{})
 	for _, want := range []string{
 		"ip daddr { 10.0.0.0/8, 192.168.0.0/16 } accept",
 		"ip6 daddr { fe80::/10 } accept",
@@ -202,7 +202,65 @@ func TestKillSwitchScriptLocalNetworks(t *testing.T) {
 	if edge >= dns || dns >= lan {
 		t.Errorf("rule order: edge %d, dns %d, lan %d\n%s", edge, dns, lan, s)
 	}
-	if strings.Contains(killSwitchScript("osase0", nil, nil, 0), "dport 53") {
+	if strings.Contains(killSwitchScript("osase0", nil, nil, 0, localNameRules{}), "dport 53") {
 		t.Error("no local networks: no DNS rule expected")
+	}
+}
+
+func TestKillSwitchScriptLocalNames(t *testing.T) {
+	nets := []netip.Prefix{netip.MustParsePrefix("192.168.1.0/24"), netip.MustParsePrefix("fd00::/8")}
+	ln := localNameRules{
+		DNS:         []netip.Addr{netip.MustParseAddr("192.168.1.1"), netip.MustParseAddr("fd00::1")},
+		ResolverUID: 977,
+		MDNS:        true,
+	}
+	tests := []struct {
+		name     string
+		nets     []netip.Prefix
+		ln       localNameRules
+		want     []string
+		dontWant []string
+	}{
+		{
+			name: "resolver and mDNS",
+			nets: nets,
+			ln:   ln,
+			want: []string{
+				"meta skuid 977 ip daddr { 192.168.1.1 } meta l4proto { tcp, udp } th dport 53 accept",
+				"meta skuid 977 ip6 daddr { fd00::1 } meta l4proto { tcp, udp } th dport 53 accept",
+				"ip daddr 224.0.0.251 udp dport 5353 accept",
+				"ip6 daddr ff02::fb udp dport 5353 accept",
+			},
+		},
+		{
+			name:     "no resolver user: DNS stays closed",
+			nets:     nets,
+			ln:       localNameRules{DNS: ln.DNS},
+			dontWant: []string{"skuid", "dport 53 accept"},
+		},
+		{
+			name:     "no local networks: nothing",
+			ln:       ln,
+			dontWant: []string{"skuid", "5353"},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			s := killSwitchScript("osase0", nil, tc.nets, 0, tc.ln)
+			for _, w := range tc.want {
+				if !strings.Contains(s, w) {
+					t.Errorf("script lacks %q:\n%s", w, s)
+				}
+			}
+			for _, w := range tc.dontWant {
+				if strings.Contains(s, w) {
+					t.Errorf("script has %q:\n%s", w, s)
+				}
+			}
+			// The resolver exception must come before the DNS reject.
+			if acc, rej := strings.Index(s, "dport 53 accept"), strings.Index(s, "dport 53 reject"); acc >= 0 && acc > rej {
+				t.Errorf("accept after reject:\n%s", s)
+			}
+		})
 	}
 }

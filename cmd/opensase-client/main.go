@@ -29,7 +29,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -355,6 +354,7 @@ func run(o options, log *slog.Logger) error {
 	if o.gateway == "" {
 		// ADR-0054. Gateways route their own subnets and keep everything else in the tunnel.
 		netCfg.LocalNetworks = eng.LocalNetworks()
+		netCfg.LocalDomains, netCfg.LocalMDNS = eng.LocalNames() // ADR-0058
 	}
 
 	var undo func()
@@ -442,8 +442,9 @@ func run(o options, log *slog.Logger) error {
 			}
 			next := netCfg
 			next.LocalNetworks = eng.LocalNetworks()
+			next.LocalDomains, next.LocalMDNS = eng.LocalNames()
 			next.KillSwitch = shouldEnableKillSwitch(o, eng.KillSwitch())
-			if next.KillSwitch == netCfg.KillSwitch && slices.Equal(next.LocalNetworks, netCfg.LocalNetworks) {
+			if !clientnet.NetworkSettingsChanged(netCfg, next) {
 				continue
 			}
 			// Same as the desktop daemon: remove the old routes and kill switch, install the new.

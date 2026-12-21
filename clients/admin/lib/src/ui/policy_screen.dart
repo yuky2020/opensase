@@ -350,6 +350,21 @@ class PolicyForm extends StatelessWidget {
             enabled: on,
             onChanged: (v) => _set(() => p.excludedNetworks = v),
           ),
+          const SizedBox(height: 16),
+          Text(l.policyLocalNames, style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          Text(l.policyLocalNamesHelp, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          _LocalDomainsEditor(domains: p.localDomains, enabled: on, onChanged: (v) => _set(() => p.localDomains = v)),
+          const SizedBox(height: 8),
+          SwitchListTile(
+            key: const Key('local_mdns'),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l.policyLocalNamesMdns),
+            subtitle: Text(l.policyLocalNamesMdnsHelp),
+            value: p.localMdns,
+            onChanged: on ? (v) => _set(() => p.localMdns = v) : null,
+          ),
         ],
       ],
     );
@@ -952,6 +967,112 @@ class _ExcludedNetworksEditorState extends State<_ExcludedNetworksEditor> {
               key: const Key('excluded_network_defaults'),
               onPressed: widget.enabled && widget.networks.isNotEmpty ? () => widget.onChanged([]) : null,
               child: Text(l.policyLocalNetworksRestoreDefaults),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _LocalDomainsEditor extends StatefulWidget {
+  const _LocalDomainsEditor({required this.domains, required this.enabled, required this.onChanged});
+
+  final List<String> domains;
+  final bool enabled;
+  final ValueChanged<List<String>> onChanged;
+
+  @override
+  State<_LocalDomainsEditor> createState() => _LocalDomainsEditorState();
+}
+
+class _LocalDomainsEditorState extends State<_LocalDomainsEditor> {
+  final _c = TextEditingController();
+
+  bool get _isOff => widget.domains.length == 1 && widget.domains.first == noLocalDomains;
+
+  void _add() {
+    final v = _c.text.trim().toLowerCase();
+    if (v.isEmpty || widget.domains.contains(v)) return;
+    widget.onChanged(_isOff ? [v] : [...widget.domains, v]);
+    _c.clear();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final tt = Theme.of(context).textTheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.domains.isEmpty) ...[
+          Text(l.policyLocalNamesDefaultList, style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [for (final d in defaultLocalDomains) Chip(label: Text(d))]),
+        ] else if (_isOff)
+          Text(
+            l.policyLocalNamesNone,
+            key: const Key('local_domains_none'),
+            style: tt.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final d in widget.domains)
+                InputChip(
+                  key: ValueKey('local_domain_chip_$d'),
+                  label: Text(d),
+                  onDeleted: widget.enabled
+                      ? () {
+                          final next = List<String>.from(widget.domains)..remove(d);
+                          widget.onChanged(next);
+                        }
+                      : null,
+                ),
+            ],
+          ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                key: const Key('local_domain_input'),
+                controller: _c,
+                enabled: widget.enabled,
+                decoration: InputDecoration(
+                  labelText: l.policyLocalNamesInputLabel,
+                  hintText: 'fritz.box',
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: widget.enabled ? (_) => _add() : null,
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton.tonal(
+              key: const Key('local_domain_add'),
+              onPressed: widget.enabled ? _add : null,
+              child: Text(l.actionAdd),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('local_domain_defaults'),
+              onPressed: widget.enabled && widget.domains.isNotEmpty ? () => widget.onChanged([]) : null,
+              child: Text(l.policyLocalNetworksRestoreDefaults),
+            ),
+            const SizedBox(width: 8),
+            TextButton(
+              key: const Key('local_domains_off'),
+              onPressed: widget.enabled && !_isOff ? () => widget.onChanged([noLocalDomains]) : null,
+              child: Text(l.policyLocalNamesTurnOff),
             ),
           ],
         ),

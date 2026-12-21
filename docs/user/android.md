@@ -123,7 +123,8 @@ Company sites and subnets behind OpenSASE remain in the tunnel even when they us
 addresses, and DNS queries still resolve through the tunnel.
 
 If your organisation updates the local network policy while you are connected, Android briefly
-reconnects the tunnel to apply the updated routes.
+reconnects the tunnel to apply the updated routes. Names that only the local router knows (such as
+`nas.lan`) and `.local` names do not resolve on Android while connected, so use the IP address.
 
 ## When UDP is blocked
 

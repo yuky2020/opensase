@@ -370,6 +370,12 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	if c.KillSwitch {
 		allow = resolveAllow(ctx, c.Bypass)
 	}
+	// Local names (ADR-0058) are planned before the kill switch, which must let the physical
+	// network's resolver through for systemd-resolved.
+	ln, lnOK := planLocalNames(ctx, c, log)
+	if !lnOK {
+		ln = localNamesPlan{}
+	}
 	cmds, err := routeCommands(ctx, c.Dev, c.IPv4, c.IPv6, c.MTU, c.Bypass, c.MeshMark, c.LocalNetworks)
 	if err != nil {
 		return nil, err
@@ -380,7 +386,7 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 	}
 	undo = undoRoutes
 	if c.KillSwitch {
-		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, c.LocalNetworks, c.MeshMark, log)
+		undoKS, err := enableKillSwitch(ctx, c.Dev, allow, c.LocalNetworks, c.MeshMark, ln.rules, log)
 		if err != nil {
 			undo()
 			return nil, fmt.Errorf("kill switch: %w", err)
@@ -392,6 +398,9 @@ func configurePlatform(ctx context.Context, _ tun.Device, c Config, log *slog.Lo
 		if undoDNS, ok := setTunnelDNS(ctx, c.Dev, c.DNS, log); ok {
 			prev := undo
 			undo = func() { undoDNS(); prev() }
+			undoLN := applyLocalDomains(ctx, ln, log)
+			prev2 := undo
+			undo = func() { undoLN(); prev2() }
 		} else {
 			fmt.Fprintf(os.Stderr, "# DNS: point /etc/resolv.conf at %s to use the tunnel resolver\n", strings.Join(c.DNS, ", "))
 		}

@@ -101,7 +101,12 @@ func getCurrentProcessSecurityDescriptor() (*windows.SECURITY_DESCRIPTOR, error)
 	if sid == nil {
 		return nil, wrapErr(windows.ERROR_NO_SUCH_GROUP)
 	}
+	return securityDescriptorForSID(sid)
+}
 
+// securityDescriptorForSID returns a self-relative security descriptor that an
+// FWPM_CONDITION_ALE_USER_ID condition matches only for tokens holding sid.
+func securityDescriptorForSID(sid *windows.SID) (*windows.SECURITY_DESCRIPTOR, error) {
 	access := []windows.EXPLICIT_ACCESS{{
 		AccessPermissions: cFWP_ACTRL_MATCH_FILTER,
 		AccessMode:        windows.GRANT_ACCESS,

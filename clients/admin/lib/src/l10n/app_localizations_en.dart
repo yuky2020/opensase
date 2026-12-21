@@ -2324,6 +2324,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get policyLocalNetworksPublicWarning => 'Traffic to public networks in this list leaves without protection.';
 
   @override
+  String get policyLocalNames => 'Local names';
+
+  @override
+  String get policyLocalNamesHelp =>
+      'Names under these suffixes resolve through the device\'s own network while connected, so nas.lan or printer.home work. The network\'s router sees those queries and they are not filtered. Android does not support local names.';
+
+  @override
+  String get policyLocalNamesDefaultList => 'Default suffixes';
+
+  @override
+  String get policyLocalNamesNone => 'Off: every name resolves through the tunnel.';
+
+  @override
+  String get policyLocalNamesInputLabel => 'DNS suffix';
+
+  @override
+  String get policyLocalNamesTurnOff => 'Turn off';
+
+  @override
+  String get policyLocalNamesMdns => 'Resolve .local names (mDNS)';
+
+  @override
+  String get policyLocalNamesMdnsHelp =>
+      'Lets devices find printers and other hosts that announce themselves on the local network.';
+
+  @override
   String get webReadOnly => 'Read-only browsing';
 
   @override

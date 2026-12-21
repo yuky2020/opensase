@@ -4400,6 +4400,54 @@ abstract class AppLocalizations {
   /// **'Traffic to public networks in this list leaves without protection.'**
   String get policyLocalNetworksPublicWarning;
 
+  /// Subsection title for local DNS suffixes resolved through the device's own network (ADR-0058)
+  ///
+  /// In en, this message translates to:
+  /// **'Local names'**
+  String get policyLocalNames;
+
+  /// Helper text explaining local DNS suffix resolution and its limitations
+  ///
+  /// In en, this message translates to:
+  /// **'Names under these suffixes resolve through the device\'s own network while connected, so nas.lan or printer.home work. The network\'s router sees those queries and they are not filtered. Android does not support local names.'**
+  String get policyLocalNamesHelp;
+
+  /// Caption above the default local DNS suffixes shown when the custom list is empty
+  ///
+  /// In en, this message translates to:
+  /// **'Default suffixes'**
+  String get policyLocalNamesDefaultList;
+
+  /// Text shown when local DNS suffix resolution is explicitly turned off
+  ///
+  /// In en, this message translates to:
+  /// **'Off: every name resolves through the tunnel.'**
+  String get policyLocalNamesNone;
+
+  /// Input label for adding a local DNS suffix
+  ///
+  /// In en, this message translates to:
+  /// **'DNS suffix'**
+  String get policyLocalNamesInputLabel;
+
+  /// Button label to turn off local DNS suffix resolution
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get policyLocalNamesTurnOff;
+
+  /// Switch title to allow mDNS resolution for .local names on the local network
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve .local names (mDNS)'**
+  String get policyLocalNamesMdns;
+
+  /// Switch subtitle explaining mDNS .local name resolution
+  ///
+  /// In en, this message translates to:
+  /// **'Lets devices find printers and other hosts that announce themselves on the local network.'**
+  String get policyLocalNamesMdnsHelp;
+
   /// Section title for read-only browsing settings on the Web inspection screen
   ///
   /// In en, this message translates to:

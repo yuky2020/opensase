@@ -579,9 +579,18 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
+          # Maven Central and gradle.org sometimes refuse the runners (429, DNS errors): try again.
+          build() {
+            for wait in 60 180 0; do
+              if make "$@"; then return 0; fi
+              echo "::warning::APK build failed; next attempt in ${wait}s (0: none left)"
+              sleep "$wait"
+            done
+            return 1
+          }
           mkdir -p dist
           if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
-            make apk-release APK_VERSION="${VERSION}" APK_BUILD="${{ github.run_number }}"
+            build apk-release APK_VERSION="${VERSION}" APK_BUILD="${{ github.run_number }}"
             apk=clients/mobile/build/app/outputs/flutter-apk/app-release.apk
             # Fail if the APK is not signed with the release key (prints the public certificate only).
             # Newest build-tools only: a glob over several versions would pass the others as arguments.
@@ -596,7 +605,7 @@ jobs:
             cp "$apk" "dist/opensase-${VERSION}-android.apk"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
-            make apk
+            build apk
             cp clients/mobile/build/app/outputs/flutter-apk/app-debug.apk "dist/opensase-${VERSION}-android-debug.apk"
             echo "signed=false" >> "$GITHUB_OUTPUT"
           fi

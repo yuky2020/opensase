@@ -396,8 +396,15 @@ jobs:
       - name: Flutter analyze and test
         run: make app-test
 
+      # Maven Central and gradle.org sometimes refuse the runners (429, DNS errors): try again.
       - name: Build APK
-        run: make apk
+        run: |
+          for wait in 60 180 0; do
+            if make apk; then exit 0; fi
+            echo "::warning::APK build failed; next attempt in ${wait}s (0: none left)"
+            sleep "$wait"
+          done
+          exit 1
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
 

@@ -1,6 +1,6 @@
 # Local users with TOTP — design
 
-Status: approved approach (option 1, PBKDF2) by the lead on 2026-12-21; document awaiting review. Decision record to write: ADR-0061.
+Status: approved by the lead on 2026-12-21 (option 1, PBKDF2, TOTP seeds sealed with the installation key). Decision record to write: ADR-0061.
 
 ## Intent
 
@@ -84,8 +84,8 @@ New table `local_accounts` (one row per local user):
 | `devices` | may enrol devices |
 | `allowed_cidrs`, `allowed_countries` | JSON arrays; empty = any |
 | `password_hash` | `pbkdf2-sha256$<iter>$<salt b64>$<hash b64>`, empty until setup |
-| `totp_secret` | 20 random bytes, empty until setup |
-| `totp_pending` | seed offered by the setup page, kept until the user confirms a code |
+| `totp_secret` | 20 random bytes sealed with the installation key, empty until setup |
+| `totp_pending` | seed offered by the setup page (sealed the same way), kept until the user confirms a code |
 | `totp_last_step` | last accepted time step, to refuse a replayed code |
 | `setup_hash`, `setup_expires` | SHA-256 of the one-time setup token, and its expiry |
 | `failed`, `locked_until` | consecutive failures and lockout end |
@@ -94,8 +94,12 @@ New table `local_accounts` (one row per local user):
 
 `admin_tokens` gets a nullable `local_user_id`: set on tokens minted by a local sign-in.
 
-TOTP seeds and setup tokens sit in the database like the OIDC client secrets do today. Encrypting
-them would need a key the Control Plane does not have yet; recorded as a limit.
+TOTP seeds are sealed with AES-256-GCM under the key that already seals CA private keys
+(`ca-kek.key` in the PKI directory, created at installation and shared by every replica,
+`pkg/pki/castore.go`), with `opensase-totp:<user id>` as additional data, so a sealed seed cannot
+be moved to another user. Passwords are hashes and setup tokens are stored as SHA-256, so they need
+no key. Other stored secrets (OIDC and SAML client secrets, log export credentials) stay as they
+are: sealing all of them, and rotating that key, is a separate task in the project map.
 
 ### Creating a user and first setup
 

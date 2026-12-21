@@ -9,23 +9,24 @@ import (
 // AdminToken is a row of admin_tokens: a credential that administers one tenant (ST-03).
 // Hash is the SHA-256 of the secret token; the token itself is never stored.
 type AdminToken struct {
-	ID        string
-	TenantID  string
-	Name      string
-	Hash      []byte
-	CreatedAt time.Time
-	ExpiresAt time.Time
-	Revoked   bool
-	LastUsed  time.Time // zero if never used
-	Role      string    // admin | policy-editor | viewer (ADR-0027)
+	ID          string
+	TenantID    string
+	Name        string
+	Hash        []byte
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	Revoked     bool
+	LastUsed    time.Time // zero if never used
+	Role        string    // admin | policy-editor | viewer (ADR-0027)
+	LocalUserID string    // local account user ID when minted by local sign-in (ADR-0061)
 }
 
-const adminTokenCols = `id, tenant_id, name, created_at, expires_at, revoked, last_used, role` //nolint:gosec // G101: column list, not a credential
+const adminTokenCols = `id, tenant_id, name, created_at, expires_at, revoked, last_used, role, local_user_id` //nolint:gosec // G101: column list, not a credential
 
 func scanAdminToken(sc interface{ Scan(...any) error }) (AdminToken, error) {
 	var t AdminToken
 	var created, expires, used int64
-	err := sc.Scan(&t.ID, &t.TenantID, &t.Name, &created, &expires, &t.Revoked, &used, &t.Role)
+	err := sc.Scan(&t.ID, &t.TenantID, &t.Name, &created, &expires, &t.Revoked, &used, &t.Role, &t.LocalUserID)
 	t.CreatedAt, t.ExpiresAt = time.Unix(created, 0), time.Unix(expires, 0)
 	if used > 0 {
 		t.LastUsed = time.Unix(used, 0)
@@ -42,9 +43,9 @@ func (s *Store) CreateAdminToken(ctx context.Context, t AdminToken) error {
 	if t.Role == "" {
 		t.Role = "admin"
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO admin_tokens(id, tenant_id, name, token_hash, created_at, expires_at, role)
-		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)`,
-		t.ID, t.TenantID, t.Name, t.Hash, t.CreatedAt.Unix(), t.ExpiresAt.Unix(), t.Role, t.TenantID)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO admin_tokens(id, tenant_id, name, token_hash, created_at, expires_at, role, local_user_id)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)`,
+		t.ID, t.TenantID, t.Name, t.Hash, t.CreatedAt.Unix(), t.ExpiresAt.Unix(), t.Role, t.LocalUserID, t.TenantID)
 	return affected(res, err)
 }
 

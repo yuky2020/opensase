@@ -425,8 +425,10 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				dropped++
 				continue
 			}
-			origAlert := rec.Alert
+			origAlert, egress, fwdRule := rec.Alert, rec.Egress, rec.ForwardRule
 			rec = sanitizeFlow(rec, now)
+			// Only an Edge knows where a flow left the network (ADR-0060).
+			rec.Egress, rec.ForwardRule = truncate(egress, maxStringLen), truncate(fwdRule, maxRuleIDLen)
 			if rec.Decision.Layer == policy.LayerIPS && origAlert != nil {
 				rec.Alert = sanitizeAlert(origAlert)
 			}

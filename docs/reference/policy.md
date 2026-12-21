@@ -24,6 +24,7 @@ or through the admin portal under **Policy**.
 | `localDomains` | `array` | DNS suffixes resolved through the local network's resolver on Windows and Linux while connected, when that resolver is inside `excludedNetworks` ([ADR-0058](../adr/0058-local-names-while-connected.md)). When omitted or empty, defaults to `lan`, `home`, `home.arpa`, and `localdomain`; `["-"]` turns local names off. At most 16 lower-case DNS names without leading or trailing dots; public suffixes and suffixes equal to, inside, or containing the internal DNS zone, a conditional forwarder zone, or a private app domain are refused (conflicting defaults are dropped automatically). Ignored when `enforceFullTunnel` is `true` and on Android. |
 | `localMdns` | `boolean` | When `true`, permits mDNS (`.local` names, UDP 5353 to `224.0.0.251` and `ff02::fb`) on Windows and Linux while connected ([ADR-0058](../adr/0058-local-names-while-connected.md)). Ignored when `enforceFullTunnel` is `true` and on Android. Default is `false`. |
 | `rules` | `array` | Ordered list of tenant network firewall rules evaluated per flow. |
+| `forwarding` | `array` | Ordered list of forwarding rules that send allowed traffic to public destinations out through an App Connector instead of the Edge ([ADR-0060](../adr/0060-forwarding-control.md)). |
 | `apps` | `object` | Mandatory per-application network restrictions keyed by application identifier (e.g. package name or executable). |
 | `dns` | `object` | DNS security configuration, including custom zones, internal records, forwarders, and domain blocklists. |
 | `privateApps` | `array` | ZTNA private applications published through Connectors ([ADR-0013](../adr/0013-ztna-connector.md)). |
@@ -61,6 +62,29 @@ An array of firewall rule objects. Rules are evaluated in priority order (lowest
 - `groups`: Optional list of identity provider group names permitted to match this rule.
 - `log`: Boolean flag indicating whether flows matching this rule must generate audit flow logs.
 - `description`: Plain-text description of the rule intent.
+
+### `forwarding`
+
+An array of forwarding rule objects ([ADR-0060](../adr/0060-forwarding-control.md)). Rules are
+evaluated by lowest `priority` first, and the first match wins. Forwarding never allows a flow that
+the firewall or web policy blocks.
+
+| Field | Type | Description |
+|---|---|---|
+| `id` | `string` | Required unique identifier for the rule. |
+| `priority` | `integer` | Evaluation order; lower numbers run first and the first match wins. |
+| `description` | `string` | Optional plain-text description of the rule. |
+| `match` | `object` | Flow match conditions. A `connector` rule needs at least one entry in `match.domains` (`example.com` exact; `*.example.com` matches the name and every name below it) and may also set `match.ports` and `match.protocols` (`"tcp"`, `"udp"`). Addresses, countries, ASNs, and source addresses are refused because the Connector receives a name, not an address. |
+| `users` | `array` | Optional list of user IDs or email addresses scoped to this rule. |
+| `groups` | `array` | Optional list of identity provider group names scoped to this rule. |
+| `posture` | `string` | Optional: `"compliant"` or `"noncompliant"` limits the rule to devices with that posture. |
+| `via` | `object` | Exit target. `via.kind` is `"edge"` (exception to a broader rule) or `"connector"` (requires `via.connectorGroup` with at least one non-revoked Connector). The value `"site"` exists in the format for a later release and is refused today. |
+| `fallback` | `string` | Action when no Connector in the group is connected: `"block"` (default, also when empty) or `"edge"`. Blocked flows are recorded with rule `forward-unavailable:<rule id>`. |
+
+The Connector dials only names in its rules and refuses a forwarded name that resolves to a
+private, loopback, or link-local address; publish a private app (`privateApps`) for internal
+destinations. Flow records include `egress` (`edge` or `connector:<id>`) and `forwardRule` (the
+matching rule ID).
 
 ### `apps`
 

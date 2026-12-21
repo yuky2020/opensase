@@ -117,6 +117,10 @@ func (e *Edge) brokerConn(ctx context.Context, c net.Conn, src, dst netip.AddrPo
 		deny("ztna:unknown-address", "address does not map to a name of this tenant")
 		return
 	}
+	if fname, _, fwd := e.steeredAddr(d, c4, dst.Addr(), time.Now()); fwd {
+		e.forwardConn(ctx, c, d, c4, tenant, fname, src, dst) // forwarded public name (ADR-0060)
+		return
+	}
 	rec.Flow.Domain = name
 	app, ok := v.access(name, dst.Port())
 	if !ok {

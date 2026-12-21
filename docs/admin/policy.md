@@ -116,6 +116,25 @@ Tenant rules can be scoped to specific users or identity provider groups ([ADR-0
 The Control Plane includes the rule **only** in the compiled snapshots of matching users and strips
 both fields from the snapshot, ensuring devices and Edges never see user or group memberships.
 
+### Forwarding
+
+By default, allowed traffic to public destinations leaves from the Edge. Forwarding rules
+(`forwarding`) send matching traffic out through an App Connector instead, so the destination sees
+the public address of the Connector's network and the Connector's own DNS resolver resolves the
+name ([ADR-0060](../adr/0060-forwarding-control.md)).
+
+Manage forwarding rules on the **Forwarding** tab of the **Policy** page. Rules run by lowest
+`priority` first, and the first match wins. Each rule picks an exit (`connector` with a Connector
+group, or `edge` for an exception) and a `fallback` (`block` by default, or `edge`) for when no
+Connector in the group is connected.
+
+Forwarding never allows a flow that the firewall or web policy blocks. The Connector dials only
+names in its rules and refuses names that resolve to private, loopback, or link-local addresses.
+Use the **Exit** column on the **Activity** page to see whether each flow left from `edge` or
+`connector:<id>`.
+
+See [How to send traffic out through a Connector](../kb/send-traffic-out-through-a-connector.md).
+
 ### Mandatory app policies (`apps`)
 
 Defines network access per application package on mobile devices:

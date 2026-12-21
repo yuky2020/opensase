@@ -169,6 +169,9 @@
 //
 // with a streaming body (client->app bytes); the connector answers 200 and streams app->client
 // bytes, 403 if the target is not in one of its ConnectorConfig.Apps (name AND port), 502 if the dial fails.
+// POST /v1/forward and /v1/forward-udp are the same for forwarded public names (ADR-0060): the
+// target must be in ConnectorConfig.Forward and resolve to a public address. BrokerHeaderApp then
+// holds the forwarding rule ID, for the connector's logs only.
 // For each brokered UDP flow (ADR-0049) the Edge sends
 //
 //	POST /v1/dial-udp   same headers; the target port must be in the app's UDPPorts

@@ -61,6 +61,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 ## Private apps and networks
 
 - [How to publish a private app through a Connector](publish-a-private-app.md)
+- [How to send traffic out through a Connector](send-traffic-out-through-a-connector.md)
 - [How to publish a UDP app](publish-a-udp-app.md)
 - [How to connect a server subnet with the Workload Gateway](connect-a-workload-subnet.md)
 - [How to connect a branch office](connect-a-branch-office.md)

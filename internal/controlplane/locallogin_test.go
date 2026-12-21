@@ -380,7 +380,6 @@ func TestLocalLoginCountries(t *testing.T) {
 
 func TestLocalSessionFollowsAccount(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
 	for _, tc := range []struct {
 		name     string
 		change   func(e *env, a *store.LocalAccount)
@@ -394,12 +393,12 @@ func TestLocalSessionFollowsAccount(t *testing.T) {
 		{"disabled", func(_ *env, a *store.LocalAccount) { a.Disabled = true }, 401, ""},
 		{"reset", func(e *env, a *store.LocalAccount) {
 			h := sha256.Sum256([]byte("again"))
-			if err := e.s.cfg.Store.SetLocalSetup(ctx, a.UserID, h[:], e.s.now().Add(time.Hour), e.s.now()); err != nil {
+			if err := e.s.cfg.Store.SetLocalSetup(context.Background(), a.UserID, h[:], e.s.now().Add(time.Hour), e.s.now()); err != nil {
 				panic(err)
 			}
 		}, 401, ""},
 		{"deleted", func(e *env, a *store.LocalAccount) {
-			if err := e.s.cfg.Store.DeleteLocalAccount(ctx, "acme", a.UserID); err != nil {
+			if err := e.s.cfg.Store.DeleteLocalAccount(context.Background(), "acme", a.UserID); err != nil {
 				panic(err)
 			}
 		}, 401, ""},
@@ -408,6 +407,7 @@ func TestLocalSessionFollowsAccount(t *testing.T) {
 			t.Parallel()
 			e, c := newLocalEnv(t)
 			seed := addLocalUser(t, e, "u1", "ana@acme.example", nil)
+			ctx := t.Context()
 			c.add(30 * time.Second)
 			st, out, b := localLogin(t, e, "ana@acme.example", localTestPassword, codeNow(e, seed))
 			if st != http.StatusOK {

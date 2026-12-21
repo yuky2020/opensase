@@ -13,6 +13,9 @@
 #      through the Connector from the corp network, which the Edge cannot reach; a port
 #      outside the app fails; after `opensasectl connector revoke` access fails within ~20s.
 #      Destructive: the connector stays revoked (re-run bootstrap.sh to add a new one).
+#  18. Forwarding (ADR-0060), run with section 8: exit.test leaves through the Connector (TCP and
+#      UDP) and the flow records say so; a target the Connector cannot open never falls back;
+#      with the Connector stopped, fallback "block" fails and fallback "edge" leaves from the Edge.
 #  10. Workload Gateway (ADR-0015): a workload on an internal subnet, with no Client, reaches the
 #      internet and the private app only through the gateway; policy and DNS policy apply;
 #      forwarded traffic cannot bypass the tunnel; healthz answers 200; GENEVE encapsulated DNS
@@ -528,6 +531,83 @@ while :; do
   sleep 3
 done
 if has "$flows" '"ruleId": "ztna:intranet"'; then ok "ztna flow recorded (layer ztna, rule ztna:intranet)"; else ko "no ztna:intranet flow record"; fi
+
+# 18. Forwarding (ADR-0060). exit.test is the exitsite service for the Connector and the HTTPS
+# origin for the Edge (see docker-compose.yml): port 80 answers only through the Connector, port
+# 443 only from the Edge.
+log "forwarding: exit.test through connector group default"
+fwd_policy() { # $1: fallback
+  jq --arg fb "$1" '.forwarding = [{id: "e2e-exit", priority: 10, match: {domains: ["exit.test"], protocols: ["tcp", "udp"], ports: [{from: 7}, {from: 80}, {from: 443}]}, via: {kind: "connector", connectorGroup: "default"}, fallback: $fb}]' \
+    policy.example.json >.e2e-policy-fwd.json
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-fwd.json
+  # policy.example.json has "apps": {}: keep the private apps for the revoke test below.
+  ctl app set -tenant "$TENANT" -file /work/apps.example.json
+}
+fwd_flow() { # $1: jq condition on a record of rule e2e-exit; waits up to 60 s
+  n=0
+  until ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null | jq -e "[.records[] | select(.forwardRule == \"e2e-exit\" and ($1))] | length > 0" >/dev/null 2>&1; do
+    n=$((n + 1))
+    [ "$n" -ge 20 ] && return 1
+    sleep 3
+  done
+}
+https_exit() { cexec curl -sk -m 8 -o /dev/null -w '%{http_code}' https://exit.test/ 2>/dev/null || true; }
+FWD_CID="$(sed -n 's/.*"connectorId": *"\([^"]*\)".*/\1/p' connector-state/connector.json 2>/dev/null)"
+if cexec wget -qO- -T 3 http://exit.test/ >/dev/null 2>&1; then
+  ko "forwarding: http://exit.test/ answers without a forwarding rule"
+else
+  ok "forwarding: http://exit.test/ does not answer from the Edge (no rule yet)"
+fi
+[ "$(https_exit)" = 200 ] && ok "forwarding: https://exit.test/ answers from the Edge (no rule yet)" || ko "forwarding: https://exit.test/ from the Edge failed"
+fwd_policy block
+body=""
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+  body="$(cexec wget -qO- -T 5 http://exit.test/ 2>&1)" && break
+  sleep 2
+done
+if [ "$body" = "hello from the connector exit" ]; then ok "forwarding: exit.test -> '$body'"; else ko "forwarding: http://exit.test/ through the connector: $body"; fi
+udp_out=""
+for _ in 1 2 3 4 5; do
+  udp_out="$(cexec sh -c 'printf "exit udp\n" | nc -4 -u -w 2 exit.test 7' 2>/dev/null || true)"
+  [ "$udp_out" = "exit udp" ] && break
+  sleep 2
+done
+if [ "$udp_out" = "exit udp" ]; then ok "forwarding: UDP exit.test:7 echoes through the connector"; else ko "forwarding: UDP exit.test:7: '$udp_out'"; fi
+if fwd_flow ".egress == \"connector:$FWD_CID\""; then ok "forwarding: flow recorded with exit connector:$FWD_CID"; else ko "forwarding: no flow with exit connector:$FWD_CID"; fi
+# Nothing listens on 443 behind the Connector: it is up, so its refusal is final, even with
+# fallback "edge", where the Edge would get an answer.
+fwd_policy edge
+sleep 8
+code="$(https_exit)"
+if [ "$code" = 200 ]; then ko "forwarding: a target the connector refused fell back to the Edge"; else ok "forwarding: a refused target does not fall back to the Edge (code '$code')"; fi
+docker compose stop connector >/dev/null 2>&1
+code=""
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  code="$(https_exit)"
+  [ "$code" = 200 ] && break
+  sleep 2
+done
+if [ "$code" = 200 ]; then ok "forwarding: connector stopped, fallback edge: https://exit.test/ -> 200"; else ko "forwarding: fallback edge failed (code '$code')"; fi
+if fwd_flow '.egress == "edge"'; then ok "forwarding: fallback flow recorded with exit edge"; else ko "forwarding: no fallback flow with exit edge"; fi
+fwd_policy block
+code=200
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  code="$(https_exit)"
+  [ "$code" != 200 ] && break
+  sleep 2
+done
+if [ "$code" != 200 ]; then ok "forwarding: connector stopped, fallback block: https://exit.test/ fails"; else ko "forwarding: fallback block still reaches https://exit.test/"; fi
+ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+ctl app set -tenant "$TENANT" -file /work/apps.example.json
+rm -f .e2e-policy-fwd.json
+docker compose start connector >/dev/null 2>&1
+i=0
+until cexec wget -qO- -T 3 http://intranet.acme.internal/ >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -ge 30 ] && break
+  sleep 2
+done
+if [ "$i" -lt 30 ]; then ok "private app back after the connector restart"; else ko "private app not reachable after the connector restart"; fi
 
 CID="$(sed -n 's/.*"connectorId": *"\([^"]*\)".*/\1/p' connector-state/connector.json 2>/dev/null)"
 if [ -z "$CID" ]; then

@@ -50,6 +50,10 @@ The Edge resolves names through `testdns` (`198.51.100.53`, on `testnet` and the
 network): it answers names under `.test` with the `origin` address and forwards the rest to
 `TESTDNS_FORWARD` (`1.1.1.1:53`). Set `UPSTREAM_DNS` to bypass it.
 
+`exitsite` is what a forwarded name (ADR-0060) reaches through the Connector: `exit.test` on the
+internal `exitnet` network, which only the Connector is attached to. The Edge resolves the same
+name to `origin`, so the answer shows where the flow left the network.
+
 ## Files
 
 | File / Directory | Description |

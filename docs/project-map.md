@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-21 · **Stable release:** 1.0.3 · **Release candidate:** 1.1.0-rc.1
+**Last update:** 2026-12-21 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.1
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -19,8 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Release 1.0.4 (Connector certificate renewal fix, Go 1.27.5) | 🚧 In progress | Checks on `release/1.0`, then tag and publish |
-| Forwarding control ([ADR-0060](adr/0060-forwarding-control.md)) | 🚧 In progress | End-to-end tests for the Connector exit, then the site exit |
+| Forwarding control, site exit ([ADR-0060](adr/0060-forwarding-control.md)) | 📋 To do | `Site.Egress`, Edge steering and the Connector's WAN rules, with their e2e |
 | Usage charts in the client apps | 🚧 In progress | Screen with traffic, connections, top sites and apps, on Android, Windows and Linux |
 | Downloads from isolated sites (ADR-0061) | 🚧 In progress | Owner's decision on [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Release 1.1.0 | 📋 To do | Second release candidate with everything merged since rc.1, then the [manual checklist](testing/manual-checklist.md) |
@@ -44,7 +43,7 @@ changes a state ([how to update](#how-to-update)).
 | Local names while connected | ✅ Done | next 1.1 | [ADR-0058](adr/0058-local-names-while-connected.md) |
 | Forwarding: exit through an App Connector | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
 | Forwarding: exit through a site | 📋 To do | | [ADR-0060](adr/0060-forwarding-control.md), step 4 |
-| Forwarding: end-to-end tests | 🚧 In progress | | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
+| Forwarding: end-to-end tests of the Connector exit | ✅ Done | next 1.1 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps
 

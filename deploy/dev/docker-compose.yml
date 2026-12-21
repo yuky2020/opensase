@@ -222,6 +222,7 @@ services:
     networks:
       - default
       - corp
+      - exitnet
     # The provisioning key is a mounted 0600 file (single use; ignored once enrolled).
     secrets:
       - connector_key
@@ -253,6 +254,27 @@ services:
       origin:
         condition: service_started
     command: ["-http-listen", ":80", "-http-body", "hello from intranet\n", "-udp-echo", ":7"]
+
+  # What a forwarded name reaches through the Connector (ADR-0060): exit.test is this service on
+  # exitnet, which only the Connector can reach. The Edge resolves the same name to the origin,
+  # so the answer shows where the flow left the network.
+  exitsite:
+    image: opensase/e2e-origin:dev # built by the origin service
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    networks:
+      exitnet:
+        aliases:
+          - exit.test
+    depends_on:
+      origin:
+        condition: service_started
+    command: ["-http-listen", ":80", "-http-body", "hello from the connector exit\n", "-udp-echo", ":7"]
 
   # Local HTTPS site for the end-to-end tests (test/tools/e2e-origin): SNI, TLS inspection,
   # DLP and malware tests reach it through the tunnel with curl --connect-to instead of
@@ -446,6 +468,12 @@ networks:
     ipam:
       config:
         - subnet: 198.51.100.0/24
+  # Behind the Connector's exit (ADR-0060). TEST-NET-1: a forwarded name must be public.
+  exitnet:
+    internal: true
+    ipam:
+      config:
+        - subnet: 192.0.2.0/24
 
 volumes:
   originstate: {}

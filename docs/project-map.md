@@ -40,6 +40,7 @@ changes a state ([how to update](#how-to-update)).
 | Local names while connected | ✅ Done | 1.1 rc.2 | [ADR-0058](adr/0058-local-names-while-connected.md) |
 | Forwarding: exit through an App Connector | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
 | Forwarding: exit through a site | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 4 and its amendment |
+| Forwarding: exit shown by the policy test | ✅ Done | next 1.1 | [Guide](kb/test-a-policy.md) |
 | Forwarding: end-to-end tests of the Connector and site exits | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps

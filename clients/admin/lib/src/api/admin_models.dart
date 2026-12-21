@@ -313,9 +313,7 @@ class TenantPolicy {
       localDomains: strList(j, 'localDomains'),
       localMdns: boolean(j, 'localMdns'),
       rules: objList(j, 'rules', Rule.fromJson),
-      apps: {
-        for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}')),
-      },
+      apps: {for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}'))},
       dns: DnsPolicy.fromJson(objOrEmpty(j, 'dns')),
       privateApps: objList(j, 'privateApps', TenantPrivateApp.fromJson),
       decideBlockDomains: strList(j, 'decideBlockDomains'),
@@ -1487,25 +1485,60 @@ class PolicyTestRequest {
   );
 
   Json toJson() {
-    final j = <String, dynamic>{'deviceId': deviceId, 'flow': flow.toJson()};
+    final flowJson = flow.toJson();
+    if (flow.dstIp.isEmpty) flowJson.remove('dstIp');
+    final j = <String, dynamic>{'deviceId': deviceId, 'flow': flowJson};
     putOmit(j, 'edge', edge);
+    return j;
+  }
+}
+
+/// api.PolicyTestExit: where an allowed flow would leave the network (ADR-0060).
+class PolicyTestExit {
+  PolicyTestExit({this.ruleId = '', ForwardingTarget? via, this.fallback = '', this.available = false})
+    : via = via ?? ForwardingTarget();
+
+  String ruleId;
+  ForwardingTarget via;
+  String fallback;
+  bool available;
+
+  factory PolicyTestExit.fromJson(Json j) => PolicyTestExit(
+    ruleId: str(j, 'ruleId'),
+    via: ForwardingTarget.fromJson(objOrEmpty(j, 'via')),
+    fallback: str(j, 'fallback'),
+    available: boolean(j, 'available'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{};
+    putOmit(j, 'ruleId', ruleId);
+    j['via'] = via.toJson();
+    putOmit(j, 'fallback', fallback);
+    j['available'] = available;
     return j;
   }
 }
 
 /// api.PolicyTestResult (issue #75).
 class PolicyTestResult {
-  PolicyTestResult({Decision? decision, this.snapshotVersion = 0}) : decision = decision ?? Decision();
+  PolicyTestResult({Decision? decision, this.snapshotVersion = 0, this.exit}) : decision = decision ?? Decision();
 
   Decision decision;
   int snapshotVersion;
+  PolicyTestExit? exit;
 
   factory PolicyTestResult.fromJson(Json j) => PolicyTestResult(
     decision: Decision.fromJson(objOrEmpty(j, 'decision')),
     snapshotVersion: integer(j, 'snapshotVersion'),
+    exit: j['exit'] == null ? null : PolicyTestExit.fromJson(obj(j['exit'], 'exit')),
   );
 
-  Json toJson() => {'decision': decision.toJson(), 'snapshotVersion': snapshotVersion};
+  Json toJson() => {
+    'decision': decision.toJson(),
+    'snapshotVersion': snapshotVersion,
+    if (exit != null) 'exit': exit!.toJson(),
+  };
 }
 
 /// api.ExperienceSummary (issue #76).

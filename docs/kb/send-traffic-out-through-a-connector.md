@@ -114,12 +114,15 @@ out through the Edge instead of the Connector, add a rule with a lower priority 
 
 ## Check that it works
 
-1. Confirm at least one Connector in the `datacenter` group is online.
-2. From a connected device, open `https://api.partner.example` (or another name under
+1. On the **Forwarding** tab of **Policy**, click **Test a destination**, pick a device, and test
+   `api.partner.example` on TCP 443. Confirm [Policy test](test-a-policy.md) shows the
+   `partner-via-dc` rule and the `datacenter` Connector group.
+2. Confirm at least one Connector in the `datacenter` group is online.
+3. From a connected device, open `https://api.partner.example` (or another name under
    `*.partner.example` on TCP 443).
-3. Open **Activity** in the portal and check the **Exit** column. Expect `connector:<id>` for the
+4. Open **Activity** in the portal and check the **Exit** column. Expect `connector:<id>` for the
    forwarded flow and `edge` for an exception rule.
-4. In exported flow records, confirm `egress` is `connector:<id>` (or `edge`) and `forwardRule`
+5. In exported flow records, confirm `egress` is `connector:<id>` (or `edge`) and `forwardRule`
    holds the matching rule ID.
 
 ## Limits

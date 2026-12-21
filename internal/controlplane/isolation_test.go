@@ -240,6 +240,7 @@ func TestIsolateDowngradeForOldClients(t *testing.T) {
 		{"", true},
 		{"1.0.3", true},
 		{"1.1.0-rc.1", true},
+		{"1.1.0-rc.2", false},
 		{"garbage", true},
 		{"1.1.0", false},
 		{"v1.2.0", false},

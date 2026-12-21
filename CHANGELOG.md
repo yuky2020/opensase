@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0-rc.2] - 2026-12-21
+
+Second release candidate for 1.1, with everything merged since rc.1 and the fixes of 1.0.4. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges, the Connectors and the clients to the same release: browser isolation and the exit through a site need clients and Branch Connectors 1.1.0-rc.2 or later, and older ones get the block or the rule's fallback instead.
+
 ### Added
 
 - Forwarding through a site (ADR-0060): forwarding rules can now target a branch site
@@ -13,7 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   countries, ASNs, source CIDRs, protocols and ports). Turn the site's internet exit on with
   `opensasectl site set -tenant T -id <ID> -egress` (or **Internet exit for forwarding rules**
   in the portal; API field `egress`). Traffic leaves from the site's active Branch Connector
-  (version 1.1.0 or later) for TCP and UDP, including inspected web traffic, and only to public
+  (version 1.1.0-rc.2 or later) for TCP and UDP, including inspected web traffic, and only to public
   addresses; the connector checks the signed policy itself, so turning the setting off stops
   running traffic. Flow records show `site:<site ID>` and the forwarding rule ID; older or
   offline connectors and ping apply the rule's fallback (`block` or `edge`). Intrusion
@@ -28,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   match names, ports, protocols, users, groups and posture; when no Connector of the group is
   connected, the flow is blocked (default) or leaves from the Edge. Firewall, web and DLP rules
   still decide first. The portal has a **Forwarding** tab and an **Exit** column in the flows.
-  Connectors must be updated to take part. Exit through a site is not available yet.
+  Connectors must be updated to take part.
 - Local names while connected (ADR-0058): on Windows and Linux, names under the tenant's local
   suffixes (`localDomains`, by default `lan`, `home`, `home.arpa` and `localdomain`) resolve
   through the resolver of the device's own network, so `nas.lan` works while the tunnel is up.
@@ -48,7 +52,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   **Isolation nodes** page, connect out to their Edges and start one container per session
   (no network, read-only root, Chromium sandbox on, gVisor recommended). Build the session
   image with `make isolation-image` and rebuild it every two weeks; the portal warns after
-  21 days. Clients before 1.1.0 get a block instead. See
+  21 days. Clients before 1.1.0-rc.2 get a block instead. See
   [Isolation nodes](docs/operations/isolation-nodes.md).
 - TCP 443 fallback (ADR-0056): when UDP to the Edge is blocked, the client carries WireGuard
   over post-quantum TLS on the Edge session port (ALPN `opensase-wg/1`) and returns to UDP
@@ -367,7 +371,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.2...HEAD
+[1.1.0-rc.2]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.1.0-rc.1
 [1.0.3]: https://github.com/yuky2020/opensase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/yuky2020/opensase/compare/v1.0.1...v1.0.2

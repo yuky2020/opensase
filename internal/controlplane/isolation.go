@@ -20,6 +20,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/store"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 // Isolation nodes (ADR-0059): deployment-owned remote browser hosts that dial out to Edges.
@@ -29,10 +30,10 @@ const (
 	// random bytes)) from device and connector keys.
 	isolationKeyPrefix   = "osi_"
 	isolationKeyValidity = 24 * time.Hour
-	// isolateMinClientVersion is the first client that knows the isolate outcome. Older
-	// clients, prereleases of it and clients that never reported a version get isolate
-	// rewritten to block in their snapshot.
-	isolateMinClientVersion = "1.1.0"
+	// isolateMinClientVersion is the first client that knows the isolate outcome: the second
+	// release candidate of 1.1.0, so that candidates can be tested with it. Older clients and
+	// clients that never reported a version get isolate rewritten to block in their snapshot.
+	isolateMinClientVersion = "1.1.0-rc.2"
 	// isolationFresh is how recent an Edge report must be to count a node as available.
 	isolationFresh       = 2 * time.Minute
 	maxIsolationReports  = 64
@@ -45,53 +46,17 @@ func isolationNodeValidity() time.Duration { return pki.DeviceValidity }
 
 // --- version gate ---
 
-// isolateCapable reports whether a client version knows the isolate outcome: semantic
-// version order, a prerelease sorting before its release, unparsable versions not capable.
+// isolateCapable reports whether a client version knows the isolate outcome.
 func isolateCapable(v string) bool {
 	return semverAtLeast(v, isolateMinClientVersion)
 }
 
-// semverAtLeast reports v >= minV for versions "[v]MAJOR.MINOR.PATCH[-pre][+build]". minV
-// must be a release. An unparsable v is false.
+// semverAtLeast reports v >= minV in semantic version order, where a prerelease sorts before
+// its release. v may have a leading "v" and build metadata. An unparsable v is false.
 func semverAtLeast(v, minV string) bool {
-	core, pre, ok := splitSemver(v)
-	if !ok {
-		return false
-	}
-	want, _, _ := splitSemver(minV)
-	for i := range 3 {
-		if core[i] != want[i] {
-			return core[i] > want[i]
-		}
-	}
-	return !pre // equal core: a prerelease is older than the release
-}
-
-func splitSemver(v string) ([3]int, bool, bool) {
-	var core [3]int
-	v = strings.TrimPrefix(v, "v")
-	if i := strings.IndexByte(v, '+'); i >= 0 {
-		v = v[:i]
-	}
-	pre := false
-	if i := strings.IndexByte(v, '-'); i >= 0 {
-		if i == len(v)-1 {
-			return core, false, false
-		}
-		v, pre = v[:i], true
-	}
-	parts := strings.Split(v, ".")
-	if len(parts) != 3 {
-		return core, false, false
-	}
-	for i, p := range parts {
-		n, err := strconv.Atoi(p)
-		if err != nil || n < 0 || p == "" || (len(p) > 1 && p[0] == '0') {
-			return core, false, false
-		}
-		core[i] = n
-	}
-	return core, pre, true
+	v, _, _ = strings.Cut(v, "+")
+	v, ok := version.Parse(v)
+	return ok && !version.Newer(minV, v)
 }
 
 // usesIsolate reports whether the tenant policy has an isolate URL or category rule.

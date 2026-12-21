@@ -696,7 +696,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				AuthAt:          d.AuthAt,
 			}
 			if !isolateCapable(clientVersion) {
-				downgradeIsolate(snap) // ADR-0059: clients before 1.1.0 do not know isolate
+				downgradeIsolate(snap) // ADR-0059: older clients do not know isolate
 			}
 			env, err := policy.Sign(snap, s.cfg.SigningKeyID, s.cfg.SigningKey)
 			if err != nil {

@@ -136,4 +136,4 @@ Each minor release follows this sequence:
 3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
 
 - **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
-- **Current**: `1.1.0-rc.1` was released on 2026-12-12; `1.1.0` follows when "Open for 1.1" is empty.
+- **Current**: `1.1.0-rc.2` was released on 2026-12-21 (`rc.1` on 2026-12-12); `1.1.0` follows when "Open for 1.1" is empty.

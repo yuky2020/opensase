@@ -71,6 +71,27 @@ func TestSiteEgress(t *testing.T) {
 			want:    "",
 		},
 		{
+			name:    "version 1.1.0-rc.2",
+			sites:   []store.Site{{ID: "s1", Egress: true, Active: "gw1", Connectors: []string{"gw1"}}},
+			device:  dev,
+			version: "1.1.0-rc.2",
+			want:    "s1",
+		},
+		{
+			name:    "version v1.1.0-rc.10+build",
+			sites:   []store.Site{{ID: "s1", Egress: true, Active: "gw1", Connectors: []string{"gw1"}}},
+			device:  dev,
+			version: "v1.1.0-rc.10+build",
+			want:    "s1",
+		},
+		{
+			name:    "version 1.1.0-beta.3",
+			sites:   []store.Site{{ID: "s1", Egress: true, Active: "gw1", Connectors: []string{"gw1"}}},
+			device:  dev,
+			version: "1.1.0-beta.3",
+			want:    "",
+		},
+		{
 			name:    "empty version",
 			sites:   []store.Site{{ID: "s1", Egress: true, Active: "gw1", Connectors: []string{"gw1"}}},
 			device:  dev,

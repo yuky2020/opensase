@@ -62,6 +62,7 @@ the mode and the scan verdict, so the admin can search for a hash later.
 
 ### Not in this version
 
+- Releasing a refused file: excluded by decision, not postponed (see the end).
 - Uploads, copy-out of text and audio stay off.
 - Office files in `pdf` mode (they need LibreOffice in the image, about 400 MB more).
 - Sandbox detonation of the file.
@@ -86,8 +87,8 @@ the mode and the scan verdict, so the admin can search for a hash later.
 - Threat model: a hostile file in `scanned` mode is the residual risk; the PDF re-render moves it
   to the PDF reader on the device.
 
-## Open questions for the lead
+## Decisions by the lead (2026-12-21)
 
-1. Default for new tenants: `off` (as written) or `pdf`?
-2. Should a user be able to ask the admin to release a file refused in `pdf` mode (a review
-   queue), or is "refused" final?
+1. New tenants start with `off`; an admin can change it.
+2. A refused file is never released: no request, no review queue, no exception. What is isolated
+   stays isolated. The Edge deletes a refused file at once.

@@ -1,7 +1,7 @@
 # ADR-0060: Forwarding control
 
-Status: Proposed (2026-12-20). Needs the lead's approval for the contract changes
-(`pkg/policy/types.go`, `pkg/api/types.go`). Builds on ADR-0013 (Connector), ADR-0041 (sites),
+Status: Accepted (2026-12-21) by the lead, with the fallback chosen per rule. Not implemented
+yet; the lead applies the contract changes (`pkg/policy/types.go`, `pkg/api/types.go`). Builds on ADR-0013 (Connector), ADR-0041 (sites),
 ADR-0045 (egress IP), ADR-0049 (Connector UDP) and ADR-0053 (reach hosts in a site).
 
 ## Context
@@ -54,8 +54,9 @@ type ForwardingTarget struct {
   those fields. Devices validate and ignore it.
 - First match by priority wins; no match means `edge` (today's behaviour). A `Kind: "edge"` rule
   exists to carve exceptions out of a broader rule.
-- `Fallback: "block"` is the default: a rule written for compliance must not silently leave from
-  the Edge. Blocked flows are recorded with rule `forward-unavailable:<rule id>`.
+- **The admin sets the fallback in each rule**: `block` or `edge`, always shown in the portal's
+  rule editor. A rule that leaves it empty blocks: a rule written for compliance must not silently
+  leave from the Edge. Blocked flows are recorded with rule `forward-unavailable:<rule id>`.
 - The Control Plane refuses a rule whose target does not exist in the tenant, a connector
   target with conditions it cannot honour (CIDRs, Countries, ASNs: see below), and a site target
   whose site does not allow egress (`Site.Egress`, below).

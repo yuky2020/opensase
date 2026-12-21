@@ -837,6 +837,14 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 		}
 		err = validateMeshSites(tp.Mesh, sites)
 	}
+	if err == nil {
+		err = s.validateForwardingTargets(r.Context(), t, tp.Forwarding)
+		var ve *policy.ValidationError
+		if err != nil && !errors.As(err, &ve) {
+			s.internalErr(w, r, "forwarding targets", err)
+			return
+		}
+	}
 	if err != nil {
 		writeValidationErr(w, err)
 		return

@@ -1,7 +1,8 @@
 # ADR-0060: Forwarding control
 
-Status: Accepted (2026-12-21) by the lead, with the fallback chosen per rule. Not implemented
-yet; the lead applies the contract changes (`pkg/policy/types.go`, `pkg/api/types.go`). Builds on ADR-0013 (Connector), ADR-0041 (sites),
+Status: Accepted (2026-12-21) by the lead, with the fallback chosen per rule. Steps 1-3 and
+the Connector part of step 5 are implemented. **Proposed amendment** (2026-12-21): the transport
+to a site, see [Amendment](#amendment-transport-to-a-site-proposed). Builds on ADR-0013 (Connector), ADR-0041 (sites),
 ADR-0045 (egress IP), ADR-0049 (Connector UDP) and ADR-0053 (reach hosts in a site).
 
 ## Context
@@ -137,3 +138,37 @@ its network, and the destination sees the Connector's public address.
 - Later: resolve forwarded names at the site; Edge-to-Edge egress over the backbone (ADR-0050,
   "leave from the Frankfurt Edge"); per-rule egress IP (ADR-0045); isolation sessions following
   forwarding rules.
+
+## Amendment: transport to a site (proposed)
+
+"The Edge routes matching packets into the tunnel of the site's active connector, as the mesh path
+does" cannot work for public addresses. The Edge has one WireGuard device for every tenant, and
+WireGuard picks the peer from the destination address (allowed IPs), one peer per prefix. Site
+subnets are unique, a public address is not: two tenants, or two rules of one tenant, can send the
+same address to different exits. The replies would also be dropped, because their public source
+address is not in the connector's allowed IPs.
+
+**Decision.** The Edge wraps each packet of a flow whose exit is a site in GENEVE (`pkg/geneve`,
+RFC 8926), addressed to the active connector's tunnel address, and the connector wraps the replies
+the same way. The outer packet is ordinary tunnel traffic, so WireGuard, its post-quantum keys and
+the backbone (ADR-0050) carry it unchanged, also when the connector is on another Edge.
+
+- **Edge.** The packet filter decides the flow as today, on the real addresses, and only then wraps
+  it. A wrapped reply is accepted only from the connector that holds the flow, only for a flow in
+  the connection table, and is matched on the inner addresses. Any other GENEVE packet from a
+  device is dropped.
+- **Connector.** It unwraps only packets that come through the tunnel from the Edge, only when the
+  site allows egress, and forwards only to public addresses; it masquerades them to its WAN
+  address. It never forwards them to the site's subnets. The site setting is enforced on the
+  connector itself, not only on the Edge.
+- **Web inspection.** An inspected flow ends at the Edge, which opens its own connection: that
+  connection takes the same wrapped path, from an address the Edge owns in the tunnel range.
+- **Packet size.** Wrapping costs up to 56 bytes (IPv6, UDP and GENEVE headers): the Edge clamps
+  the TCP MSS of these flows and answers "packet too big" to larger packets.
+- **Older connectors** do not report support for it; a rule that targets their site applies its
+  fallback.
+
+Rejected: per-destination allowed IPs (ambiguous between tenants and rules); one WireGuard device
+per site (a second set of keys, ports and post-quantum sessions); name-only steering through the
+broker, as for an App Connector (loses the CIDR, country, ASN and source conditions, which are the
+reason to choose a site).

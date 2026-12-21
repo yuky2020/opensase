@@ -57,6 +57,7 @@ func MergeLayers(tp api.TenantPolicy, ur *api.UserRules) (policy.FirewallPolicy,
 		Rules:             make([]policy.Rule, 0, len(tp.Rules)),
 		Apps:              make(map[string]policy.AppPolicy, len(tp.Apps)),
 	}
+	fw.LocalDomains, fw.LocalMDNS = effectiveLocalNames(tp)
 	if fw.DefaultAction == "" {
 		fw.DefaultAction = policy.ActionBlock
 	}
@@ -163,6 +164,9 @@ func validateTenantPolicy(tp api.TenantPolicy) error {
 		return err
 	}
 	if err := validateExcludedNetworks(tp.ExcludedNetworks); err != nil {
+		return err
+	}
+	if err := validateLocalDomains(tp); err != nil {
 		return err
 	}
 	fw, dns := MergeLayers(tp, nil)
@@ -652,6 +656,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				TunnelNetworks:    tunnelNetworks,
 				Rules:             restrictedRules,
 			}
+			snapFW.LocalDomains, snapFW.LocalMDNS = effectiveLocalNames(tp)
 			snapApps = nil
 			snapMesh = nil
 			snapDirect = false
@@ -956,9 +961,6 @@ func (s *Server) invalidateDecide(tenantID string) {
 
 // meshInbound turns the tenant mesh rules targeting d (or a routed site d connects, ADR-0053)
 // into d's grants (ADR-0034).
-//
-// CONTRACT-CHANGE-REQUEST: api.MeshRule.Protocol in pkg/api/types.go documents
-// "tcp, udp, icmp; empty: any"; it now also accepts "icmpv6".
 func meshInbound(m api.MeshPolicy, d store.Device, sites []store.Site) []policy.MeshGrant {
 	var out []policy.MeshGrant
 	for _, r := range m.Rules {

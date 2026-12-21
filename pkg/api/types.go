@@ -793,6 +793,12 @@ type TenantPolicy struct {
 	// ExcludedNetworks are the CIDRs that leave devices outside the tunnel (ADR-0054). Empty:
 	// the default list (RFC 1918 and fe80::/10). Ignored when EnforceFullTunnel is set.
 	ExcludedNetworks []string `json:"excludedNetworks,omitempty"`
+	// LocalDomains are DNS suffixes that devices resolve through the resolver of their own
+	// network (ADR-0058). Empty: the default list (lan, home, home.arpa, localdomain); ["-"]:
+	// none. Ignored when EnforceFullTunnel is set or no network is excluded.
+	LocalDomains []string `json:"localDomains,omitempty"`
+	// LocalMDNS permits mDNS (.local) on the physical interfaces (ADR-0058). Same conditions.
+	LocalMDNS bool `json:"localMdns,omitempty"`
 	// EnforceFullTunnel sends everything into the tunnel and keeps local networks closed (ADR-0054).
 	EnforceFullTunnel bool                        `json:"enforceFullTunnel,omitempty"`
 	Rules             []policy.Rule               `json:"rules"`
@@ -1282,7 +1288,7 @@ type MeshRule struct {
 	ID       string             `json:"id"`
 	From     MeshSelector       `json:"from"`
 	To       MeshSelector       `json:"to"`
-	Protocol string             `json:"protocol,omitempty"` // tcp, udp, icmp; empty: any
+	Protocol string             `json:"protocol,omitempty"` // tcp, udp, icmp, icmpv6; empty: any
 	Ports    []policy.PortRange `json:"ports,omitempty"`
 }
 

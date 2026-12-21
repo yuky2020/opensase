@@ -6,6 +6,7 @@ import (
 	"context"
 	"log/slog"
 	"net/netip"
+	"slices"
 
 	"golang.zx2c4.com/wireguard/tun"
 )
@@ -36,6 +37,20 @@ type Config struct {
 	// gateway with a high metric (link-local ones get no route; on-link subnets keep their own
 	// routes) and permitted by the kill switch.
 	LocalNetworks []netip.Prefix
+	// LocalDomains are DNS suffixes resolved by the resolver of the physical network while
+	// connected (ADR-0058); LocalMDNS permits mDNS on the physical interfaces. Both apply only
+	// with LocalNetworks, which hold that resolver.
+	LocalDomains []string
+	LocalMDNS    bool
+}
+
+// NetworkSettingsChanged reports whether a new snapshot changed a setting that Configure must
+// re-apply while connected: the kill switch, the local networks or the local names.
+func NetworkSettingsChanged(old, next Config) bool {
+	return old.KillSwitch != next.KillSwitch ||
+		!slices.Equal(old.LocalNetworks, next.LocalNetworks) ||
+		!slices.Equal(old.LocalDomains, next.LocalDomains) ||
+		old.LocalMDNS != next.LocalMDNS
 }
 
 // Configure configures the TUN device, addresses, routes, and DNS.

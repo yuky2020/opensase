@@ -257,6 +257,12 @@ type FirewallPolicy struct {
 	// and connector routes, routed site subnets or their mapped subnets; ADR-0054). They stay
 	// in the tunnel even inside an excluded network.
 	TunnelNetworks []string `json:"tunnelNetworks,omitempty"`
+	// LocalDomains are the DNS suffixes the device resolves through its own network's resolver
+	// (ADR-0058), materialized by the Control Plane: empty when local networks are not reachable
+	// or the tenant chose none. Every other name stays in the tunnel.
+	LocalDomains []string `json:"localDomains,omitempty"`
+	// LocalMDNS permits mDNS (.local) on the physical interfaces while connected (ADR-0058).
+	LocalMDNS bool `json:"localMdns,omitempty"`
 }
 
 // AppPolicy is the per-app, per-network verdict. Empty field = not set,

@@ -70,8 +70,25 @@ If your organisation forbids any local network access while connected (the pre-A
 ### How company sites and DNS behave
 
 - **Company sites stay in the tunnel:** Subnets behind routed Branch Connectors (or their mapped subnets) and Workload Gateways are subtracted automatically from the excluded list, so excluding `10.0.0.0/8` does not cut users off a company subnet like `10.30.0.0/24`. If a user's own LAN uses the exact same subnet as a company site, the device's on-link route wins.
-- **DNS stays in the tunnel:** Name lookups still use the Edge resolver, and the desktop kill switch continues to block plain DNS (TCP/UDP port 53) to excluded networks. Names that only the local router knows (such as `printer.lan` or `nas.home`) and mDNS names (`.local`) do not resolve while connected, because multicast DNS is not in the excluded networks either: reach local devices by IP address, or ask the admin for an internal DNS record.
+- **Local names:** On Windows and Linux, names under the local suffixes (by default `lan`, `home`, `home.arpa`, and `localdomain`) resolve through the local router when its DNS address is inside `excludedNetworks`. Every other name still resolves through the tunnel. The local router sees those queries, and OpenSASE does not filter or log them. `.local` names work only when an admin turns on mDNS (`localMdns`). Android does not support local names: use IP addresses there.
 - **Live policy updates:** Desktop daemons apply changes in place within milliseconds; Android briefly reconnects the tunnel to install the updated routes.
+
+## Resolve local names
+
+By default, Windows and Linux clients resolve `lan`, `home`, `home.arpa`, and `localdomain` names through the local network's resolver (Linux requires `systemd-resolved`). To add custom suffixes such as `fritz.box`, turn local names off, or allow `.local` (mDNS) names:
+
+=== "Portal"
+
+    1. Open **Policy** in the navigation menu and find the **Local networks** card.
+    2. Make sure **Enforce full tunnel** is turned **off**.
+    3. Under **Local names**, keep the defaults or enter a suffix (such as `fritz.box`) and click **Add**.
+        - Click **Restore defaults** to return to the default suffixes, or **Turn off** to resolve every name in the tunnel.
+    4. Optionally turn on **Resolve .local names (mDNS)** to allow `.local` names on Windows and Linux.
+    5. Click **Save** at the top of the **Policy** page.
+
+=== "CLI"
+
+    Set `"localDomains": ["lan", "fritz.box"]` and `"localMdns": true` in `policy.json` (or `"localDomains": ["-"]` to turn local names off) and apply it with `opensasectl policy set -tenant <tenant> -f policy.json`.
 
 ## Check that it works
 
@@ -82,7 +99,7 @@ If your organisation forbids any local network access while connected (the pre-A
 ## If something goes wrong
 
 - **Local devices are still unreachable:** Check that **Enforce full tunnel** is off on the **Policy** page, that the device's LAN subnet is covered by `excludedNetworks` (or the default list), and that the client is updated to a release supporting ADR-0054.
-- **Cannot reach a printer by hostname:** DNS still goes through the tunnel resolver, and `.local` (mDNS) names do not resolve on Windows and Linux while connected; connect using the printer's local IP address (for example `\\192.168.1.20\scans` instead of `\\nas.lan\scans`).
+- **Cannot reach a printer by hostname:** Check that the hostname's suffix is in **Local names** (`localDomains`), that the local router's DNS address is inside `excludedNetworks`, and that **Enforce full tunnel** is off. On Linux, check that `systemd-resolved` is in use (otherwise local names stay in the tunnel). For `.local` names, turn on **Resolve .local names (mDNS)** (`localMdns`). On Android, local names do not resolve: connect using the IP address (for example `192.168.1.20`).
 - **Policy save fails with a CIDR error:** Entries must be canonical CIDRs (for example `10.1.0.0/16`, not `10.1.2.3/16`), at least `/8` for IPv4 or `/7` for IPv6, not IPv4-mapped IPv6, and not inside `100.64.0.0/10` or `fd7a:5a5e::/32`.
 - **A company site becomes unreachable from one user's home network:** The user's home LAN likely uses the exact same subnet as the routed site. Use [site address mapping](connect-sites-with-the-same-subnet.md) to avoid overlapping common home subnets such as `192.168.1.0/24`.
 
@@ -93,3 +110,4 @@ If your organisation forbids any local network access while connected (the pre-A
 - [Linux client — Local network](../user/linux.md#local-network)
 - [Android client — Local network](../user/android.md#local-network)
 - [ADR-0054: Local networks outside the tunnel](../adr/0054-local-networks-outside-the-tunnel.md)
+- [ADR-0058: Local names while connected](../adr/0058-local-names-while-connected.md)

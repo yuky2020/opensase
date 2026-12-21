@@ -49,6 +49,9 @@ type Options struct {
 	Bypass     []netip.Addr // Edge and Control Plane addresses reachable outside the tunnel
 	// Networks are the local networks kept outside the tunnel (ADR-0054).
 	Networks []netip.Prefix
+	// LocalResolvers are the physical network's resolvers that the DNS Client service may
+	// reach for the local suffixes (ADR-0058). They must lie inside Networks.
+	LocalResolvers []netip.Addr
 }
 
 func createWfpSession() (uintptr, error) {
@@ -151,6 +154,13 @@ func Enable(o Options) error {
 
 		if len(o.DNSServers) > 0 {
 			err = blockDNS(o.DNSServers, o.TunLUID, session, baseObjects, 15, 14)
+			if err != nil {
+				return wrapErr(err)
+			}
+		}
+
+		if len(o.LocalResolvers) > 0 {
+			err = permitLocalResolvers(o.LocalResolvers, session, baseObjects, 15)
 			if err != nil {
 				return wrapErr(err)
 			}

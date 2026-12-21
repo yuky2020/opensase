@@ -33,6 +33,8 @@ following main sections:
 | **Disable desktop kill switch** | `disableKillSwitch` | When set to `true`, turns off the desktop kill switch on Linux and Windows clients (default is `false`, keeping the kill switch active). |
 | **Excluded networks** | `excludedNetworks` | CIDRs that devices reach directly outside the tunnel ([ADR-0054](../adr/0054-local-networks-outside-the-tunnel.md)). When omitted or empty, defaults to `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, and `fe80::/10`. Ignored when `enforceFullTunnel` is `true`. |
 | **Enforce full tunnel** | `enforceFullTunnel` | When `true`, sends all traffic into the tunnel and keeps local networks closed (default is `false`). |
+| **Local names** | `localDomains` | DNS suffixes resolved through the local network's resolver while connected on Windows and Linux (defaults to `lan`, `home`, `home.arpa`, and `localdomain`; `["-"]` turns it off; ignored when `enforceFullTunnel` is `true`; [ADR-0058](../adr/0058-local-names-while-connected.md)). |
+| **Resolve .local names (mDNS)** | `localMdns` | When `true`, permits mDNS (`.local` names on UDP port 5353) on Windows and Linux while connected, unless `enforceFullTunnel` is `true` (default is `false`). |
 
 ### Local networks
 
@@ -57,8 +59,13 @@ use local printers, NAS devices, file shares, and home routers without disabling
   reaches the Edge, so it is not inspected, logged, or filtered by OpenSASE. The portal warns when
   an entry falls outside private and link-local ranges (`10.0.0.0/8`, `172.16.0.0/12`,
   `192.168.0.0/16`, `169.254.0.0/16`, `fc00::/7`, `fe80::/10`).
-- **DNS stays in the tunnel:** Name resolution still goes through the Edge resolver, and the desktop
-  kill switch continues to block plain DNS (TCP/UDP port 53) to excluded networks.
+- **Local names:** On Windows and Linux, names under `localDomains` (defaults to `lan`, `home`,
+  `home.arpa`, and `localdomain`; set `["-"]` to turn off) resolve through the local network's
+  resolver when its address is in `excludedNetworks`, while all other names stay in the tunnel
+  ([ADR-0058](../adr/0058-local-names-while-connected.md)). Those queries leave outside the tunnel
+  and are not filtered or logged; Linux needs `systemd-resolved`, and Android uses IP addresses.
+- **mDNS:** Turn on **Resolve .local names (mDNS)** (`localMdns: true`) to permit `.local`
+  resolution (UDP 5353 to `224.0.0.251` and `ff02::fb`) on Windows and Linux (via Avahi).
 - **Older clients:** Clients older than this release ignore the new snapshot fields and keep the
   previous full-tunnel behaviour (local networks blocked while connected).
 

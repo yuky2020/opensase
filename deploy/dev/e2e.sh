@@ -975,6 +975,29 @@ ctl policy set -tenant "$TENANT" -f /work/policy.example.json
 rm -f .e2e-policy-full.json
 wait_killswitch '172\.16\.0\.0/12' yes || ko "local networks: default list not restored"
 
+# 14b. Local names (ADR-0058). The client image has no systemd-resolved, so local names must stay
+# in the tunnel: the kill switch keeps port 53 closed. mDNS does not need it.
+log "local names: validation and kill switch"
+jq '.localDomains = ["com"]' policy.example.json >.e2e-policy-ln.json
+if ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ln.json >/dev/null 2>&1; then
+  ko "local names: the public suffix com was accepted"
+else
+  ok "local names: a public suffix is refused"
+fi
+jq '.localDomains = ["lan", "fritz.box"] | .localMdns = true' policy.example.json >.e2e-policy-ln.json
+ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-ln.json
+if wait_killswitch 'udp dport 5353 accept' yes; then
+  ok "local names: the kill switch permits mDNS"
+  t="$(cexec nft list table inet opensase_killswitch 2>/dev/null || true)"
+  if printf '%s\n' "$t" | grep -q 'skuid'; then ko "local names: port 53 opened without systemd-resolved"; else ok "local names: without systemd-resolved port 53 stays closed"; fi
+else
+  ko "local names: no mDNS rule in the kill switch"
+  cexec nft list table inet opensase_killswitch >&2 || true
+fi
+ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+rm -f .e2e-policy-ln.json
+wait_killswitch 'dport 5353' no || ko "local names: mDNS rule not removed"
+
 # 4. Flows: device records, Edge records and the port-25 block. Edge flows are reported when
 # they close (plus a few seconds of batching), so poll.
 log "waiting for flow records"

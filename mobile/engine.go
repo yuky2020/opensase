@@ -1140,6 +1140,18 @@ func (e *Engine) LocalNetworks() []netip.Prefix {
 	return netset.Bypass(e.snap.Firewall.ExcludedNetworks, e.snap.Firewall.TunnelNetworks)
 }
 
+// LocalNames returns the DNS suffixes resolved by the physical network's resolver and whether
+// mDNS is permitted (ADR-0058). The Control Plane leaves both empty when local networks are not
+// reachable. Go-only: Android does not support local names.
+func (e *Engine) LocalNames() (suffixes []string, mdns bool) {
+	e.snapMu.RLock()
+	defer e.snapMu.RUnlock()
+	if e.snap == nil {
+		return nil, false
+	}
+	return slices.Clone(e.snap.Firewall.LocalDomains), e.snap.Firewall.LocalMDNS
+}
+
 // TunnelRoutes returns the JSON array of VpnService routes (ADR-0054): every address except
 // LocalNetworks. See mobile/api.go.
 func (e *Engine) TunnelRoutes() string {

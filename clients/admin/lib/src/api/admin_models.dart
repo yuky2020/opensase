@@ -175,6 +175,8 @@ class TenantPolicy {
     this.lockdown = false,
     List<String>? excludedNetworks,
     this.enforceFullTunnel = false,
+    List<String>? localDomains,
+    this.localMdns = false,
     List<Rule>? rules,
     Map<String, AppPolicy>? apps,
     DnsPolicy? dns,
@@ -192,6 +194,7 @@ class TenantPolicy {
     List<String>? builtinLists,
   }) : saas = saas ?? SaasPolicy(),
        excludedNetworks = excludedNetworks ?? [],
+       localDomains = localDomains ?? [],
        categories = categories ?? [],
        web = web ?? WebPolicy(),
        ips = ips ?? IpsPolicy(),
@@ -214,6 +217,13 @@ class TenantPolicy {
 
   /// Send everything into the tunnel, local networks included (ADR-0054).
   bool enforceFullTunnel;
+
+  /// DNS suffixes resolved by the device's own network while connected (ADR-0058). Empty: the
+  /// default list; ['-']: none.
+  List<String> localDomains;
+
+  /// Permit mDNS (.local) on the physical interfaces while connected (ADR-0058).
+  bool localMdns;
   List<Rule> rules;
 
   /// Key: Android package name.
@@ -261,6 +271,8 @@ class TenantPolicy {
       lockdown: boolean(j, 'lockdown'),
       excludedNetworks: strList(j, 'excludedNetworks'),
       enforceFullTunnel: boolean(j, 'enforceFullTunnel'),
+      localDomains: strList(j, 'localDomains'),
+      localMdns: boolean(j, 'localMdns'),
       rules: objList(j, 'rules', Rule.fromJson),
       apps: {for (final e in apps.entries) e.key: AppPolicy.fromJson(obj(e.value, 'apps.${e.key}'))},
       dns: DnsPolicy.fromJson(objOrEmpty(j, 'dns')),
@@ -290,6 +302,8 @@ class TenantPolicy {
     };
     putOmit(j, 'excludedNetworks', excludedNetworks);
     if (enforceFullTunnel) j['enforceFullTunnel'] = true;
+    putOmit(j, 'localDomains', localDomains);
+    if (localMdns) j['localMdns'] = true;
     putOmit(j, 'privateApps', [for (final p in privateApps) p.toJson()]);
     putOmit(j, 'decideBlockDomains', decideBlockDomains);
     putOmit(j, 'decideBlockCidrs', decideBlockCidrs);

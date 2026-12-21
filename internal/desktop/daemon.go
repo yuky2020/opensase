@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/netip"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -46,6 +45,7 @@ type Engine interface {
 	BypassHosts() []string
 	KillSwitch() bool
 	LocalNetworks() []netip.Prefix
+	LocalNames() (suffixes []string, mdns bool)
 	SetPosture(postureJSON string) error
 	SetSocketMark(mark uint32)
 	StartReauth(returnTo string) (string, error)
@@ -150,8 +150,9 @@ func (d *Daemon) reapplyNetwork() {
 	}
 	cfg := d.netCfg
 	cfg.LocalNetworks = d.eng.LocalNetworks()
+	cfg.LocalDomains, cfg.LocalMDNS = d.eng.LocalNames()
 	cfg.KillSwitch = d.eng.KillSwitch()
-	if cfg.KillSwitch == d.netCfg.KillSwitch && slices.Equal(cfg.LocalNetworks, d.netCfg.LocalNetworks) {
+	if !clientnet.NetworkSettingsChanged(d.netCfg, cfg) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -168,7 +169,7 @@ func (d *Daemon) reapplyNetwork() {
 	}
 	d.undo = undo
 	d.netCfg = cfg
-	d.log.Info("network settings re-applied", "localNetworks", len(cfg.LocalNetworks), "killSwitch", cfg.KillSwitch)
+	d.log.Info("network settings re-applied", "localNetworks", len(cfg.LocalNetworks), "localDomains", len(cfg.LocalDomains), "mdns", cfg.LocalMDNS, "killSwitch", cfg.KillSwitch)
 }
 
 // NewDaemon initializes a new daemon instance.
@@ -333,6 +334,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		// ADR-0054; the snapshot may still be the cached one, reapplyNetwork follows changes.
 		LocalNetworks: d.eng.LocalNetworks(),
 	}
+	netCfg.LocalDomains, netCfg.LocalMDNS = d.eng.LocalNames() // ADR-0058
 
 	undo, err := d.netMgr.Configure(ctx, dev, netCfg, d.log)
 	if err != nil {

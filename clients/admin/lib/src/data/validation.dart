@@ -23,6 +23,28 @@ const defaultExcludedNetworks = ['10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'
 /// Maximum entries in TenantPolicy.excludedNetworks (ADR-0054).
 const maxExcludedNetworks = 64;
 
+/// Default local DNS suffixes when TenantPolicy.localDomains is empty (ADR-0058).
+const defaultLocalDomains = ['lan', 'home', 'home.arpa', 'localdomain'];
+
+/// Maximum entries in TenantPolicy.localDomains (ADR-0058).
+const maxLocalDomains = 16;
+
+/// The single localDomains entry that turns local names off (ADR-0058).
+const noLocalDomains = '-';
+
+final _dnsLabel = RegExp(r'^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$');
+
+/// Checks one TenantPolicy.localDomains entry for syntax, mirroring the Control Plane
+/// (ADR-0058). The public suffix and company domain checks stay on the server.
+String? localDomainError(String entry) {
+  const msg = 'is not a DNS name in lower case without leading or trailing dots';
+  if (entry.isEmpty || entry.length > 253) return '"$entry" is not a DNS name';
+  for (final label in entry.split('.')) {
+    if (!_dnsLabel.hasMatch(label)) return '"$entry" $msg';
+  }
+  return null;
+}
+
 final _tunnelPrefixes = [parseCidr('100.64.0.0/10')!, parseCidr('fd7a:5a5e::/32')!];
 
 final _privateAndLinkLocalPrefixes = [
@@ -84,6 +106,22 @@ List<PolicyIssue> validateTenantPolicy(TenantPolicy p) {
   for (var i = 0; i < p.excludedNetworks.length; i++) {
     final e = excludedNetworkError(p.excludedNetworks[i]);
     if (e != null) add('excludedNetworks[$i]', e);
+  }
+  final ld = p.localDomains;
+  if (!(ld.length == 1 && ld.first == noLocalDomains)) {
+    if (ld.length > maxLocalDomains) add('localDomains', 'at most $maxLocalDomains suffixes');
+    for (var i = 0; i < ld.length; i++) {
+      if (ld[i] == noLocalDomains) {
+        add('localDomains[$i]', '"-" must be the only entry');
+        continue;
+      }
+      final e = localDomainError(ld[i]);
+      if (e != null) {
+        add('localDomains[$i]', e);
+      } else if (ld.sublist(0, i).contains(ld[i])) {
+        add('localDomains[$i]', '"${ld[i]}" is listed twice');
+      }
+    }
   }
 
   final ruleIds = <String>{};

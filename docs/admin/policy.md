@@ -134,7 +134,9 @@ site's active Branch Connector (version 1.1.0 or later), while DNS stays on the 
 
 Forwarding never allows a flow that the firewall or web policy blocks. Both targets refuse private
 and local addresses. Use the **Exit** column on the **Activity** page to see whether each flow left
-from `edge`, `connector:<id>`, or `site:<id>`.
+from `edge`, `connector:<id>`, or `site:<id>`. Click **Test a destination** on the **Forwarding**
+tab to open **Policy test** and check which forwarding rule and exit an allowed flow would use
+without sending traffic.
 
 See [How to send traffic out through a Connector](../kb/send-traffic-out-through-a-connector.md) and
 [How to send traffic out through a site](../kb/send-traffic-out-through-a-site.md).

@@ -77,6 +77,7 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
     final l = context.l10n;
     final ip = _dstIpController.text.trim();
     final portStr = _dstPortController.text.trim();
+    final domain = _domainController.text.trim();
 
     String? devErr;
     String? ipErr;
@@ -85,7 +86,11 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
     if (_selectedDeviceId == null || _selectedDeviceId!.isEmpty) {
       devErr = l.fieldRequired;
     }
-    if (!_isValidIp(ip)) {
+    if (ip.isEmpty) {
+      if (domain.isEmpty) {
+        ipErr = l.policyTestIpOrDomainRequired;
+      }
+    } else if (!_isValidIp(ip)) {
       ipErr = l.policyTestInvalidIp;
     }
     if (!_isValidPort(portStr)) {
@@ -104,7 +109,6 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
     }
 
     final port = int.parse(portStr);
-    final domain = _domainController.text.trim();
     final app = _edge ? '' : _appController.text.trim();
     final network = _edge ? '' : _network;
 
@@ -163,11 +167,34 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
     );
   }
 
+  Widget _exitChip(BuildContext context, ForwardingTarget via, Map<String, String> siteNames) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final siteName = siteNames[via.site];
+    final siteLabel = siteName != null && siteName.isNotEmpty ? siteName : via.site;
+    final (label, color) = switch (via.kind) {
+      '' || ForwardingKinds.edge => (l.forwardingExitEdge, scheme.secondary),
+      ForwardingKinds.connector => (
+        via.connectorGroup.isEmpty ? l.forwardingExitConnector : '${l.forwardingExitConnector}: ${via.connectorGroup}',
+        scheme.primary,
+      ),
+      ForwardingKinds.site => (
+        via.site.isEmpty ? l.forwardingExitSite : '${l.forwardingExitSite}: $siteLabel',
+        scheme.tertiary,
+      ),
+      final other => (other, scheme.outline),
+    };
+    return StatusChip(key: const ValueKey('result_exit'), label: label, color: color);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final devicesAsync = ref.watch(devicesProvider(widget.tenant));
     final usersAsync = ref.watch(usersProvider(widget.tenant));
+    final sites = ref.watch(sitesProvider(widget.tenant)).value ?? const <Site>[];
+    final siteNames = {for (final s in sites) s.id: s.name};
+    final exit = _result?.exit;
 
     final userMap = <String, String>{
       for (final u in usersAsync.value ?? const <AdminUser>[])
@@ -187,6 +214,7 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
           onPressed: () {
             ref.invalidate(devicesProvider(widget.tenant));
             ref.invalidate(usersProvider(widget.tenant));
+            ref.invalidate(sitesProvider(widget.tenant));
           },
         ),
       ],
@@ -270,6 +298,8 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
                         controller: _dstIpController,
                         decoration: InputDecoration(
                           labelText: l.policyTestDstIp,
+                          helperText: l.policyTestDstIpHelp,
+                          helperMaxLines: 3,
                           errorText: _ipError,
                           border: const OutlineInputBorder(),
                         ),
@@ -307,6 +337,11 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
                         key: const ValueKey('domain'),
                         controller: _domainController,
                         decoration: InputDecoration(labelText: l.policyTestDomain, border: const OutlineInputBorder()),
+                        onChanged: (_) {
+                          if (_ipError != null && _dstIpController.text.trim().isEmpty) {
+                            setState(() => _ipError = null);
+                          }
+                        },
                       ),
                     ),
                     SizedBox(
@@ -439,8 +474,29 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
                           style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600),
                         ),
                       ),
+                      if (exit != null) _resultItem(l.policyTestResultExit, _exitChip(context, exit.via, siteNames)),
+                      if (exit != null && exit.ruleId.isNotEmpty)
+                        _resultItem(
+                          l.policyTestResultForwardRule,
+                          Text(
+                            exit.ruleId,
+                            key: const ValueKey('result_forward_rule'),
+                            style: const TextStyle(fontFamily: 'monospace', fontWeight: FontWeight.w600),
+                          ),
+                        ),
                     ],
                   ),
+                  if (exit != null && !exit.available) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      exit.fallback == ForwardingFallbacks.edge
+                          ? l.policyTestExitUnavailableEdge
+                          : l.policyTestExitUnavailableBlock,
+                      key: const ValueKey('result_exit_unavailable'),
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ],
                 ],
               ),
             ],

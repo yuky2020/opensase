@@ -103,7 +103,8 @@ its network, and the destination sees the Connector's public address.
   `FlowRecord.ForwardRule` holds the forwarding rule ID, so `Decision` keeps the rule that allowed
   the flow. The portal's flow view gets an *Exit* column.
 - Portal: a **Forwarding** tab next to the firewall rules, with the rule list, target picker and
-  a "test a destination" box that shows which rule and exit a user's flow to a name would take.
+  a **Test a destination** button that opens the **Policy test** page, which shows the forwarding
+  rule and exit for a chosen device.
 
 ## Approaches considered
 

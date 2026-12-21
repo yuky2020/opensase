@@ -2548,4 +2548,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get flowsExit => 'Exit';
+
+  @override
+  String get policyTestDstIpHelp =>
+      'Optional with a domain. Without it, rules by address, country or ASN are not considered.';
+
+  @override
+  String get policyTestIpOrDomainRequired => 'Enter an IP address or a domain';
+
+  @override
+  String get policyTestResultExit => 'Exit';
+
+  @override
+  String get policyTestResultForwardRule => 'Forwarding rule';
+
+  @override
+  String get policyTestExitUnavailableEdge => 'This exit is not available now: the flow would leave from the Edge.';
+
+  @override
+  String get policyTestExitUnavailableBlock => 'This exit is not available now: the flow would be blocked.';
+
+  @override
+  String get forwardingTestDestination => 'Test a destination';
+
+  @override
+  String get forwardingTestSaveFirst => 'Save the policy first: the test uses the saved policy.';
 }

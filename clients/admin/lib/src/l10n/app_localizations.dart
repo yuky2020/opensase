@@ -4807,6 +4807,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Exit'**
   String get flowsExit;
+
+  /// No description provided for @policyTestDstIpHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional with a domain. Without it, rules by address, country or ASN are not considered.'**
+  String get policyTestDstIpHelp;
+
+  /// No description provided for @policyTestIpOrDomainRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an IP address or a domain'**
+  String get policyTestIpOrDomainRequired;
+
+  /// No description provided for @policyTestResultExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit'**
+  String get policyTestResultExit;
+
+  /// No description provided for @policyTestResultForwardRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Forwarding rule'**
+  String get policyTestResultForwardRule;
+
+  /// No description provided for @policyTestExitUnavailableEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'This exit is not available now: the flow would leave from the Edge.'**
+  String get policyTestExitUnavailableEdge;
+
+  /// No description provided for @policyTestExitUnavailableBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'This exit is not available now: the flow would be blocked.'**
+  String get policyTestExitUnavailableBlock;
+
+  /// No description provided for @forwardingTestDestination.
+  ///
+  /// In en, this message translates to:
+  /// **'Test a destination'**
+  String get forwardingTestDestination;
+
+  /// No description provided for @forwardingTestSaveFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Save the policy first: the test uses the saved policy.'**
+  String get forwardingTestSaveFirst;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

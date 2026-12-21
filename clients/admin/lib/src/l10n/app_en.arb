@@ -1711,5 +1711,13 @@
   "siteEgressHelp": "Forwarding rules may send traffic to public addresses out of this site's own internet line. The connector needs version 1.1.0 or later.",
   "siteEgressChip": "Internet exit",
   "forwardingNoEgressSites": "No site allows internet exit. Turn on \"Internet exit for forwarding rules\" in a site first.",
-  "flowsExit": "Exit"
+  "flowsExit": "Exit",
+  "policyTestDstIpHelp": "Optional with a domain. Without it, rules by address, country or ASN are not considered.",
+  "policyTestIpOrDomainRequired": "Enter an IP address or a domain",
+  "policyTestResultExit": "Exit",
+  "policyTestResultForwardRule": "Forwarding rule",
+  "policyTestExitUnavailableEdge": "This exit is not available now: the flow would leave from the Edge.",
+  "policyTestExitUnavailableBlock": "This exit is not available now: the flow would be blocked.",
+  "forwardingTestDestination": "Test a destination",
+  "forwardingTestSaveFirst": "Save the policy first: the test uses the saved policy."
 }

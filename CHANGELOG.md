@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Policy test exit preview: **Policy test** (`POST /v1/admin/tenants/{t}/policy-test`) now also
+  shows where an allowed flow would leave the network (**Exit**: Edge, a Connector group, or a
+  site) and the forwarding rule that chose it (`exit` in the API response, with `ruleId`, `via`,
+  `fallback`, and `available` from Edge reports up to 2 minutes old; absent when the flow is
+  blocked or goes to a private app). The destination IP is optional when a domain is given, so
+  rules by address, country, or ASN are not considered because the Control Plane does not resolve
+  the name. The **Forwarding** tab has a **Test a destination** button that opens **Policy test**.
+
 ## [1.1.0-rc.2] - 2026-12-21
 
 Second release candidate for 1.1, with everything merged since rc.1 and the fixes of 1.0.4. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges, the Connectors and the clients to the same release: browser isolation and the exit through a site need clients and Branch Connectors 1.1.0-rc.2 or later, and older ones get the block or the rule's fallback instead.

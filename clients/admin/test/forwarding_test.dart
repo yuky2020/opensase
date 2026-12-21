@@ -2,13 +2,17 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opensase_admin/src/api/admin_models.dart';
 import 'package:opensase_admin/src/api/json.dart';
 import 'package:opensase_admin/src/data/providers.dart';
 import 'package:opensase_admin/src/data/session.dart';
+import 'package:opensase_admin/src/l10n/app_localizations.dart';
 import 'package:opensase_admin/src/ui/activity_screen.dart';
 import 'package:opensase_admin/src/ui/policy_screen.dart';
+import 'package:opensase_admin/src/ui/policy_test_screen.dart';
+import 'package:opensase_admin/src/ui/theme.dart';
 
 import 'helpers.dart';
 
@@ -617,9 +621,11 @@ void main() {
     await t.tap(find.byKey(const Key('dialog_save')));
     await t.pumpAndSettle();
 
+    expect(t.widget<TextButton>(find.byKey(const Key('forwarding_test'))).onPressed, isNull, reason: 'unsaved edits');
     await t.tap(find.byKey(const Key('policy_save')));
     await t.pumpAndSettle();
 
+    expect(t.widget<TextButton>(find.byKey(const Key('forwarding_test'))).onPressed, isNotNull);
     expect(puts, hasLength(1));
     expect(puts.single['forwarding'], [
       {
@@ -662,9 +668,71 @@ void main() {
     await t.pumpAndSettle();
 
     expect(find.text('r1'), findsOneWidget);
+    expect(find.byKey(const Key('forwarding_test')), findsOneWidget);
     expect(find.byKey(const Key('forwarding_add')), findsNothing);
     expect(find.byKey(const Key('forwarding_edit_r1')), findsNothing);
     expect(find.byKey(const Key('forwarding_delete_r1')), findsNothing);
+  });
+
+  testWidgets('Test a destination button opens the Policy test screen', (t) async {
+    desktopView(t);
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants', [
+        {'id': 'acme', 'name': 'Acme'},
+      ])
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't2', 'tenantRole': 'viewer'})
+      ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/devices', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/users', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy());
+
+    final router = GoRouter(
+      initialLocation: '/policy',
+      routes: [
+        GoRoute(
+          path: '/policy',
+          builder: (_, _) => const Scaffold(body: PolicyScreen()),
+        ),
+        GoRoute(
+          path: '/policy-test',
+          builder: (_, _) => const Scaffold(body: PolicyTestScreen()),
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+
+    await t.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          ...overridesFor(cp),
+          sessionProvider.overrideWith(_SignedIn.new),
+          clockProvider.overrideWithValue(() => DateTime.utc(2026, 12, 21, 12)),
+        ],
+        child: MaterialApp.router(
+          theme: buildTheme(Brightness.light),
+          localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          routerConfig: router,
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    await t.tap(find.byKey(const Key('tab_forwarding')));
+    await t.pumpAndSettle();
+
+    final testButton = find.byKey(const Key('forwarding_test'));
+    expect(testButton, findsOneWidget);
+    expect(find.text('Test a destination'), findsOneWidget);
+
+    await t.tap(testButton);
+    await t.pumpAndSettle();
+
+    expect(find.byType(PolicyTestScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('test_button')), findsOneWidget);
   });
 
   testWidgets('Activity Exit column renders edge, connector:abc, empty and rule tooltip', (t) async {

@@ -134,11 +134,14 @@ destination out through the Edge instead of the site, add a rule with a lower pr
 
 ## Check that it works
 
-1. Confirm the site's active Branch Connector is online and running version 1.1.0 or later.
-2. From a connected device, open a matching TCP or UDP connection to a public destination.
-3. Open **Activity** in the portal and check the **Exit** column. Expect `site:<site ID>` for the
+1. On the **Forwarding** tab of **Policy**, click **Test a destination**, pick a device, and test a
+   matching destination on TCP or UDP. Confirm [Policy test](test-a-policy.md) shows the forwarding
+   rule and the target site.
+2. Confirm the site's active Branch Connector is online and running version 1.1.0 or later.
+3. From a connected device, open a matching TCP or UDP connection to a public destination.
+4. Open **Activity** in the portal and check the **Exit** column. Expect `site:<site ID>` for the
    forwarded flow and `edge` for an exception rule.
-4. In exported flow records, confirm `egress` is `site:<site ID>` and `forwardRule` holds the
+5. In exported flow records, confirm `egress` is `site:<site ID>` and `forwardRule` holds the
    matching rule ID.
 
 ## Troubleshooting

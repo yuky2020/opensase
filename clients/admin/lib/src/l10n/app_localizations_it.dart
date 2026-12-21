@@ -2569,4 +2569,29 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get flowsExit => 'Uscita';
+
+  @override
+  String get policyTestDstIpHelp =>
+      'Facoltativo con un dominio. Senza IP, le regole per indirizzo, paese o ASN non vengono considerate.';
+
+  @override
+  String get policyTestIpOrDomainRequired => 'Inserisci un indirizzo IP o un dominio';
+
+  @override
+  String get policyTestResultExit => 'Uscita';
+
+  @override
+  String get policyTestResultForwardRule => 'Regola di inoltro';
+
+  @override
+  String get policyTestExitUnavailableEdge => 'Questa uscita non è disponibile ora: il flusso uscirebbe dall\'Edge.';
+
+  @override
+  String get policyTestExitUnavailableBlock => 'Questa uscita non è disponibile ora: il flusso verrebbe bloccato.';
+
+  @override
+  String get forwardingTestDestination => 'Prova una destinazione';
+
+  @override
+  String get forwardingTestSaveFirst => 'Salva prima la policy: la prova usa la policy salvata.';
 }

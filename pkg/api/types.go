@@ -358,7 +358,8 @@ type DecideResponse struct {
 
 // PolicyTestRequest asks how a device's current signed snapshot decides a sample flow
 // (issue #75). Edge evaluates as the Edge does: device-only attributes (app, UID,
-// network) are ignored.
+// network) are ignored. Flow.DstIP may be empty when Flow.Domain is set: conditions on the
+// address, its country or its ASN then do not match.
 type PolicyTestRequest struct {
 	DeviceID string      `json:"deviceId"`
 	Flow     policy.Flow `json:"flow"`
@@ -370,6 +371,16 @@ type PolicyTestRequest struct {
 type PolicyTestResult struct {
 	Decision        policy.Decision `json:"decision"`
 	SnapshotVersion uint64          `json:"snapshotVersion"`
+	Exit            *PolicyTestExit `json:"exit,omitempty"` // nil when blocked or a private app
+}
+
+// PolicyTestExit is where an allowed flow would leave the network (ADR-0060). When the target
+// is not Available, Fallback applies: "block" or "edge".
+type PolicyTestExit struct {
+	RuleID    string                  `json:"ruleId,omitempty"` // forwarding rule; empty when none matched
+	Via       policy.ForwardingTarget `json:"via"`              // kind "edge" when no rule matched
+	Fallback  string                  `json:"fallback,omitempty"`
+	Available bool                    `json:"available"` // as last reported to the Control Plane
 }
 
 // FlowRecord is one logged flow with its decision and byte counts.

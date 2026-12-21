@@ -2,8 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Flow;
+import 'package:opensase_admin/src/api/admin_models.dart';
+import 'package:opensase_admin/src/api/json.dart';
+import 'package:opensase_admin/src/api/policy_models.dart';
 import 'package:opensase_admin/src/data/session.dart';
+import 'package:opensase_admin/src/ui/common.dart';
 import 'package:opensase_admin/src/ui/policy_test_screen.dart';
 
 import 'helpers.dart';
@@ -138,6 +142,9 @@ void main() {
     expect(find.text('tenant'), findsOneWidget);
     expect(find.text('blocked by tenant policy'), findsOneWidget);
     expect(find.text('42'), findsOneWidget);
+    expect(find.byKey(const ValueKey('result_exit')), findsNothing);
+    expect(find.byKey(const ValueKey('result_forward_rule')), findsNothing);
+    expect(find.byKey(const ValueKey('result_exit_unavailable')), findsNothing);
   });
 
   testWidgets('an invalid port shows an error and sends nothing', (t) async {
@@ -262,5 +269,325 @@ void main() {
 
     expect(find.byKey(const ValueKey('server_error')), findsOneWidget);
     expect(find.textContaining('device has no snapshot yet'), findsWidgets);
+  });
+
+  test('PolicyTestExit, PolicyTestResult and PolicyTestRequest JSON round trip', () {
+    final noExitRaw = <String, dynamic>{
+      'decision': {'action': 'block', 'ruleId': 'r1', 'layer': 'tenant', 'log': true},
+      'snapshotVersion': 12,
+    };
+    final noExit = PolicyTestResult.fromJson(noExitRaw);
+    expect(noExit.exit, isNull);
+    expect(jsonDecode(jsonEncode(noExit.toJson())), equals(noExitRaw));
+
+    final edgeRaw = <String, dynamic>{
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 13,
+      'exit': {
+        'via': {'kind': 'edge'},
+        'available': true,
+      },
+    };
+    final edgeRes = PolicyTestResult.fromJson(edgeRaw);
+    expect(edgeRes.exit, isNotNull);
+    expect(edgeRes.exit!.ruleId, isEmpty);
+    expect(edgeRes.exit!.via.kind, 'edge');
+    expect(edgeRes.exit!.fallback, isEmpty);
+    expect(edgeRes.exit!.available, isTrue);
+    expect(jsonDecode(jsonEncode(edgeRes.toJson())), equals(edgeRaw));
+
+    final connRaw = <String, dynamic>{
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 14,
+      'exit': {
+        'ruleId': 'via-dc',
+        'via': {'kind': 'connector', 'connectorGroup': 'dc1'},
+        'fallback': 'block',
+        'available': false,
+      },
+    };
+    final connRes = PolicyTestResult.fromJson(connRaw);
+    expect(connRes.exit!.ruleId, 'via-dc');
+    expect(connRes.exit!.via.kind, 'connector');
+    expect(connRes.exit!.via.connectorGroup, 'dc1');
+    expect(connRes.exit!.fallback, 'block');
+    expect(connRes.exit!.available, isFalse);
+    expect(jsonDecode(jsonEncode(connRes.toJson())), equals(connRaw));
+
+    final siteRaw = <String, dynamic>{
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 15,
+      'exit': {
+        'ruleId': 'to-milan',
+        'via': {'kind': 'site', 'site': 'site-milan'},
+        'fallback': 'edge',
+        'available': true,
+      },
+    };
+    final siteRes = PolicyTestResult.fromJson(siteRaw);
+    expect(siteRes.exit!.via.site, 'site-milan');
+    expect(jsonDecode(jsonEncode(siteRes.toJson())), equals(siteRaw));
+
+    final req = PolicyTestRequest(
+      deviceId: 'd1',
+      flow: Flow(protocol: 'tcp', dstPort: 443, domain: 'api.example.com'),
+    );
+    final reqJson = jsonDecode(jsonEncode(req.toJson())) as Json;
+    expect((reqJson['flow'] as Json).containsKey('dstIp'), isFalse);
+    expect(reqJson, {
+      'deviceId': 'd1',
+      'flow': {'protocol': 'tcp', 'dstPort': 443, 'domain': 'api.example.com'},
+    });
+    expect(jsonDecode(jsonEncode(PolicyTestRequest.fromJson(reqJson).toJson())), equals(reqJson));
+  });
+
+  testWidgets('empty IP with a domain sends no dstIp', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/devices', [
+        {
+          'id': 'd1',
+          'userId': 'u1',
+          'name': 'Laptop Alice',
+          'platform': 'linux',
+          'revoked': false,
+          'createdAt': '2026-11-20T10:00:00Z',
+        },
+      ])
+      ..json('GET /v1/admin/tenants/acme/users', [
+        {'id': 'u1', 'email': 'alice@example.com', 'name': 'Alice'},
+      ])
+      ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
+      ..json('POST /v1/admin/tenants/acme/policy-test', {
+        'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+        'snapshotVersion': 7,
+        'exit': {
+          'via': {'kind': 'edge'},
+          'available': true,
+        },
+      });
+
+    await _pump(t, cp);
+
+    expect(
+      find.text('Optional with a domain. Without it, rules by address, country or ASN are not considered.'),
+      findsOneWidget,
+    );
+
+    await t.tap(find.byKey(const ValueKey('device_picker')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Laptop Alice (Alice)').last);
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const ValueKey('dst_port')), '443');
+    await t.enterText(find.byKey(const ValueKey('domain')), 'api.example.com');
+
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    final req = cp.requests.singleWhere(
+      (r) => r.method == 'POST' && r.url.path == '/v1/admin/tenants/acme/policy-test',
+    );
+    final body = jsonDecode(req.body) as Map<String, dynamic>;
+    final flow = body['flow'] as Map<String, dynamic>;
+    expect(flow.containsKey('dstIp'), isFalse);
+    expect(flow['dstPort'], 443);
+    expect(flow['domain'], 'api.example.com');
+    expect(find.byKey(const ValueKey('result_card')), findsOneWidget);
+  });
+
+  testWidgets('both IP and domain empty shows an error and sends nothing', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/devices', [
+        {
+          'id': 'd1',
+          'userId': 'u1',
+          'name': 'Laptop Alice',
+          'platform': 'linux',
+          'revoked': false,
+          'createdAt': '2026-11-20T10:00:00Z',
+        },
+      ]);
+
+    await _pump(t, cp);
+
+    await t.tap(find.byKey(const ValueKey('device_picker')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Laptop Alice (u1)').last);
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const ValueKey('dst_port')), '443');
+    cp.requests.clear();
+
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Enter an IP address or a domain'), findsOneWidget);
+    expect(cp.requests.where((r) => r.url.path.endsWith('/policy-test')), isEmpty);
+  });
+
+  testWidgets('result card shows exit chip for edge, connector, site name and unknown site ID', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/devices', [
+        {
+          'id': 'd1',
+          'userId': 'u1',
+          'name': 'Laptop Alice',
+          'platform': 'linux',
+          'revoked': false,
+          'createdAt': '2026-11-20T10:00:00Z',
+        },
+      ])
+      ..json('GET /v1/admin/tenants/acme/users', [
+        {'id': 'u1', 'email': 'alice@example.com', 'name': 'Alice'},
+      ])
+      ..json('GET /v1/admin/tenants/acme/sites', [
+        {
+          'id': 'site-milan',
+          'name': 'Milan office',
+          'mode': 'routed',
+          'subnets': ['10.40.0.0/24'],
+          'egress': true,
+        },
+      ])
+      ..json('POST /v1/admin/tenants/acme/policy-test', {
+        'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+        'snapshotVersion': 10,
+        'exit': {
+          'via': {'kind': 'edge'},
+          'available': true,
+        },
+      });
+
+    await _pump(t, cp);
+
+    await t.tap(find.byKey(const ValueKey('device_picker')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Laptop Alice (Alice)').last);
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const ValueKey('dst_port')), '443');
+    await t.enterText(find.byKey(const ValueKey('domain')), 'api.example.com');
+
+    // Edge exit without a forwarding rule
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(t.widget<StatusChip>(find.byKey(const ValueKey('result_exit'))).label, 'Edge');
+    expect(find.byKey(const ValueKey('result_forward_rule')), findsNothing);
+    expect(find.byKey(const ValueKey('result_exit_unavailable')), findsNothing);
+
+    // Connector exit with a forwarding rule
+    cp.json('POST /v1/admin/tenants/acme/policy-test', {
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 10,
+      'exit': {
+        'ruleId': 'via-dc',
+        'via': {'kind': 'connector', 'connectorGroup': 'dc1'},
+        'fallback': 'block',
+        'available': true,
+      },
+    });
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(t.widget<StatusChip>(find.byKey(const ValueKey('result_exit'))).label, 'Connector: dc1');
+    expect(t.widget<Text>(find.byKey(const ValueKey('result_forward_rule'))).data, 'via-dc');
+    expect(find.byKey(const ValueKey('result_exit_unavailable')), findsNothing);
+
+    // Site exit resolves site name from sitesProvider
+    cp.json('POST /v1/admin/tenants/acme/policy-test', {
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 10,
+      'exit': {
+        'ruleId': 'to-milan',
+        'via': {'kind': 'site', 'site': 'site-milan'},
+        'fallback': 'edge',
+        'available': true,
+      },
+    });
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(t.widget<StatusChip>(find.byKey(const ValueKey('result_exit'))).label, 'Site: Milan office');
+    expect(t.widget<Text>(find.byKey(const ValueKey('result_forward_rule'))).data, 'to-milan');
+
+    // Site exit falls back to site ID when unknown
+    cp.json('POST /v1/admin/tenants/acme/policy-test', {
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 10,
+      'exit': {
+        'ruleId': 'to-other',
+        'via': {'kind': 'site', 'site': 'site-unknown'},
+        'available': true,
+      },
+    });
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(t.widget<StatusChip>(find.byKey(const ValueKey('result_exit'))).label, 'Site: site-unknown');
+  });
+
+  testWidgets('unavailable exit shows edge or block fallback warning', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/devices', [
+        {
+          'id': 'd1',
+          'userId': 'u1',
+          'name': 'Laptop Alice',
+          'platform': 'linux',
+          'revoked': false,
+          'createdAt': '2026-11-20T10:00:00Z',
+        },
+      ])
+      ..json('GET /v1/admin/tenants/acme/users', [
+        {'id': 'u1', 'email': 'alice@example.com', 'name': 'Alice'},
+      ])
+      ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
+      ..json('POST /v1/admin/tenants/acme/policy-test', {
+        'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+        'snapshotVersion': 10,
+        'exit': {
+          'ruleId': 'via-dc',
+          'via': {'kind': 'connector', 'connectorGroup': 'dc1'},
+          'fallback': 'edge',
+          'available': false,
+        },
+      });
+
+    await _pump(t, cp);
+
+    await t.tap(find.byKey(const ValueKey('device_picker')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Laptop Alice (Alice)').last);
+    await t.pumpAndSettle();
+
+    await t.enterText(find.byKey(const ValueKey('dst_port')), '443');
+    await t.enterText(find.byKey(const ValueKey('domain')), 'api.example.com');
+
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(
+      t.widget<Text>(find.byKey(const ValueKey('result_exit_unavailable'))).data,
+      'This exit is not available now: the flow would leave from the Edge.',
+    );
+
+    cp.json('POST /v1/admin/tenants/acme/policy-test', {
+      'decision': {'action': 'allow', 'layer': 'default', 'log': false},
+      'snapshotVersion': 10,
+      'exit': {
+        'ruleId': 'via-dc',
+        'via': {'kind': 'connector', 'connectorGroup': 'dc1'},
+        'fallback': 'block',
+        'available': false,
+      },
+    });
+    await t.tap(find.byKey(const ValueKey('test_button')));
+    await t.pumpAndSettle();
+
+    expect(
+      t.widget<Text>(find.byKey(const ValueKey('result_exit_unavailable'))).data,
+      'This exit is not available now: the flow would be blocked.',
+    );
   });
 }

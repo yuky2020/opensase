@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/admin_models.dart';
@@ -180,14 +181,30 @@ class ForwardingTab extends ConsumerWidget {
                   key: const Key('policy_forwarding_card'),
                   title: l.forwardingTitle,
                   subtitle: l.forwardingHelp,
-                  trailing: editable
-                      ? FilledButton.tonalIcon(
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // The test uses the saved policy, and leaving the page drops unsaved edits.
+                      Tooltip(
+                        message: editor.dirty ? l.forwardingTestSaveFirst : '',
+                        child: TextButton.icon(
+                          key: const Key('forwarding_test'),
+                          onPressed: editor.dirty ? null : () => context.go('/policy-test'),
+                          icon: const Icon(Icons.fact_check_outlined),
+                          label: Text(l.forwardingTestDestination),
+                        ),
+                      ),
+                      if (editable) ...[
+                        const SizedBox(width: 8),
+                        FilledButton.tonalIcon(
                           key: const Key('forwarding_add'),
                           onPressed: () => _editRule(context, null, connectorGroups, egressSites, siteNames),
                           icon: const Icon(Icons.add),
                           label: Text(l.actionAdd),
-                        )
-                      : null,
+                        ),
+                      ],
+                    ],
+                  ),
                   children: [
                     if (ordered.isEmpty)
                       Text(l.forwardingEmpty)

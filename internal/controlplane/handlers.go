@@ -1066,5 +1066,10 @@ func (s *Server) handlePolicyTest(w http.ResponseWriter, r *http.Request) {
 		}
 		d = de.cloudDecide(req.Flow)
 	}
-	writeJSON(w, http.StatusOK, api.PolicyTestResult{Decision: d, SnapshotVersion: rec.Version})
+	exit, err := s.policyTestExit(r.Context(), c, dev, req.Flow, d)
+	if err != nil {
+		s.internalErr(w, r, "forwarding exit", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, api.PolicyTestResult{Decision: d, SnapshotVersion: rec.Version, Exit: exit})
 }

@@ -124,6 +124,10 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 	} else {
 		localauth.DummyCheck(password)
 	}
+	active, err := s.cfg.Store.UserActive(ctx, tenant, u.ID)
+	if err != nil {
+		return a, u, "", err
+	}
 	now := s.now()
 	if portal {
 		if reason := s.checkLocalSource(a, remote); reason != "" {
@@ -131,7 +135,7 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 		}
 	}
 	switch {
-	case a.Disabled:
+	case a.Disabled || !active: // disabled here, or deactivated by SCIM
 		return a, u, localReasonDisabled, nil
 	case now.Before(a.LockedUntil):
 		return a, u, localReasonLocked, nil

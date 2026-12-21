@@ -108,6 +108,9 @@ func (s *Server) localSessionRole(r *http.Request, t store.AdminToken) (string, 
 		!validTenantRole(a.PortalRole) || s.checkLocalSource(a, r.RemoteAddr) != "" {
 		return "", false, nil
 	}
+	if active, err := s.cfg.Store.UserActive(r.Context(), a.TenantID, a.UserID); err != nil || !active {
+		return "", false, err // deactivated by SCIM
+	}
 	return a.PortalRole, true, nil
 }
 

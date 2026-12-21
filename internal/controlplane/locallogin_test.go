@@ -497,3 +497,28 @@ func TestRoleAllowsLocalUsers(t *testing.T) {
 		}
 	}
 }
+
+// TestLocalLoginInactiveUser: a user deactivated by SCIM can neither sign in nor keep a session.
+func TestLocalLoginInactiveUser(t *testing.T) {
+	t.Parallel()
+	e, c := newLocalEnv(t)
+	seed := addLocalUser(t, e, "u1", "ana@acme.example", nil)
+	c.add(30 * time.Second)
+	st, out, b := localLogin(t, e, "ana@acme.example", localTestPassword, codeNow(e, seed))
+	if st != http.StatusOK {
+		t.Fatalf("login %d %s", st, b)
+	}
+	if err := e.s.cfg.Store.PutSCIMUser(t.Context(), store.SCIMUser{ID: "u1", TenantID: "acme", Email: "ana@acme.example", Name: "Ana", Active: false}); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := whoami(t, e, out.Token); code != http.StatusUnauthorized {
+		t.Errorf("session of an inactive user: %d", code)
+	}
+	c.add(30 * time.Second)
+	if st, _, _ := localLogin(t, e, "ana@acme.example", localTestPassword, codeNow(e, seed)); st != http.StatusUnauthorized {
+		t.Fatalf("inactive user signed in: %d", st)
+	}
+	if a := lastAudit(t, e); a.Path != "reason="+localReasonDisabled {
+		t.Errorf("audit %s", a.Path)
+	}
+}

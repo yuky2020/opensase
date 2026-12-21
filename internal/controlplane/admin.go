@@ -69,8 +69,15 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 				return
 			}
 			if err == nil && t.TenantID != "" {
-				authed = true
-				scope = adminScope{tenant: t.TenantID, tokenID: t.ID, role: t.Role}
+				role, ok, err := s.localSessionRole(r, t)
+				if err != nil {
+					s.internalErr(w, r, "local account", err)
+					return
+				}
+				if ok {
+					authed = true
+					scope = adminScope{tenant: t.TenantID, tokenID: t.ID, role: role}
+				}
 			}
 		}
 		if !authed {
@@ -80,6 +87,28 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), keyAdmin, scope)))
 	})
+}
+
+// localSessionRole re-checks, on every request, the account behind a local user's portal
+// token (ADR-0061): the session ends when the account is disabled, reset, deleted or left
+// without a portal role, and it follows the account's current role and source limits. Other
+// tokens keep their own role.
+func (s *Server) localSessionRole(r *http.Request, t store.AdminToken) (string, bool, error) {
+	if t.LocalUserID == "" {
+		return t.Role, true, nil
+	}
+	a, err := s.cfg.Store.LocalAccountByUser(r.Context(), t.LocalUserID)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	if a.TenantID != t.TenantID || a.Disabled || a.PasswordHash == "" || len(a.TOTPSecret) == 0 ||
+		!validTenantRole(a.PortalRole) || s.checkLocalSource(a, r.RemoteAddr) != "" {
+		return "", false, nil
+	}
+	return a.PortalRole, true, nil
 }
 
 // requireSuper limits a route to the super-admin.

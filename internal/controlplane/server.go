@@ -248,6 +248,10 @@ func (s *Server) Handler() http.Handler {
 	r.With(s.limitEnroll).Get("/v1/enroll/oidc/{tenant}/start", s.handleEnrollOIDCStart)
 	r.With(s.limitEnroll).Get("/v1/device/reauth/start", s.handleDeviceReauthStart)
 	r.Get("/v1/device/reauth/callback", s.handleDeviceReauthCallback)
+	// Local users (ADR-0061): failures count towards the per-address limit.
+	r.With(short, s.limitEnroll).Post("/v1/auth/local/{tenant}/login", s.handleLocalLogin)
+	r.With(short, s.limitEnroll).Post("/v1/auth/local/setup/info", s.handleLocalSetupInfo)
+	r.With(short, s.limitEnroll).Post("/v1/auth/local/setup", s.handleLocalSetup)
 	r.Get("/v1/auth/saml/{tenant}/metadata", s.handleSAMLMetadata)
 	r.With(s.limitEnroll).Get("/v1/auth/saml/{tenant}/login", s.handleSAMLLogin)
 	r.With(s.limitEnroll).Post("/v1/auth/saml/{tenant}/acs", s.handleSAMLACS)

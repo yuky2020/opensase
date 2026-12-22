@@ -114,7 +114,8 @@ type Config struct {
 	BackupKeep         int
 	PKIDir             string
 	ServerCertNotAfter time.Time        // expiry of the serving certificate, for metrics (issue #73)
-	OIDCClient         *http.Client     // optional; default timeout 10s (issue #17)
+	OIDCClient         *http.Client     // optional; default timeout 10s, address policy of OIDCAllowPrivate (issue #17)
+	OIDCAllowPrivate   bool             // allow OIDC providers on private, CGNAT and loopback addresses (ADR-0031)
 	ListClient         *http.Client     // downloads blocklists (issue #63); default: public addresses only
 	ExportAllowPrivate bool             // allow log export to private/CGNAT addresses (ADR-0042)
 	ClientReleaseURL   string           // base URL template for client release downloads, "{version}" replaced (ADR-0043)
@@ -223,7 +224,7 @@ func New(cfg Config) (*Server, error) {
 	if cfg.OIDCClient != nil {
 		s.oidcClient = cfg.OIDCClient
 	} else {
-		s.oidcClient = &http.Client{Timeout: 10 * time.Second}
+		s.oidcClient = newOIDCClient(cfg.OIDCAllowPrivate)
 	}
 	s.flowLimit = newRateLimiter(cfg.FlowRate, time.Minute, cfg.Now)
 	s.meshLimit = newRateLimiter(30, time.Minute, cfg.Now)

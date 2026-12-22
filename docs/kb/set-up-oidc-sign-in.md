@@ -7,6 +7,7 @@ Connect your tenant to an OpenID Connect (OIDC) identity provider so portal admi
 
 - If SAML is already configured for this tenant, remove it first. A tenant uses either OIDC or SAML, not both.
 - Register a web application in your identity provider with the redirect URL `https://<controlplane>:9443/v1/auth/oidc/callback` and note its **Issuer URL**, **Client ID**, and **Client secret**.
+- If your identity provider is on a private address (for example `10.0.0.5`), ask the operator to start the Control Plane with `-oidc-allow-private` (or `OPENSASE_OIDC_ALLOW_PRIVATE=1`; Helm: `oidcAllowPrivate: true`). By default only public addresses are allowed.
 - Configure your identity provider to include a `groups` claim in the ID token (signed with `RS256` or `ES256`).
 
 ## Steps
@@ -57,6 +58,7 @@ Connect your tenant to an OpenID Connect (OIDC) identity provider so portal admi
 - **HTTP 409 ("Remove the SAML configuration first"):** Delete the tenant's SAML configuration before saving OIDC.
 - **Sign-in refused after IdP authentication:** The user's ID token `groups` claim did not match any mapped group. Check the **Audit** page for the refused sign-in and verify the exact group name.
 - **Invalid signature or token rejected:** The Control Plane accepts only `RS256` and `ES256` ID token signatures and verifies issuer, audience, and nonce.
+- **"identity provider is not on a public address" when saving, or sign-in fails with a provider error after an upgrade to 1.1:** The provider is on a private address. The operator must turn on `-oidc-allow-private` and restart the Control Plane.
 - **HTTP 403 Forbidden:** Changing OIDC settings requires the tenant `admin` role or super-admin.
 
 ## Related

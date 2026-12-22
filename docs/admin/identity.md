@@ -67,7 +67,8 @@ administrators sign in with their directory account instead of a token
 1. In the identity provider, register a web application and add the **Redirect URL** shown on
    the screen (`<control URL>/v1/auth/oidc/callback`) as its callback.
 2. Click **Configure SSO** and enter:
-    - **Issuer URL**: must be HTTPS (HTTP only on localhost, for testing).
+    - **Issuer URL**: must be HTTPS (HTTP only on localhost, for testing). A provider on a private
+      address works only if the operator started the Control Plane with `-oidc-allow-private`.
     - **Client ID** and **Client secret**. The secret is write-only: the screen shows only
       **Client secret configured**, and leaving the field empty keeps the stored one.
     - **Group to role mapping**: at least one identity provider group, each mapped to a tenant

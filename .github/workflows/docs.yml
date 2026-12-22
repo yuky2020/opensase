@@ -18,6 +18,7 @@ on:
       - "docs/**"
       - "mkdocs.yml"
       - "scripts/docs-prepare.sh"
+      - "*.md"
   workflow_dispatch:
 
 permissions:

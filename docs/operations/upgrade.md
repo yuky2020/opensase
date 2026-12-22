@@ -20,8 +20,7 @@ OpenSASE commits to semantic versioning starting at v1.0 ([Release quality bar](
 
 ## Release notes and changelog
 
-Before upgrading, review [CHANGELOG.md](https://github.com/yuky2020/opensase/blob/main/CHANGELOG.md)
-on GitHub. Every release lists its changes and upgrade notes there.
+Before upgrading, review the [changelog](../changelog.md). Every release lists its changes and upgrade notes there.
 
 ---
 

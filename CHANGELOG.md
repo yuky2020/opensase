@@ -397,6 +397,7 @@ Tag only: its release build failed and nothing was published.
 [Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.2...HEAD
 [1.1.0-rc.2]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.1.0-rc.1
+[1.0.4]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/yuky2020/opensase/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/yuky2020/opensase/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/yuky2020/opensase/compare/v1.0.0...v1.0.1

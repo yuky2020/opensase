@@ -16,6 +16,7 @@ local.properties
 /deploy/dev/.watchdog-disable
 
 # documentation site: copies made by scripts/docs-prepare.sh, and the build output
+/docs/changelog.md
 /docs/glossary.md
 /docs/contributing.md
 /docs/code-of-conduct.md

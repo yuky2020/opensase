@@ -18,6 +18,7 @@ signed: see [Verify a download](verify.md).
 
 [Release notes and files](https://github.com/yuky2020/opensase/releases/tag/v1.0.4){ .md-button .md-button--primary }
 [All releases](https://github.com/yuky2020/opensase/releases){ .md-button }
+[Changelog](changelog.md){ .md-button }
 
 ### Clients
 

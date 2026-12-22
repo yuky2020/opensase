@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -773,4 +775,60 @@ func TestRekeySecrets(t *testing.T) {
 			t.Fatal("old sealerA should not open rekeyed totp_secret")
 		}
 	})
+}
+
+// The plain-text value must not stay in the SQLite files after sealing.
+func TestSealLegacyLeavesNoPlaintextOnDisk(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, "cp.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if err := s.CreateTenant(ctx, Tenant{ID: "acme", Name: "Acme"}); err != nil {
+		t.Fatal(err)
+	}
+	const marker = "plain-marker-4711"
+	if err := s.PutTenantOIDC(ctx, TenantOIDC{TenantID: "acme", Issuer: "https://idp.example", ClientID: "c", ClientSecret: marker, UpdatedAt: time.Unix(1_800_000_000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	// A key with its certificate chain fills overflow pages, which the update frees.
+	if err := s.PutTenantSAML(ctx, TenantSAML{TenantID: "acme", IDPMetadata: "<EntityDescriptor/>", GroupAttribute: "groups", SPKey: []byte(strings.Repeat(marker+" ", 600)), SPCert: []byte("cert"), UpdatedAt: time.Unix(1_800_000_000, 0)}); err != nil {
+		t.Fatal(err)
+	}
+	// As in an upgrade, the plain-text value is already in the main file.
+	if err := s.TruncateWAL(ctx); err != nil {
+		t.Fatal(err)
+	}
+	found := func() (in []string) {
+		files, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range files {
+			b, err := os.ReadFile(filepath.Join(dir, f.Name())) //nolint:gosec // G304: test directory
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(b, []byte(marker)) {
+				in = append(in, f.Name())
+			}
+		}
+		return in
+	}
+	if len(found()) == 0 {
+		t.Fatal("the marker is not on disk before sealing: the test proves nothing")
+	}
+	s.UseSealer(fakeSealer{key: 7})
+	if n, err := s.SealLegacySecrets(ctx); err != nil || n != 2 {
+		t.Fatalf("SealLegacySecrets = (%d, %v), want (2, nil)", n, err)
+	}
+	if err := s.TruncateWAL(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if in := found(); len(in) != 0 {
+		t.Fatalf("plain-text secret still in %v", in)
+	}
 }

@@ -92,6 +92,16 @@ func (s *Store) SealLegacySecrets(ctx context.Context) (int, error) {
 	if s.sealer == nil {
 		return 0, nil
 	}
+	if !s.db.pg {
+		// Overwrite the replaced values in the database pages with zeros. SQLite has one
+		// connection here (Open), so the setting covers the transaction and is reset after it.
+		if _, err := s.db.ExecContext(ctx, `PRAGMA secure_delete = ON`); err != nil {
+			return 0, fmt.Errorf("store: secure delete: %w", err)
+		}
+		defer func() {
+			_, _ = s.db.ExecContext(context.WithoutCancel(ctx), `PRAGMA secure_delete = OFF`)
+		}()
+	}
 	var total int
 	err := s.tx(ctx, func(tx *txh) error {
 		n, err := sealLegacyOIDC(ctx, tx, s.sealer)
@@ -260,6 +270,22 @@ func sealLegacySAML(ctx context.Context, tx *txh, sl Sealer) (int, error) {
 		n++
 	}
 	return n, nil
+}
+
+// TruncateWAL moves the SQLite write-ahead log into the database file and empties it, so page
+// versions from before the last changes do not stay on disk. No-op on PostgreSQL.
+func (s *Store) TruncateWAL(ctx context.Context) error {
+	if s.db.pg {
+		return nil
+	}
+	var busy, frames, moved int
+	if err := s.db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &frames, &moved); err != nil {
+		return fmt.Errorf("store: checkpoint: %w", err)
+	}
+	if busy != 0 {
+		return errors.New("store: checkpoint: the database is in use by another process")
+	}
+	return nil
 }
 
 // RekeySecrets re-seals every stored secret from from to to in one transaction: CA private

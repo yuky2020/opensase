@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade with SQLite: when the Control Plane encrypts the stored secrets at the first start, it now
+  also clears the old plain-text values from the database pages and from the write-ahead log.
+  Before, they stayed in `controlplane.db-wal` until it was overwritten (ADR-0062).
+
 ## [1.1.0-rc.3] - 2026-12-22
 
 Third release candidate for 1.1: local users, encrypted secrets, company DNS zones through a Connector, and the fixes of a full review of the project. Two changes need action before the upgrade: see **Changed**. Upgrade the Connectors first, then the Control Plane, the Edges and the clients, all to this release. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md).

@@ -42,7 +42,8 @@ Sealed values in these columns start with `sealed:v1:` followed by raw base64 of
 opened (wrong key, tampered row, or no sealer configured).
 
 At startup, `Server.Serve` runs `Store.SealLegacySecrets` in one database transaction to seal any
-non-empty plain-text values left from earlier installations and logs how many values were sealed.
+non-empty plain-text values left from earlier installations and logs how many values were sealed. On SQLite it also zeroes the replaced values in the database
+pages (`secure_delete`) and truncates the write-ahead log, which otherwise keeps older page versions.
 
 ### Offline key rotation
 

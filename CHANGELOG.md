@@ -60,9 +60,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Edge: a UDP flow whose exit socket had closed kept one CPU core busy until it expired.
-
-### Fixed
-
 - Admin portal: saving the DNS page after **Reload** no longer writes back the older version of
   the other policy settings, and first setup no longer replaces a policy that failed to load. The
   portal refuses to save a policy that it did not read from the server.

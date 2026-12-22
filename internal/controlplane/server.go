@@ -472,6 +472,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	}
 	if n > 0 {
 		s.log.Info("sealed stored secrets that were in plain text", "count", n)
+		if err := s.cfg.Store.TruncateWAL(ctx); err != nil {
+			s.log.Warn("the write-ahead log can still hold the plain-text secrets until it is overwritten", "err", err)
+		}
 	}
 	go s.maintain(ctx)
 	go s.refreshCAs(ctx)

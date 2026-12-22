@@ -15,6 +15,8 @@ strip_fm deploy/release/README.md >docs/containers.md
 strip_fm deploy/helm/README.md >docs/kubernetes.md
 strip_fm test/security/README.md >docs/security/test-suite.md
 strip_fm THREAT_MODEL.md >docs/security/threat-model.md
+# The changelog links to docs/ from the repository root; on the site it sits inside docs/.
+strip_fm CHANGELOG.md | sed 's#](docs/#](#g' >docs/changelog.md
 {
   printf '# Security tester agent\n\n'
   printf '!!! info "Source"\n'

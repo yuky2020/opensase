@@ -6,7 +6,7 @@ Upgrade the Control Plane, Edges, Connectors, and clients in place to a new Open
 **Before you start:**
 
 - Back up the Control Plane database and PKI directory ([How to back up and restore the Control Plane](back-up-and-restore.md)).
-- Read `CHANGELOG.md` for release-specific upgrade notes.
+- Read the [changelog](../changelog.md) for release-specific upgrade notes.
 - Verify the new downloads or container images ([How to verify a release download](verify-a-download.md)).
 
 !!! note "Upgrade order and compatibility"

@@ -123,4 +123,4 @@ changes a state ([how to update](#how-to-update)).
 - The progress bars are counted from the rows: do not write numbers by hand.
 - Live lists: [open pull requests](https://github.com/yuky2020/opensase/pulls),
   [open issues](https://github.com/yuky2020/opensase/issues),
-  [changelog](https://github.com/yuky2020/opensase/blob/main/CHANGELOG.md).
+  [changelog](changelog.md).

@@ -77,6 +77,7 @@ nav:
   - Getting started: getting-started.md
   - Use cases: use-cases.md
   - Project map: project-map.md
+  - Changelog: changelog.md
   - Admin guide:
       - Overview: admin/index.md
       - Onboarding: admin/onboarding.md
@@ -276,6 +277,8 @@ nav:
       - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
       - "0058 Local names while connected": adr/0058-local-names-while-connected.md
       - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
+      - "0060 Forwarding control": adr/0060-forwarding-control.md
+      - "0061 Local users": adr/0061-local-users.md
       - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
   - Security:
       - Security policy: security-policy.md

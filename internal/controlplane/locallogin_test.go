@@ -529,6 +529,7 @@ func TestLocalLoginInactiveUser(t *testing.T) {
 func TestLocalLoginParallelGuesses(t *testing.T) {
 	t.Parallel()
 	e, c := newLocalEnv(t)
+	e.s.hashSlots = make(chan struct{}, 25) // all at once: a slow machine must not answer "busy"
 	addLocalUser(t, e, "u1", "ana@acme.example", nil)
 	c.add(30 * time.Second)
 	var wg sync.WaitGroup

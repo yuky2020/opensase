@@ -3,8 +3,10 @@ package controlplane
 import (
 	"bytes"
 	"context"
+	"crypto/pbkdf2"
 	"crypto/sha256"
 	"encoding/base32"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -100,6 +102,33 @@ func localLogin(t *testing.T, e *env, email, password, code string) (int, api.Lo
 		}
 	}
 	return resp.StatusCode, out, b
+}
+
+// useLightHash stores the test password of a local account with one PBKDF2 round. Many real
+// hashes at once can outlast the route's time limit on a slow machine with the race detector.
+func useLightHash(t *testing.T, e *env, id string) {
+	t.Helper()
+	ctx := context.Background()
+	a, err := e.s.cfg.Store.LocalAccountByUser(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	salt := []byte("0123456789abcdef")
+	key, err := pbkdf2.Key(sha256.New, localTestPassword, salt, 1, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b64 := base64.RawStdEncoding
+	a.PasswordHash = "pbkdf2-sha256$1$" + b64.EncodeToString(salt) + "$" + b64.EncodeToString(key)
+	if !localauth.CheckPassword(a.PasswordHash, localTestPassword) {
+		t.Fatal("light hash does not match the test password")
+	}
+	if err := e.s.cfg.Store.DeleteLocalAccount(ctx, a.TenantID, id); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.cfg.Store.CreateLocalAccount(ctx, a); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func codeNow(e *env, seed []byte) string { return localauth.TOTPCode(seed, e.s.now().Unix()/30) }
@@ -531,6 +560,7 @@ func TestLocalLoginParallelGuesses(t *testing.T) {
 	e, c := newLocalEnv(t)
 	e.s.hashSlots = make(chan struct{}, 25) // all at once: a slow machine must not answer "busy"
 	addLocalUser(t, e, "u1", "ana@acme.example", nil)
+	useLightHash(t, e, "u1")
 	c.add(30 * time.Second)
 	var wg sync.WaitGroup
 	for range 25 {

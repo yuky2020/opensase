@@ -84,12 +84,19 @@ func (s *Server) handleDeviceReauth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	hasIDP := false
-	if _, err := s.cfg.Store.GetTenantOIDC(r.Context(), p.device.TenantID); err == nil {
-		hasIDP = true
-	} else if !errors.Is(err, store.ErrNotFound) {
-		s.internalErr(w, r, "get tenant oidc", err)
+	// The owner's local account counts as an identity provider (ADR-0061).
+	hasIDP, err := s.localDeviceAccount(r.Context(), p.device)
+	if err != nil {
+		s.internalErr(w, r, "local account", err)
 		return
+	}
+	if !hasIDP {
+		if _, err := s.cfg.Store.GetTenantOIDC(r.Context(), p.device.TenantID); err == nil {
+			hasIDP = true
+		} else if !errors.Is(err, store.ErrNotFound) {
+			s.internalErr(w, r, "get tenant oidc", err)
+			return
+		}
 	}
 	if !hasIDP {
 		if _, err := s.cfg.Store.GetTenantSAML(r.Context(), p.device.TenantID); err == nil {
@@ -165,6 +172,10 @@ func (s *Server) handleDeviceReauthStart(w http.ResponseWriter, r *http.Request)
 	}
 	if err != nil {
 		s.internalErr(w, r, "get reauth device", err)
+		return
+	}
+
+	if s.serveLocalReauthForm(w, r, dev, reauthReq) { // owner with a local account (ADR-0061)
 		return
 	}
 

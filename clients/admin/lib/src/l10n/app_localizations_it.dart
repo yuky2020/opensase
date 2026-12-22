@@ -2594,4 +2594,155 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get forwardingTestSaveFirst => 'Salva prima la policy: la prova usa la policy salvata.';
+
+  @override
+  String get loginLocalTitle => 'Account locale';
+
+  @override
+  String get loginLocalFailed => 'Accesso non riuscito. Controlla email, password e codice.';
+
+  @override
+  String get localFieldPassword => 'Password';
+
+  @override
+  String get localFieldRepeatPassword => 'Ripeti password';
+
+  @override
+  String get localFieldCode => 'Codice a 6 cifre';
+
+  @override
+  String get localSetupTitle => 'Configura il tuo account';
+
+  @override
+  String get localSetupScanHelp =>
+      'Scansiona questo codice QR con la tua app di autenticazione, oppure inserisci manualmente la chiave segreta.';
+
+  @override
+  String get localSetupManualSecret => 'Chiave per inserimento manuale';
+
+  @override
+  String get localSetupSubmit => 'Completa configurazione';
+
+  @override
+  String get localSetupPasswordLength => 'La password deve avere da 12 a 128 caratteri';
+
+  @override
+  String get localSetupPasswordMismatch => 'Le password non corrispondono';
+
+  @override
+  String get localSetupCodeInvalid => 'Inserisci il codice a 6 cifre della tua app di autenticazione';
+
+  @override
+  String get localSetupDone =>
+      'Il tuo account è pronto. Accedi al portale oppure registra il tuo dispositivo dall\'app OpenSASE.';
+
+  @override
+  String get localSetupInvalid =>
+      'Questo link di configurazione non è più valido. Chiedine uno nuovo al tuo amministratore.';
+
+  @override
+  String get localAccountsTitle => 'Account locali';
+
+  @override
+  String get localAccountsEmpty => 'Ancora nessun account locale.';
+
+  @override
+  String get localUserAdd => 'Aggiungi account locale';
+
+  @override
+  String get localUserEdit => 'Modifica account locale';
+
+  @override
+  String get localUserColRole => 'Ruolo portale';
+
+  @override
+  String get localUserColDevices => 'Dispositivi';
+
+  @override
+  String get localUserColNetworks => 'Reti';
+
+  @override
+  String get localUserColCountries => 'Paesi';
+
+  @override
+  String get localUserRoleNone => 'Nessun accesso al portale';
+
+  @override
+  String get localUserRoleViewer => 'Lettore';
+
+  @override
+  String get localUserRolePolicyEditor => 'Editor policy';
+
+  @override
+  String get localUserRoleAdmin => 'Amministratore';
+
+  @override
+  String get localUserDevicesChip => 'Dispositivi';
+
+  @override
+  String get localUserCanEnrolDevices => 'Può registrare dispositivi';
+
+  @override
+  String get localUserStateSetupPending => 'Configurazione in attesa';
+
+  @override
+  String get localUserStateActive => 'Attivo';
+
+  @override
+  String get localUserStateLocked => 'Bloccato';
+
+  @override
+  String get localUserStateDisabled => 'Disabilitato';
+
+  @override
+  String get localUserAny => 'Qualsiasi';
+
+  @override
+  String get localUserNetworksHint => '10.0.0.0/8, 2001:db8::/32';
+
+  @override
+  String get localUserNetworksHelp => 'CIDR separati da virgola o a capo. Lascia vuoto per consentire qualsiasi rete.';
+
+  @override
+  String get localUserCountriesHelp =>
+      'Codici paese ISO a due lettere separati da virgola (es. IT, DE). Lascia vuoto per consentire qualsiasi paese.';
+
+  @override
+  String get localUserCountriesGeoWarning =>
+      'I limiti per paese richiedono i dati di geolocalizzazione sul Control Plane; senza di essi questo utente non può accedere al portale.';
+
+  @override
+  String get localUserDisable => 'Disabilita';
+
+  @override
+  String get localUserEnable => 'Abilita';
+
+  @override
+  String get localUserReset => 'Reimposta';
+
+  @override
+  String localUserResetTitle(String email) {
+    return 'Reimpostare $email?';
+  }
+
+  @override
+  String get localUserResetBody =>
+      'Questa operazione disconnette l\'utente da tutte le sessioni e cancella password e autenticatore. Dovrà impostare una nuova password e un nuovo autenticatore con il nuovo link di configurazione.';
+
+  @override
+  String localUserDeleteTitle(String email) {
+    return 'Eliminare l\'account locale $email?';
+  }
+
+  @override
+  String get localUserDeleteBody =>
+      'Questa operazione rimuove l\'account locale e disconnette l\'utente. La voce utente nella directory rimane.';
+
+  @override
+  String localUserSetupLinkTitle(String email) {
+    return 'Link di configurazione per $email';
+  }
+
+  @override
+  String get localUserSetupLinkHelp => 'Invia questo link all\'utente. Funziona una sola volta e scade tra 72 ore.';
 }

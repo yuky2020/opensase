@@ -11,6 +11,8 @@ Grant someone scoped administrative access to your tenant using tenant roles (`a
     - `viewer`: read-only access to this tenant, plus **Policy test**.
 - If you want administrators to sign in with their directory account instead of a static token, map their IdP groups in [OIDC sign-in](set-up-oidc-sign-in.md) or [SAML 2.0 sign-in](set-up-saml-sign-in.md).
 
+If you do not use an external identity provider, you can create [local users](create-local-users.md) with a password, an authenticator code (TOTP), and optional network or country limits for the portal instead of issuing static tokens.
+
 ## Steps
 
 === "Portal"
@@ -68,6 +70,7 @@ Grant someone scoped administrative access to your tenant using tenant roles (`a
 
 ## Related
 
+- [How to create and manage local users](create-local-users.md)
 - [How to set up OpenID Connect sign-in](set-up-oidc-sign-in.md)
 - [How to set up SAML 2.0 sign-in](set-up-saml-sign-in.md)
 - [Users, sign-in and admin tokens](../admin/identity.md)

@@ -2573,4 +2573,153 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get forwardingTestSaveFirst => 'Save the policy first: the test uses the saved policy.';
+
+  @override
+  String get loginLocalTitle => 'Local account';
+
+  @override
+  String get loginLocalFailed => 'Sign-in failed. Check your email, password and code.';
+
+  @override
+  String get localFieldPassword => 'Password';
+
+  @override
+  String get localFieldRepeatPassword => 'Repeat password';
+
+  @override
+  String get localFieldCode => '6-digit code';
+
+  @override
+  String get localSetupTitle => 'Set up your account';
+
+  @override
+  String get localSetupScanHelp => 'Scan this QR code with your authenticator app, or enter the secret key manually.';
+
+  @override
+  String get localSetupManualSecret => 'Manual entry key';
+
+  @override
+  String get localSetupSubmit => 'Complete setup';
+
+  @override
+  String get localSetupPasswordLength => 'Password must be 12 to 128 characters';
+
+  @override
+  String get localSetupPasswordMismatch => 'Passwords do not match';
+
+  @override
+  String get localSetupCodeInvalid => 'Enter the 6-digit code from your authenticator app';
+
+  @override
+  String get localSetupDone =>
+      'Your account is ready. Sign in on the portal, or enrol your device from the OpenSASE app.';
+
+  @override
+  String get localSetupInvalid => 'This setup link is not valid any more. Ask your administrator for a new one.';
+
+  @override
+  String get localAccountsTitle => 'Local accounts';
+
+  @override
+  String get localAccountsEmpty => 'No local accounts yet.';
+
+  @override
+  String get localUserAdd => 'Add local account';
+
+  @override
+  String get localUserEdit => 'Edit local account';
+
+  @override
+  String get localUserColRole => 'Portal role';
+
+  @override
+  String get localUserColDevices => 'Devices';
+
+  @override
+  String get localUserColNetworks => 'Networks';
+
+  @override
+  String get localUserColCountries => 'Countries';
+
+  @override
+  String get localUserRoleNone => 'No portal access';
+
+  @override
+  String get localUserRoleViewer => 'Viewer';
+
+  @override
+  String get localUserRolePolicyEditor => 'Policy editor';
+
+  @override
+  String get localUserRoleAdmin => 'Admin';
+
+  @override
+  String get localUserDevicesChip => 'Devices';
+
+  @override
+  String get localUserCanEnrolDevices => 'Can enrol devices';
+
+  @override
+  String get localUserStateSetupPending => 'Setup pending';
+
+  @override
+  String get localUserStateActive => 'Active';
+
+  @override
+  String get localUserStateLocked => 'Locked';
+
+  @override
+  String get localUserStateDisabled => 'Disabled';
+
+  @override
+  String get localUserAny => 'Any';
+
+  @override
+  String get localUserNetworksHint => '10.0.0.0/8, 2001:db8::/32';
+
+  @override
+  String get localUserNetworksHelp => 'Comma or newline separated CIDRs. Leave empty to allow any network.';
+
+  @override
+  String get localUserCountriesHelp =>
+      'Comma-separated two-letter ISO country codes (e.g. IT, DE). Leave empty to allow any country.';
+
+  @override
+  String get localUserCountriesGeoWarning =>
+      'Country limits need geolocation data on the Control Plane; without it this user cannot sign in to the portal.';
+
+  @override
+  String get localUserDisable => 'Disable';
+
+  @override
+  String get localUserEnable => 'Enable';
+
+  @override
+  String get localUserReset => 'Reset';
+
+  @override
+  String localUserResetTitle(String email) {
+    return 'Reset $email?';
+  }
+
+  @override
+  String get localUserResetBody =>
+      'This signs the user out of all sessions and clears their password and authenticator. They must set a new password and authenticator using the new setup link.';
+
+  @override
+  String localUserDeleteTitle(String email) {
+    return 'Delete local account $email?';
+  }
+
+  @override
+  String get localUserDeleteBody =>
+      'This removes the local account and signs the user out. The user\'s directory entry stays.';
+
+  @override
+  String localUserSetupLinkTitle(String email) {
+    return 'Setup link for $email';
+  }
+
+  @override
+  String get localUserSetupLinkHelp => 'Send this link to the user. It works once and expires in 72 hours.';
 }

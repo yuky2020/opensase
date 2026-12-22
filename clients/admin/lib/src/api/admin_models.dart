@@ -2111,3 +2111,166 @@ class IsolationStatus {
     oldClients: integer(j, 'oldClients'),
   );
 }
+
+/// api.LocalUser: a tenant-local account with a password and a TOTP authenticator (ADR-0061).
+class LocalUser {
+  LocalUser({
+    required this.id,
+    required this.email,
+    this.name = '',
+    this.portalRole = '',
+    this.devices = false,
+    List<String>? allowedCidrs,
+    List<String>? allowedCountries,
+    this.disabled = false,
+    this.state = '',
+    this.createdAt,
+    this.lastLogin,
+  }) : allowedCidrs = allowedCidrs ?? [],
+       allowedCountries = allowedCountries ?? [];
+
+  static const stateSetupPending = 'setup-pending';
+  static const stateActive = 'active';
+  static const stateLocked = 'locked';
+  static const stateDisabled = 'disabled';
+
+  String id;
+  String email;
+  String name;
+  String portalRole;
+  bool devices;
+  List<String> allowedCidrs;
+  List<String> allowedCountries;
+  bool disabled;
+  String state;
+  DateTime? createdAt;
+  DateTime? lastLogin;
+
+  factory LocalUser.fromJson(Json j) => LocalUser(
+    id: str(j, 'id'),
+    email: str(j, 'email'),
+    name: str(j, 'name'),
+    portalRole: str(j, 'portalRole'),
+    devices: boolean(j, 'devices'),
+    allowedCidrs: strList(j, 'allowedCidrs'),
+    allowedCountries: strList(j, 'allowedCountries'),
+    disabled: boolean(j, 'disabled'),
+    state: str(j, 'state'),
+    createdAt: time(j, 'createdAt'),
+    lastLogin: time(j, 'lastLogin'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{
+      'id': id,
+      'email': email,
+      'devices': devices,
+      'disabled': disabled,
+      'state': state,
+      'createdAt': goTime(createdAt),
+    };
+    putOmit(j, 'name', name);
+    putOmit(j, 'portalRole', portalRole);
+    putOmit(j, 'allowedCidrs', allowedCidrs);
+    putOmit(j, 'allowedCountries', allowedCountries);
+    if (lastLogin != null) j['lastLogin'] = goTime(lastLogin);
+    return j;
+  }
+}
+
+/// api.LocalUserRequest: creates or changes a local user (ADR-0061).
+class LocalUserRequest {
+  LocalUserRequest({
+    this.email = '',
+    this.name = '',
+    this.portalRole = '',
+    this.devices = false,
+    List<String>? allowedCidrs,
+    List<String>? allowedCountries,
+    this.disabled = false,
+  }) : allowedCidrs = allowedCidrs ?? [],
+       allowedCountries = allowedCountries ?? [];
+
+  String email;
+  String name;
+  String portalRole;
+  bool devices;
+  List<String> allowedCidrs;
+  List<String> allowedCountries;
+  bool disabled;
+
+  factory LocalUserRequest.fromJson(Json j) => LocalUserRequest(
+    email: str(j, 'email'),
+    name: str(j, 'name'),
+    portalRole: str(j, 'portalRole'),
+    devices: boolean(j, 'devices'),
+    allowedCidrs: strList(j, 'allowedCidrs'),
+    allowedCountries: strList(j, 'allowedCountries'),
+    disabled: boolean(j, 'disabled'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{
+      'portalRole': portalRole,
+      'devices': devices,
+      'allowedCidrs': allowedCidrs,
+      'allowedCountries': allowedCountries,
+      'disabled': disabled,
+    };
+    putOmit(j, 'email', email);
+    putOmit(j, 'name', name);
+    return j;
+  }
+}
+
+/// api.LocalUserSetup: carries the one-time setup link, shown only once (ADR-0061).
+class LocalUserSetup {
+  LocalUserSetup({required this.user, required this.setupUrl, this.expiresAt});
+
+  LocalUser user;
+  String setupUrl;
+  DateTime? expiresAt;
+
+  factory LocalUserSetup.fromJson(Json j) => LocalUserSetup(
+    user: LocalUser.fromJson(objOrEmpty(j, 'user')),
+    setupUrl: str(j, 'setupUrl'),
+    expiresAt: time(j, 'expiresAt'),
+  );
+}
+
+/// api.LocalSetupInfo: seed and otpauth URI shown on the setup page (ADR-0061).
+class LocalSetupInfo {
+  LocalSetupInfo({
+    required this.tenant,
+    required this.email,
+    required this.issuer,
+    required this.secret,
+    required this.uri,
+  });
+
+  String tenant;
+  String email;
+  String issuer;
+  String secret;
+  String uri;
+
+  factory LocalSetupInfo.fromJson(Json j) => LocalSetupInfo(
+    tenant: str(j, 'tenant'),
+    email: str(j, 'email'),
+    issuer: str(j, 'issuer'),
+    secret: str(j, 'secret'),
+    uri: str(j, 'uri'),
+  );
+}
+
+/// api.LocalLoginResponse: 1-hour portal token minted by local sign-in (ADR-0061).
+class LocalLoginResponse {
+  LocalLoginResponse({required this.token, this.expiresAt, this.role = ''});
+
+  String token;
+  DateTime? expiresAt;
+  String role;
+
+  factory LocalLoginResponse.fromJson(Json j) =>
+      LocalLoginResponse(token: str(j, 'token'), expiresAt: time(j, 'expiresAt'), role: str(j, 'role'));
+}

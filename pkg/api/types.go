@@ -138,6 +138,22 @@
 //	GET  /v1/auth/saml/{tenant}/login     -> 302 to the IdP (HTTP-Redirect binding; no auth)
 //	POST /v1/auth/saml/{tenant}/acs       SAMLResponse+RelayState form -> 303 to /admin/#/oidc-signin?token=...
 //	                                      or, for enrollment, to the return URL with a provisioning key (no auth)
+//	GET  /v1/admin/tenants/{t}/local-users        -> []LocalUser (admin role only; ADR-0061)
+//	POST /v1/admin/tenants/{t}/local-users        LocalUserRequest -> 201 LocalUserSetup (admin role; audited)
+//	GET  /v1/admin/tenants/{t}/local-users/{id}   -> LocalUser (admin role only)
+//	PUT  /v1/admin/tenants/{t}/local-users/{id}   LocalUserRequest -> LocalUser (admin role; audited; email is kept)
+//	DELETE /v1/admin/tenants/{t}/local-users/{id} -> 204 (admin role; audited; the user's directory entry stays)
+//	POST /v1/admin/tenants/{t}/local-users/{id}/reset -> LocalUserSetup (admin role, or super-admin; audited;
+//	                                      clears password and code seed, signs out the user's sessions)
+//	POST /v1/auth/local/setup/info        LocalSetupToken -> LocalSetupInfo (no auth; a new seed each call, kept
+//	                                      until confirmed; the token travels in the body, never in a URL)
+//	POST /v1/auth/local/setup             LocalSetupRequest -> 204 (no auth; the link stops working)
+//	POST /v1/auth/local/{tenant}/login    LocalLoginRequest -> LocalLoginResponse | 401 {"error":"sign-in failed"}
+//	                                      (no auth; rate limited per source address; 1-hour osa_ token)
+//	GET  /v1/enroll/local/{tenant}/start?return_to=URL&state=S -> HTML sign-in form for local device users;
+//	                                      /v1/enroll/oidc/{tenant}/start shows it when the tenant has local device users
+//	POST /v1/enroll/local/{tenant}        form (email, password, code, form token) -> 303 to the return URL with a
+//	                                      provisioning key, or the form again with "sign-in failed" (no auth)
 //	GET  /v1/enroll/saml/{tenant}/start?return_to=URL&state=S -> like /v1/enroll/oidc/{tenant}/start, via SAML;
 //	                                      /v1/enroll/oidc/{tenant}/start redirects here when the tenant uses SAML
 //	GET  /v1/admin/tenants/{t}/retention  -> TenantRetention (every tenant role; ADR-0039)
@@ -1380,4 +1396,81 @@ type MeshPeer struct {
 type MeshPeersResponse struct {
 	Peers            []MeshPeer `json:"peers"`
 	PollAfterSeconds int        `json:"pollAfterSeconds,omitempty"`
+}
+
+// Local user states (ADR-0061).
+const (
+	LocalUserSetupPending = "setup-pending" // the user has not finished the setup link yet
+	LocalUserActive       = "active"
+	LocalUserLocked       = "locked" // too many failed sign-ins, for 15 minutes
+	LocalUserDisabled     = "disabled"
+)
+
+// LocalUser is a tenant-local account with a password and a TOTP authenticator (ADR-0061).
+// Secrets are never part of it.
+type LocalUser struct {
+	ID               string    `json:"id"` // the user's directory id
+	Email            string    `json:"email"`
+	Name             string    `json:"name,omitempty"`
+	PortalRole       string    `json:"portalRole,omitempty"` // "" (no portal access), viewer, policy-editor, admin
+	Devices          bool      `json:"devices"`              // may enrol devices; off unless set at creation or later
+	AllowedCIDRs     []string  `json:"allowedCidrs,omitempty"`
+	AllowedCountries []string  `json:"allowedCountries,omitempty"` // ISO 3166-1 alpha-2; portal only
+	Disabled         bool      `json:"disabled"`
+	State            string    `json:"state"`
+	CreatedAt        time.Time `json:"createdAt"`
+	LastLogin        time.Time `json:"lastLogin,omitzero"`
+}
+
+// LocalUserRequest creates or changes a local user. Email and Name are used on creation only.
+type LocalUserRequest struct {
+	Email            string   `json:"email,omitempty"`
+	Name             string   `json:"name,omitempty"`
+	PortalRole       string   `json:"portalRole"`
+	Devices          bool     `json:"devices"`
+	AllowedCIDRs     []string `json:"allowedCidrs"`
+	AllowedCountries []string `json:"allowedCountries"`
+	Disabled         bool     `json:"disabled"`
+}
+
+// LocalUserSetup carries the one-time setup link, shown only in this reply.
+type LocalUserSetup struct {
+	User      LocalUser `json:"user"`
+	SetupURL  string    `json:"setupUrl"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// LocalSetupToken names a setup link.
+type LocalSetupToken struct {
+	Token string `json:"token"`
+}
+
+// LocalSetupInfo is what the setup page shows: the seed to add to an authenticator app.
+type LocalSetupInfo struct {
+	Tenant string `json:"tenant"`
+	Email  string `json:"email"`
+	Issuer string `json:"issuer"`
+	Secret string `json:"secret"` // base32, for manual entry
+	URI    string `json:"uri"`    // otpauth:// URI for the QR code
+}
+
+// LocalSetupRequest completes a setup link.
+type LocalSetupRequest struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// LocalLoginRequest signs a local user in to the portal.
+type LocalLoginRequest struct {
+	Email    string `json:"email"`
+	Password string `json:"password"`
+	Code     string `json:"code"`
+}
+
+// LocalLoginResponse carries the 1-hour portal token of a local user.
+type LocalLoginResponse struct {
+	Token     string    `json:"token"`
+	ExpiresAt time.Time `json:"expiresAt"`
+	Role      string    `json:"role"`
 }

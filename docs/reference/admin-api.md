@@ -37,6 +37,10 @@ Administrative tokens operate under two distinct scopes:
      - `policy-editor`: Read access to tenant resources (including `POST /v1/admin/tenants/{t}/policy-test`), plus permission to update the tenant policy (`PUT /v1/admin/tenants/{t}/policy`).
      - `viewer`: Read-only (`GET` and `HEAD`) access to tenant resources, plus `POST /v1/admin/tenants/{t}/policy-test`.
 
+3. **Local user sessions:**
+   - A local user who signs in with password and authenticator code (`POST /v1/auth/local/{tenant}/login`) gets a 1-hour `osa_` token tied to the local account ([ADR-0061](../adr/0061-local-users.md)).
+   - On every request the Control Plane loads the account again and uses its current portal role; the token stops working when the account is disabled, deleted, reset, deactivated by SCIM, left without a portal role, or used from a network or country outside its limits.
+
 **Admin audit logging:** Every request under `/v1/admin/` whose HTTP method is not `GET` or `HEAD` (`POST`, `PUT`, `DELETE`) is recorded in the hash-chained admin audit log (`auditAdmin` in `internal/controlplane/admin.go`) with its actor, tenant, method, path, and HTTP status, regardless of outcome ([ADR-0028](../adr/0028-audit-hash-chain.md)).
 
 ### Client, Edge, Connector, and SCIM authentication
@@ -164,6 +168,12 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `POST` | `/v1/admin/tenants/{t}/users` | `admin` | `AdminUser` -> `201 Created`, `AdminUser` | Yes | Adds a new user to the tenant directory. |
 | `POST` | `/v1/admin/tenants/{t}/users/{u}/export` | `admin` | None -> `UserExport` | Yes | Exports all data the Control Plane stores about one user for a data subject access request ([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). |
 | `DELETE` | `/v1/admin/tenants/{t}/users/{u}` | `admin` | None -> `UserErased` | Yes | Permanently erases a user along with their devices, flows, experience samples, posture, routes, provisioning keys, and personal rules ([ADR-0036](../adr/0036-user-data-export-and-erasure.md)). |
+| `GET` | `/v1/admin/tenants/{t}/local-users` | `admin` | None -> `[]LocalUser` | No | Lists the tenant's local accounts with their state (`setup-pending`, `active`, `locked`, `disabled`); never returns secrets ([ADR-0061](../adr/0061-local-users.md)). |
+| `POST` | `/v1/admin/tenants/{t}/local-users` | `admin` | `LocalUserRequest` -> `201 Created`, `LocalUserSetup` | Yes | Creates a local account (reusing a directory user with the same email) and returns its one-time setup link, valid 72 hours and shown only in this reply. |
+| `GET` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | None -> `LocalUser` | No | Returns one local account. |
+| `PUT` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | `LocalUserRequest` -> `LocalUser` | Yes | Changes portal role, device enrolment, allowed networks and countries, or disables the account; the email is kept. Open portal sessions use the new values on their next request. |
+| `DELETE` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | None -> `204 No Content` | Yes | Deletes the local account and signs out its portal sessions; the directory user and its devices stay. |
+| `POST` | `/v1/admin/tenants/{t}/local-users/{id}/reset` | `admin` | None -> `LocalUserSetup` | Yes | Clears the password and authenticator seed, signs out the user's portal sessions, and returns a new one-time setup link. |
 | `POST` | `/v1/admin/tenants/{t}/provisioning-keys` | `admin` | `ProvisioningKeyRequest` -> `201 Created`, `ProvisioningKey` | Yes | Generates a single- or multi-use device provisioning key (`osk_`) for a user. |
 | `POST` | `/v1/admin/tenants/{t}/scim-token` | `admin` | None -> `201 Created`, `{"token", "baseUrl"}` | Yes | Creates or replaces the tenant's SCIM 2.0 bearer token (`osscim_`), shown once alongside the tenant SCIM base URL. |
 | `GET` | `/v1/admin/tenants/{t}/policy` | `viewer` | None -> `TenantPolicy` | No | Retrieves the active tenant security policy JSON and sets an `ETag` validator. |
@@ -207,6 +217,52 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 - **Body and validation:** `flowDays` and `experienceDays` must be between `0` (Control Plane `-flow-retention` default, 7 days) and `365`. Out-of-range values return `400 Bad Request` without modifying stored settings. Read-only `defaultFlowDays` and `auditDays` are always populated in responses and ignored in `PUT` request bodies. Unknown or out-of-scope tenants return `404 Not Found`.
 - **Enforcement:** The Control Plane maintenance loop runs every 10 minutes and permanently deletes expired flow records and experience samples using each tenant's effective retention; shortening retention deletes older records on the next run.
 - **Admin audit retention:** Audit retention (`auditDays`, default 365 days) remains global because the hash-chained audit log spans all tenants and cannot be pruned per tenant.
+
+---
+
+## Local account sign-in endpoints
+
+These endpoints need no Bearer token. Failed attempts count towards the per-address enrolment rate limit (30 a minute by default, `429 Too Many Requests` beyond it). Every refused sign-in answers the same way; the reason (`unknown`, `password`, `code`, `network`, `country`, `locked`, `disabled`, `setup`, `role`) is only in the audit log ([ADR-0061](../adr/0061-local-users.md)).
+
+| Method | Path | Request -> Response | Purpose |
+|---|---|---|---|
+| `POST` | `/v1/auth/local/setup/info` | `LocalSetupToken` -> `LocalSetupInfo` | Returns the tenant, email and a new authenticator seed (`secret` in base32 and an `otpauth://` `uri`) for a valid setup link. Each call makes a new seed, kept until the setup is confirmed. The token travels in the body, never in a URL. |
+| `POST` | `/v1/auth/local/setup` | `LocalSetupRequest` -> `204 No Content` | Sets the password (12 to 128 characters, not the email) and confirms the seed with a code. The link stops working. |
+| `POST` | `/v1/auth/local/{tenant}/login` | `LocalLoginRequest` -> `LocalLoginResponse`, or `401 {"error":"sign-in failed"}` | Portal sign-in with email, password and code. Returns a 1-hour `osa_` token and the role. |
+| `GET` | `/v1/enroll/local/{tenant}/start?return_to=URL&state=S` | None -> HTML form | Device sign-in page for local users who may enrol devices. `/v1/enroll/oidc/{tenant}/start` shows it when the tenant has such users. |
+| `POST` | `/v1/enroll/local/{tenant}` | Form (email, password, code, form token) -> `303 See Other` | Redirects to the return URL with a single-use provisioning key, or shows the form again with "sign-in failed". The form token works once and for 10 minutes. Also used for step-up re-authentication ([ADR-0048](../adr/0048-step-up-auth.md)). |
+
+Example portal sign-in (placeholders, no real secrets):
+
+```http
+POST /v1/auth/local/acme/login
+Content-Type: application/json
+
+{"email": "alice@example.com", "password": "<password>", "code": "123456"}
+```
+
+```json
+{"token": "osa_<token>", "expiresAt": "2026-12-22T11:00:00Z", "role": "admin"}
+```
+
+Example creation of a local user:
+
+```http
+POST /v1/admin/tenants/acme/local-users
+Authorization: Bearer <admin-token>
+Content-Type: application/json
+
+{"email": "alice@example.com", "name": "Alice", "portalRole": "admin", "devices": false,
+ "allowedCidrs": ["203.0.113.0/24"], "allowedCountries": ["IT"], "disabled": false}
+```
+
+```json
+{"user": {"id": "<user-id>", "email": "alice@example.com", "name": "Alice", "portalRole": "admin",
+          "devices": false, "allowedCidrs": ["203.0.113.0/24"], "allowedCountries": ["IT"],
+          "disabled": false, "state": "setup-pending", "createdAt": "2026-12-22T10:00:00Z"},
+ "setupUrl": "https://cp.example.com/admin/#/local-setup?token=<setup-token>",
+ "expiresAt": "2026-12-25T10:00:00Z"}
+```
 
 ---
 

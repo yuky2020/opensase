@@ -207,3 +207,44 @@ func mustTenant(t *testing.T, a *Authority, id string) *CA {
 	}
 	return ca
 }
+
+func TestSealSecret(t *testing.T) {
+	a := &Authority{kek: bytes.Repeat([]byte{7}, 32)}
+	secret := []byte("12345678901234567890")
+	ct, err := a.SealSecret("opensase-totp:u1", secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(ct, secret) {
+		t.Fatal("sealed secret holds the plaintext")
+	}
+	got, err := a.OpenSecret("opensase-totp:u1", ct)
+	if err != nil || !bytes.Equal(got, secret) {
+		t.Fatalf("round trip: %q %v", got, err)
+	}
+	flipped := bytes.Clone(ct)
+	flipped[len(flipped)-1] ^= 1
+	for name, tc := range map[string]struct {
+		a   *Authority
+		aad string
+		ct  []byte
+	}{
+		"other user": {a, "opensase-totp:u2", ct},
+		"tampered":   {a, "opensase-totp:u1", flipped},
+		"short":      {a, "opensase-totp:u1", ct[:5]},
+		"other key":  {&Authority{kek: bytes.Repeat([]byte{8}, 32)}, "opensase-totp:u1", ct},
+		"no key":     {&Authority{}, "opensase-totp:u1", ct},
+		"CA domain":  {a, "opensase-ca-key:tenant:acme", ct},
+	} {
+		if _, err := tc.a.OpenSecret(tc.aad, tc.ct); err == nil {
+			t.Errorf("%s: opened", name)
+		}
+	}
+	if _, err := (&Authority{}).SealSecret("x", secret); err == nil {
+		t.Error("sealed without a key")
+	}
+	// A secret sealed for a purpose cannot be opened as a CA key row, and the reverse.
+	if _, err := openCA(a.kek, StoredCA{TenantID: "u1", Kind: "totp", SealedKey: ct}); err == nil {
+		t.Error("secret opened as a CA key")
+	}
+}

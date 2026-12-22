@@ -25,7 +25,7 @@ class ApiException implements Exception {
 /// Paths are resolved against [base], which on the web is `Uri.base`, the page the portal
 /// was served from: the portal is same-origin with the Control Plane, so no CORS.
 class AdminApi {
-  AdminApi({required this.token, required this.client, Uri? base}) : base = base ?? Uri.base;
+  AdminApi({this.token = '', required this.client, Uri? base}) : base = base ?? Uri.base;
 
   final String token;
   final Uri base;
@@ -38,14 +38,22 @@ class AdminApi {
 
   static String _seg(String s) => Uri.encodeComponent(s);
 
+  Map<String, String> get _publicHeaders => const {'Accept': 'application/json', 'Content-Type': 'application/json'};
+
   Map<String, String> get _headers => {
     'Authorization': 'Bearer $token',
     'Accept': 'application/json',
     'Content-Type': 'application/json',
   };
 
-  Future<Object?> _send(String method, String path, {Object? body, Map<String, String>? query}) async {
-    final (v, _) = await _sendH(method, path, body: body, query: query);
+  Future<Object?> _send(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String>? query,
+    bool auth = true,
+  }) async {
+    final (v, _) = await _sendH(method, path, body: body, query: query, auth: auth);
     return v;
   }
 
@@ -56,8 +64,9 @@ class AdminApi {
     Object? body,
     Map<String, String>? query,
     Map<String, String>? headers,
+    bool auth = true,
   }) async {
-    final req = http.Request(method, _uri(path, query))..headers.addAll(_headers);
+    final req = http.Request(method, _uri(path, query))..headers.addAll(auth ? _headers : _publicHeaders);
     if (headers != null) req.headers.addAll(headers);
     if (body != null) req.body = jsonEncode(body);
     final resp = await http.Response.fromStream(await client.send(req));
@@ -423,4 +432,50 @@ class AdminApi {
 
   Future<void> deleteSite(String tenant, String id) async =>
       _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/sites/${_seg(id)}');
+
+  // --- Local users (ADR-0061) ---
+
+  Future<List<LocalUser>> listLocalUsers(String tenant) async =>
+      _list(await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/local-users'), LocalUser.fromJson);
+
+  Future<LocalUserSetup> createLocalUser(String tenant, LocalUserRequest req) async => LocalUserSetup.fromJson(
+    obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/local-users', body: req.toJson()), 'localUserSetup'),
+  );
+
+  Future<LocalUser> updateLocalUser(String tenant, String id, LocalUserRequest req) async => LocalUser.fromJson(
+    obj(
+      await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}', body: req.toJson()),
+      'localUser',
+    ),
+  );
+
+  Future<void> deleteLocalUser(String tenant, String id) async =>
+      _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}');
+
+  Future<LocalUserSetup> resetLocalUser(String tenant, String id) async => LocalUserSetup.fromJson(
+    obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}/reset'), 'localUserSetup'),
+  );
+
+  /// Loads the one-time TOTP setup seed for a setup link (no admin token).
+  Future<LocalSetupInfo> localSetupInfo(String token) async => LocalSetupInfo.fromJson(
+    obj(await _send('POST', '/v1/auth/local/setup/info', body: {'token': token}, auth: false), 'localSetupInfo'),
+  );
+
+  /// Completes a local account setup link with a password and TOTP code (no admin token).
+  Future<void> completeLocalSetup(String token, String password, String code) async =>
+      _send('POST', '/v1/auth/local/setup', body: {'token': token, 'password': password, 'code': code}, auth: false);
+
+  /// Signs a local user in to the portal and returns a 1-hour token (no admin token).
+  Future<LocalLoginResponse> localLogin(String tenant, String email, String password, String code) async =>
+      LocalLoginResponse.fromJson(
+        obj(
+          await _send(
+            'POST',
+            '/v1/auth/local/${_seg(tenant.trim())}/login',
+            body: {'email': email, 'password': password, 'code': code},
+            auth: false,
+          ),
+          'localLoginResponse',
+        ),
+      );
 }

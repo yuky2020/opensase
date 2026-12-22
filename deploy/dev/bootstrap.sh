@@ -201,7 +201,7 @@ else
   log "Connector already enrolled, keeping it"
 fi
 log "starting intranet (corp network only) and connector"
-docker compose up -d intranet exitsite connector
+docker compose up -d intranet exitsite corpdns connector
 
 # Browser isolation (ADR-0059), opt in: the node starts session containers through the host's
 # Docker socket. Like the connector, a node key is issued only while the node has no state.

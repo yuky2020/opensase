@@ -68,6 +68,7 @@ type Connector struct {
 
 	apps    atomic.Pointer[[]policy.PrivateApp]
 	forward atomic.Pointer[[]api.ConnectorForward]
+	dns     atomic.Pointer[[]policy.DNSForwarder]
 	version uint64
 
 	linksMu sync.Mutex
@@ -139,6 +140,14 @@ func (c *Connector) Run(ctx context.Context) error {
 
 // Apps returns the current ConnectorConfig.Apps.
 func (c *Connector) Apps() []policy.PrivateApp { return *c.apps.Load() }
+
+// DNS returns the current ConnectorConfig.DNS (ADR-0063).
+func (c *Connector) DNS() []policy.DNSForwarder {
+	if p := c.dns.Load(); p != nil {
+		return *p
+	}
+	return nil
+}
 
 // Forward returns the current ConnectorConfig.Forward (ADR-0060).
 func (c *Connector) Forward() []api.ConnectorForward {
@@ -467,6 +476,8 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 	c.apps.Store(&apps)
 	forward := append([]api.ConnectorForward(nil), cfg.Forward...)
 	c.forward.Store(&forward)
+	zones := append([]policy.DNSForwarder(nil), cfg.DNS...)
+	c.dns.Store(&zones)
 	want := map[string]api.EdgeInfo{}
 	for _, e := range cfg.Edges {
 		if e.BrokerAddr == "" || !pki.ValidID(e.ID) {
@@ -497,7 +508,7 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 			Edge: e,
 			TLS:  EdgeTLSConfig(c.id.rootPool, c.id.cert.Load, e.ID, host),
 			Handler: &DialHandler{
-				Apps: c.Apps, Forward: c.Forward, Resolver: c.cfg.Resolver, AllowLoopback: c.cfg.AllowLoopback,
+				Apps: c.Apps, Forward: c.Forward, DNS: c.DNS, Resolver: c.cfg.Resolver, AllowLoopback: c.cfg.AllowLoopback,
 				Log: c.log, EdgeID: e.ID,
 			},
 			Log: c.log,
@@ -513,7 +524,7 @@ func (c *Connector) apply(ctx context.Context, cfg api.ConnectorConfig) {
 			l.Run(lctx)
 		}()
 	}
-	c.log.Info("connector config applied", "version", cfg.Version, "apps", len(apps), "forward", len(forward), "edges", len(want))
+	c.log.Info("connector config applied", "version", cfg.Version, "apps", len(apps), "forward", len(forward), "dnsZones", len(zones), "edges", len(want))
 }
 
 // LinksUp returns how many broker links are currently up.

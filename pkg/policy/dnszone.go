@@ -36,6 +36,21 @@ type CompiledRecord struct {
 type CompiledForwarder struct {
 	Zone    string           // normalized, no trailing dot
 	Servers []netip.AddrPort // port 53 when the policy gives none
+	// ConnectorGroup is the group whose connectors ask Servers; "" = the Edge (ADR-0063).
+	ConnectorGroup string
+}
+
+// ParseDNSServer parses a forwarder's server: an IP, or IP:port.
+func ParseDNSServer(s string) (netip.AddrPort, error) {
+	ap, err := netip.ParseAddrPort(s)
+	if err != nil {
+		a, aerr := netip.ParseAddr(s)
+		if aerr != nil {
+			return netip.AddrPort{}, fmt.Errorf("invalid server %q (IP or IP:port)", s)
+		}
+		ap = netip.AddrPortFrom(a, 53)
+	}
+	return netip.AddrPortFrom(ap.Addr().Unmap(), ap.Port()), nil
 }
 
 func normName(s string) string { return strings.ToLower(strings.TrimSuffix(strings.TrimSpace(s), ".")) }
@@ -95,7 +110,7 @@ func compileInternalDNS(c *Compiled, d *DNSPolicy) error {
 	}
 	for i, f := range d.Forwarders {
 		field := fmt.Sprintf("dns.forwarders[%d]", i)
-		cf := CompiledForwarder{Zone: normName(f.Zone)}
+		cf := CompiledForwarder{Zone: normName(f.Zone), ConnectorGroup: f.ConnectorGroup}
 		if validName(cf.Zone) != nil {
 			return verr(field+".zone", "invalid zone %q", f.Zone)
 		}
@@ -103,13 +118,9 @@ func compileInternalDNS(c *Compiled, d *DNSPolicy) error {
 			return verr(field+".servers", "1 to 4 servers")
 		}
 		for _, sv := range f.Servers {
-			ap, err := netip.ParseAddrPort(sv)
+			ap, err := ParseDNSServer(sv)
 			if err != nil {
-				a, aerr := netip.ParseAddr(sv)
-				if aerr != nil {
-					return verr(field+".servers", "invalid server %q (IP or IP:port)", sv)
-				}
-				ap = netip.AddrPortFrom(a, 53)
+				return verr(field+".servers", "%v", err)
 			}
 			cf.Servers = append(cf.Servers, ap)
 		}

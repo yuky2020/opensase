@@ -960,7 +960,10 @@ const (
 	BrokerHeaderTarget = "X-Opensase-Target" // "name:port", name is the PrivateApp domain the client resolved
 	BrokerHeaderApp    = "X-Opensase-App"    // PrivateApp.ID
 	BrokerHeaderDevice = "X-Opensase-Device" // device ID, for connector logs
-	BrokerMaxDatagram  = 8192                // largest UDP payload carried by POST /v1/dial-udp (ADR-0049)
+	// BrokerDNSPath takes a DNS query in wire format for a forwarded zone and answers with the
+	// server's reply; BrokerHeaderTarget is the server's "IP:port" (ADR-0063).
+	BrokerDNSPath     = "/v1/dns"
+	BrokerMaxDatagram = 8192 // largest UDP payload carried by POST /v1/dial-udp (ADR-0049)
 )
 
 // Isolation node link (ADR-0059).
@@ -1123,6 +1126,8 @@ type ConnectorConfig struct {
 	// Forward lists the public names the connector may dial for forwarding rules (ADR-0060).
 	// It refuses a listed name that resolves to a private, loopback or link-local address.
 	Forward []ConnectorForward `json:"forward,omitempty"`
+	// DNS lists the forwarded zones that the connector may ask to their servers (ADR-0063).
+	DNS []policy.DNSForwarder `json:"dns,omitempty"`
 }
 
 // ConnectorForward is one forwarding permission of a connector (ADR-0060), compiled from the

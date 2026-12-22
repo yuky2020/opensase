@@ -117,7 +117,7 @@ Configures the Edge internal DNS resolver:
 - `redirectQueries`: When `true`, intercepts plain DNS queries sent to foreign resolvers and answers them at the Edge.
 - `zone`: Internal DNS zone suffix (e.g. `"corp.internal"`). Devices resolve as `<device>.<user>.<zone>`.
 - `records`: Array of static internal DNS records (`name`, `type` [`A`, `AAAA`, `CNAME`, `TXT`], `value`, `ttl`).
-- `forwarders`: Array of conditional DNS forwarders routing specific internal zones to upstream corporate resolvers (`zone`, `servers`).
+- `forwarders`: Array of conditional DNS forwarders routing specific internal zones to upstream corporate resolvers (`zone`, `servers`, `connectorGroup`). With `connectorGroup`, a Connector of that group asks the servers; without it the Edge does, and every server must be a public address ([ADR-0063](../adr/0063-dns-zones-through-a-connector.md)).
 - `logQueries`: When `true`, logs allowed DNS resolutions as flow records.
 
 ### `privateApps`

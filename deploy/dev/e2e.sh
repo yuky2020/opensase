@@ -585,6 +585,42 @@ while :; do
 done
 if has "$flows" '"ruleId": "ztna:intranet"'; then ok "ztna flow recorded (layer ztna, rule ztna:intranet)"; else ko "no ztna:intranet flow record"; fi
 
+# Forwarded DNS zone (ADR-0063): corpdns is on the corp network, which the Edge cannot reach.
+log "internal DNS: zone ad.corp-e2e.test through connector group default"
+corpdns_ip="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$(docker compose ps -q corpdns)" 2>/dev/null || true)"
+dns_policy() { # $1: connector group ("" = the Edge asks)
+  jq --arg ip "$corpdns_ip" --arg g "$1" '.dns.forwarders = [{zone: "ad.corp-e2e.test", servers: [$ip]} + (if $g == "" then {} else {connectorGroup: $g} end)]' \
+    policy.example.json >.e2e-policy-dns.json
+  ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-dns.json
+}
+corp_dig() { cexec dig +time=6 +tries=1 @100.64.0.1 srv.ad.corp-e2e.test A 2>/dev/null || true; }
+if dns_policy "" >/dev/null 2>&1; then ko "internal DNS: a private server without a connector group was accepted"; else ok "internal DNS: a private server without a connector group is refused"; fi
+if dns_policy default; then
+  ctl app set -tenant "$TENANT" -file /work/apps.example.json
+  got=""
+  for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+    got="$(corp_dig)"
+    has "$got" '10.77.0.9' && break
+    sleep 2
+  done
+  if has "$got" '10.77.0.9'; then ok "internal DNS: srv.ad.corp-e2e.test -> 10.77.0.9 through the connector"; else ko "internal DNS: srv.ad.corp-e2e.test did not resolve through the connector"; fi
+  docker compose stop connector >/dev/null 2>&1
+  sleep 2
+  if has "$(corp_dig)" 'status: SERVFAIL'; then ok "internal DNS: connector stopped, the zone fails (SERVFAIL)"; else ko "internal DNS: connector stopped, no SERVFAIL"; fi
+  docker compose start connector >/dev/null 2>&1
+else
+  ko "internal DNS: policy with a connector group refused"
+fi
+ctl policy set -tenant "$TENANT" -f /work/policy.example.json
+ctl app set -tenant "$TENANT" -file /work/apps.example.json
+rm -f .e2e-policy-dns.json
+i=0
+until cexec wget -qO- -T 3 http://intranet.acme.internal/ >/dev/null 2>&1; do
+  i=$((i + 1))
+  [ "$i" -ge 30 ] && break
+  sleep 2
+done
+
 # 18. Forwarding (ADR-0060). exit.test is the exitsite service for the Connector and the HTTPS
 # origin for the Edge (see docker-compose.yml): port 80 answers only through the Connector, port
 # 443 only from the Edge.

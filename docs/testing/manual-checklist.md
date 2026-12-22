@@ -576,6 +576,25 @@ Verify no lingering VPN service profiles remain.
 
 ---
 
+## Additional checks for 1.1
+
+Run these once for each 1.1 release candidate, besides the platform steps above.
+
+1. **Kill switch while settings change (Windows and Linux).** Connect the client and pause the Edge.
+   In a loop, try to open a TCP connection to a public address. While it runs, change
+   **Local networks** in the portal so that the client applies new network settings. Every attempt
+   must fail until the Edge is back. Then resume the Edge and confirm that the client reconnects.
+2. **Local users.** Create a local user, finish the setup from the one-time link, sign in to the
+   portal with password and code, and enrol a device if the account allows it. After 5 wrong
+   passwords the account must be locked.
+3. **Company DNS zone through a Connector.** Forward a zone to a private DNS server through a
+   Connector group. A name of the zone must resolve on a client. Stop the Connector: the name must
+   stop resolving and must not be asked to a public resolver.
+4. **Upgrade.** Upgrade a 1.0.4 installation and sign in again with OIDC or SAML, to confirm that the
+   secrets encrypted at the first start still work.
+
+---
+
 ## Release Sign-Off Results Table Template
 
 Copy and fill this template for each release candidate:

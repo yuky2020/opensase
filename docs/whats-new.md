@@ -6,7 +6,7 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
-| [Coming in 1.1.0](#coming-next-in-110) | not released | Local users, encrypted secrets, safer sign-in |
+| [1.1.0-rc.3](#110-rc3) | 2026-12-22 | Local users, encrypted secrets, safer sign-in |
 | [1.1.0-rc.2](#110-rc2) | 2026-12-21 | Isolated browser, choice of the exit, TCP 443 fallback |
 | [1.1.0-rc.1](#110-rc1) | 2026-12-12 | Branch offices, SAML, intrusion prevention, log export |
 | [**1.0.4**](#10x) | 2026-12-20 | Current stable release |
@@ -16,9 +16,9 @@ comes next.
 *rc* means release candidate: complete, but still being tested. Use the stable release in
 production.
 
-## Coming next in 1.1.0 { #coming-next-in-110 }
+## 1.1.0-rc.3 { #110-rc3 }
 
-Merged after rc.2, not in a published build yet.
+2026-12-22
 
 !!! warning "Before you upgrade: two things to check"
 

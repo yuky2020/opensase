@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-22 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.2
+**Last update:** 2026-12-22 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.3
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -19,7 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Release 1.1.0 | 🚧 In progress | Publish 1.1.0-rc.3 with the changes after rc.2, run the [manual checklist](testing/manual-checklist.md), then the final release |
+| Release 1.1.0 | 🚧 In progress | Run the [manual checklist](testing/manual-checklist.md) on 1.1.0-rc.3, add the Alpine signing key (#116), then the final release |
 
 ## Network and tunnel
 
@@ -40,7 +40,7 @@ changes a state ([how to update](#how-to-update)).
 | Local names while connected | ✅ Done | 1.1 rc.2 | [ADR-0058](adr/0058-local-names-while-connected.md) |
 | Forwarding: exit through an App Connector | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), steps 1-3 |
 | Forwarding: exit through a site | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 4 and its amendment |
-| Forwarding: exit shown by the policy test | ✅ Done | next 1.1 | [Guide](kb/test-a-policy.md) |
+| Forwarding: exit shown by the policy test | ✅ Done | 1.1 rc.3 | [Guide](kb/test-a-policy.md) |
 | Forwarding: end-to-end tests of the Connector and site exits | ✅ Done | 1.1 rc.2 | [ADR-0060](adr/0060-forwarding-control.md), step 5 |
 
 ## Access to private apps
@@ -49,7 +49,7 @@ changes a state ([how to update](#how-to-update)).
 |---|---|---|---|
 | TCP apps through a Connector | ✅ Done | 1.0 | [ADR-0013](adr/0013-ztna-connector.md) |
 | UDP apps through a Connector | ✅ Done | 1.1 rc.1 | [ADR-0049](adr/0049-connector-udp.md) |
-| Company DNS zones through a Connector | ✅ Done | next 1.1 | [ADR-0063](adr/0063-dns-zones-through-a-connector.md) |
+| Company DNS zones through a Connector | ✅ Done | 1.1 rc.3 | [ADR-0063](adr/0063-dns-zones-through-a-connector.md) |
 | Device-to-device mesh rules | ✅ Done | 1.0 | [Guide](operations/mesh.md) |
 | Mesh rules to hosts in a site | ✅ Done | 1.1 rc.1 | [ADR-0053](adr/0053-reach-hosts-in-a-site.md) |
 | Step-up authentication | ✅ Done | 1.1 rc.1 | [ADR-0048](adr/0048-step-up-auth.md) |
@@ -86,8 +86,8 @@ changes a state ([how to update](#how-to-update)).
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |
 | PostgreSQL and several Control Plane replicas | ✅ Done | 1.0 | [ADR-0033](adr/0033-postgresql-and-replicas.md) |
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |
-| Local users with password and TOTP, portal limits by network and country | ✅ Done | next 1.1 | [ADR-0061](adr/0061-local-users.md) |
-| Encrypt every stored secret with the installation key, and rotate that key | ✅ Done | next 1.1 | [ADR-0062](adr/0062-sealed-secrets-and-admin-guessing-limit.md) |
+| Local users with password and TOTP, portal limits by network and country | ✅ Done | 1.1 rc.3 | [ADR-0061](adr/0061-local-users.md) |
+| Encrypt every stored secret with the installation key, and rotate that key | ✅ Done | 1.1 rc.3 | [ADR-0062](adr/0062-sealed-secrets-and-admin-guessing-limit.md) |
 | Terraform provider | 💤 Deferred | | |
 | One operator view over many tenants (MSP) | 💤 Deferred | | |
 

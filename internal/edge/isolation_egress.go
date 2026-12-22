@@ -102,8 +102,19 @@ func (e *Edge) isolationEgress(ctx context.Context, s *isoSession, host string, 
 		return
 	}
 	rctx, cancel := context.WithTimeout(ctx, isolationResolveLimit)
-	addrs, err := e.isoResolve(rctx, s.tenant, host)
+	addrs, aliases, err := e.isoResolve(rctx, s.tenant, host)
 	cancel()
+	// CNAME cloaking, as in the resolver: an alias of a blocked name is blocked too.
+	for _, alias := range aliases {
+		if blocked, list := cp.EvaluateDNS(alias); blocked {
+			refuse(netip.Addr{}, policy.Decision{Action: policy.ActionBlock, RuleID: "dns:" + list, Layer: LayerWeb, Log: true})
+			return
+		}
+		if cat, ok := e.categoryFor(cp, d, alias, true); ok {
+			refuse(netip.Addr{}, catBlock(cat))
+			return
+		}
+	}
 	if err != nil || len(addrs) == 0 {
 		http.Error(w, "cannot resolve", http.StatusBadGateway)
 		return
@@ -184,10 +195,10 @@ func (e *Edge) recordIsolationEgress(s *isoSession, src, dst netip.AddrPort, hos
 	e.flows.add(api.FlowRecord{Start: now, End: now, Where: "isolation", DeviceID: s.deviceID, Flow: f, Decision: dec})
 }
 
-// resolveIsolation looks host up through the Edge's upstream resolver (A, then AAAA).
-func (e *Edge) resolveIsolation(ctx context.Context, tenant, host string) ([]netip.Addr, error) {
+// resolveIsolation looks host up through the Edge's upstream resolver (A, then AAAA). aliases
+// are the CNAME targets of the answers.
+func (e *Edge) resolveIsolation(ctx context.Context, tenant, host string) (out []netip.Addr, aliases []string, err error) {
 	rs := newResolver(e, e.cfg.Upstream)
-	var out []netip.Addr
 	for _, qt := range []uint16{dns.TypeA, dns.TypeAAAA} {
 		req := new(dns.Msg)
 		req.SetQuestion(dns.Fqdn(host), qt)
@@ -198,6 +209,8 @@ func (e *Edge) resolveIsolation(ctx context.Context, tenant, host string) ([]net
 		}
 		for _, rr := range resp.Answer {
 			switch v := rr.(type) {
+			case *dns.CNAME:
+				aliases = append(aliases, normalize(v.Target))
 			case *dns.A:
 				if a, ok := netip.AddrFromSlice(v.A); ok {
 					out = append(out, a.Unmap())
@@ -209,13 +222,10 @@ func (e *Edge) resolveIsolation(ctx context.Context, tenant, host string) ([]net
 			}
 		}
 		if len(out) > 0 {
-			return out, nil
+			return out, aliases, nil
 		}
 	}
-	if len(out) == 0 {
-		return nil, errors.New("no address")
-	}
-	return out, nil
+	return nil, aliases, errors.New("no address")
 }
 
 // pipeStream copies between the local end of a pipe and an HTTP/2 CONNECT stream until one

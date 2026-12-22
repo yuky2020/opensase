@@ -122,15 +122,15 @@ func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, 
 		}
 
 		if len(norm) > 0 {
-			rows, err := tx.QueryContext(ctx, `SELECT device_id, cidr FROM device_routes WHERE device_id != ?`, deviceID)
+			rows, err := tx.QueryContext(ctx, `SELECT device_id, tenant_id, cidr FROM device_routes WHERE device_id != ?`, deviceID)
 			if err != nil {
 				return mapErr(err)
 			}
 			defer rows.Close()
 
 			for rows.Next() {
-				var otherDev, otherCIDR string
-				if err := rows.Scan(&otherDev, &otherCIDR); err != nil {
+				var otherDev, otherTenant, otherCIDR string
+				if err := rows.Scan(&otherDev, &otherTenant, &otherCIDR); err != nil {
 					return mapErr(err)
 				}
 				otherP, err := netip.ParsePrefix(otherCIDR)
@@ -139,7 +139,7 @@ func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, 
 				}
 				for _, p := range norm {
 					if routesOverlap(p, otherP) {
-						return fmt.Errorf("%w: %s overlaps %s of device %s", ErrRouteOverlap, p, otherCIDR, otherDev)
+						return overlapErr(p, otherP, otherTenant == tenantID, "device "+otherDev)
 					}
 				}
 			}
@@ -153,11 +153,11 @@ func (s *Store) SetDeviceRoutes(ctx context.Context, tenantID, deviceID string, 
 			if err != nil {
 				return err
 			}
-			for name, ps := range sites {
-				for _, otherP := range ps {
+			for _, site := range sites {
+				for _, otherP := range site.routes {
 					for _, p := range norm {
 						if routesOverlap(p, otherP) {
-							return fmt.Errorf("%w: %s overlaps %s of site %s", ErrRouteOverlap, p, otherP, name)
+							return overlapErr(p, otherP, site.tenant == tenantID, "site "+site.name)
 						}
 					}
 				}
@@ -254,4 +254,13 @@ func (s *Store) TenantDeviceRoutes(ctx context.Context, tenantID string) ([]neti
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// overlapErr reports that p overlaps other, owned by what. A row of another tenant is not
+// described: its subnets, site names and device IDs are not this tenant's to see.
+func overlapErr(p, other netip.Prefix, sameTenant bool, what string) error {
+	if !sameTenant {
+		return fmt.Errorf("%w: %s is already in use on this installation", ErrRouteOverlap, p)
+	}
+	return fmt.Errorf("%w: %s overlaps %s of %s", ErrRouteOverlap, p, other, what)
 }

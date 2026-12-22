@@ -42,8 +42,8 @@ type egressFixture struct {
 func newEgressFixture(t *testing.T, web policy.WebPolicy) *egressFixture {
 	t.Helper()
 	z := newInspectFixtureH2(t, web, false)
-	z.e.isoResolve = func(context.Context, string, string) ([]netip.Addr, error) {
-		return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil
+	z.e.isoResolve = func(context.Context, string, string) ([]netip.Addr, []string, error) {
+		return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, nil, nil
 	}
 	z.e.isoAddrOK = func(a netip.Addr) bool { return a.IsValid() }
 	z.e.insp.redirect = func(netip.AddrPort) netip.AddrPort { return z.dst }
@@ -137,8 +137,8 @@ func TestIsolationEgressRefused(t *testing.T) {
 			z := newEgressFixture(t, webWith(policy.ActionAllow))
 			if tc.private {
 				z.e.isoAddrOK = isolationEgressAddrOK
-				z.e.isoResolve = func(context.Context, string, string) ([]netip.Addr, error) {
-					return []netip.Addr{netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("10.0.0.5")}, nil
+				z.e.isoResolve = func(context.Context, string, string) ([]netip.Addr, []string, error) {
+					return []netip.Addr{netip.MustParseAddr("203.0.113.7"), netip.MustParseAddr("10.0.0.5")}, nil, nil
 				}
 			}
 			code, _ := z.connect(tc.sid, tc.target)
@@ -253,5 +253,22 @@ func TestIsolationEgressAddrOK(t *testing.T) {
 		if got := isolationEgressAddrOK(netip.MustParseAddr(a)); got != want {
 			t.Errorf("%s: %v, want %v", a, got, want)
 		}
+	}
+}
+
+// A name that is an alias of a blocked name is blocked in a session too (CNAME cloaking).
+func TestIsolationEgressBlocksAliases(t *testing.T) {
+	z := newEgressFixture(t, webWith(policy.ActionAllow))
+	z.e.isoResolve = func(context.Context, string, string) ([]netip.Addr, []string, error) {
+		return []netip.Addr{netip.MustParseAddr("192.0.2.10")}, []string{"cdn.example.net", "ads.doubleclick.net"}, nil
+	}
+	if code, _ := z.connect("s1", "example.com:443"); code != http.StatusForbidden {
+		t.Fatalf("status %d, want %d", code, http.StatusForbidden)
+	}
+	if r, ok := z.record("dns:ads"); !ok || r.Where != "isolation" {
+		t.Fatalf("record %+v %v", r, ok)
+	}
+	if n := z.hits.Load(); n != 0 {
+		t.Fatalf("%d requests reached the site", n)
 	}
 }

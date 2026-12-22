@@ -29,7 +29,7 @@ type egressPair struct {
 }
 
 type egressRule struct {
-	src netip.Addr
+	src netip.Prefix
 	dst netip.Addr
 }
 
@@ -37,6 +37,7 @@ type egressDevice struct {
 	tenantID string
 	ip4      netip.Addr
 	ip6      netip.Addr
+	routes   []netip.Prefix // subnets behind a gateway or site device
 }
 
 // egressState tracks the tenant egress assignments from the Control Plane peer feed,
@@ -49,10 +50,23 @@ type egressState struct {
 	natMu    sync.Mutex
 	applied4 []egressRule
 	applied6 []egressRule
-	inited4  bool
-	inited6  bool
+	active4  string // chain in use, see swapChain
+	active6  string
+	inside   []string // interfaces to other devices and Edges: no SNAT there
 	warned4  bool
 	warned6  bool
+}
+
+// setInside sets the interfaces whose traffic stays inside the network.
+func (s *egressState) setInside(names ...string) {
+	s.natMu.Lock()
+	defer s.natMu.Unlock()
+	s.inside = s.inside[:0]
+	for _, n := range names {
+		if n != "" {
+			s.inside = append(s.inside, n)
+		}
+	}
 }
 
 func newEgressState() *egressState {
@@ -151,11 +165,13 @@ func (s *egressState) computeRules(devices []egressDevice, ipv6 bool) (rules4, r
 		if !ok {
 			continue
 		}
-		if pair.v4.IsValid() && d.ip4.IsValid() {
-			rules4 = append(rules4, egressRule{src: d.ip4, dst: pair.v4})
-		}
-		if ipv6 && pair.v6.IsValid() && d.ip6.IsValid() {
-			rules6 = append(rules6, egressRule{src: d.ip6, dst: pair.v6})
+		for _, p := range devicePrefixes(d.ip4, d.ip6, d.routes) {
+			if p.Addr().Is4() && pair.v4.IsValid() {
+				rules4 = append(rules4, egressRule{src: p, dst: pair.v4})
+			}
+			if p.Addr().Is6() && ipv6 && pair.v6.IsValid() {
+				rules6 = append(rules6, egressRule{src: p, dst: pair.v6})
+			}
 		}
 	}
 	cmpRule := func(a, b egressRule) int {
@@ -166,7 +182,7 @@ func (s *egressState) computeRules(devices []egressDevice, ipv6 bool) (rules4, r
 	}
 	slices.SortFunc(rules4, cmpRule)
 	slices.SortFunc(rules6, cmpRule)
-	return rules4, rules6
+	return slices.Compact(rules4), slices.Compact(rules6)
 }
 
 // reconcile updates the OPENSASE-EGRESS iptables (and, when ipv6 is true, ip6tables) chain
@@ -175,9 +191,9 @@ func (s *egressState) reconcile(ctx context.Context, run func(context.Context, s
 	rules4, rules6 := s.computeRules(devices, ipv6)
 	s.natMu.Lock()
 	defer s.natMu.Unlock()
-	reconcileEgressFamily(ctx, run, log, "iptables", "32", rules4, &s.applied4, &s.inited4, &s.warned4)
+	reconcileEgressFamily(ctx, run, log, "iptables", s.inside, rules4, &s.applied4, &s.active4, &s.warned4)
 	if ipv6 {
-		reconcileEgressFamily(ctx, run, log, "ip6tables", "128", rules6, &s.applied6, &s.inited6, &s.warned6)
+		reconcileEgressFamily(ctx, run, log, "ip6tables", s.inside, rules6, &s.applied6, &s.active6, &s.warned6)
 	}
 }
 
@@ -185,10 +201,12 @@ func reconcileEgressFamily(
 	ctx context.Context,
 	run func(context.Context, string, ...string) error,
 	log *slog.Logger,
-	bin, prefixBits string,
+	bin string,
+	inside []string,
 	want []egressRule,
 	applied *[]egressRule,
-	inited, warned *bool,
+	active *string,
+	warned *bool,
 ) {
 	if slices.Equal(want, *applied) {
 		return
@@ -205,25 +223,19 @@ func reconcileEgressFamily(
 		}
 	}
 
-	if !*inited {
-		_ = ipt("-N", egressChain) // ignore "Chain already exists"; permission errors surface below
-		if ipt("-C", "POSTROUTING", "-j", egressChain) != nil {
-			if err := ipt("-I", "POSTROUTING", "1", "-j", egressChain); err != nil {
-				warnOnce(err)
-				return
-			}
+	var rules [][]string
+	if len(want) > 0 {
+		// Traffic to another device or a site keeps its source address, also over the backbone.
+		for _, dev := range inside {
+			rules = append(rules, []string{"-o", dev, "-j", "RETURN"})
 		}
-		*inited = true
-	}
-	if err := ipt("-F", egressChain); err != nil {
-		warnOnce(err)
-		return
 	}
 	for _, r := range want {
-		if err := ipt("-A", egressChain, "-s", r.src.String()+"/"+prefixBits, "-j", "SNAT", "--to-source", r.dst.String()); err != nil {
-			warnOnce(err)
-			return
-		}
+		rules = append(rules, []string{"-s", r.src.String(), "-j", "SNAT", "--to-source", r.dst.String()})
+	}
+	if err := swapChain(ipt, "POSTROUTING", egressChain, active, rules); err != nil {
+		warnOnce(err)
+		return
 	}
 	if len(want) == 0 {
 		*applied = nil
@@ -243,7 +255,7 @@ func (e *Edge) egressDevices() []egressDevice {
 	for _, d := range e.reg.devices {
 		if d.offset != 0 && d.ip4.IsValid() {
 			claimed[d.ip4] = struct{}{}
-			out = append(out, egressDevice{tenantID: d.tenantID, ip4: d.ip4, ip6: d.ip6})
+			out = append(out, egressDevice{tenantID: d.tenantID, ip4: d.ip4, ip6: d.ip6, routes: slices.Clone(d.routes)})
 		}
 	}
 	for _, d := range e.reg.devices {
@@ -253,7 +265,7 @@ func (e *Edge) egressDevices() []egressDevice {
 				continue
 			}
 			claimed[ip4] = struct{}{}
-			out = append(out, egressDevice{tenantID: d.tenantID, ip4: ip4, ip6: ip6})
+			out = append(out, egressDevice{tenantID: d.tenantID, ip4: ip4, ip6: ip6, routes: slices.Clone(d.routes)})
 		}
 	}
 	return out

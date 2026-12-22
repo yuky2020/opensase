@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,6 +51,12 @@ func TestSites(t *testing.T) {
 		// Overlapping routed site (any tenant) and overlapping device routes are refused.
 		if _, err := s.CreateSite(ctx, Site{ID: "s2", TenantID: "acme", Name: "milan-2", Subnets: pfx("10.40.0.128/25"), Mode: api.SiteModeRouted}, now); !errors.Is(err, ErrRouteOverlap) {
 			t.Fatalf("overlapping site: %v", err)
+		} else if !strings.Contains(err.Error(), "milan") {
+			t.Fatalf("the error does not name the tenant's own site: %v", err)
+		}
+		// Another tenant learns that the subnet is taken, not by whom.
+		if _, err := s.CreateSite(ctx, Site{ID: "s9", TenantID: "beta", Name: "rome", Subnets: pfx("10.40.0.128/25"), Mode: api.SiteModeRouted}, now); !errors.Is(err, ErrRouteOverlap) || strings.Contains(err.Error(), "milan") || strings.Contains(err.Error(), "10.40.0.0/24") {
+			t.Fatalf("overlapping site of another tenant: %v", err)
 		}
 		createTestDevice(t, s, "acme", "u1", "other")
 		if err := s.SetDeviceRoutes(ctx, "acme", "other", pfx("10.40.0.0/25")); !errors.Is(err, ErrRouteOverlap) {

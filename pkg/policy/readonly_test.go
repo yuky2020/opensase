@@ -98,6 +98,10 @@ func TestReadOnlyPolicy(t *testing.T) {
 	if err != nil || !cats.HasWebRules() {
 		t.Fatalf("category rules only: %v", err)
 	}
+	iso, err := Compile(webSnapshot(WebPolicy{Inspect: true, CategoryRules: []CategoryRule{{Category: "gambling", Action: ActionIsolate}}}))
+	if err != nil || !iso.HasWebRules() {
+		t.Fatalf("isolate category rules only: %v", err)
+	}
 }
 
 func TestReadOnlyValidation(t *testing.T) {

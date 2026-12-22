@@ -88,6 +88,7 @@ The following items remain open before tagging 1.1.0:
 - **Alpine package signing**: The Alpine package is signed with a temporary key in the release candidates; the final release needs the project signing key as a repository secret. Until then, users verify the package against the signed `SHA256SUMS` before installing it with `--allow-untrusted`.
 - **Android network changes on Android 10 and 11** (issue #128): Fixed and verified on Android 15; Android 10 and 11 still need a test on a device or emulator.
 - **TCP 443 fallback on a real Windows PC** (ADR-0056): Verified on the dev stack and Android; a test on a real Windows PC is pending.
+- **Kill switch while settings change on Windows** (ADR-0054): The client now keeps blocking while it applies new network settings. The Windows part is covered by the build and the linter only; it needs the [manual check](testing/manual-checklist.md#additional-checks-for-11).
 
 ## Packages
 
@@ -136,4 +137,4 @@ Each minor release follows this sequence:
 3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
 
 - **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
-- **Current**: `1.1.0-rc.2` was released on 2026-12-21 (`rc.1` on 2026-12-12); `1.1.0` follows when "Open for 1.1" is empty.
+- **Current**: `1.1.0-rc.3` was released on 2026-12-22 (`rc.2` on 2026-12-21, `rc.1` on 2026-12-12); `1.1.0` follows when "Open for 1.1" is empty.

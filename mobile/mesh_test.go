@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/netip"
@@ -399,16 +400,9 @@ func clearMeshWGPeerInfos(peers []meshWGPeerInfo) {
 func allocTestPortPair(t *testing.T, exclude ...uint16) uint16 {
 	t.Helper()
 	for range 64 {
-		pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-		if err != nil {
-			t.Fatalf("alloc UDP port: %v", err)
-		}
-		p := pc.LocalAddr().(*net.UDPAddr).Port
-		_ = pc.Close()
-		if p <= 0 || p >= math.MaxUint16 {
-			continue
-		}
-		port := uint16(p)
+		// Random, not chosen by the system: Windows hands out consecutive ports and reserves
+		// whole blocks for TCP, so every attempt could land in the same reserved block.
+		port := uint16(20000 + rand.IntN(28000))
 		if port == meshDefaultUDPPort || port+1 == meshDefaultUDPPort || port == meshDefaultUDPPort+1 {
 			continue
 		}

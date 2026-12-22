@@ -306,6 +306,81 @@ opensasectl admin-token revoke [-tenant ID] -id ID
 | `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
 | `-id ID` | | Admin token identifier to revoke. |
 
+#### `local-user add`
+
+Creates a local account with a password and an authenticator code ([ADR-0061](../adr/0061-local-users.md)) and prints its user ID, one-time setup link and expiry (72 hours). Send the link to the user through a private channel. Needs the tenant `admin` role.
+
+```bash
+opensasectl local-user add [-tenant ID] -email EMAIL [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-email EMAIL` | | Email address (required). A directory user with this email is reused. |
+| `-name NAME` | | Display name. |
+| `-role ROLE` | none | Portal role: `admin`, `policy-editor`, `viewer` or `none` (no portal access). |
+| `-devices` | `false` | Allow the account to enrol devices. |
+| `-cidrs LIST` | | Comma-separated networks the portal may be used from. Empty means any. |
+| `-countries LIST` | | Comma-separated ISO 3166-1 alpha-2 codes the portal may be used from. Empty means any. Needs geolocation data. |
+
+#### `local-user list`
+
+Lists local accounts with role, device enrolment, state (`setup-pending`, `active`, `locked`, `disabled`), networks and countries.
+
+```bash
+opensasectl local-user list [-tenant ID] [-json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-json` | `false` | Print JSON. |
+
+#### `local-user set`
+
+Changes only the settings given. Open portal sessions use the new values on their next request.
+
+```bash
+opensasectl local-user set [-tenant ID] -id ID [flags]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-id ID` | | Local user ID. |
+| `-role ROLE` | | `admin`, `policy-editor`, `viewer` or `none`. |
+| `-devices` | | Allow device enrolment; `-devices=false` turns it off. |
+| `-cidrs LIST` | | Allowed networks; `-cidrs ""` clears them. |
+| `-countries LIST` | | Allowed countries; `-countries ""` clears them. |
+| `-disabled` | | Disable the account; `-disabled=false` enables it. Enrolled devices are not revoked. |
+
+#### `local-user reset`
+
+Clears the password and authenticator seed, signs out the user's portal sessions and prints a new one-time setup link.
+
+```bash
+opensasectl local-user reset [-tenant ID] -id ID
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-id ID` | | Local user ID. |
+
+#### `local-user rm`
+
+Deletes the local account and signs out its portal sessions. The directory user and its devices stay.
+
+```bash
+opensasectl local-user rm [-tenant ID] -id ID
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-id ID` | | Local user ID. |
+
 #### `whoami`
 
 Queries and prints the identity and role associated with the current admin token.

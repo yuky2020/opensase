@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   blocked or goes to a private app). The destination IP is optional when a domain is given, so
   rules by address, country, or ASN are not considered because the Control Plane does not resolve
   the name. The **Forwarding** tab has a **Test a destination** button that opens **Policy test**.
+- Local users: tenant accounts with password and authenticator code (TOTP) for the portal and,
+  if allowed, for enrolling devices; portal access can be limited by network and country
+  (ADR-0061). Admins create them under **Users > Local accounts** or with
+  `opensasectl local-user`; the user finishes setup from a one-time link valid 72 hours.
 
 ## [1.1.0-rc.2] - 2026-12-21
 

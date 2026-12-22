@@ -2,6 +2,8 @@
 
 Enroll your Android, Windows, or Linux device using your organization's single sign-on (OIDC or SAML) instead of typing a provisioning key.
 
+If your administrator gave you a local account (password and authenticator code) instead of a company identity provider account, follow [How to sign in with a local account](sign-in-with-a-local-account.md); the app uses the same **Sign in with your organization** button.
+
 **Who:** End user
 **Before you start:**
 
@@ -47,6 +49,7 @@ Enroll your Android, Windows, or Linux device using your organization's single s
 
 ## Related
 
+- [How to sign in with a local account](sign-in-with-a-local-account.md)
 - [How to enroll with a QR code or a provisioning key](enroll-with-a-qr-code-or-key.md)
 - [What to do when the app asks you to sign in again](sign-in-again-to-open-an-app.md)
 - [Users, sign-in and provisioning](../operations/identity.md)

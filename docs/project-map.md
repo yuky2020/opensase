@@ -85,7 +85,7 @@ changes a state ([how to update](#how-to-update)).
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |
 | PostgreSQL and several Control Plane replicas | ✅ Done | 1.0 | [ADR-0033](adr/0033-postgresql-and-replicas.md) |
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |
-| Local users with password and TOTP, portal limits by network and country | 🚧 In progress | | [Design](superpowers/specs/2026-12-21-local-users-design.md) |
+| Local users with password and TOTP, portal limits by network and country | ✅ Done | next 1.1 | [ADR-0061](adr/0061-local-users.md) |
 | Encrypt every stored secret with the installation key, and rotate that key | 📋 To do | | OIDC and SAML client secrets, log export credentials; CA keys and TOTP seeds are already sealed |
 | Terraform provider | 💤 Deferred | | |
 | One operator view over many tenants (MSP) | 💤 Deferred | | |

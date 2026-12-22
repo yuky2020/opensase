@@ -106,6 +106,7 @@ nav:
           - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
           - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
           - "Give someone admin access": kb/give-admin-access.md
+          - "Create and manage local users": kb/create-local-users.md
           - "Create a provisioning key": kb/create-a-provisioning-key.md
           - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
           - "Revoke a lost or stolen device": kb/revoke-a-device.md
@@ -164,6 +165,7 @@ nav:
           - "Install the Windows client": kb/install-the-windows-client.md
           - "Install the Linux client": kb/install-the-linux-client.md
           - "Enroll with your company account": kb/enroll-with-your-company-account.md
+          - "Sign in with a local account": kb/sign-in-with-a-local-account.md
           - "Enroll with a QR code or a provisioning key": kb/enroll-with-a-qr-code-or-key.md
           - "Add your own rules and app settings": kb/add-your-own-rules.md
           - "What to do when the app asks you to sign in again": kb/sign-in-again-to-open-an-app.md

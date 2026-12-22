@@ -9,7 +9,7 @@ Back up and restore the Control Plane database, PKI directory, and `ca-kek.key` 
 - Locate your PKI directory (`-pki`, default `pki`), which contains `root.crt`, `root.key`, `controlplane.crt`, `controlplane.key`, `snapshot.key`, `ca-kek.key`, and `edges.json`.
 
 !!! warning "Always back up `ca-kek.key` with the database"
-    Tenant intermediate CAs and web inspection CAs in the database are encrypted with `ca-kek.key` (AES-256-GCM). Without the matching `ca-kek.key`, the Control Plane cannot decrypt tenant CAs and fails with `wrong key encryption key or tampered row`.
+    Tenant intermediate CAs, web inspection CAs, local users' TOTP seeds, OIDC and SAML secrets, and log export credentials in the database are sealed with `ca-kek.key` (AES-256-GCM). A restore needs the `ca-kek.key` that was in use when the backup was taken; after rotating the key ([How to rotate the installation key](rotate-the-installation-key.md)), keep the old key with older backups. Without the matching key, the Control Plane cannot open sealed secrets and fails with `wrong key encryption key or tampered row` or `wrong key or tampered value`.
 
 ## Steps
 
@@ -87,6 +87,7 @@ Back up and restore the Control Plane database, PKI directory, and `ca-kek.key` 
 
 ## Related
 
+- [How to rotate the installation key](rotate-the-installation-key.md)
 - [How to run the Control Plane on PostgreSQL with several replicas](use-postgresql-and-replicas.md)
 - [How to upgrade OpenSASE](upgrade-opensase.md)
 - [Backup and restore guide](../operations/backup.md)

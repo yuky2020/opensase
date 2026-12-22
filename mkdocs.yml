@@ -160,6 +160,7 @@ nav:
           - "Upgrade OpenSASE": kb/upgrade-opensase.md
           - "Back up and restore the Control Plane": kb/back-up-and-restore.md
           - "Renew and rotate certificates": kb/renew-certificates.md
+          - "Rotate the installation key": kb/rotate-the-installation-key.md
       - "For users":
           - "Install and set up the Android app": kb/install-the-android-app.md
           - "Install the Windows client": kb/install-the-windows-client.md
@@ -275,6 +276,7 @@ nav:
       - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
       - "0058 Local names while connected": adr/0058-local-names-while-connected.md
       - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
+      - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

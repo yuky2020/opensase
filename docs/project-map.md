@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-21 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.2
+**Last update:** 2026-12-22 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.2
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -86,7 +86,7 @@ changes a state ([how to update](#how-to-update)).
 | PostgreSQL and several Control Plane replicas | ✅ Done | 1.0 | [ADR-0033](adr/0033-postgresql-and-replicas.md) |
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |
 | Local users with password and TOTP, portal limits by network and country | ✅ Done | next 1.1 | [ADR-0061](adr/0061-local-users.md) |
-| Encrypt every stored secret with the installation key, and rotate that key | 📋 To do | | OIDC and SAML client secrets, log export credentials; CA keys and TOTP seeds are already sealed |
+| Encrypt every stored secret with the installation key, and rotate that key | ✅ Done | next 1.1 | [ADR-0062](adr/0062-sealed-secrets-and-admin-guessing-limit.md) |
 | Terraform provider | 💤 Deferred | | |
 | One operator view over many tenants (MSP) | 💤 Deferred | | |
 

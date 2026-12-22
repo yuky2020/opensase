@@ -32,6 +32,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- Rules with the action `ask` now also apply to private apps on the Edge. Before, the Edge let the
+  flow through without asking. A TCP connection waits up to 3 seconds for the decision, UDP
+  datagrams are dropped until it is there, and without a decision the flow is blocked. A default
+  action `ask` still does not apply to private apps.
 - Admin API: 20 refused credentials a minute from one address block admin requests from it for
   the rest of the minute (`-admin-auth-rate`); warning at start when the super-admin token is
   shorter than 32 characters (ADR-0062).
@@ -42,6 +46,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   only a few password hashes are computed at once (ADR-0061).
 - The limit on failed sign-ins and enrolments also holds for parallel requests, and counts an
   IPv6 source as its /64.
+
+### Fixed
+
+- Edge: a UDP flow whose exit socket had closed kept one CPU core busy until it expired.
 
 ## [1.1.0-rc.2] - 2026-12-21
 

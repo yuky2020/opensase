@@ -249,8 +249,18 @@ func (ub *udpBroker) handleDatagram(ctx context.Context, src, dst netip.AddrPort
 	}
 	// Tenant and user rules still apply to private apps (ADR-0013, ADR-0049).
 	ub.e.fillGeo(&flow)
-	if dec := c4.Evaluate(flow, true); (dec.Action == policy.ActionBlock || dec.StepUp()) && (dec.Layer == policy.LayerTenant || dec.Layer == policy.LayerUser) {
-		dec.Action = policy.ActionBlock
+	dec, ask := appRule(c4, flow)
+	if ask {
+		verdict, ok := ub.e.dec.lookup(d.id, flow, now)
+		if !ok {
+			// Dropped, as in the packet filter: the next datagram finds the verdict.
+			ub.e.dec.request(d.id, flow) //nolint:contextcheck // the decision outlives the datagram
+			ub.dropped.Inc("undecided")
+			return
+		}
+		dec = verdict
+	}
+	if dec.Action == policy.ActionBlock {
 		ub.recordDeny(key, d.id, flow, dec, "denied", "denied", "blocked by "+dec.Layer+" rule", "name", name)
 		return
 	}

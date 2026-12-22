@@ -88,7 +88,7 @@ The following items remain open before tagging 1.1.0:
 - **Alpine package signing**: The Alpine package is signed with a temporary key in the release candidates; the final release needs the project signing key as a repository secret. Until then, users verify the package against the signed `SHA256SUMS` before installing it with `--allow-untrusted`.
 - **Android network changes on Android 10 and 11** (issue #128): Fixed and verified on Android 15; Android 10 and 11 still need a test on a device or emulator.
 - **TCP 443 fallback on a real Windows PC** (ADR-0056): Verified on the dev stack and Android; a test on a real Windows PC is pending.
-- **Kill switch while settings change on Windows** (ADR-0054): The client now keeps blocking while it applies new network settings. The Windows part is covered by the build and the linter only; it needs the [manual check](testing/manual-checklist.md#additional-checks-for-11).
+- **Kill switch while settings change on Windows** (ADR-0054): Done. Verified on Windows 11 with 1.1.0-rc.3 ([results](testing/manual-checklist.md#release-sign-off-results-table-template)).
 
 ## Packages
 

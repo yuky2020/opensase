@@ -601,6 +601,13 @@ Copy and fill this template for each release candidate:
 
 | Platform | Package Version | Result (Pass / Fail) | Tested By | Date (YYYY-MM-DD) | Notes |
 |---|---|---|---|---|---|
+| Debian VM (`.deb`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Debian 13; X25519MLKEM768, policy blocks and flows, purge verified. Edge paused for 47 s while the excluded networks changed 8 times: every probe failed and no packet left outside the tunnel |
+| Fedora VM (`.rpm`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Fedora 45; same checks as Debian, remove verified |
+| Windows VM (`.msi`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Crash recovery (step 7.4) not run |
+| Android emulator (`.apk`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | AVD opensase (API 35); deep-link enrolment, X25519MLKEM768, DNS and port 25 blocks in the counters, no leak with the Edge paused, uninstall verified |
+| Arch Linux (`.pkg.tar.zst`) | `1.1.0-rc.3` | Pending | | | |
+| Local users (quick start image) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Setup link works once, sign-in, a used code is refused, lockout after 5 failures. Through the API; device enrolment not run |
+| Upgrade from `1.0.4` (quick start image) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Token, CA, policy and OIDC settings kept, client secret sealed. Sign-in with a real provider not run |
 | Debian VM (`.deb`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Debian 13; X25519MLKEM768, policy blocks and flows, kill switch held with the Edge paused, recovery in 5 s, purge verified |
 | Fedora VM (`.rpm`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Fedora 45; same checks as Debian, remove verified |
 | Windows VM (`.msi`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Windows 11 container VM; version `v1.0.0-rc.5`, same checks, 10/10 connections timed out with the Edge paused, uninstall leaves no service, files or WFP filters |

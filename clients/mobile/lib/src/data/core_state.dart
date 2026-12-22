@@ -30,7 +30,12 @@ final appsByPackageProvider = Provider<Map<String, InstalledApp>>((ref) {
 });
 
 class PolicyState {
-  const PolicyState({this.snapshot, this.user = const UserRules(), this.tenantApps = const {}});
+  const PolicyState({
+    this.snapshot,
+    this.user = const UserRules(),
+    this.tenantApps = const {},
+    this.userRulesSupported = true,
+  });
 
   final Snapshot? snapshot;
 
@@ -44,17 +49,20 @@ class PolicyState {
   // a separate `tenantApps` map in the snapshot.
   final Map<String, AppPolicy> tenantApps;
 
+  /// Whether the engine supports editing and saving personal rules.
+  final bool userRulesSupported;
+
   bool get allowUserRules => snapshot?.firewall.allowUserRules ?? false;
 
   /// UI may edit the user layer (true while there is no snapshot yet: the cloud decides).
-  bool get userLayerEditable => snapshot == null || allowUserRules;
+  bool get userLayerEditable => userRulesSupported && (snapshot == null || allowUserRules);
 
   /// Splits the merged snapshot back into layers. User rules come from the snapshot
   /// (source=user). Per-app entries cannot be told apart, so the user's apps come from the
   /// locally stored layer; without one (and with user rules allowed) the snapshot apps are
   /// adopted as the starting point.
-  static PolicyState derive(Snapshot? snap, UserRules? stored) {
-    if (snap == null) return PolicyState(user: stored ?? const UserRules());
+  static PolicyState derive(Snapshot? snap, UserRules? stored, {bool userRulesSupported = true}) {
+    if (snap == null) return PolicyState(user: stored ?? const UserRules(), userRulesSupported: userRulesSupported);
     final fw = snap.firewall;
     final userApps = !fw.allowUserRules ? const <String, AppPolicy>{} : (stored?.apps ?? fw.apps);
     final tenantApps = fw.allowUserRules && stored == null
@@ -67,6 +75,7 @@ class PolicyState {
       snapshot: snap,
       user: UserRules(rules: PolicyLogic.userRules(snap), apps: userApps),
       tenantApps: tenantApps,
+      userRulesSupported: userRulesSupported,
     );
   }
 
@@ -219,7 +228,7 @@ class CoreNotifier extends Notifier<CoreState> {
     _engine.takeReauthLink().then((link) {
       if (link != null && ref.mounted) handleReauthLink(link);
     }, onError: (_) {});
-    return const CoreState();
+    return CoreState(policy: PolicyState(userRulesSupported: _engine.supportsUserRules));
   }
 
   Engine get engine => _engine;
@@ -258,7 +267,9 @@ class CoreNotifier extends Notifier<CoreState> {
   Future<void> refreshSnapshot() async {
     final snap = Parsers.snapshot(await _guard(_engine.snapshot, ''));
     final stored = await _store.load();
-    if (ref.mounted) state = state.copyWith(policy: PolicyState.derive(snap, stored));
+    if (ref.mounted) {
+      state = state.copyWith(policy: PolicyState.derive(snap, stored, userRulesSupported: _engine.supportsUserRules));
+    }
   }
 
   Future<void> enroll(String controlUrl, String key, String deviceName) async {
@@ -273,7 +284,9 @@ class CoreNotifier extends Notifier<CoreState> {
     await _store.save(null);
     if (ref.mounted) {
       await ref.read(insightsHistoryProvider.notifier).erase();
-      if (ref.mounted) state = const CoreState(enrolled: false);
+      if (ref.mounted) {
+        state = CoreState(enrolled: false, policy: PolicyState(userRulesSupported: _engine.supportsUserRules));
+      }
     }
   }
 
@@ -342,7 +355,12 @@ class CoreNotifier extends Notifier<CoreState> {
       if (!ref.mounted) return const SaveOk();
       // Optimistic; the refresh brings the signed snapshot.
       state = state.copyWith(
-        policy: PolicyState(snapshot: current.snapshot, user: next, tenantApps: current.tenantApps),
+        policy: PolicyState(
+          snapshot: current.snapshot,
+          user: next,
+          tenantApps: current.tenantApps,
+          userRulesSupported: current.userRulesSupported,
+        ),
       );
       await refreshSnapshot();
       return const SaveOk();

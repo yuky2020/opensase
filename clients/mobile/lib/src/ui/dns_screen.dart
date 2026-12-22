@@ -94,7 +94,10 @@ class _DnsScreenState extends ConsumerState<DnsScreen> {
         if (!editable)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: InfoBanner(l.rulesUserDisabled, warning: true),
+            child: InfoBanner(
+              s.policy.userRulesSupported ? l.rulesUserDisabled : l.userRulesNotOnDesktop,
+              warning: true,
+            ),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),

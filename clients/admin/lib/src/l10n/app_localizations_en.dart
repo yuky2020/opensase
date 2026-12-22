@@ -461,7 +461,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectorsKeyHelp =>
-      'Single-use key, valid 24 hours. Pass it to opensase-connector -key at its first start.';
+      'Single-use key, valid 24 hours. Save it in a file and pass the file with opensase-connector -key-file at the first start.';
 
   @override
   String get connectorsGroupHint => 'default';

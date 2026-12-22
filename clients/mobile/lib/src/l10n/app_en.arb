@@ -832,5 +832,9 @@
   "insightsBlockedTotalLabel": "blocked",
   "@insightsBlockedTotalLabel": {
     "description": "Short lowercase label shown under the total count inside the blocked reasons donut chart"
+  },
+  "userRulesNotOnDesktop": "Personal rules are not available on Windows and Linux yet.",
+  "@userRulesNotOnDesktop": {
+    "description": "Banner shown on Rules, Apps, and DNS screens when the desktop daemon does not support personal rules"
   }
 }

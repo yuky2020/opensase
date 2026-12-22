@@ -199,7 +199,7 @@
       }
     }
   },
-  "connectorsKeyHelp": "Single-use key, valid 24 hours. Pass it to opensase-connector -key at its first start.",
+  "connectorsKeyHelp": "Single-use key, valid 24 hours. Save it in a file and pass the file with opensase-connector -key-file at the first start.",
   "connectorsGroupHint": "default",
   "revokeConfirmTitle": "Revoke {name}?",
   "@revokeConfirmTitle": {

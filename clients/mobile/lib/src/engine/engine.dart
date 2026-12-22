@@ -12,6 +12,9 @@ abstract class Engine {
   /// Short name shown in Settings ("native", "fake").
   String get name;
 
+  /// Whether this engine supports editing and saving personal rules.
+  bool get supportsUserRules;
+
   Future<bool> isEnrolled();
   Future<void> enroll(String controlUrl, String provisioningKey, String deviceName);
   Future<void> unenroll();
@@ -65,6 +68,7 @@ abstract class Engine {
   Future<String?> takeReauthLink();
 
   /// Reconnect after boot (only used when always-on VPN is off).
+  Future<bool> connectOnBoot();
   Future<void> setConnectOnBoot(bool enabled);
 
   /// Transport preference (ADR-0056): `auto` (UDP, TCP 443 when UDP is blocked) or `tcp`

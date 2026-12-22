@@ -46,6 +46,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Portal: an expired session leads to the sign-in page from every screen.
 - Portal: DNS shows several records with the same name correctly, and the posture versions in Policy
   follow Reload and the JSON tab.
+- Android app: "Reconnect after restart" shows the saved choice. It always showed on, even when it was
+  off.
+- Windows and Linux app: Rules, Apps and DNS no longer offer personal rules, which could not be saved
+  there, and say so.
+- Portal: the help for a new Connector names the right option, `-key-file`.
 
 ### Security
 

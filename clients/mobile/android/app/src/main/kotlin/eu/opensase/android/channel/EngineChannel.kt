@@ -137,6 +137,7 @@ class EngineChannel(
             "takeEnrollLink" -> activity.takeEnrollLink()
             "startReauth" -> io { e.startReauth(call.arg<String>("returnTo")!!) }
             "takeReauthLink" -> activity.takeReauthLink()
+            "connectOnBoot" -> graph.prefs.connectOnBoot
             "setConnectOnBoot" -> {
                 graph.prefs.connectOnBoot = call.arg<Boolean>("enabled") ?: true
                 null

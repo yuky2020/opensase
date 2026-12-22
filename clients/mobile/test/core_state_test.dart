@@ -93,6 +93,20 @@ void main() {
     expect(e.calls, isNot(contains('setUserRules')));
   });
 
+  test('engine does not support user rules -> SaveForbidden, nothing sent', () async {
+    final e = FakeEngine(liveTraffic: false, enrolled: true, supportsUserRules: false);
+    final c = containerFor(e);
+    c.read(coreProvider);
+    await settle();
+    expect(c.read(coreProvider).policy.userRulesSupported, isFalse);
+    expect(c.read(coreProvider).policy.userLayerEditable, isFalse);
+    final r = await c
+        .read(coreProvider.notifier)
+        .updateUserLayer((u) => PolicyLogic.addDomainRule(u, 'x.example', Verdict.block));
+    expect(r, isA<SaveForbidden>());
+    expect(e.calls, isNot(contains('setUserRules')));
+  });
+
   test('403 from the engine maps to SaveForbidden', () async {
     // Snapshot says allowed but the cloud refuses (policy changed in between).
     final e = _ForbiddingEngine(liveTraffic: false, enrolled: true);

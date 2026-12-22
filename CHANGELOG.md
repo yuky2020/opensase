@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Helm: `inspect` and `extraEnv` on the Edge chart turn on TLS inspection and what builds on it.
   `geo`, `exportAllowPrivate` and `extraArgs` on the Control Plane chart turn on country and ASN
   rules and log export to private addresses. Before, neither was possible with the charts.
+- Portal: search and pages of 50 rows on Devices, Users, Local accounts and Audit. The Devices page
+  asks for the posture of the visible devices only, not of every device at once.
+- Portal: a question before a local account is disabled and before Reload discards unsaved changes in
+  Policy and DNS.
 
 ### Changed
 
@@ -47,11 +51,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Two devices that registered the same mesh key at the same moment could both keep it. The check
   and the write are now one transaction.
-
-- Portal: search and pages of 50 rows on Devices, Users, Local accounts and Audit. The Devices page
-  asks for the posture of the visible devices only, not of every device at once.
-- Portal: a question before a local account is disabled and before Reload discards unsaved changes in
-  Policy and DNS.
 
 ## [1.1.0] - 2026-12-23
 

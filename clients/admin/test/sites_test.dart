@@ -280,7 +280,7 @@ void main() {
       return http204();
     };
 
-    final initial = TenantPolicy(defaultAction: 'allow', decideDefault: 'allow');
+    final initial = TenantPolicy(defaultAction: 'allow', decideDefault: 'allow')..etag = '"v1"';
     await _pump(t, cp, PolicyEditorView(tenant: 'acme', initial: initial));
 
     await t.ensureVisible(find.byKey(const Key('rule_add')));

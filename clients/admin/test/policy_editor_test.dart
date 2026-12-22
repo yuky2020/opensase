@@ -13,9 +13,14 @@ import 'package:opensase_admin/src/ui/policy_screen.dart';
 import 'helpers.dart';
 import 'models_test.dart' show tenantPolicyJson;
 
-Future<FakeControlPlane> _pump(WidgetTester t, {Object? putBody, String etag = ''}) async {
+Future<FakeControlPlane> _pump(WidgetTester t, {Object? putBody, String etag = '"v0"'}) async {
   desktopView(t);
-  final cp = FakeControlPlane()..json('GET /v1/admin/tenants/acme/policy', jsonDecode(tenantPolicyJson) as Object);
+  final cp = FakeControlPlane()
+    ..json(
+      'GET /v1/admin/tenants/acme/policy',
+      jsonDecode(tenantPolicyJson) as Object,
+      headers: {if (etag.isNotEmpty) 'etag': etag},
+    );
   cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
     if (etag.isNotEmpty && r.headers['If-Match'] != etag) {
       return http.Response(jsonEncode({'error': 'the policy changed since it was read'}), 412);

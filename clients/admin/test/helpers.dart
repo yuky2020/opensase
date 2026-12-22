@@ -18,8 +18,9 @@ class FakeControlPlane {
   final requests = <http.Request>[];
   final routes = <String, http.Response Function(http.Request)>{};
 
-  void json(String route, Object body, {int status = 200}) =>
-      routes[route] = (_) => http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json'});
+  void json(String route, Object body, {int status = 200, Map<String, String>? headers}) =>
+      routes[route] = (_) =>
+          http.Response(jsonEncode(body), status, headers: {'content-type': 'application/json', ...?headers});
 
   late final client = MockClient((r) async {
     requests.add(r);
@@ -52,6 +53,6 @@ void desktopView(WidgetTester t) {
   addTearDown(t.view.reset);
 }
 
-http.Response http204() => http.Response('', 204);
+http.Response http204({Map<String, String>? headers}) => http.Response('', 204, headers: headers ?? const {});
 
 http.Response http400(Object body) => http.Response(jsonEncode(body), 400);

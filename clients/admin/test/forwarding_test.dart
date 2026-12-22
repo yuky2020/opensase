@@ -217,7 +217,7 @@ void main() {
         {'id': 'c3', 'tenantId': 'acme', 'name': 'eu-a', 'group': 'eu-west', 'revoked': false},
         {'id': 'c4', 'tenantId': 'acme', 'name': 'old', 'group': 'retired', 'revoked': true},
       ])
-      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy());
+      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy(), headers: {'etag': '"v1"'});
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);
       return http204();
@@ -384,6 +384,7 @@ void main() {
             },
           ],
         ),
+        headers: {'etag': '"v1"'},
       );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);
@@ -458,7 +459,7 @@ void main() {
           'egress': true,
         },
       ])
-      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy());
+      ..json('GET /v1/admin/tenants/acme/policy', _basePolicy(), headers: {'etag': '"v1"'});
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);
       return http204();
@@ -599,6 +600,7 @@ void main() {
             },
           ],
         ),
+        headers: {'etag': '"v1"'},
       );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);

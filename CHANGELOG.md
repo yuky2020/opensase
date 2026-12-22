@@ -43,6 +43,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The limit on failed sign-ins and enrolments also holds for parallel requests, and counts an
   IPv6 source as its /64.
 
+### Fixed
+
+- Admin portal: saving the DNS page after **Reload** no longer writes back the older version of
+  the other policy settings, and first setup no longer replaces a policy that failed to load. The
+  portal refuses to save a policy that it did not read from the server.
+- Container images: `latest` is the highest stable version. Before, a release candidate also
+  took it.
+
 ## [1.1.0-rc.2] - 2026-12-21
 
 Second release candidate for 1.1, with everything merged since rc.1 and the fixes of 1.0.4. 1.1.0 is published once this candidate passes the [manual checklist](docs/testing/manual-checklist.md). Upgrade the Control Plane, the Edges, the Connectors and the clients to the same release: browser isolation and the exit through a site need clients and Branch Connectors 1.1.0-rc.2 or later, and older ones get the block or the rule's fallback instead.

@@ -34,10 +34,11 @@ class DnsEditorView extends ConsumerStatefulWidget {
 }
 
 class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
-  late DnsPolicy _dns = widget.initial.dns.copy();
-  late List<CustomList> _customLists = [for (final l in widget.initial.customLists) l.copy()];
-  late List<String> _builtinLists = [...widget.initial.builtinLists];
-  late String _etag = widget.initial.etag;
+  late TenantPolicy _base = widget.initial.copy();
+  late DnsPolicy _dns = _base.dns.copy();
+  late List<CustomList> _customLists = [for (final l in _base.customLists) l.copy()];
+  late List<String> _builtinLists = [..._base.builtinLists];
+  late String _etag = _base.etag;
 
   late final TextEditingController _zoneCtrl = TextEditingController(text: _dns.zone);
   late final TextEditingController _allowDomainCtrl = TextEditingController();
@@ -56,10 +57,11 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
   }
 
   void _reset(TenantPolicy p) {
-    _dns = p.dns.copy();
-    _customLists = [for (final l in p.customLists) l.copy()];
-    _builtinLists = [...p.builtinLists];
-    _etag = p.etag;
+    _base = p.copy();
+    _dns = _base.dns.copy();
+    _customLists = [for (final l in _base.customLists) l.copy()];
+    _builtinLists = [..._base.builtinLists];
+    _etag = _base.etag;
     _zoneCtrl.text = _dns.zone;
     _dirty = false;
     _error = null;
@@ -87,14 +89,15 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
     });
     final api = ref.read(apiProvider);
     try {
-      final p = widget.initial.copy();
+      final p = _base.copy();
       p.etag = _etag;
-      p.dns = _dns;
-      p.customLists = _customLists;
-      p.builtinLists = _builtinLists;
+      p.dns = _dns.copy();
+      p.customLists = [for (final l in _customLists) l.copy()];
+      p.builtinLists = [..._builtinLists];
       await api.putPolicy(widget.tenant, p);
       if (!mounted) return;
       setState(() {
+        _base = p;
         _etag = p.etag;
         _dirty = false;
       });

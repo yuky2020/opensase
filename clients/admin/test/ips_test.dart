@@ -41,18 +41,22 @@ void main() {
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})
       ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
-      ..json('GET /v1/admin/tenants/acme/policy', {
-        'defaultAction': 'allow',
-        'allowUserRules': false,
-        'lockdown': false,
-        'rules': const <Object>[],
-        'apps': const <String, Object>{},
-        'dns': {'blockResponse': 'nxdomain', 'blocklists': const <Object>[]},
-        'decideDefault': 'allow',
-      });
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {
+          'defaultAction': 'allow',
+          'allowUserRules': false,
+          'lockdown': false,
+          'rules': const <Object>[],
+          'apps': const <String, Object>{},
+          'dns': {'blockResponse': 'nxdomain', 'blocklists': const <Object>[]},
+          'decideDefault': 'allow',
+        },
+        headers: {'etag': '"v1"'},
+      );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);
-      return http204();
+      return http204(headers: {'etag': '"v2"'});
     };
 
     await _pump(t, cp, const PolicyScreen());
@@ -95,15 +99,19 @@ void main() {
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})
       ..json('GET /v1/admin/tenants/acme/sites', const <Object>[])
-      ..json('GET /v1/admin/tenants/acme/policy', {
-        'defaultAction': 'allow',
-        'allowUserRules': false,
-        'lockdown': false,
-        'rules': const <Object>[],
-        'apps': const <String, Object>{},
-        'dns': {'blockResponse': 'nxdomain', 'blocklists': const <Object>[]},
-        'decideDefault': 'allow',
-      });
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {
+          'defaultAction': 'allow',
+          'allowUserRules': false,
+          'lockdown': false,
+          'rules': const <Object>[],
+          'apps': const <String, Object>{},
+          'dns': {'blockResponse': 'nxdomain', 'blocklists': const <Object>[]},
+          'decideDefault': 'allow',
+        },
+        headers: {'etag': '"v1"'},
+      );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       puts.add(jsonDecode(r.body) as Map<String, dynamic>);
       return http204();

@@ -155,14 +155,18 @@ class AdminApi {
     return TenantPolicy.fromJson(obj(v, 'policy'))..etag = h['etag'] ?? '';
   }
 
-  /// Saves the policy. With [p.etag] set, the server refuses (412) if someone else changed
-  /// the policy since it was read.
+  /// Saves the policy with `If-Match: [p.etag]`, so the server refuses (412) if someone else
+  /// changed the policy since it was read. Throws [StateError] if [p.etag] is empty (the policy
+  /// was never loaded from the server).
   Future<void> putPolicy(String tenant, TenantPolicy p) async {
+    if (p.etag.isEmpty) {
+      throw StateError('policy was not loaded from the server');
+    }
     final (_, h) = await _sendH(
       'PUT',
       '/v1/admin/tenants/${_seg(tenant)}/policy',
       body: p.toJson(),
-      headers: p.etag.isEmpty ? null : {'If-Match': p.etag},
+      headers: {'If-Match': p.etag},
     );
     p.etag = h['etag'] ?? '';
   }

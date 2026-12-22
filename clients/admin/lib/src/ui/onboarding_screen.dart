@@ -314,7 +314,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final l = context.l10n;
     final isSuper = ref.watch(isSuperProvider);
     final tenant = ref.watch(currentTenantProvider);
-    final policy = tenant == null ? null : ref.watch(policyProvider(tenant)).value;
+    final policyAsync = tenant == null ? null : ref.watch(policyProvider(tenant));
+    final policy = policyAsync?.value;
     final oidc = tenant == null ? null : ref.watch(tenantOidcProvider(tenant)).value;
     final blocklists = ref.watch(blocklistsProvider).value ?? const <BuiltinBlocklist>[];
     final firstBlocklist = blocklists.isNotEmpty ? blocklists.first : null;
@@ -376,7 +377,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             subtitle: Text(l.onboardingPolicyHelp),
             isActive: _currentStep == 3,
             state: _stepState(3, tenant: tenant, policy: policy, oidc: oidc),
-            content: _buildPolicyStep(context, tenant, policy),
+            content: _buildPolicyStep(context, tenant, policyAsync),
           ),
           // Step 5: DNS
           Step(
@@ -384,7 +385,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
             subtitle: Text(l.onboardingDnsHelp),
             isActive: _currentStep == 4,
             state: _stepState(4, tenant: tenant, policy: policy, oidc: oidc),
-            content: _buildDnsStep(context, tenant, policy, firstBlocklist),
+            content: _buildDnsStep(context, tenant, policyAsync, firstBlocklist),
           ),
           // Step 6: Private apps
           Step(
@@ -713,119 +714,154 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     );
   }
 
-  Widget _buildPolicyStep(BuildContext context, String? tenant, TenantPolicy? policy) {
+  Widget _buildPolicyError(BuildContext context, String tenant, Object error, {required bool active}) {
     final l = context.l10n;
-    if (tenant == null) {
-      return Text(l.emptyNoTenant);
-    }
-    final initial = policy ?? TenantPolicy();
-    final resulting = _applyTemplate(initial, _policyTemplate);
-    const encoder = JsonEncoder.withIndent('  ');
-    final previewText = encoder.convert(resulting.toJson());
-
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        RadioGroup<String>(
-          groupValue: _policyTemplate,
-          onChanged: (v) => setState(() => _policyTemplate = v!),
-          child: Column(
-            children: [
-              RadioListTile<String>(
-                key: const ValueKey('template_recommended'),
-                title: Text(l.onboardingTemplateRecommended),
-                subtitle: Text(l.onboardingTemplateRecommendedDesc),
-                value: 'recommended',
-              ),
-              RadioListTile<String>(
-                key: const ValueKey('template_permissive'),
-                title: Text(l.onboardingTemplatePermissive),
-                subtitle: Text(l.onboardingTemplatePermissiveDesc),
-                value: 'permissive',
-              ),
-            ],
-          ),
-        ),
+        Text(l.msgError(errorText(error)), style: TextStyle(color: Theme.of(context).colorScheme.error)),
         const SizedBox(height: 12),
-        Text(l.onboardingPolicyPreview, style: Theme.of(context).textTheme.titleSmall),
-        const SizedBox(height: 8),
-        Container(
-          key: const ValueKey('policy_preview_container'),
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: SelectableText(
-            previewText,
-            key: const ValueKey('policy_preview_json'),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            OutlinedButton(onPressed: () => setState(() => _currentStep = 2), child: Text(l.onboardingBack)),
-            const SizedBox(width: 8),
-            FilledButton(
-              key: const ValueKey('policy_apply_button'),
-              onPressed: _savingPolicy ? null : () => _applyPolicy(tenant, initial),
-              child: Text(l.onboardingApply),
-            ),
-          ],
+        FilledButton.tonalIcon(
+          key: active ? const ValueKey('onboarding_policy_retry') : null,
+          onPressed: () => ref.invalidate(policyProvider(tenant)),
+          icon: const Icon(Icons.refresh),
+          label: Text(l.actionRefresh),
         ),
       ],
     );
   }
 
-  Widget _buildDnsStep(BuildContext context, String? tenant, TenantPolicy? policy, BuiltinBlocklist? firstBlocklist) {
+  Widget _buildPolicyStep(BuildContext context, String? tenant, AsyncValue<TenantPolicy>? policyAsync) {
     final l = context.l10n;
-    if (tenant == null) {
+    if (tenant == null || policyAsync == null) {
       return Text(l.emptyNoTenant);
     }
-    final initial = policy ?? TenantPolicy();
+    return policyAsync.when(
+      skipLoadingOnRefresh: false,
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => _buildPolicyError(context, tenant, e, active: _currentStep == 3),
+      data: (initial) {
+        final resulting = _applyTemplate(initial, _policyTemplate);
+        const encoder = JsonEncoder.withIndent('  ');
+        final previewText = encoder.convert(resulting.toJson());
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          key: const ValueKey('onboarding_dns_zone'),
-          controller: _dnsZoneCtrl,
-          decoration: InputDecoration(
-            labelText: l.onboardingDnsZone,
-            hintText: 'corp.internal',
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (firstBlocklist != null)
-          SwitchListTile(
-            key: ValueKey('builtin_switch_${firstBlocklist.id}'),
-            title: Text(firstBlocklist.title),
-            subtitle: Text(firstBlocklist.url),
-            value: _builtinBlocklistEnabled,
-            onChanged: (v) => setState(() => _builtinBlocklistEnabled = v),
-          ),
-        SwitchListTile(
-          key: const ValueKey('dns_redirect_queries_switch'),
-          title: Text(l.dnsRedirectQueries),
-          subtitle: Text(l.dnsRedirectQueriesHelp),
-          value: _dnsRedirectQueries,
-          onChanged: (v) => setState(() => _dnsRedirectQueries = v),
-        ),
-        const SizedBox(height: 16),
-        Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            OutlinedButton(onPressed: () => setState(() => _currentStep = 3), child: Text(l.onboardingBack)),
-            const SizedBox(width: 8),
-            FilledButton(
-              key: const ValueKey('dns_save_button'),
-              onPressed: _savingDns ? null : () => _saveDns(tenant, initial, firstBlocklist),
-              child: Text(l.actionSave),
+            RadioGroup<String>(
+              groupValue: _policyTemplate,
+              onChanged: (v) => setState(() => _policyTemplate = v!),
+              child: Column(
+                children: [
+                  RadioListTile<String>(
+                    key: const ValueKey('template_recommended'),
+                    title: Text(l.onboardingTemplateRecommended),
+                    subtitle: Text(l.onboardingTemplateRecommendedDesc),
+                    value: 'recommended',
+                  ),
+                  RadioListTile<String>(
+                    key: const ValueKey('template_permissive'),
+                    title: Text(l.onboardingTemplatePermissive),
+                    subtitle: Text(l.onboardingTemplatePermissiveDesc),
+                    value: 'permissive',
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(l.onboardingPolicyPreview, style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            Container(
+              key: const ValueKey('policy_preview_container'),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: SelectableText(
+                previewText,
+                key: const ValueKey('policy_preview_json'),
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                OutlinedButton(onPressed: () => setState(() => _currentStep = 2), child: Text(l.onboardingBack)),
+                const SizedBox(width: 8),
+                FilledButton(
+                  key: const ValueKey('policy_apply_button'),
+                  onPressed: _savingPolicy ? null : () => _applyPolicy(tenant, initial),
+                  child: Text(l.onboardingApply),
+                ),
+              ],
             ),
           ],
-        ),
-      ],
+        );
+      },
+    );
+  }
+
+  Widget _buildDnsStep(
+    BuildContext context,
+    String? tenant,
+    AsyncValue<TenantPolicy>? policyAsync,
+    BuiltinBlocklist? firstBlocklist,
+  ) {
+    final l = context.l10n;
+    if (tenant == null || policyAsync == null) {
+      return Text(l.emptyNoTenant);
+    }
+    return policyAsync.when(
+      skipLoadingOnRefresh: false,
+      loading: () => const Center(
+        child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator()),
+      ),
+      error: (e, _) => _buildPolicyError(context, tenant, e, active: _currentStep == 4),
+      data: (initial) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          TextField(
+            key: const ValueKey('onboarding_dns_zone'),
+            controller: _dnsZoneCtrl,
+            decoration: InputDecoration(
+              labelText: l.onboardingDnsZone,
+              hintText: 'corp.internal',
+              border: const OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (firstBlocklist != null)
+            SwitchListTile(
+              key: ValueKey('builtin_switch_${firstBlocklist.id}'),
+              title: Text(firstBlocklist.title),
+              subtitle: Text(firstBlocklist.url),
+              value: _builtinBlocklistEnabled,
+              onChanged: (v) => setState(() => _builtinBlocklistEnabled = v),
+            ),
+          SwitchListTile(
+            key: const ValueKey('dns_redirect_queries_switch'),
+            title: Text(l.dnsRedirectQueries),
+            subtitle: Text(l.dnsRedirectQueriesHelp),
+            value: _dnsRedirectQueries,
+            onChanged: (v) => setState(() => _dnsRedirectQueries = v),
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              OutlinedButton(onPressed: () => setState(() => _currentStep = 3), child: Text(l.onboardingBack)),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('dns_save_button'),
+                onPressed: _savingDns ? null : () => _saveDns(tenant, initial, firstBlocklist),
+                child: Text(l.actionSave),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 

@@ -203,6 +203,7 @@ commands:
   inspection-ca -tenant ID [-o FILE]      (web inspection root to install on devices, ADR-0018)
   pq-check [-edge-id ID]
   store backup -db FILE.db -o OUT.db       (consistent copy of a SQLite database, also while the Control Plane runs)
+  store rotate-kek -db DSN -kek OLD -new-kek NEW   (re-seal every stored secret with a new installation key; Control Planes stopped)
   store restore -from BACKUP.db -to FILE.db (check a backup and restore it; stop the Control Plane first)
   store migrate -from FILE.db [-to URL]   (copy a stopped SQLite Control Plane to PostgreSQL, ADR-0033;
                                            URL defaults to $OPENSASE_DB so the password stays off the command line)
@@ -309,6 +310,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return storeMigrate(ctx, rest)
 	case "store backup":
 		return storeBackup(ctx, rest)
+	case "store rotate-kek":
+		return storeRotateKEK(ctx, rest)
 	case "store restore":
 		return storeRestore(ctx, rest)
 	}
@@ -1865,6 +1868,60 @@ func storeBackup(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Println("backup written to", *out, "(also back up the PKI directory)")
+	return nil
+}
+
+// storeRotateKEK re-seals every stored secret with a new installation key (ADR-0062).
+func storeRotateKEK(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("store rotate-kek", flag.ExitOnError)
+	db := fs.String("db", "", "SQLite database path or postgres:// URL of the stopped Control Plane")
+	kekPath := fs.String("kek", "", "current 32-byte key encryption key file")
+	newKEKPath := fs.String("new-kek", "", "new 32-byte key encryption key file (created with mode 0600 if missing)")
+	_ = fs.Parse(args)
+	if *db == "" || *kekPath == "" || *newKEKPath == "" {
+		return errors.New("store rotate-kek needs -db, -kek and -new-kek")
+	}
+	if !store.IsPostgres(*db) {
+		if _, err := os.Stat(*db); err != nil {
+			return err
+		}
+	}
+	oldKey, err := os.ReadFile(*kekPath) //nolint:gosec // G304: operator-supplied key path
+	if err != nil {
+		return err
+	}
+	defer clear(oldKey)
+	if len(oldKey) != 32 {
+		return fmt.Errorf("%s: key encryption key must be 32 bytes, got %d", filepath.Base(*kekPath), len(oldKey))
+	}
+	newKey, err := pki.LoadOrCreateKEK(*newKEKPath)
+	if err != nil {
+		return err
+	}
+	defer clear(newKey)
+	if bytes.Equal(oldKey, newKey) {
+		return errors.New("the new key is the same as the current key")
+	}
+	st, err := store.Open(ctx, *db)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = st.Close() }()
+	from, err := pki.NewKeySealer(oldKey)
+	if err != nil {
+		return err
+	}
+	to, err := pki.NewKeySealer(newKey)
+	if err != nil {
+		return err
+	}
+	n, err := st.RekeySecrets(ctx, from, to, func(tenantID, kind string, sealed []byte) ([]byte, error) {
+		return pki.RekeyCAKey(oldKey, newKey, tenantID, kind, sealed)
+	})
+	if err != nil {
+		return err
+	}
+	fmt.Printf("re-sealed %d values. Now replace ca-kek.key with %s on every Control Plane replica, then start them. Keep the old key only with backups taken before now.\n", n, *newKEKPath)
 	return nil
 }
 

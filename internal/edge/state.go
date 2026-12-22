@@ -20,7 +20,7 @@ type decider struct {
 
 	mu      sync.Mutex
 	cache   map[decideKey]decideEntry
-	pending map[decideKey]bool
+	pending map[decideKey]chan struct{} // closed when the verdict is in cache
 	sem     chan struct{}
 }
 
@@ -41,7 +41,7 @@ const (
 )
 
 func newDecider(ctx context.Context, cp controlPlane, log *slog.Logger) *decider {
-	return &decider{ctx: ctx, cp: cp, log: log, cache: map[decideKey]decideEntry{}, pending: map[decideKey]bool{}, sem: make(chan struct{}, maxDecideInFlight)}
+	return &decider{ctx: ctx, cp: cp, log: log, cache: map[decideKey]decideEntry{}, pending: map[decideKey]chan struct{}{}, sem: make(chan struct{}, maxDecideInFlight)}
 }
 
 func keyOf(device string, f policy.Flow) decideKey {
@@ -58,21 +58,55 @@ func (d *decider) lookup(device string, f policy.Flow, now time.Time) (policy.De
 	return e.d, true
 }
 
-// request starts a decision in the background unless one is pending or too many are in flight.
-func (d *decider) request(device string, f policy.Flow) {
+// unavailableVerdict blocks a flow whose decision could not be obtained.
+func unavailableVerdict() policy.Decision {
+	return policy.Decision{Action: policy.ActionBlock, RuleID: "decide:unavailable", Layer: policy.LayerCloud, Log: true}
+}
+
+// wait returns the verdict for f, asking for it when it is not cached, or a block when none
+// arrives within timeout. It is for callers that hold a connection rather than a packet.
+func (d *decider) wait(ctx context.Context, device string, f policy.Flow, timeout time.Duration) policy.Decision {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	for {
+		if dec, ok := d.lookup(device, f, time.Now()); ok {
+			return dec
+		}
+		done := d.request(device, f) //nolint:contextcheck // other flows may wait for the same decision
+		var retry <-chan time.Time
+		if done == nil { // too many in flight
+			retry = time.After(100 * time.Millisecond)
+		}
+		select {
+		case <-done:
+			if dec, ok := d.lookup(device, f, time.Now()); ok {
+				return dec
+			}
+			return unavailableVerdict() // a verdict with no lifetime, or a full cache
+		case <-retry:
+		case <-ctx.Done():
+			return unavailableVerdict()
+		}
+	}
+}
+
+// request starts a decision in the background unless one is pending or too many are in
+// flight. The channel closes when the decision is done; it is nil if none was started.
+func (d *decider) request(device string, f policy.Flow) <-chan struct{} {
 	k := keyOf(device, f)
 	d.mu.Lock()
-	if d.pending[k] {
+	if done := d.pending[k]; done != nil {
 		d.mu.Unlock()
-		return
+		return done
 	}
 	select {
 	case d.sem <- struct{}{}:
 	default:
 		d.mu.Unlock()
-		return
+		return nil
 	}
-	d.pending[k] = true
+	done := make(chan struct{})
+	d.pending[k] = done
 	d.mu.Unlock()
 	go func() {
 		defer func() { <-d.sem }()
@@ -84,7 +118,7 @@ func (d *decider) request(device string, f policy.Flow) {
 			if err != nil {
 				d.log.Warn("cloud decision failed; blocking", "device", device, "err", err)
 			}
-			e = decideEntry{d: policy.Decision{Action: policy.ActionBlock, RuleID: "decide:unavailable", Layer: policy.LayerCloud, Log: true}, exp: time.Now().Add(decideFailHold)}
+			e = decideEntry{d: unavailableVerdict(), exp: time.Now().Add(decideFailHold)}
 		}
 		d.mu.Lock()
 		delete(d.pending, k)
@@ -92,7 +126,9 @@ func (d *decider) request(device string, f policy.Flow) {
 			d.cache[k] = e
 		}
 		d.mu.Unlock()
+		close(done)
 	}()
+	return done
 }
 
 func (d *decider) sweep(now time.Time) {

@@ -74,6 +74,24 @@ func (e *Edge) serveBroker(ctx context.Context, ln net.Listener) {
 	}
 }
 
+// appDecideWait bounds how long a connection to a private app waits for the verdict of an
+// "ask" rule. After it the connection is refused.
+const appDecideWait = 3 * time.Second
+
+// appRule applies the tenant and user rules to a flow to a private app. The result is a block,
+// or an allow, or, with ask, a rule that leaves the decision to the Control Plane. The default
+// action does not count: publishing the app and entitling the user is what allows it.
+func appRule(c *policy.Compiled, f policy.Flow) (dec policy.Decision, ask bool) {
+	dec = c.Evaluate(f, true)
+	if dec.Layer != policy.LayerTenant && dec.Layer != policy.LayerUser {
+		return policy.Decision{Action: policy.ActionAllow}, false
+	}
+	if dec.StepUp() {
+		dec.Action = policy.ActionBlock
+	}
+	return dec, dec.Action == policy.ActionAsk
+}
+
 // resetClose closes c with an RST when it is TCP.
 func resetClose(c net.Conn) {
 	if tc, ok := c.(*net.TCPConn); ok {
@@ -133,8 +151,11 @@ func (e *Edge) brokerConn(ctx context.Context, c net.Conn, src, dst netip.AddrPo
 	}
 	// Tenant and user rules still apply to private apps (ADR-0013, policy layer order).
 	e.fillGeo(&rec.Flow)
-	if dec := c4.Evaluate(rec.Flow, true); (dec.Action == policy.ActionBlock || dec.StepUp()) && (dec.Layer == policy.LayerTenant || dec.Layer == policy.LayerUser) {
-		dec.Action = policy.ActionBlock
+	dec, ask := appRule(c4, rec.Flow)
+	if ask {
+		dec = e.dec.wait(ctx, d.id, rec.Flow, appDecideWait)
+	}
+	if dec.Action == policy.ActionBlock {
 		rec.Decision = dec
 		deny(dec.RuleID, "blocked by "+dec.Layer+" rule", "name", name)
 		return

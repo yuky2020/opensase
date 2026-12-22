@@ -1,6 +1,7 @@
 package pki
 
 import (
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -264,6 +265,18 @@ func (a *Authority) SealSecret(aad string, pt []byte) ([]byte, error) {
 	a.mu.Lock()
 	kek := a.kek
 	a.mu.Unlock()
+	return sealSecret(kek, aad, pt)
+}
+
+// OpenSecret decrypts a value sealed by SealSecret with the same aad.
+func (a *Authority) OpenSecret(aad string, ct []byte) ([]byte, error) {
+	a.mu.Lock()
+	kek := a.kek
+	a.mu.Unlock()
+	return openSecret(kek, aad, ct)
+}
+
+func sealSecret(kek []byte, aad string, pt []byte) ([]byte, error) {
 	g, err := newGCM(kek)
 	if err != nil {
 		return nil, fmt.Errorf("pki: no key encryption key: %w", err)
@@ -275,11 +288,7 @@ func (a *Authority) SealSecret(aad string, pt []byte) ([]byte, error) {
 	return g.Seal(nonce, nonce, pt, secretAAD(aad)), nil
 }
 
-// OpenSecret decrypts a value sealed by SealSecret with the same aad.
-func (a *Authority) OpenSecret(aad string, ct []byte) ([]byte, error) {
-	a.mu.Lock()
-	kek := a.kek
-	a.mu.Unlock()
+func openSecret(kek []byte, aad string, ct []byte) ([]byte, error) {
 	g, err := newGCM(kek)
 	if err != nil {
 		return nil, fmt.Errorf("pki: no key encryption key: %w", err)
@@ -293,4 +302,54 @@ func (a *Authority) OpenSecret(aad string, ct []byte) ([]byte, error) {
 		return nil, errors.New("pki: open sealed secret: wrong key or tampered value")
 	}
 	return pt, nil
+}
+
+// KeySealer seals and opens secrets with one given key encryption key, without an
+// Authority. Key rotation (ADR-0062) uses one for the old key and one for the new key.
+type KeySealer struct{ kek []byte }
+
+// NewKeySealer returns a KeySealer for a 32-byte key encryption key.
+func NewKeySealer(kek []byte) (*KeySealer, error) {
+	if _, err := newGCM(kek); err != nil {
+		return nil, err
+	}
+	return &KeySealer{kek: bytes.Clone(kek)}, nil
+}
+
+// SealSecret works like Authority.SealSecret with the KeySealer's key.
+func (k *KeySealer) SealSecret(aad string, pt []byte) ([]byte, error) {
+	return sealSecret(k.kek, aad, pt)
+}
+
+// OpenSecret works like Authority.OpenSecret with the KeySealer's key.
+func (k *KeySealer) OpenSecret(aad string, ct []byte) ([]byte, error) {
+	return openSecret(k.kek, aad, ct)
+}
+
+// RekeyCAKey opens a CA key sealed for tenantID and kind with oldKEK and seals it again
+// with newKEK under a fresh nonce. The key itself is not parsed or changed.
+func RekeyCAKey(oldKEK, newKEK []byte, tenantID, kind string, sealed []byte) ([]byte, error) {
+	og, err := newGCM(oldKEK)
+	if err != nil {
+		return nil, err
+	}
+	ng, err := newGCM(newKEK)
+	if err != nil {
+		return nil, err
+	}
+	n := og.NonceSize()
+	if len(sealed) < n+og.Overhead() {
+		return nil, errors.New("pki: sealed CA key too short")
+	}
+	aad := caAAD(tenantID, kind)
+	pt, err := og.Open(nil, sealed[:n], sealed[n:], aad)
+	if err != nil {
+		return nil, fmt.Errorf("pki: open %s CA key of %q: wrong key encryption key or tampered row", kind, tenantID)
+	}
+	defer clear(pt)
+	nonce := make([]byte, ng.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		return nil, err
+	}
+	return ng.Seal(nonce, nonce, pt, aad), nil
 }

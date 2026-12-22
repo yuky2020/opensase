@@ -1,7 +1,6 @@
 # Metrics reference
 
-This page documents every Prometheus metric exposed by the OpenSASE Control Plane and Edge services,
-derived directly from `internal/controlplane/observe.go` and `internal/edge/observe.go`.
+This page lists every Prometheus metric of the Control Plane and the Edge.
 
 For setup, scraping configurations, and alert rules, see [Monitoring](../operations/monitoring.md).
 
@@ -39,6 +38,9 @@ All Control Plane metric names use the prefix `opensase_cp_`.
 | `opensase_cp_category_list_age_seconds` | Gauge | *(none)* | Age in seconds of the active web category database loaded into memory. Returns `-1` if no category archive is loaded. |
 | `opensase_cp_audit_chain_ok` | Gauge | *(none)* | Integrity status of the administrative audit hash chain ([ADR-0028](../adr/0028-audit-hash-chain.md)): `1` if valid, `0` if broken, `-1` before the initial check completes. |
 | `opensase_cp_certificate_expiry_seconds` | Gauge | `cert` (`"controlplane"`, `"root"`) | Seconds remaining until expiration of the Control Plane TLS server certificate and the provider root CA certificate. |
+| `opensase_cp_export_events_total` | Counter | `kind` (`"syslog"`, `"webhook"`), `result` (`"sent"`, `"failed"`, `"dropped"`) | Log export events by destination kind and result. |
+| `opensase_cp_export_lag` | Gauge | *(none)* | Largest number of unsent rows of any enabled log export destination. |
+| `opensase_cp_geo_data_age_seconds` | Gauge | *(none)* | Age of the older country or ASN database. `-1` if none is loaded. |
 
 ### Example exposition
 
@@ -80,7 +82,7 @@ opensase_cp_snapshot_failures_total 0
 
 ## Edge metrics
 
-All Edge metric names use the prefix `opensase_edge_`.
+Edge metric names use the prefix `opensase_edge_`, except the one of the isolation relay.
 
 | Metric name | Type | Labels | Description |
 |---|---|---|---|
@@ -92,6 +94,15 @@ All Edge metric names use the prefix `opensase_edge_`.
 | `opensase_edge_peer_sync_age_seconds` | Gauge | *(none)* | Seconds elapsed since the last successful peer sync with the Control Plane. Returns `-1` before the first sync. |
 | `opensase_edge_flow_backlog` | Gauge | *(none)* | Number of evaluated flow records currently queued in memory awaiting upload to the Control Plane. |
 | `opensase_edge_certificate_expiry_seconds` | Gauge | *(none)* | Seconds remaining until the Edge TLS serving certificate expires. Returns `-1` if unavailable. |
+| `opensase_edge_ztna_udp_flows_total` | Counter | `result` | UDP flows to private apps, by result. |
+| `opensase_edge_ztna_udp_dropped_total` | Counter | `reason` | UDP datagrams to private apps that the Edge dropped, for example `denied`, `undecided`, `queue_full` or `oversized`. |
+| `opensase_edge_ips_up` | Gauge | *(none)* | `1` when Suricata is connected and reported in the last 60 seconds. |
+| `opensase_edge_ips_alerts_total` | Counter | `mode` | Intrusion prevention alerts received. |
+| `opensase_edge_ips_alerts_deduped_total` | Counter | `mode` | Repeated alerts that were left out. |
+| `opensase_edge_backbone_peers` | Gauge | *(none)* | Other Edges in the last peer feed. |
+| `opensase_edge_backbone_peers_up` | Gauge | *(none)* | Other Edges with an active link. |
+| `opensase_edge_backbone_packets_total` | Counter | `direction`, `action` | Packets on the link between Edges. |
+| `opensase_isolation_relay_dropped_total` | Counter | *(none)* | Video datagrams of isolated browsers dropped because of a wrong source address. |
 
 ### Example exposition
 

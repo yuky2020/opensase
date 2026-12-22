@@ -19,8 +19,8 @@ for multi-tenant zero-trust access, policy enforcement, network security, and in
 The theme button in the top bar switches between System, Light and Dark (Dracula colors); the
 choice is saved in the browser.
 
-For CLI management, OpenSASE provides `opensasectl`. See [Getting started](../getting-started.md)
-for instructions on running the dev stack.
+For CLI management, OpenSASE provides `opensasectl`. See the
+[CLI reference](../reference/cli.md). For one task at a time, use the [how-to articles](../kb/index.md).
 
 ## Administrative roles
 
@@ -70,7 +70,7 @@ The portal navigation includes the following sections based on the active role a
 - **Users:** Directory of tenant users, user creation, and device provisioning key issuance (including QR codes and deep links) ([Users, sign-in and admin tokens](identity.md)).
 - **Devices:** Inventory of enrolled client devices, platform details, certificate serials, and device revocation.
 - **Admin tokens:** Token creation, role assignment (`admin`, `policy-editor`, `viewer`), and token revocation ([Users, sign-in and admin tokens](identity.md#admin-tokens)).
-- **Sign-in (SSO):** Configuration of OpenID Connect (OIDC) identity providers for administrative sign-in and IdP group-to-role mappings ([Single sign-on](identity.md#single-sign-on-for-administrators), [ADR-0031](../adr/0031-portal-oidc-sign-in.md)).
+- **Single sign-on:** Configuration of OpenID Connect (OIDC) or SAML identity providers for administrative sign-in and IdP group-to-role mappings ([Single sign-on](identity.md#single-sign-on-for-administrators), [ADR-0031](../adr/0031-portal-oidc-sign-in.md)).
 
 ### Security and policy
 

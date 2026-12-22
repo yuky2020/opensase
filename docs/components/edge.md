@@ -1,57 +1,46 @@
 # Edge
 
-## Purpose
-The Edge is the primary data-plane component of OpenSASE, deployed across provider PoPs in public multi-tenant mode or on customer premises as a single-tenant Private Edge. It terminates WireGuard tunnels from Clients and Workload Gateways, terminates multiplexed mTLS tunnels from Connectors, and dynamically stitches ZTNA Microtunnels to private applications. Operating with in-process policy evaluation against locally cached, cryptographically signed Policy Snapshots, it enforces FWaaS, SWG, and inline CASB/DLP controls with sub-millisecond overhead. Even during prolonged Control Plane disconnects, it guarantees uninterrupted traffic forwarding, tenant isolation, and autonomous local breakout.
+The Edge is the checkpoint of OpenSASE. Devices, offices and server subnets connect to it with an
+encrypted tunnel; it applies the policy and sends on what is allowed. You can run one or several.
+To add one, follow [Add an Edge](../kb/add-an-edge.md).
 
-## Responsibilities
-- Terminate inbound WireGuard tunnels from Clients and Workload Gateways with multi-tenant session segregation.
-- Terminate inbound multiplexed mTLS connections (HTTP/2 or QUIC) from Connectors across diverse Connector Groups.
-- Function as a high-performance ZTNA broker, dynamically stitching client connection requests into Microtunnels routed to healthy Connectors.
-- Enforce FWaaS policies (Layer 3/4 stateful filtering, protocol validation, and geo-IP restrictions) on all transit traffic.
-- Enforce SWG policies including domain/URL categorization, threat intelligence lookups, and selective TLS MITM inspection.
-- Execute inline CASB controls (tenant restriction headers, SaaS cloud application activity enforcement) and invoke DLP inspections.
-- Receive, cryptographically verify, and locally cache immutable Policy Snapshots pushed from the Control Plane via streaming gRPC.
-- Maintain strict multi-tenant isolation across policy rule tables, connection state, memory pools, and dedicated per-tenant egress IP allocations.
-- Support horizontal scaling behind L4 load balancers using consistent 5-tuple hashing to maintain WireGuard session affinity.
-- Enable Anycast BGP announcements and GeoDNS routing for global PoP selection and automatic traffic migration.
-- Operate in Private Edge mode for single tenants with local internet breakout and completely autonomous cached policy evaluation.
-- Stream rich structured flow logs, security incident records, and performance metrics to the Control Plane via OpenTelemetry.
+## What it does
 
-## Interfaces
-| Peer | Protocol | Direction | Purpose |
+- **Ends the tunnels** of clients and gateways, over UDP or, where that is blocked, over TLS.
+- **Applies the policy** to every connection: [firewall](fwaas.md), [web security](swg.md),
+  [DLP](dlp.md) and [SaaS control](casb.md).
+- **Answers DNS** for the devices, with filtering and internal names.
+- **Joins users to private apps** through [Connectors](connector.md).
+- **Carries traffic** between devices, sites and other Edges, where rules allow it.
+- **Records** each decision and sends it to the Control Plane.
+
+## Connections
+
+| Peer | Port (default) | Direction | For |
 |---|---|---|---|
-| Client | WireGuard over UDP | Inbound | Client data-plane tunnel for steered application and internet traffic |
-| Workload Gateway | WireGuard (or IPsec) over UDP | Inbound | Workload data-plane tunnel for cloud egress and ZTNA forwarding |
-| Connector | HTTP/2 or QUIC over mTLS | Inbound | Multiplexed transport for Microtunnel stitching and application reachability |
-| Control Plane | gRPC over mTLS | Outbound | Registration, Policy Snapshot synchronization, PKI distribution, telemetry export |
-| Internet / SaaS Destinations | Native IP (TCP/UDP) | Outbound | Egress delivery for inspected internet and cloud application traffic |
-| DLP Engine / ICAP Server | ICAP / gRPC | Outbound | Streaming content payload offloading for inline data loss prevention |
-| External Identity Provider | HTTPS / OIDC (JWKS) | Outbound | Real-time cryptographic validation of end-user identity tokens |
-| L4 Load Balancer (PoP) | TCP/UDP Probes / BGP | Bidirectional | Health check monitoring, Anycast routing, and flow distribution |
+| Clients and gateways | UDP `51820` | Inbound | Tunnel |
+| Clients and gateways | TCP `8443` | Inbound | Session setup; tunnel over TLS when UDP is blocked |
+| Connectors | TCP `8444` | Inbound | Private apps, internal DNS, forwarding |
+| Other Edges | UDP and TCP `51821` | Both | Backbone, if turned on |
+| Control Plane | TCP `9443` | Outbound | Policy, certificates, records |
+| Internet | any | Outbound | Allowed traffic |
 
-## Key design decisions
-- **Binary architecture and deployment model**: Proposed: Single unified Go binary configurable via flags and environment variables to operate as a public multi-tenant edge or private single-tenant edge. Alternative: Multiple discrete specialized microservices (separate ZTNA broker binary, SWG proxy binary, and FWaaS packet filter).
-- **Policy evaluation engine**: Proposed: In-process compiled Go decision tables generated from signed Policy Snapshots, executing evaluations without inter-process or network RPC latency. Alternative: Embedded Open Policy Agent (OPA) / Rego engine compiled to WebAssembly evaluated dynamically per flow.
-- **Client tunnel termination stack**: Proposed: Userspace WireGuard (wireguard-go) integrated with optimized network ring buffers and direct tenant session mapping. Alternative: Linux kernel-space WireGuard combined with eBPF TC (traffic control) filters for packet classification.
-- **SWG and TLS inspection engine**: Proposed: Custom high-performance Go forward proxy with selective TLS MITM based on policy categories, tenant intermediate CAs, and ALPN negotiation. Alternative: Embedded Envoy proxy managed via dynamic xDS configuration push.
-- **PoP traffic distribution and clustering**: Proposed: BGP Anycast combined with ECMP routing to L4 load balancers (e.g., Maglev/IPVS) providing consistent 5-tuple session affinity. Alternative: GeoDNS routing directing clients directly to specific Edge IP addresses without Anycast.
-- **Microtunnel stitching model**: Proposed: Userspace zero-copy pipe stitching between Client WireGuard streams and Connector multiplexed sessions. Alternative: Kernel-level socket splicing (splice/vmsplice) requiring host kernel access.
+All TLS connections are post-quantum. Keep `/metrics` (`-ops-listen`) on an internal address.
 
-## Security considerations
-- Multi-tenancy assurance: Tenant ID is embedded into every cryptographic certificate, memory context, routing table, and log line to prevent cross-tenant information disclosure.
-- Egress IP segregation: Outbound internet traffic routes through dedicated per-tenant egress IP pools or strictly partitioned NAT gateways to prevent cross-tenant IP reputation contamination.
-- TLS inspection security: Per-tenant intermediate CA private keys are kept strictly in memory with zero persistence to disk and protected against memory-dump extraction.
-- Snapshot validation: Incoming Policy Snapshots must pass ed25519 signature checks against known Control Plane root keys before being committed to active memory.
-- Multi-tenant resource quotas: Enforces hard limits per tenant for maximum concurrent sessions, bandwidth consumption, and buffer allocations to prevent noisy-neighbor denial of service.
-- Ephemeral payload handling: Inspected plaintext data buffers during SWG/DLP processing are immediately overwritten in memory upon flow completion.
+## Several Edges
 
-## Failure modes & HA
-- **Node failure in PoP**: External L4 load balancer detects node failure within sub-second thresholds and redistributes WireGuard flows across surviving nodes; clients rekey seamlessly.
-- **PoP-wide outage**: Anycast BGP routes withdraw automatically from upstream transit providers, causing global internet routing to divert client traffic to the nearest surviving PoP.
-- **Control Plane disconnection**: Edge continues full forwarding and inspection operations indefinitely using its last valid cached Policy Snapshot; telemetry spools locally.
-- **Connector disconnection**: If a Connector drops connection, active Microtunnels terminate with TCP resets, and new sessions dynamically route to alternate connectors in the group.
-- **Private Edge disconnection**: Operates completely stand-alone on customer premises, performing local internet breakout and ZTNA brokering without internet connectivity.
-- **Memory pressure / buffer exhaustion**: Enforces graceful flow shedding by rejecting new low-priority sessions while preserving active Microtunnels and critical flows.
+A device keeps the same tunnel addresses on every Edge. When its Edge stops answering, it moves to
+the next one within about 30 seconds. Open connections are interrupted. How clients choose is
+described in [Control Plane](control-plane.md#database-replicas-and-failures).
+
+## When something fails
+
+- **The Control Plane does not answer:** the Edge keeps the last policy. With `-state-dir` it can
+  also restart without it. `ask` rules block until it is back.
+- **No valid inspection certificate:** inspected connections are blocked.
+- **Suricata stops:** traffic passes without intrusion prevention, unless the Edge runs with
+  `-ips-fail-closed`.
+- **A Connector disconnects:** new connections use another one of its group.
 
 ## Private Edge (ADR-0014)
 
@@ -89,8 +78,9 @@ edge -icap icap://scanner:1344/avscan ...       # or an ICAP engine (RFC 3507, i
   intermediate, which it gets from the Control Plane for a key that never leaves the Edge.
   It applies `web.rules` and `web.headers` per request and verifies the upstream certificate.
 - HTTP/2 is negotiated with browsers and servers that offer it (ADR-0023).
-- Without a valid intermediate it refuses inspected connections (fail closed). QUIC and IPv6 web
-  traffic of inspecting devices are refused so that browsers use the inspected path.
+- Without a valid intermediate it refuses inspected connections (fail closed). QUIC and, unless
+  the Edge runs with `-inspect-ipv6`, IPv6 web traffic of inspecting devices are refused, so that
+  browsers use the inspected path.
 
 ## Dedicated egress addresses (ADR-0045)
 
@@ -234,7 +224,7 @@ The Edge backbone relays device-to-device (ADR-0034), device-to-site, and site-t
 edge -backbone-listen :51821 -backbone-tun osbb0 ...   # empty -backbone-listen disables the backbone
 ```
 
-- **Enablement and ports.** An Edge joins the backbone when started with `-backbone-listen` (default empty, disabled; typical value `:51821`) and listed with a `backboneEndpoint` (`host:port` reachable by other Edges) in the Control Plane Edge list (`edges.json`, `opensasectl dev-pki -backbone-endpoint`). Without both, the Edge stays out of the backbone and behaves as a standalone Edge. The backbone opens **UDP 51821** for its userspace WireGuard tunnel (`-backbone-tun`, default `osbb0`, brought up with the same MTU as the device TUN and no interface address) and **TCP 51821** for the mutual-TLS PSK exchange (`POST /v1/backbone/psk`). It reuses the Edge's WireGuard private key and Edge X.509 certificate.
+- **Enablement and ports.** An Edge joins the backbone when started with `-backbone-listen` (default empty, disabled; typical value `:51821`) and listed with a `backboneEndpoint` (`host:port` reachable by other Edges) in the Control Plane Edge list (`edges.json`, `opensasectl pki init -backbone-endpoint`). Without both, the Edge stays out of the backbone and behaves as a standalone Edge. The backbone opens **UDP 51821** for its userspace WireGuard tunnel (`-backbone-tun`, default `osbb0`, brought up with the same MTU as the device TUN and no interface address) and **TCP 51821** for the mutual-TLS PSK exchange (`POST /v1/backbone/psk`). It reuses the Edge's WireGuard private key and Edge X.509 certificate.
 - **What is forwarded.** Only the tunnel addresses (`/32`, and `/128` when IPv6 is active) and authorized routed subnets of devices whose live session is on another backbone Edge (`EdgePeers.Locations`) are programmed as WireGuard `allowed_ip` entries on the corresponding peer and routed to `osbb0` in the kernel routing table. Local and unlocated devices' routes remain on the device TUN (`wg0`). Internet traffic never reaches `osbb0`, and Private Edges (ADR-0014) only link with Edges serving their tenant.
 - **Policy enforcement and re-check on the receiving Edge.** The ingress Edge checks `MeshAllows` / `SiteAllows` on the target device's snapshot as for a local mesh flow, requiring the target to be live locally or on an up backbone peer. The receiving (egress) Edge wraps `osbb0` in a packet filter (`bbFilter`) that re-checks every new flow arriving from a backbone peer: source and destination must be known devices of the same tenant, the destination must have a live session on this Edge, the source must **not** have a live session here (anti-spoofing), and the target's snapshot must allow the flow (`MeshAllows` for its tunnel address, `SiteAllows` for its routed subnets). Allowed flows are entered into conntrack (`mesh`) so replies pass and flow records are written on both Edges; denied packets are dropped silently with a `builtin-mesh-denied` flow record (no reject packets are sent over the backbone). Outbound packets routed by the kernel to `osbb0` pass only when matched by an active mesh conntrack entry.
 - **Post-quantum PSK exchange and rotation.** Every backbone link uses a post-quantum WireGuard pre-shared key (ADR-0002); a backbone WireGuard peer is never configured without a PSK. For each peer pair, the Edge with the lexicographically lower `EdgeID` dials the peer's TCP backbone endpoint every 30 s when no PSK is installed yet or the current PSK is older than `-rotate` (default `10m`), using TLS 1.3 restricted to `X25519MLKEM768` (`pqsession.Harden`), its Edge client certificate, the provider root CA, and server SPIFFE verification (`pki.ExpectServer`). The listener requires `X25519MLKEM768`, verifies the client certificate against the root CA only (`Kind == PeerEdge`), checks that the caller is in its backbone peer list with a lower `EdgeID`, validates the 32-char lowercase hex session ID, and both sides derive the same PSK with `pqsession.DerivePSK(cs, dialerWGPub, listenerWGPub, sessionID, epoch)`. PSKs and UAPI buffers are wiped with `clear` immediately after use and never logged.
@@ -242,35 +232,3 @@ edge -backbone-listen :51821 -backbone-tun osbb0 ...   # empty -backbone-listen 
   - `opensase_edge_backbone_peers`: number of backbone peer Edges in the last peer feed.
   - `opensase_edge_backbone_peers_up`: number of backbone peer links with a PSK and a WireGuard handshake within the last 3 minutes (or a PSK younger than 2× `-rotate` when handshake timestamps are unavailable).
   - `opensase_edge_backbone_packets_total{direction="in|out",action="pass|drop"}`: backbone TUN packets passed or dropped per direction.
-
-## MVP scope vs later
-- **MVP**:
-  - Single Go binary supporting both public multi-tenant and private single-tenant modes.
-  - Inbound WireGuard tunnel termination for Clients (Workload Gateway arrives in Phase 4).
-  - Inbound HTTP/2 multiplexed mTLS termination for Connectors.
-  - ZTNA Microtunnel stitching for TCP-based Application Segments.
-  - Hooks (rule kinds, proxy interfaces) for FWaaS and SWG, not implemented; they arrive in Phase 2.
-  - Streaming gRPC ingestion of compiled multi-tenant Policy Snapshots.
-  - Basic per-tenant egress NAT IP pool assignment.
-  - OpenTelemetry structured flow logging and metrics export.
-- **Later**:
-  - URL-category bypass of TLS inspection (financial, medical) beyond the per-domain bypass list.
-  - Cloud application activity enforcement beyond paths, methods and request headers.
-  - Inline DLP inspection via streaming ICAP integration and native content pattern matchers.
-  - QUIC / HTTP/3 transport for Connector multiplexed tunnels.
-  - eBPF/XDP kernel acceleration for WireGuard tunnel handling and packet classification.
-  - Advanced bandwidth QoS rate-limiting and dynamic noisy-neighbor traffic shaping.
-
-## Open questions
-- What memory footprint and GC pause characteristics emerge when running wireguard-go, SWG proxying, and TLS inspection together under 10+ Gbps load in Go?
-- How should session affinity for L4 load balancing be preserved across WireGuard roaming events where the client public IP or port changes?
-- Should DLP inspections be performed fully inline synchronously, or asynchronously with optimistic streaming and stream reset on violation?
-- How should per-tenant egress IP addresses be dynamically provisioned and bound to egress sockets across distributed public cloud regions?
-- What is the optimal caching and eviction strategy for large threat intelligence URL databases on edge instances with limited RAM?
-
-## Effort drivers
-- Achieving high packet throughput, low memory allocations, and minimal GC latency in userspace Go under heavy connection concurrency.
-- Implementing robust, standards-compliant TLS MITM inspection handling complex cipher suites, ALPN negotiation, and client certificate validations.
-- Designing race-free, lock-contention-minimized Microtunnel stream stitching between Client WireGuard tunnels and Connector multiplexed sessions.
-- Enforcing rigorous multi-tenant data isolation and resource scheduling across shared memory, network buffers, and outbound IP namespaces.
-- Building resilient state-reconciliation mechanisms for Policy Snapshots during high-frequency configuration changes across thousands of active connections.

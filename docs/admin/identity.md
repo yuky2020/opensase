@@ -1,7 +1,7 @@
 # Users, sign-in and admin tokens
 
 This page is for tenant admins who manage tenant users, administrator single sign-on, and scoped
-admin tokens. It covers the **Users**, **Sign-in (SSO)** and **Admin tokens** portal screens. How
+admin tokens. It covers the **Users**, **Single sign-on** and **Admin tokens** portal screens. How
 users enrol with the identity provider, user and group rules, and SCIM provisioning are in
 [Users, sign-in and provisioning](../operations/identity.md).
 
@@ -50,7 +50,7 @@ opensasectl user export -tenant <tenant> -user <id> -out user-export.json
 opensasectl user erase -tenant <tenant> -user <id> -yes
 ```
 
-- **Identity providers (SSO / SCIM):** If SSO or SCIM is used, remove the user in the identity
+- **Identity providers (single sign-on, SCIM):** If SSO or SCIM is used, remove the user in the identity
   provider first; otherwise the user can enrol again on their next sign-in. SCIM `DELETE
   /Users/{id}` runs the same full erasure.
 - **Audit entries are kept:** Admin audit entries record what administrators did (method, path,
@@ -60,7 +60,7 @@ opensasectl user erase -tenant <tenant> -user <id> -yes
 
 ## Single sign-on for administrators
 
-**Sign-in (SSO)** connects the portal to the tenant's OpenID Connect identity provider, so
+**Single sign-on** connects the portal to the tenant's OpenID Connect identity provider, so
 administrators sign in with their directory account instead of a token
 ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). Only the `admin` role can change it.
 

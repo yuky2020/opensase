@@ -3,37 +3,34 @@
 This guide is for users and workstation administrators installing, enrolling, and operating the
 OpenSASE client on 64-bit Windows 10, Windows 11, or Windows Server 2022+. The Windows client
 operates as a background Windows Service (`opensased.exe`) managed through a local command-line
-interface (`opensase.exe`) or desktop application ([ADR-0032](../adr/0032-windows-client.md)).
+interface (`opensase-cli.exe`) or the desktop app ([ADR-0032](../adr/0032-windows-client.md)).
 The desktop app has the same screens as the Android app (see the [Android client guide](android.md) for screenshots).
 
-## Prerequisites and driver
+## Install
 
-OpenSASE creates a virtual network interface using the Wintun driver:
+1. Download `opensase-<version>-x64.msi` ([Download](../download.md)) and
+   [check it](../kb/verify-a-download.md).
+2. Run it as an administrator. It installs the service, the network driver (Wintun), the desktop app
+   and the command `opensase-cli.exe`. The installer is not code-signed yet, so SmartScreen shows a
+   warning.
+3. Open **OpenSASE**, enrol the device ([below](#enrol)) and select **Connect**.
 
-1. Download `opensased.exe` and `opensase.exe` from the releases page ([Download](../download.md)).
-2. Download the signed `wintun.dll` driver from the official Wintun distribution.
-3. Place `wintun.dll` in the **same directory** as the executables (for example `C:\Program Files\OpenSASE\`).
-   `opensased.exe` verifies that `wintun.dll` is present next to its binary before initializing.
+Step by step: [Install the Windows client](../kb/install-the-windows-client.md).
 
-## Install the service
+??? info "Install without the MSI"
 
-The background daemon must be installed and registered as a Windows Service. Run an administrative
-Command Prompt or PowerShell:
+    Take `opensased.exe` and `opensase.exe` from the standalone Windows archive and the signed
+    `wintun.dll` from the official Wintun distribution, and put the three files in one folder. Then,
+    in an administrator PowerShell in that folder:
 
-```powershell
-# 1. Create installation directory and copy binaries
-mkdir "C:\Program Files\OpenSASE"
-copy opensased.exe "C:\Program Files\OpenSASE\"
-copy opensase.exe "C:\Program Files\OpenSASE\"
-copy wintun.dll "C:\Program Files\OpenSASE\"
-cd "C:\Program Files\OpenSASE"
+    ```powershell
+    .\opensased.exe install
+    net start OpenSASE
+    ```
 
-# 2. Register the service with the Service Control Manager
-.\opensased.exe install
+    With this installation the command is `opensase.exe`; the MSI names it `opensase-cli.exe`.
 
-# 3. Start the service
-net start OpenSASE
-```
+## About the service
 
 The service registers as `OpenSASE` (Display Name: "OpenSASE client") configured to start automatically
 on boot (`StartAutomatic`). State, keys, and certificates are stored in `%ProgramData%\OpenSASE`,

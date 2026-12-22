@@ -15,67 +15,88 @@ The desktop app has the same screens as the Android app (see the [Android client
 
 ## Install
 
-### 1. Install binaries
+1. Download the package for your distribution ([Download](../download.md)) and
+   [check it](../kb/verify-a-download.md).
+2. Install it:
 
-Place `opensased` and `opensase` into your system path (for example `/usr/local/bin/`):
+    ```bash
+    sudo apt install ./opensase_<version>_amd64.deb           # Debian, Ubuntu
+    sudo dnf install ./opensase-<version>-1.x86_64.rpm        # Fedora
+    sudo pacman -U ./opensase-<version>-1-x86_64.pkg.tar.zst  # Arch Linux
+    ```
 
-```bash
-sudo install -m 0755 opensased /usr/local/bin/opensased
-sudo install -m 0755 opensase /usr/local/bin/opensase
-```
+3. Allow your user to control the tunnel, then log out and in again:
 
-### 2. Configure user group
+    ```bash
+    sudo usermod -aG opensase "$USER"
+    ```
 
-`opensased` grants non-root access to users belonging to the `opensase` system group:
+The package installs the service `opensased`, the command `opensase` and the desktop app. Step by
+step, also for Alpine Linux: [Install the Linux client](../kb/install-the-linux-client.md).
 
-```bash
-# Create the opensase group if it does not exist
-sudo groupadd -f opensase
+??? info "Install without a package"
 
-# Add your current desktop user to the group
-sudo usermod -aG opensase $USER
-```
+    **1. Install binaries**
 
-!!! tip
-    Log out and back in for the `opensase` group membership to take effect.
+    Place `opensased` and `opensase` into your system path (for example `/usr/local/bin/`):
 
-### 3. Create the systemd service
+    ```bash
+    sudo install -m 0755 opensased /usr/local/bin/opensased
+    sudo install -m 0755 opensase /usr/local/bin/opensase
+    ```
 
-Create the service unit file at `/etc/systemd/system/opensased.service`:
+    **2. Configure user group**
 
-```ini
-[Unit]
-Description=OpenSASE desktop daemon
-After=network.target
+    `opensased` grants non-root access to users belonging to the `opensase` system group:
 
-[Service]
-Type=simple
-ExecStart=/usr/local/bin/opensased -state /var/lib/opensase -socket /run/opensase/opensased.sock -group opensase
-Restart=always
-RestartSec=5s
-KillMode=process
+    ```bash
+    # Create the opensase group if it does not exist
+    sudo groupadd -f opensase
 
-# Sandboxing and capabilities
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID
-AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+    # Add your current desktop user to the group
+    sudo usermod -aG opensase $USER
+    ```
 
-[Install]
-WantedBy=multi-user.target
-```
+    !!! tip
+        Log out and back in for the `opensase` group membership to take effect.
 
-Enable and start the service:
+    **3. Create the systemd service**
 
-```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now opensased
-```
+    Create the service unit file at `/etc/systemd/system/opensased.service`:
 
-Verify that the daemon socket was created:
+    ```ini
+    [Unit]
+    Description=OpenSASE desktop daemon
+    After=network.target
 
-```bash
-ls -l /run/opensase/opensased.sock
-# srw-rw---- 1 root opensase 0 ... /run/opensase/opensased.sock
-```
+    [Service]
+    Type=simple
+    ExecStart=/usr/local/bin/opensased -state /var/lib/opensase -socket /run/opensase/opensased.sock -group opensase
+    Restart=always
+    RestartSec=5s
+    KillMode=process
+
+    # Sandboxing and capabilities
+    CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_SETUID CAP_SETGID
+    AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+
+    [Install]
+    WantedBy=multi-user.target
+    ```
+
+    Enable and start the service:
+
+    ```bash
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now opensased
+    ```
+
+    Verify that the daemon socket was created:
+
+    ```bash
+    ls -l /run/opensase/opensased.sock
+    # srw-rw---- 1 root opensase 0 ... /run/opensase/opensased.sock
+    ```
 
 ## Enrol
 
@@ -260,7 +281,15 @@ sudo opensase unenroll -yes
 
 ### Uninstall
 
-To completely remove the client and daemon:
+Unenrol first, then remove the package:
+
+```bash
+sudo apt remove opensase       # Debian, Ubuntu
+sudo dnf remove opensase       # Fedora
+sudo pacman -R opensase        # Arch Linux
+```
+
+If you installed without a package:
 
 ```bash
 # 1. Stop and disable the systemd service

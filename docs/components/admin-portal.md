@@ -1,100 +1,71 @@
 # Admin Portal
 
-## Purpose
-The OpenSASE Admin Portal is a single-page web application (SPA) providing an administrative interface and self-service user portal over the Control Plane Public API. It enables tenant administrators to manage identity providers, configure and simulate granular security Policies, inspect node fleets, and analyze real-time telemetry. It also serves as the end-user portal for Client device enrollment and authorized Application Segment discovery, while treating the CLI and Terraform provider as first-class API consumers.
+The Admin Portal is the web interface for managing [OpenSASE](../glossary.md) tenants, policies, users, private applications, and infrastructure. It is a Flutter web single-page application (`clients/admin`) served directly by the [Control Plane](control-plane.md) at `/admin/` when `-portal-dir` (or `OPENSASE_PORTAL_DIR`) is set.
 
-## Current implementation
+## Sign-in and access control
 
-A Flutter web app (`clients/admin`), served by the Control Plane at `/admin/`. It has pages
-for:
-- tenants, users and provisioning keys (with the enrollment QR code), devices;
-- the policy editor, private apps, SaaS apps, web categories (with SafeSearch), web
-  inspection (URL rules, headers, DLP, malware);
-- connectors and Edges;
-- admin tokens (with roles), audit (with the hash chain state);
-- activity, and **security events** (issue #26).
+Administrators sign in over HTTPS to the Control Plane Public API (`/v1/admin`) using one of three methods:
 
-The security events page lists the DLP, malware, URL rule, category, SafeSearch, SaaS and
-inspection blocks of the tenant's recent flows, with counts and a filter per kind. Flow records
-never hold the matched data, so neither does the page.
+- **Admin token:** the Control Plane super-admin token or a tenant-scoped admin token (`osa_...`).
+- **Sign in with your organisation:** single sign-on (SSO) through the tenant's configured OIDC or SAML 2.0 identity provider, mapping identity provider groups to tenant roles.
+- **Local account:** a tenant-scoped email, password, and 6-digit authenticator code (TOTP), set up from a one-time link valid for 72 hours. Portal access for a local account can also be restricted by source network CIDR and country. See [Identity and sign-in](../admin/identity.md).
 
-## Responsibilities
-- Deliver an interactive, responsive administrative user interface built with React and TypeScript.
-- Authenticate administrators and end users against configured OIDC/SAML Identity Providers, supporting role-based access control (RBAC) with fine-grained scoping.
-- Provide a guided tenant onboarding wizard covering IdP integration, SCIM setup, root CA download, and initial connector deployment.
-- Provide visual policy authoring tools for Access (ZTNA), Internet (SWG), Firewall, CASB, and DLP Rules with drag-and-drop rule ordering and conflict detection.
-- Provide a Policy simulation and rule-testing engine to preview traffic decisions against mock user context, posture attributes, and destination targets before deployment.
-- Maintain real-time inventory and lifecycle monitoring of data-plane nodes (Edges, Connectors, Workload Gateways, Clients).
-- Host a rich log explorer with multi-field filtering, live tailing, and incident drill-down powered by the Observability API.
-- Provide an end-user self-service portal displaying registered devices, enrollment status, posture health, and a catalog of accessible private applications.
-- Maintain full parity between UI capabilities, the official command-line interface (`opensase-cli`), and the OpenSASE Terraform provider.
-- Manage Provisioning Keys and certificate rotation schedules for enrolled connectors and client endpoints.
-- Provide audit logging visualization detailing all administrative mutations, user session timelines, and policy deployments.
+By default, the portal keeps the session token in browser memory only. Checking **Remember for this tab** stores it in that tab's `sessionStorage` until the tab closes; it is never written to `localStorage`.
+
+Access is scoped by role:
+
+- **Super-admin:** manages all tenants, registers and revokes Edges and isolation nodes, inspects deployment **Status**, and verifies the global audit hash chain.
+- **Tenant roles:** `admin` (full control of one tenant, including local accounts, retention, log export, and intrusion prevention mode), `policy-editor` (read access plus editing the tenant policy), and `viewer` (read-only access, including running **Policy test**).
+
+All write requests from the portal are recorded in the Control Plane's hash-chained admin audit log. For programmatic automation against the same `/v1/admin` HTTPS/JSON API, use [`opensasectl`](../reference/cli.md) or the [Admin API](../reference/admin-api.md) directly.
+
+## Screens
+
+The portal uses a responsive layout (navigation rail on wide screens, drawer on narrow screens) with a top-bar tenant picker, **Theme** toggle (`System`, `Light`, `Dark`), and **Sign out** button.
+
+### Tenant setup and identity
+- **Overview:** summary of active devices, online Connectors, Edges, blocks in the last hour, and a verdicts-by-layer chart for recent flows.
+- **Get started:** guided onboarding wizard covering organisation setup, SSO sign-in, baseline policy template, DNS settings, Connector deployment, and device enrolment. See [Onboarding](../admin/onboarding.md).
+- **Tenants:** list tenants and, as super-admin, create new tenants.
+- **Users:** manage directory users, generate one-time device provisioning keys and enrolment QR codes, export or permanently delete a user's data, and manage **Local accounts** (tenant `admin` only).
+- **Admin tokens:** create and revoke tenant-scoped tokens (`admin`, `policy-editor`, or `viewer`, valid 1 to 365 days).
+- **Single sign-on:** configure **OIDC** or **SAML** (mutually exclusive) and group-to-role mappings. See [Identity and sign-in](../admin/identity.md).
+
+### Policy and security controls
+- **Policy:** edit the tenant policy across three tabs — **Form**, **Forwarding**, and **JSON** — with client-side validation, **Discard changes**, and **Save** (refuses to save if the policy failed to load). Covers general defaults, **Local networks** and **Local names** (including `.local` mDNS), **Device posture**, **Intrusion prevention** (`Off`, `Detect`, `Prevent`), ordered firewall **Tenant rules** (including source subnets, countries, ASNs, and step-up **Require sign-in within**), **Per-app policies**, cloud decisions, and **Forwarding rules** (with a **Test a destination** shortcut to **Policy test**). See [Policy management](../admin/policy.md).
+- **Policy test:** evaluate a sample flow against a device's signed Policy Snapshot (or as the Edge) without changing live policy, showing the decision, layer, rule ID, snapshot version, and **Exit** preview (Edge, Connector group, or site, plus forwarding rule and availability).
+- **DNS:** configure resolver settings (block response, DNS query redirection to the Edge, allowed-query logging), internal DNS zone and custom records, conditional **Forwarders** (**Through** selects the Edge for public servers or a Connector group for private servers), built-in and custom security blocklists, and domain allow/block overrides. See [DNS management](../admin/dns.md).
+- **Private apps:** define [Application Segments](../glossary.md) by domain name, TCP and UDP ports, Connector group, and allowed users. See [Private apps](../admin/private-apps.md).
+- **SaaS apps:** block individual SaaS applications or entire categories, with recent flow discovery counts.
+- **Web categories:** block web categories from the Control Plane's loaded category list, enable risk categories (**Newly registered domains** and **Unknown sites**), and toggle **Force SafeSearch**. See [Web security](../admin/web-security.md).
+- **Web inspection:** toggle TLS inspection, download the tenant **Inspection root** CA, block Encrypted Client Hello (ECH), maintain the **Never decrypt** bypass list, author **URL rules** (`allow`, `block`, `readonly`, `isolate`) and **Request headers**, configure **Read-only browsing** and **Browser isolation** categories, and manage **Data loss prevention** and malware scanning. See [Web security](../admin/web-security.md).
+
+### Infrastructure, activity, and settings
+- **Connectors:** register App Connectors (generates a single-use key valid for 24 hours), view online status, and revoke Connectors.
+- **Sites:** manage branch office sites (NAT or Routed mode, LAN subnets, optional subnet address mapping, **Internet exit for forwarding rules**, and active/standby Branch Connectors). See [Branch Connector](branch-connector.md).
+- **Devices:** view enrolled devices, last-seen timestamps, and **Posture** status and details, or revoke devices. See [Device posture](../admin/posture.md).
+- **Activity:** inspect flow records with filters for verdict, layer, where, device, **IPS alerts**, and free-text search, an **Exit** column, and 10-second auto-refresh. See [Activity, events and audit](../admin/activity.md).
+- **Experience:** inspect per-device and per-Edge digital experience telemetry (median and p95 RTT, packet loss, median DNS latency) over 1 hour, 24 hours, 7 days, or 30 days.
+- **Security events:** review DLP, malware, URL rule, category, SafeSearch, SaaS, and TLS inspection detections from recent flows with per-kind counts and filters. Flow records never hold matched data, so neither does this page.
+- **Audit:** inspect tenant admin changes and, as super-admin, verify the tamper-evident hash chain head.
+- **Settings:** configure the Control URL (with `#sha256=` root CA pin) used in enrolment QR codes, plus per-tenant **Data retention**, **Log export**, **Client updates**, and **Egress addresses** cards.
+- **Super-admin infrastructure screens:** **Edges** (register/revoke public and Private Edges), **Isolation nodes** (register/revoke browser isolation nodes, view connected Edges, open sessions, versions, and 21-day Chromium image age warnings), and **Status** (leader replica, reporting Edges, session counts, Edge **IPS** status, online Connectors, certificate expiry, category and geo database age, and audit chain state). See [Deployment status](../admin/status.md).
 
 ## Interfaces
 | Peer | Protocol | Direction | Purpose |
 |---|---|---|---|
-| Admin / End User Browser | HTTPS (HTML5/JS/WASM) | Inbound to SPA | User and administrator interaction via modern web browser |
-| Control Plane (Public API) | HTTPS / REST / gRPC-Web | Outbound from SPA | Admin and user operations, configuration management, telemetry queries |
-| External IdP (OIDC/SAML) | HTTPS / OAuth 2.0 / SAML | Outbound from Browser/API | Authenticate administrators and end users with single sign-on (SSO) |
-| CLI (`opensase-cli`) | HTTPS / REST / gRPC | Inbound to Public API | First-class programmatic terminal management and automation |
-| Terraform Provider | HTTPS / REST | Inbound to Public API | Infrastructure-as-code management of OpenSASE tenants, policies, and nodes |
-
-## Key design decisions
-- **Proposed:** Single-Page Application (SPA) built with React, TypeScript, and Vite, served statically from object storage / CDN and communicating exclusively via OpenAPI-documented REST/JSON and gRPC-Web endpoints.
-  *Alternative:* Server-Side Rendered (SSR) framework (e.g., Next.js or Go templates), which adds server hosting complexity without significant benefits for behind-login administrative portals.
-- **Proposed:** Policy simulation executed in the Control Plane via a dry-run evaluation endpoint that reuses the exact same policy compiler engine used to generate Policy Snapshots for data-plane nodes.
-  *Alternative:* Client-side JavaScript policy evaluation engine, which risks drift and discrepancies between browser simulation and actual Edge runtime behavior.
-- **Proposed:** Code-generated API client bindings and TypeScript interfaces generated directly from OpenAPI 3.1 specifications and protobuf definitions to guarantee strict contract parity with CLI and Terraform.
-  *Alternative:* Manually written API client libraries and manual TypeScript types, which leads to endpoint divergence, typing errors, and maintenance lag.
-- **Proposed:** Scoped RBAC model supporting built-in and custom roles (e.g., Super Admin, Security Admin, Read-Only Auditor, Helpdesk) with tenant and tag-based resource scoping.
-  *Alternative:* Simple binary permissions (read/write admin vs regular user), which fails compliance requirements for large enterprises with separated network and security teams.
-- **Proposed:** Declarative UI state synchronizing with URL query parameters for filterable views (log explorer, node inventory) to permit shareable deep links among administrators.
-  *Alternative:* Storing active filter states in ephemeral client memory or session storage, preventing direct URL bookmarking and collaboration.
+| Admin Browser | HTTPS (HTML/JS/WASM) | Inbound to `/admin/` | Serves the static Flutter web bundle from the Control Plane |
+| Control Plane (`/v1/admin`) | HTTPS / JSON (Bearer token) | Outbound from Browser | All read, write, policy simulation, and telemetry queries |
+| External IdP (OIDC / SAML 2.0) | HTTPS redirects | Browser via Control Plane | Single sign-on authentication for portal administrators |
 
 ## Security considerations
-- Protect session tokens using secure, HttpOnly, SameSite cookies with short expiration and refresh token rotation; prevent token storage in browser localStorage.
-- Enforce strict Content Security Policy (CSP), Cross-Origin Resource Sharing (CORS), and subresource integrity (SRI) headers on the static hosting layer.
-- Ensure all administrative mutations create tamper-evident, attribution-rich audit log entries capturing user ID, IP address, user agent, and previous/new state diffs.
-- Prevent Cross-Site Request Forgery (CSRF) on state-modifying requests through anti-CSRF token validation or custom request header requirements.
-- Mask sensitive configuration values (client secrets, private keys, API tokens) in API responses and frontend views with explicit reveal actions governed by RBAC.
-- Implement automated session timeout locking after periods of administrative inactivity.
+- **Transport and headers:** the Control Plane serves `/admin/` over post-quantum TLS and sets `Content-Security-Policy` (same-origin only, `frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, and `Referrer-Policy: no-referrer`, with `Cache-Control: no-cache` on `index.html`.
+- **Credential handling:** tokens are sent as `Authorization: Bearer` headers (not cookies), held in memory by default, and never written to `localStorage`. Write-only secrets (OIDC client secrets, log export credentials) are masked in API responses.
+- **Brute-force protection:** after 20 refused admin credentials per minute from one source address (`/64` for IPv6), the Control Plane returns HTTP `429` for the rest of the minute (`-admin-auth-rate`).
+- **Tenant isolation:** tenant-scoped tokens receive HTTP `404` for any other tenant's routes so tenant IDs cannot be probed.
 
 ## Failure modes & HA
-- **Control Plane API unavailability:** The SPA displays informative degraded-mode banners, caches non-sensitive catalog data locally, and disables mutation actions until connectivity is restored.
-- **Static asset distribution:** Hosting SPA bundles on global redundant CDN / multi-region object storage ensures high availability and resilience against origin outages.
-- **Token expiration / IdP failure:** Expired sessions redirect cleanly to the tenant's IdP login flow; in the event of third-party IdP downtime, emergency break-glass local administrator accounts can be accessed if enabled.
-- **Rate limiting:** The UI handles HTTP 429 (Too Many Requests) gracefully with user-friendly retry-after countdowns to protect the Public API from abusive polling.
-- **Outdated frontend assets:** SPA service worker or bundle versioning triggers automated background cache invalidation and non-intrusive reload prompts upon new release deployments.
-- **Corrupt local browser cache:** Invalidation endpoints allow administrators to force-reset local storage cache without losing active credentials.
-
-## MVP scope vs later
-### MVP
-- React + TypeScript SPA with responsive layout and dark/light themes.
-- Tenant onboarding wizard: IdP configuration (OIDC), Provisioning Key generation, and initial Connector setup guide.
-- Policy editor for Access Rules (ZTNA), Internet Rules (SWG), and Firewall Rules with basic validation and ordering.
-- Node inventory dashboard displaying status, version, and connectivity of Edges and Connectors.
-- Log explorer with time-range filtering, text search, and pagination over ClickHouse logs.
-- User self-service portal for Provisioning Key enrollment and listing reachable Application Segments.
-- Core CLI tool and Terraform provider covering tenant, policy, and connector resources.
-
-### Later
-- Visual Policy simulation workbench showing flow evaluation traces against mock context.
-- Advanced CASB and DLP incident remediation workflows (assign, comment, dismiss, quarantine).
-- Granular custom role builder for admin RBAC with attribute-based access controls (ABAC).
-- Live interactive topology map visualizing Clients, Edges, and Connectors.
-- Multi-tenant MSP (Managed Service Provider) hierarchy and cross-tenant switching.
-- SCIM directory sync visualization and attribute mapping inspector.
-
-## Open questions
-- Should the User Portal and Admin Portal remain in a unified SPA binary with role-based routing or split into separate web applications to minimize bundle size and attack surface?
-- How should large policy tables (e.g., thousands of firewall rules) be rendered efficiently without browser UI thread stuttering (e.g., virtualized lists vs server-side pagination)?
-- Should gRPC-Web be used directly from the browser for streaming telemetry updates, or should standard Server-Sent Events (SSE) / WebSockets over REST be preferred?
-- What offline caching capabilities should be made available in the end-user portal when client endpoints lose internet access?
-
-## Effort drivers
-- Building an intuitive, high-performance rule authoring UX that represents complex ordered rules, condition groups, and posture logic without overwhelming the administrator.
-- Ensuring perfect synchronization, schema validation, and test coverage across the Public API, React SPA, CLI, and Terraform provider.
-- Implementing an accurate policy simulation engine that precisely reflects Edge decision logic, edge cases, and precedence rules.
-- Delivering a fast, interactive log explorer experience capable of querying millions of events with arbitrary filters without timing out.
-- Handling complex asynchronous error feedback across multi-step wizard workflows and bulk policy modifications.
+- **Control Plane replica failover:** when the Control Plane runs multiple replicas behind a load balancer with PostgreSQL, each replica serves the same static `/admin/` directory and reads/writes shared state in PostgreSQL.
+- **Unsaved policy protection:** the portal refuses to overwrite a policy that failed to load from the server, and **Discard changes** reloads the current server state cleanly.
+- **Expired or revoked token:** an HTTP `401` response clears the session and returns the administrator to the sign-in screen.
+- **IdP outage:** if an external OIDC or SAML identity provider is unreachable, administrators can still sign in with a valid admin token or an enabled local account.

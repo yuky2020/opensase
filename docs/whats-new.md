@@ -1,0 +1,125 @@
+# What's new
+
+The changes that matter to people who use or run OpenSASE, newest first. The
+[full changelog](changelog.md) has every detail, and the [project map](project-map.md) shows what
+comes next.
+
+| Version | Date | In one line |
+|---|---|---|
+| [Coming in 1.1.0](#coming-next-in-110) | not released | Local users, encrypted secrets, safer sign-in |
+| [1.1.0-rc.2](#110-rc2) | 2026-12-21 | Isolated browser, choice of the exit, TCP 443 fallback |
+| [1.1.0-rc.1](#110-rc1) | 2026-12-12 | Branch offices, SAML, intrusion prevention, log export |
+| [**1.0.4**](#10x) | 2026-12-20 | Current stable release |
+| [1.0.0](#100) | 2026-12-06 | First stable release |
+| [0.9.0](#090) and earlier | 2026-11-24 to 11-29 | Pre-releases |
+
+*rc* means release candidate: complete, but still being tested. Use the stable release in
+production.
+
+## Coming next in 1.1.0 { #coming-next-in-110 }
+
+Merged after rc.2, not in a published build yet.
+
+!!! warning "Before you upgrade: two things to check"
+
+    - **Internal DNS zones.** If the Edge forwards a zone to a private DNS server, update your
+      Connectors first, then choose the Connector group that reaches it. Until then that zone does
+      not resolve. [Set up internal DNS](kb/set-up-internal-dns.md)
+    - **Internal identity provider.** If OIDC sign-in uses a provider on a private address, start
+      the Control Plane with `-oidc-allow-private`. Otherwise sign-in stops working.
+      [Set up OpenID Connect](kb/set-up-oidc-sign-in.md)
+
+**New**
+
+- **Local users.** Accounts with a password and an authenticator code, for companies without an
+  identity provider. [Guide](kb/create-local-users.md)
+- **Internal DNS through a Connector.** The Edge no longer needs to reach your DNS server.
+  [Guide](kb/set-up-internal-dns.md)
+- **Secrets are encrypted in the database**, and you can replace the installation key.
+  [Guide](kb/rotate-the-installation-key.md)
+- **Policy test shows the exit:** whether traffic leaves from the Edge, a Connector or a site.
+  [Guide](kb/test-a-policy.md)
+
+**Safer**
+
+- Rules with the action `ask` now also apply to private apps.
+- Intrusion prevention and dedicated egress addresses also cover the subnets behind gateways and
+  sites.
+- The kill switch keeps blocking while the client applies new network settings.
+- Password guessing and floods of sign-in requests are limited for each address and each tenant.
+
+**Fixed**
+
+- The portal can no longer overwrite a policy with an old or empty one from the DNS page or the
+  first setup.
+
+## 1.1.0-rc.2 { #110-rc2 }
+
+2026-12-21
+
+- **Isolated browser.** Risky sites open in a disposable browser on your server; the user sees only
+  a video of it. [Guide](kb/isolate-risky-sites.md)
+- **Read-only browsing.** People can read a site but not send data to it.
+  [Guide](kb/browse-risky-sites-read-only.md)
+- **Choose where traffic leaves:** through a [Connector](kb/send-traffic-out-through-a-connector.md)
+  or through a [site](kb/send-traffic-out-through-a-site.md).
+- **Works where UDP is blocked.** The client then sends the tunnel over TLS on the Edge's session port,
+  for example TCP 443, still post-quantum.
+  [ADR-0056](adr/0056-wireguard-over-tls-443.md)
+- **Newly registered and unknown sites** are categories you can block.
+  [Guide](kb/block-newly-registered-domains.md)
+- **Insights** in the client apps: usage charts that stay on the device.
+- **Local names** such as `nas.lan` work while connected, on Windows and Linux.
+  [Guide](kb/reach-printers-and-shares-while-connected.md)
+- New tenants start with a safer default policy.
+
+## 1.1.0-rc.1 { #110-rc1 }
+
+2026-12-12
+
+- **Branch offices:** sites with a [standby pair](kb/run-a-branch-ha-pair.md),
+  [two Internet lines](kb/use-two-internet-lines-at-a-branch.md) and
+  [overlapping subnets](kb/connect-sites-with-the-same-subnet.md).
+- **SAML 2.0 sign-in.** [Guide](kb/set-up-saml-sign-in.md)
+- **Ask for a recent sign-in** before a sensitive app opens.
+  [Guide](kb/require-a-recent-sign-in.md)
+- **Intrusion prevention** on the Edge. [Guide](kb/turn-on-intrusion-prevention.md)
+- **Rules by country and network.** [Guide](kb/block-countries-and-networks.md)
+- **UDP private apps.** [Guide](kb/publish-a-udp-app.md)
+- **Dedicated egress addresses** for each tenant. [Guide](kb/use-dedicated-egress-addresses.md)
+- **Log export** to a SIEM or webhook. [Guide](kb/export-logs-to-a-siem.md)
+- **Edge backbone:** devices and sites on different Edges reach each other.
+- **Printers and file shares** on the local network stay reachable while connected.
+  [Guide](kb/reach-printers-and-shares-while-connected.md)
+- **Update notices**, and updates from the app on Windows. [Guide](kb/manage-client-updates.md)
+- Light and dark theme in the portal and the apps.
+
+## 1.0.1 to 1.0.4 { #10x }
+
+2026-12-06 to 2026-12-20
+
+- **1.0.4:** Connectors keep working after their certificate renews; security updates of Go.
+- **1.0.3:** Branch Connector image; desktop app with a layout for wide windows, start at login and
+  working single sign-on.
+- **1.0.2:** the Linux app displays correctly on NVIDIA graphics.
+- **1.0.1:** the Linux app and command work without root for members of the `opensase` group.
+
+## 1.0.0 { #100 }
+
+2026-12-06 · First stable release, after five release candidates.
+
+- Post-quantum tunnel with clients for Android, Windows and Linux.
+- Firewall, DNS and web filtering, TLS inspection, data loss prevention and malware scanning.
+- Private apps through a Connector, device-to-device access, device posture checks.
+- Admin portal with roles, OIDC sign-in, SCIM user sync and an audit log.
+- Docker images, Helm charts, PostgreSQL with several replicas, backups.
+- Added during the candidates: export and erasure of a user's data, retention for each tenant, and
+  a tray icon.
+
+## 0.9.0 and earlier { #090 }
+
+- **0.9.0** (2026-11-29): feature freeze for 1.0. Device mesh, posture, single sign-on enrolment,
+  PostgreSQL, Helm charts, IPv6 and the kill switches.
+- **0.2.0** (2026-11-24): all-in-one trial container, `opensase` command, Windows and Linux
+  packages.
+- **0.1.0** (2026-11-24): first public pre-release.

@@ -113,7 +113,7 @@ Policy Snapshots. A Private Edge configured with `-state-dir` can also start off
 signed cache. New enrolments, policy updates, certificate renewals, and flow uploads wait until
 the Control Plane is reachable again.
 
-See [Control Plane — Failure modes & HA](components/control-plane.md#failure-modes-ha) and
+See [Control Plane — Failure modes & HA](components/control-plane.md#database-replicas-and-failures) and
 [Certificates and PKI](operations/certificates.md#renewal-and-rotation).
 
 ## Do device certificates expire if a device stays offline?
@@ -127,10 +127,10 @@ and [Client core — Security](mobile-client.md#security).
 
 ## Why can users reach private apps only by domain name?
 
-Private apps are published by domain name and TCP port, never by raw IP address. When an entitled
+Private apps are published by domain name and port, never by raw IP address. When an entitled
 device queries a private app domain, the Edge resolver returns a synthetic IP from `100.96.0.0/12`
-and brokers the TCP connection to an online Connector in the app's group. UDP is not supported for
-private apps.
+and passes the connection to an online Connector in the app's group. TCP works in every release, UDP
+from 1.1 ([Publish a UDP app](kb/publish-a-udp-app.md)).
 
 See [Private apps and Connectors — How private access works](admin/private-apps.md#how-private-access-works).
 

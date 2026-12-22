@@ -1,5 +1,9 @@
 # OpenSASE — Effort Estimate (draft v0.1)
 
+!!! note "Historical document"
+    Written before the first release and kept for the record. It does not describe the product:
+    see the [project map](project-map.md) for what exists.
+
 Unit: **person-months (PM)** of experienced engineers. Ranges reflect uncertainty at design
 phase (±40%). Estimates assume Go everywhere except UI and mobile, and reuse of mature OSS
 (wireguard-go, gVisor netstack, OPA, ClamAV, Keycloak, ClickHouse, OTel).

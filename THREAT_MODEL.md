@@ -52,7 +52,7 @@ The primary deployment is one small company (10-200 people, one admin), self-hos
 | Category list download | UT1 web category archive fetched by the Control Plane from a third-party URL and distributed to Edges | third-party server → Control Plane → Edges | tenant policy integrity, service availability |
 | PKI files and secrets at rest | PKI directory, SQLite database, admin token files, quick start `/data` volume, Kubernetes Secrets | host or cluster operator access → key material | root CA and tenant CA keys, snapshot signing key, admin credentials, flow records and audit log |
 | Build and release pipeline | Go modules, Flutter packages, GitHub Actions, Wintun download, container images, MSI/deb/rpm/Arch/APK artifacts | third-party code and CI → shipped binaries | client host integrity, root CA and tenant CA keys, user traffic confidentiality |
-| Deployment configuration | Docker Compose files, the all-in-one quick start image, the Edge entrypoint (iptables, capabilities) and the planned Helm charts | operator configuration → runtime privileges | root CA and tenant CA keys, service availability, private application reachability |
+| Deployment configuration | Docker Compose files, the all-in-one quick start image, the Edge entrypoint (iptables, capabilities) and the Helm charts | operator configuration → runtime privileges | root CA and tenant CA keys, service availability, private application reachability |
 | Mesh direct-link TLS (TCP, mesh port + 1) | TLS 1.3 PQ-only listener (default TCP 51822, ALPN `opensase-mesh/1`) with mutual device certificates; derives the direct-link WireGuard PSK | LAN or internet peer → client mesh listener | tunnel session keys, tenant policy integrity, user traffic confidentiality, client host integrity |
 | Mesh WireGuard (UDP mesh port) | UDP listener (default 51821) for direct-link handshakes and encrypted device-to-device traffic | LAN or internet peer → client userspace WireGuard | tunnel session keys, tenant policy integrity, user traffic confidentiality, client host integrity |
 
@@ -99,7 +99,7 @@ The primary deployment is one small company (10-200 people, one admin), self-hos
 | Memory-corruption RCE in the Go services from network input | Go is memory-safe and there is no cgo in the services; the native-code risk is captured in T6 for the third-party inspection helpers |
 | SQL injection in the Control Plane store | All queries use parameters through database/sql; no query is built from input strings |
 | Nation-state compromise of the X25519MLKEM768 primitives | Out of scope: the hybrid exchange stays as strong as X25519 if ML-KEM fails; tracked by following standards |
-| Physical theft of an unlocked client device | Out of scope for the platform; handled by OS disk encryption and device revocation (posture checks planned) |
+| Physical theft of an unlocked client device | Out of scope for the platform; handled by OS disk encryption and device revocation; posture checks can require disk encryption and a screen lock |
 | Repudiation by end users of their own traffic | Flow records are operational telemetry, not legal evidence; T19 covers their privacy side |
 
 ## 6. Open questions

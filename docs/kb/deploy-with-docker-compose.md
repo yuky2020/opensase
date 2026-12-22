@@ -95,4 +95,4 @@ Run the OpenSASE Control Plane and Edge with Docker Compose, including PKI setup
 - [How to add an Edge](add-an-edge.md)
 - [How to back up and restore the Control Plane](back-up-and-restore.md)
 - [Run the container images](../containers.md)
-- [Getting started](../getting-started.md)
+- [Get started](../getting-started.md)

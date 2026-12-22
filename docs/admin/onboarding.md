@@ -26,18 +26,17 @@ The welcome step introduces the onboarding workflow.
   including reporting Edges, certificates expiring within 14 days, and the state of the audit hash chain.
 - **Tenant admin view:** Displays a welcome summary for the selected tenant.
 
-Click **Continue** to proceed.
+Click **Next** to proceed.
 
 ## Step 2: Organisation
 
 Select or create the tenant organisation.
 
-- **Super-admin:** Enter an **Organisation name** (e.g. `Acme Corporation`) and an optional **Organisation ID**
-  (e.g. `acme`). Click **Create organisation** (`POST /v1/admin/tenants`). Alternatively, select an existing tenant
-  from the dropdown.
+- **Super-admin:** Enter a name (e.g. `Acme Corporation`) and, if you want, an ID
+  (e.g. `acme`). Click **Create organisation** (`POST /v1/admin/tenants`). To set up an existing tenant instead, select it in the portal first.
 - **Tenant admin:** Confirms the active tenant name and ID.
 
-## Step 3: Sign-in (SSO)
+## Step 3: Sign-in
 
 Configure OpenID Connect (OIDC) single sign-on for administrator and user authentication
 ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)).
@@ -46,13 +45,13 @@ Configure OpenID Connect (OIDC) single sign-on for administrator and user authen
     - **Issuer URL:** The OIDC discovery endpoint (e.g. `https://auth.example.com`).
     - **Client ID:** The client ID registered in your identity provider.
     - **Client Secret:** The client secret (saved securely, never displayed again).
-2. Configure **Group roles** mapping IdP groups to OpenSASE tenant roles:
+2. Click **Add group mapping** to map IdP groups to OpenSASE tenant roles:
     - Map group names (e.g. `security-admins`) to `admin`, `policy-editor`, or `viewer`.
     - If no mapping is entered, group `admin` defaults to role `admin`.
-3. Click **Save and continue** (`PUT /v1/admin/tenants/{t}/oidc`).
+3. Click **Save** (`PUT /v1/admin/tenants/{t}/oidc`).
 4. To verify the integration, click **Test sign-in** to launch the authorization flow in a new browser tab.
 
-To use device provisioning keys without an identity provider, click **Skip this step**.
+To use device provisioning keys without an identity provider, click **Skip, use provisioning keys**.
 
 ## Step 4: First policy
 
@@ -67,26 +66,26 @@ Select and apply a baseline firewall policy for the tenant:
     - Web categories blocked: none.
     - SafeSearch: disabled (`safeSearch: false`).
 
-Click **Save and continue** to write the initial policy via `PUT /v1/admin/tenants/{t}/policy`.
+Click **Apply** to write the initial policy via `PUT /v1/admin/tenants/{t}/policy`.
 
 ## Step 5: DNS
 
 Configure the Edge DNS resolver and domain protection ([DNS security](../operations/dns-security.md)):
 
-1. **Internal zone:** Specify an internal domain name (e.g. `corp.internal`). The Edge resolver
+1. **Internal zone name:** Specify an internal domain name (e.g. `corp.internal`). The Edge resolver
    automatically answers `<device>.<user>.<zone>` with each device's tunnel address.
-2. **Redirect plain queries:** Enable **Redirect plain DNS queries** (`dns.redirectQueries: true`).
+2. **Redirect DNS queries to the Edge resolver** (`dns.redirectQueries: true`).
    The Edge will intercept plain UDP port 53 DNS directed to external resolvers and apply the tenant policy.
-3. **Malware blocklist:** Enable the built-in malware distribution blocklist (`builtinLists: ["malware"]`).
+3. **Security blocklist:** Enable the built-in malware distribution blocklist (`builtinLists: ["malware"]`).
 
-Click **Save and continue** to update the tenant policy.
+Click **Save** to update the tenant policy.
 
-## Step 6: Private apps (ZTNA)
+## Step 6: Private apps
 
 Deploy an outbound-only Connector to broker zero-trust access to internal applications ([ADR-0013](../adr/0013-ztna-connector.md)):
 
-1. Enter a **Connector name** (default `connector-1`) with group `default`.
-2. Click **Create connector** (`POST /v1/admin/tenants/{t}/connectors`).
+1. Enter a name for the Connector (default `connector-1`) with group `default`.
+2. Click **Create Connector** (`POST /v1/admin/tenants/{t}/connectors`).
 3. Copy the generated **provisioning key**. This key is valid for 24 hours, is single-use, and is shown only once.
 4. Start the connector using Docker or the binary:
 
@@ -98,13 +97,13 @@ Deploy an outbound-only Connector to broker zero-trust access to internal applic
 
 5. The wizard polls every 5 seconds. When the connector dials an Edge broker, the step marks complete.
 
-If private applications are not needed immediately, click **Skip this step**.
+If private applications are not needed immediately, click **Skip**.
 
 ## Step 7: Devices
 
 Enroll your first client device:
 
-1. Enter a **User ID** (e.g. `admin`) and click **Generate key** (`POST /v1/admin/tenants/{t}/provisioning-keys`).
+1. Enter a **User ID** (e.g. `admin`) and click **Generate provisioning key** (`POST /v1/admin/tenants/{t}/provisioning-keys`).
 2. The wizard displays:
     - The one-time provisioning key (valid for 24 hours, 1 use).
     - An **enrollment QR code** encoding the deep link:
@@ -145,16 +144,7 @@ sequenceDiagram
 
 ## Step 8: Done
 
-The final screen displays a verification summary confirming each configured subsystem:
-
-- Organisation created and active.
-- Identity provider sign-in configured (or skipped).
-- Baseline policy and SafeSearch applied.
-- Internal DNS zone and malware blocklist enabled.
-- Connector connected (or skipped).
-- First device enrolled and verified.
-
-Click the shortcut buttons to navigate directly to the **Overview**, **Policy editor**, **Devices**,
-or **Private apps** screens.
+The last screen confirms that the setup is complete. Its buttons open the **Status page**, the
+**Policy editor**, the **DNS settings** and the **Documentation**.
 
 **What's next:** Refine rules in the [Policy editor](policy.md), review [DNS management](dns.md), publish [Private apps](private-apps.md), or manage [Users, sign-in and admin tokens](identity.md).

@@ -1,120 +1,118 @@
-# Getting started
+# Get started
 
-## Quick start (dev stack)
+This page takes you from nothing to a first device connected through your own OpenSASE, in about
+15 minutes. It uses one container that holds everything: good for a trial, not for production.
 
-Requirements: Docker with Compose, Go (see `go.mod`), and OpenSSL ≥ 3.5 for the security suite.
-To build the mobile client and the portal you also need Flutter, the Android SDK and NDK, and
-`gomobile`.
+If you first want to know what the parts are, read [How it works](how-it-works.md).
+
+## What you need
+
+- A Linux host with Docker, reachable from the device you want to connect.
+- Open ports on that host: TCP `9443` (portal and API), TCP `8443` (Edge sessions), UDP `51820`
+  (tunnel) and TCP `8444` (only for Connectors).
+- A device with Android, Windows or Linux.
+- An up-to-date browser: the portal accepts only post-quantum TLS.
+
+## 1. Start the server
+
+Replace `<host-or-ip>` with the name or address that your device uses to reach the host.
 
 ```bash
-# 1. PKI, admin token, Control Plane, Edge, a tenant, a user, a policy, a Connector
-deploy/dev/bootstrap.sh
-
-# 2. End-to-end checks: tunnel, DNS, policy, ZTNA, Workload Gateway, offline Edge, revocation
-make e2e
-
-# 3. Look around
-docker compose -f deploy/dev/docker-compose.yml run --rm ctl flows -tenant acme
+docker run -d --name opensase --restart unless-stopped \
+  --cap-add NET_ADMIN --cap-add NET_BIND_SERVICE --cap-add SETUID --cap-add SETGID \
+  --device /dev/net/tun \
+  --sysctl net.ipv4.ip_forward=1 \
+  -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
+  -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
+  -v opensase-data:/data \
+  ghcr.io/yuky2020/opensase-quickstart:1.0.4
 ```
 
-`bootstrap.sh` is idempotent: running it again keeps the PKI and the data and issues a fresh
-provisioning key. Secrets stay in `deploy/dev/.env` (mode 0600) and are never printed.
+At the first start it creates its certificates, a tenant named `demo`, a user, and a key to add
+your first device.
 
-!!! tip
-    `e2e.sh` revokes the Connector at the end. Run `deploy/dev/bootstrap.sh` again before
-    `make sectest`.
+## 2. Open the admin portal
 
-??? example "Android client on the emulator"
+```bash
+docker exec opensase cat /data/admin-token
+```
 
-    ```bash
-    CONTROL_HOST=10.0.2.2 EDGE_HOST=10.0.2.2 deploy/dev/bootstrap.sh
-    make apk                                   # Go core .aar + debug APK
-    adb install clients/mobile/build/app/outputs/flutter-apk/app-debug.apk
-    ```
+Open `https://<host-or-ip>:9443/admin/` and sign in with that token. The browser warns about the
+certificate, because your installation made its own. Treat the token like a root password.
 
-??? example "Admin portal"
+## 3. Connect a device
 
-    ```bash
-    make portal          # Flutter web build, bundled (no CDN)
-    # served by the Control Plane at https://<control-host>/admin/
-    ```
+Install the client from [Download](download.md), then enrol the device. *Enrolling* gives it its
+own certificate and connects it to your tenant.
 
-??? example "Tenant admin tokens"
+=== "Android"
+
+    Show the enrolment link, then paste it into the app or scan it as a QR code:
 
     ```bash
-    # As the super-admin: give tenant acme its own admin (token written to a 0600 file)
-    opensasectl admin-token add -tenant acme -name "acme ops" -valid-for 720h -token-out acme.token
-    OPENSASE_ADMIN_TOKEN=$(cat acme.token) opensasectl whoami     # tenant admin of acme
-    opensasectl admin-token list -tenant acme
-    opensasectl audit -tenant acme                                # who changed what
+    docker exec opensase sed -n 's/^ENROLL_URI=//p' /data/quickstart.env
     ```
 
-??? example "Private Edge and Workload Gateway"
+    The app then asks for permission to set up a VPN. More: [Android guide](user/android.md).
+
+=== "Linux"
+
+    On the server, read the values `CONTROL_URL` and `PROVISIONING_KEY`:
 
     ```bash
-    # Bind an Edge to one tenant, then start it with an offline cache and a local flow log
-    opensasectl edge add -id site-milan -tenant acme
-    edge -tenant acme -state-dir /var/lib/opensase-edge -flow-log /var/log/opensase/flows.jsonl ...
-
-    # Put a workload subnet behind the tunnel (service user's provisioning key)
-    opensase-client -gateway 10.30.0.0/24 -enroll -control https://cp.example -key-file key ...
+    docker exec opensase cat /data/quickstart.env
     ```
 
-    The dev stack runs both: the `edge` service keeps its state in `deploy/dev/edge-state`, and the
-    `gateway` and `workload` services form the `vpc` network (`10.30.0.0/24`).
+    On the Linux computer, save the key in a file named `provisioning.key` that only you can read,
+    then:
 
-## Testing
+    ```bash
+    sudo opensase enroll -control "<CONTROL_URL>" -key-file provisioning.key
+    opensase connect
+    ```
 
-| Command | What it runs |
+    More: [Linux guide](user/linux.md).
+
+=== "Windows"
+
+    Read the values `CONTROL_URL` and `PROVISIONING_KEY` on the server, then enter them in the app:
+
+    ```bash
+    docker exec opensase cat /data/quickstart.env
+    ```
+
+    More: [Windows guide](user/windows.md).
+
+The key works for a limited time. If it has expired,
+[create a new one](kb/create-a-provisioning-key.md) in the portal.
+
+## 4. Check that it works
+
+- The client shows **Connected**.
+- In the portal, **Devices** lists the device and **Activity** shows its traffic.
+
+If not, see [The client does not connect](kb/troubleshoot-cannot-connect.md).
+
+## 5. Try your first rules
+
+| Goal | Guide |
 |---|---|
-| `make test` | Go unit and integration tests with `-race` |
-| `make lint` | `golangci-lint` |
-| `make app-test` / `make portal-test` | Flutter analyze + tests (mobile app / admin portal) |
-| `make e2e` | End-to-end checks against the dev stack |
-| `make sectest` | Security suite: black-box scripts plus Go attacks against the dev stack |
-| `make sectest-unit` | The Go security checks that need no stack (runs in CI) |
+| Block a category of websites | [Filter DNS and block web categories](kb/filter-dns-and-web-categories.md) |
+| Reach an internal app without opening a port | [Publish a private app](kb/publish-a-private-app.md) |
+| Allow or block traffic by user, app or destination | [Write firewall rules](kb/write-firewall-rules.md) |
+| See what a rule would do before you save it | [Test a policy](kb/test-a-policy.md) |
 
-CI runs `go vet`, `go test -race`, `govulncheck`, `golangci-lint`, and the Flutter tests plus an
-APK build on every push.
+## Go to production
 
-### Security suite
+The trial container keeps all keys in one place. For real use, run the Control Plane and the Edges
+separately:
 
-The [security-tester agent](security/security-tester-agent.md) attacks the stack the way a hostile
-client, a compromised tenant, a stolen device or a network attacker would. Each attack is saved in
-[`test/security/`](security/test-suite.md) and prints `PASS`, `FAIL`, `KNOWN-FAIL` or `SKIP` with
-a stable ID such as `SEC-AUTH-003`. Every `PASS` has a positive control, so a broken test cannot
-pass by accident.
+1. Choose an installation: [Docker Compose](kb/deploy-with-docker-compose.md) or
+   [Kubernetes](kb/deploy-on-kubernetes.md). [Sizing](operations/sizing.md) helps you choose the
+   hosts.
+2. [Create a tenant and its first admin](kb/create-a-tenant.md).
+3. Connect your directory: [OpenID Connect](kb/set-up-oidc-sign-in.md),
+   [SAML](kb/set-up-saml-sign-in.md) or [local users](kb/create-local-users.md).
+4. Set up [backups](operations/backup.md) and [monitoring](operations/monitoring.md).
 
-```bash
-make sectest                                   # full suite
-test/security/run.sh 10-tls 70-deploy          # selected areas
-SECTEST_DESTRUCTIVE=1 make sectest             # also floods (local docker network only)
-SECTEST_SLOW=1 make sectest                    # also waits ~12 min for superseded tunnels to die
-```
-
-Coverage areas:
-- authentication and role isolation;
-- tenant isolation and Private Edge scoping;
-- PQ-only TLS, SPIFFE IDs, foreign roots and expired certificates;
-- input handling and rate limits;
-- data-plane bypasses: DNS, IPv6, metadata, spoofing and ZTNA;
-- the offline cache;
-- container hardening.
-
-Latest run ([report](security/sectest-2026-11-20.md)): **103 pass · 0 fail · 0 known
-failures**. The run found 10 issues, ST-01 to ST-10, and all of them are fixed. The earlier review
-is in [`docs/security/review-2026-11-19.md`](security/review-2026-11-19.md).
-
-## Repository layout
-
-```
-cmd/            entrypoints: controlplane, edge, connector, opensase-client, opensasectl, ocrd
-internal/       private logic: controlplane, edge, connector
-pkg/            shared libraries: api, policy, pki, store, firewall, dnsfilter, packet, pqsession, peek, saas, dlp, categories
-mobile/         gomobile bridge for the Android client
-clients/mobile  Flutter Android app (VpnService + Go core .aar)
-clients/admin   Flutter web admin portal
-deploy/dev      Docker Compose dev stack, bootstrap.sh, e2e.sh
-test/security   repeatable security suite (shell + Go)
-docs/           architecture, component specs, ADRs, security reports
-```
+To remove the trial and all its data: `docker rm -f opensase && docker volume rm opensase-data`.

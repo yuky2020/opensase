@@ -34,6 +34,8 @@ or through the admin portal under **Policy**.
 | `safeSearch` | `boolean` | When `true`, forces SafeSearch and restricted mode on supported search engines and video platforms ([ADR-0025](../adr/0025-safesearch.md)). |
 | `customLists` | `array` | External domain blocklists downloaded from HTTPS URLs every 6 hours. |
 | `builtinLists` | `array` | Built-in threat intelligence blocklist identifiers to enforce (for example `["malware"]`). |
+| `ips` | `object` | Intrusion prevention at the Edge ([ADR-0046](../adr/0046-edge-ips.md)): `mode` is `"detect"` (default, only records), `"prevent"` or `"off"`. |
+| `posture` | `object` | Device posture checks ([ADR-0035](../adr/0035-device-posture.md)). |
 | `mesh` | `object` | Device-to-device mesh connectivity rules ([ADR-0034](../adr/0034-device-mesh.md)). Off when omitted. |
 | `decideBlockDomains` | `array` | Domain names blocked exclusively by the cloud decision API for deferred ("ask") flows. |
 | `decideBlockCidrs` | `array` | Destination CIDR prefixes blocked exclusively by the cloud decision API for deferred ("ask") flows. |
@@ -58,6 +60,10 @@ An array of firewall rule objects. Rules are evaluated in priority order (lowest
   - `cidrs`: Array of destination IP CIDRs (IPv4 and IPv6).
   - `ports`: Array of port ranges (`from` and `to` integers, `0` to `65535`).
   - `domains`: Array of matching destination domain names or wildcards.
+  - `countries`, `asns`: Destination countries (`"IT"`) and network numbers ([ADR-0044](../adr/0044-geo-asn-criteria.md)). Need country data on the Control Plane.
+  - `srcCidrs`: Source addresses of hosts behind a routed gateway or site; checked at the Edge ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)).
+  - `authMaxAge`: For `allow` rules, the longest time in seconds since the user's last sign-in ([ADR-0048](../adr/0048-step-up-auth.md)).
+- `posture`: Optional; `"compliant"` or `"noncompliant"` limits the rule to devices with that posture.
 - `users`: Optional list of user IDs or email addresses permitted to match this rule.
 - `groups`: Optional list of identity provider group names permitted to match this rule.
 - `log`: Boolean flag indicating whether flows matching this rule must generate audit flow logs.
@@ -127,7 +133,9 @@ Defines ZTNA private applications reachable through Connectors:
 - `id`: Unique application identifier.
 - `name`: Display name.
 - `domains`: Domain names that route to this application.
-- `ports`: Allowed port ranges (`from`, `to`).
+- `ports`: Allowed TCP port ranges (`from`, `to`).
+- `udpPorts`: Allowed UDP port ranges ([ADR-0049](../adr/0049-connector-udp.md)). Omit for no UDP access.
+- `posture`: Optional; limits the app to `"compliant"` or `"noncompliant"` devices.
 - `connectorGroup`: Connector group responsible for reaching the target application.
 - `users`: User IDs or emails authorized to access the application. Omit to grant access to all tenant users.
 
@@ -146,10 +154,22 @@ Configures TLS inspection on Edge proxies:
 - `inspect`: When `true`, enables man-in-the-middle TLS decryption using the tenant CA.
 - `blockECH`: When `true`, strips Encrypted Client Hello (ECH) parameters from DNS HTTPS/SVCB records so domain SNIs remain inspectable ([ADR-0030](../adr/0030-ech-and-http3.md)).
 - `bypass`: Array of domains exempt from TLS inspection (e.g. banking or privacy-sensitive services).
-- `rules`: HTTP URL inspection rules (`id`, `domains`, `pathPrefixes`, `methods`, `action`).
+- `rules`: HTTP URL inspection rules (`id`, `domains`, `pathPrefixes`, `methods`, `action`). The action is `allow`, `block`, `readonly` or `isolate`.
+- `categoryRules`: The action `readonly` or `isolate` for a whole web category (`category`, `action`).
+- `failOpenUninspected`: When `true`, sites with such an action open normally, and are recorded, if the Edge cannot inspect them. Default: they are blocked.
 - `headers`: Custom HTTP headers injected into outbound requests (`domains`, `name`, `value`).
 - `dlp`: Data loss prevention scanning rules ([ADR-0019](../adr/0019-dlp-request-bodies.md), [ADR-0021](../adr/0021-dlp-documents-downloads.md)).
 - `malware`: Antivirus scanning controls for uploads and downloads ([ADR-0020](../adr/0020-malware-scanning.md)).
+
+### `posture`
+
+Checks that a device must pass:
+
+- `minOsVersion`: Lowest OS version for each platform, for example `{"android": "14"}`.
+- `minClientVersion`: Lowest client version.
+- `require`: Any of `diskEncryption`, `screenLock`, `firewall` (Windows only) and `managed`.
+- `restrict`: When `true`, a failing device reaches only the Control Plane, DNS and `remediationDomains`.
+- `remediationDomains`: Domains that stay reachable, for example update servers.
 
 ### `mesh`
 

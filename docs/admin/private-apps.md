@@ -117,7 +117,7 @@ broker connections from revoked connectors within seconds.
 
 Configure private applications in the admin portal under **Private apps** (`/private-apps`):
 
-1. Navigate to **Private apps** and click **Add application**.
+1. Navigate to **Private apps** and click **New private app**.
 2. Fill in the application fields listed below.
 3. Click **Save** in the top action bar to write the policy to `PUT /v1/admin/tenants/{t}/policy`.
 
@@ -126,7 +126,8 @@ Configure private applications in the admin portal under **Private apps** (`/pri
 | **ID** | Unique identifier (for example `app-intranet`). |
 | **Name** | Display name (for example `Corporate Intranet`). |
 | **Domains** | Comma-separated domain names (for example `intranet.corp.internal`, `*.wiki.corp.internal`). |
-| **Ports** | Allowed destination TCP port ranges (for example `443`, `80-8080`). UDP is not supported. |
+| **Ports** | Allowed destination TCP port ranges (for example `443`, `80-8080`). |
+| **UDP ports** | Allowed destination UDP port ranges, from 1.1 ([Publish a UDP app](../kb/publish-a-udp-app.md)). Empty means no UDP access. |
 | **Connector group** | The group of connectors capable of reaching this app (for example `default`). |
 | **Users** | Optional comma-separated list of user IDs or emails entitled to the app. Leave empty to grant access to all users in the tenant. |
 

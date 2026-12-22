@@ -29,6 +29,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   DNS servers itself: choose the Connector group that reaches them (**DNS > Forwarders > Through**,
   `connectorGroup`). Until then the zone does not resolve. Update Connectors first. Before, the
   admin of one tenant could make a shared Edge query its operator's network (ADR-0063).
+- **Action needed for OIDC with an internal identity provider.** The Control Plane connects only to
+  identity providers on public addresses. If yours is on a private address, start the Control Plane
+  with `-oidc-allow-private` or `OPENSASE_OIDC_ALLOW_PRIVATE=1` (Helm: `oidcAllowPrivate: true`),
+  or OIDC sign-in stops working. Before, the admin of one tenant could make a shared Control Plane
+  connect to its operator's network (ADR-0031).
 
 ### Security
 

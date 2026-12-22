@@ -141,6 +141,10 @@ func (s *Server) handlePutTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "issuer must be https (or http on localhost/127.0.0.1/::1)")
 		return
 	}
+	if err := checkOIDCIssuer(u, s.cfg.OIDCAllowPrivate); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	req.ClientID = strings.TrimSpace(req.ClientID)
 	if req.ClientID == "" {
 		writeErr(w, http.StatusBadRequest, "clientId is required")

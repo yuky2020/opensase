@@ -75,6 +75,7 @@ empty client secret preserves the stored secret. GET provides `redirectUrl` (`<C
 - **Token in URL fragment**: Browsers do not send URI fragments to servers in HTTP requests or `Referer` headers, preventing token exposure in intermediate proxy or access logs.
 - **1-hour sessions**: Short token lifespan limits the exposure window.
 - **Directory group mapping**: Enforces least privilege based on identity provider directory groups.
+- **Address policy** (amended 2026-12-22): a tenant admin chooses the issuer, so the Control Plane connects only to public addresses for discovery, keys and tokens. Otherwise a tenant of a shared Control Plane could probe its operator's network. The check runs on the address being connected, so DNS names and redirects are covered. The operator allows private, CGNAT and loopback addresses with `-oidc-allow-private` or `OPENSASE_OIDC_ALLOW_PRIVATE=1`; link-local and metadata addresses are always refused.
 - **Auditing with identity**: Captures user subject and email for traceability while strictly preventing token logging.
 
 ## Consequences

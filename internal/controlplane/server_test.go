@@ -80,7 +80,8 @@ func newEnvAt(t *testing.T, dir, dsn string, mod func(*Config)) *env {
 		t.Fatal(err)
 	}
 	cfg := Config{
-		Store: st, Authority: auth, SigningKey: sk, SigningKeyID: kid, AdminToken: testToken,
+		OIDCAllowPrivate: true, // test providers listen on loopback
+		Store:            st, Authority: auth, SigningKey: sk, SigningKeyID: kid, AdminToken: testToken,
 		Edges:  []api.EdgeInfo{{ID: "edge-1", SessionURL: "https://edge:8443", WGEndpoint: "edge:51820"}},
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 	}

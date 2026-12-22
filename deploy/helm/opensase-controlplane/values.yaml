@@ -35,6 +35,9 @@ replicas: 2
 # Web categories (ADR-0022): downloaded into the data volume; "" turns them off.
 categoriesURL: https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz
 
+# Set to true when a tenant's OIDC identity provider is on a private address (ADR-0031).
+oidcAllowPrivate: false
+
 # Scheduled SQLite backups into the data volume (issue #67); "" turns them off.
 backups:
   dir: /data/backups

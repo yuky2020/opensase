@@ -53,6 +53,10 @@ spec:
           env:
             - name: OPENSASE_ADMIN_TOKEN
               valueFrom: {secretKeyRef: {name: {{ .Values.adminToken.existingSecret }}, key: {{ .Values.adminToken.key }}}}
+            {{- if .Values.oidcAllowPrivate }}
+            - name: OPENSASE_OIDC_ALLOW_PRIVATE
+              value: "1"
+            {{- end }}
             {{- if eq .Values.database.type "postgres" }}
             - name: OPENSASE_DB
               valueFrom: {secretKeyRef: {name: {{ .Values.database.postgres.existingSecret }}, key: {{ .Values.database.postgres.key }}}}

@@ -634,6 +634,7 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 - `OPENSASE_DB`: Default database connection string when `-db` is not supplied.
 - `OPENSASE_PORTAL_DIR`: Default directory path for the static web admin portal.
 - `OPENSASE_ADMIN_AUTH_RATE`: Default for `-admin-auth-rate` (a positive number; anything else stops the start).
+- `OPENSASE_OIDC_ALLOW_PRIVATE`: `1` turns `-oidc-allow-private` on.
 
 ### Command-line flags
 
@@ -648,6 +649,7 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 | `-max-conns N` | `4096` | Maximum number of concurrent network connections. |
 | `-flow-retention DUR` | `168h0m0s` (7 days) | Retention window for flow records before automated cleanup. |
 | `-flow-rate N` | `1000` | Maximum flow records accepted per device per minute. |
+| `-oidc-allow-private` | `false` (`true` when `$OPENSASE_OIDC_ALLOW_PRIVATE` is `1`) | Allow OIDC identity providers on private networks (RFC 1918, RFC 4193, CGNAT) and on the Control Plane host. Link-local and metadata addresses stay refused ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
 | `-admin-auth-rate N` | `$OPENSASE_ADMIN_AUTH_RATE` or `20` | Maximum refused admin credentials (Bearer tokens) accepted per source IP per minute; beyond it every admin request from that IP gets `429` with `Retry-After: 60` for the rest of the minute ([ADR-0062](../adr/0062-sealed-secrets-and-admin-guessing-limit.md)). |
 | `-categories-file PATH` | | Cached UT1 category archive file (`blacklists.tar.gz`) ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
 | `-categories-url URL` | | URL from which to download and refresh the UT1 category archive daily. |

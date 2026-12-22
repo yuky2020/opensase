@@ -31,7 +31,7 @@ Configure the Control Plane to download DB-IP Country Lite and ASN Lite database
 ## Check that it works
 
 1. Check the Control Plane logs for `geo country data loaded` and `geo asn data loaded` (with the `ranges` count).
-2. Check the data age via the Control Plane status API (`GET /v1/admin/status`, field `geoDataAgeSec`) or Prometheus `/metrics`:
+2. Check the data age via the Control Plane status API (`GET /v1/admin/status`, field `geoDataAgeSeconds`) or Prometheus `/metrics`:
 
     ```sh
     curl -s http://127.0.0.1:9090/metrics | grep opensase_cp_geo_data_age_seconds
@@ -43,7 +43,7 @@ Configure the Control Plane to download DB-IP Country Lite and ASN Lite database
 
 ## If something goes wrong
 
-- **`geoDataAgeSec` and `opensase_cp_geo_data_age_seconds` stay `-1`:** Check Control Plane logs for `geo country download failed` or `geo asn download failed`. The URL must use `https://` and resolve to a public IP address.
+- **`geoDataAgeSeconds` and `opensase_cp_geo_data_age_seconds` stay `-1`:** Check Control Plane logs for `geo country download failed` or `geo asn download failed`. The URL must use `https://` and resolve to a public IP address.
 - **Download returns HTTP `404` on the first day of the month:** If you used `{month}`, the Control Plane automatically falls back to the previous month. If you hard-coded a month, replace it with `{month}`.
 - **Country or ASN rules do not block traffic:** Confirm the Edge can reach the Control Plane (`GET /v1/edge/geo`). If geo data is not loaded yet, country and ASN conditions fail open.
 

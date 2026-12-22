@@ -32,7 +32,7 @@ For standalone deployments using Docker Compose:
 1. Back up the database and PKI directory:
 
     ```bash
-    docker exec controlplane opensasectl store backup -db /data/controlplane.db -o /data/controlplane-backup.db
+    docker exec controlplane /opensasectl store backup -db /data/controlplane.db -o /data/controlplane-backup.db
     tar -czf pki-backup.tar.gz pki/
     ```
 
@@ -90,8 +90,8 @@ deployment strategy on a `ReadWriteOnce` persistent volume.
 4. Wait for the rollouts to complete:
 
     ```bash
-    kubectl rollout status deployment/cp-opensase-controlplane -n opensase
-    kubectl rollout status deployment/edge1-opensase-edge -n opensase-edge
+    kubectl rollout status deployment/cp-controlplane -n opensase
+    kubectl rollout status deployment/edge1-edge -n opensase-edge
     ```
 
 ### PostgreSQL deployments
@@ -122,8 +122,8 @@ support rolling updates.
 5. Monitor the rollout status:
 
     ```bash
-    kubectl rollout status deployment/cp-opensase-controlplane -n opensase
-    kubectl rollout status deployment/edge1-opensase-edge -n opensase-edge
+    kubectl rollout status deployment/cp-controlplane -n opensase
+    kubectl rollout status deployment/edge1-edge -n opensase-edge
     ```
 
 ---
@@ -160,15 +160,17 @@ Devices do not need to re-enrol after an upgrade.
 1. Download the updated MSI installer from the release page ([Download](../download.md)) and verify
    it ([Verify a download](../verify.md)).
 2. Run the MSI installer with administrator privileges.
-3. The installer updates `opensased.exe`, `opensase.exe`, and the desktop application, preserving
+3. The installer updates the service (`opensased.exe`), the command line (`opensase-cli.exe`) and the desktop
+   application, preserving
    credentials in `%ProgramData%\OpenSASE`.
 4. If updating standalone binaries manually, stop the service, replace the files, and restart:
 
     ```powershell
     net stop OpenSASE
-    # replace opensased.exe, opensase.exe, and wintun.dll in C:\Program Files\OpenSASE
+    cd "C:\Program Files\OpenSASE"
+    # replace opensased.exe, opensase-cli.exe and wintun.dll here
     net start OpenSASE
-    opensase.exe status
+    .\opensase-cli.exe status
     ```
 
 ### Android (.apk)

@@ -65,6 +65,15 @@ spec:
           env:
             - {name: EDGE_UID, value: "65532"}
             - {name: EDGE_GID, value: "65532"}
+            {{- if .Values.inspect.enabled }}
+            - {name: EDGE_INSPECT_PORT, value: {{ .Values.inspect.port | quote }}}
+            {{- if .Values.inspect.ipv6 }}
+            - {name: EDGE_INSPECT_IPV6, value: "1"}
+            {{- end }}
+            {{- end }}
+            {{- range $k, $v := .Values.extraEnv }}
+            - {name: {{ $k | quote }}, value: {{ $v | quote }}}
+            {{- end }}
           ports:
             - {name: wireguard, containerPort: 51820, protocol: UDP}
             - {name: session, containerPort: 8443, protocol: TCP}

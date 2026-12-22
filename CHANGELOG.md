@@ -6,6 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Helm: `inspect` and `extraEnv` on the Edge chart turn on TLS inspection and what builds on it.
+  `geo`, `exportAllowPrivate` and `extraArgs` on the Control Plane chart turn on country and ASN
+  rules and log export to private addresses. Before, neither was possible with the charts.
+
+### Fixed
+
+- Helm: installing from a checkout without `image.tag` used the 0.3.0 images, which do not start with
+  these charts.
+- Guides: correct Kubernetes deployment names, `opensasectl` path in the Control Plane container,
+  Windows command line name and `geoDataAgeSeconds` field.
+
 ## [1.1.0] - 2026-12-23
 
 The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an

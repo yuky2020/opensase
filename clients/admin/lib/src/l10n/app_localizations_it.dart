@@ -2758,4 +2758,45 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get localUserSetupLinkHelp => 'Invia questo link all\'utente. Funziona una sola volta e scade tra 72 ore.';
+
+  @override
+  String get actionSearch => 'Cerca';
+
+  @override
+  String get actionClear => 'Svuota';
+
+  @override
+  String get actionShowSecret => 'Mostra';
+
+  @override
+  String get actionHideSecret => 'Nascondi';
+
+  @override
+  String tablePageRange(int from, int to, int total) {
+    return '$from-$to di $total';
+  }
+
+  @override
+  String get tablePrevPage => 'Pagina precedente';
+
+  @override
+  String get tableNextPage => 'Pagina successiva';
+
+  @override
+  String get emptyNoMatches => 'Nessun elemento corrispondente';
+
+  @override
+  String localUserDisableTitle(String email) {
+    return 'Disabilitare $email?';
+  }
+
+  @override
+  String get localUserDisableBody =>
+      'Questa operazione disconnette l\'utente da tutte le sessioni e blocca gli accessi e la registrazione dei dispositivi finché l\'account non viene riabilitato.';
+
+  @override
+  String get discardChangesTitle => 'Annullare le modifiche non salvate?';
+
+  @override
+  String get discardChangesBody => 'Il ricaricamento dal server annullerà le modifiche non salvate.';
 }

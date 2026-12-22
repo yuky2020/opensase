@@ -37,11 +37,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   these charts.
 - Guides: correct Kubernetes deployment names, `opensasectl` path in the Control Plane container,
   Windows command line name and `geoDataAgeSeconds` field.
+- Portal: typing in the device filter of Experience no longer reloads the page and loses the text.
+- Portal: a failed deletion of the OIDC configuration is shown as an error, not as a success.
+- Portal: an expired session leads to the sign-in page from every screen.
+- Portal: DNS shows several records with the same name correctly, and the posture versions in Policy
+  follow Reload and the JSON tab.
 
 ### Security
 
 - Two devices that registered the same mesh key at the same moment could both keep it. The check
   and the write are now one transaction.
+
+- Portal: search and pages of 50 rows on Devices, Users, Local accounts and Audit. The Devices page
+  asks for the posture of the visible devices only, not of every device at once.
+- Portal: a question before a local account is disabled and before Reload discards unsaved changes in
+  Policy and DNS.
 
 ## [1.1.0] - 2026-12-23
 

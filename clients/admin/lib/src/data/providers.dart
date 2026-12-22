@@ -146,7 +146,7 @@ class ExperienceQuery {
   int get hashCode => Object.hash(tenant, since.millisecondsSinceEpoch ~/ 1000, device);
 }
 
-final experienceProvider = FutureProvider.family<List<ExperienceSummary>, ExperienceQuery>(
+final experienceProvider = FutureProvider.autoDispose.family<List<ExperienceSummary>, ExperienceQuery>(
   (ref, q) => ref.watch(apiProvider).experience(q.tenant, since: q.since, device: q.device),
 );
 

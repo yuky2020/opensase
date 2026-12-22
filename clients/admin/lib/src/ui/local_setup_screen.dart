@@ -235,6 +235,7 @@ class _LocalSetupScreenState extends ConsumerState<LocalSetupScreen> {
                   labelText: l.localFieldPassword,
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
+                    tooltip: _obscurePassword ? l.actionShowSecret : l.actionHideSecret,
                     icon: Icon(_obscurePassword ? Icons.visibility : Icons.visibility_off),
                     onPressed: () => setState(() => _obscurePassword = !_obscurePassword),
                   ),
@@ -258,6 +259,7 @@ class _LocalSetupScreenState extends ConsumerState<LocalSetupScreen> {
                   labelText: l.localFieldRepeatPassword,
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
+                    tooltip: _obscureRepeat ? l.actionShowSecret : l.actionHideSecret,
                     icon: Icon(_obscureRepeat ? Icons.visibility : Icons.visibility_off),
                     onPressed: () => setState(() => _obscureRepeat = !_obscureRepeat),
                   ),

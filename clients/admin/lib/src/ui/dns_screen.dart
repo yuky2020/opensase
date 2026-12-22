@@ -119,6 +119,10 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
   }
 
   Future<void> _reload() async {
+    if (_dirty) {
+      if (!await confirmDiscardChanges(context)) return;
+      if (!mounted) return;
+    }
     final p = await runAction(context, ref, () => ref.read(apiProvider).getPolicy(widget.tenant));
     if (p == null) return;
     setState(() => _reset(p));
@@ -325,7 +329,7 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
               rows: [
                 for (final (i, r) in _dns.records.indexed)
                   DataRow(
-                    key: ValueKey('record_row_${r.name}'),
+                    key: ValueKey('record_row_$i'),
                     cells: [
                       DataCell(Text(r.name)),
                       DataCell(Text(r.type)),
@@ -336,13 +340,13 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              key: ValueKey('record_edit_${r.name}'),
+                              key: ValueKey('record_edit_$i'),
                               tooltip: l.actionEdit,
                               icon: const Icon(Icons.edit),
                               onPressed: () => _addOrEditRecord(i),
                             ),
                             IconButton(
-                              key: ValueKey('record_delete_${r.name}'),
+                              key: ValueKey('record_delete_$i'),
                               tooltip: l.actionDelete,
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () => _edit(() => _dns.records.removeAt(i)),

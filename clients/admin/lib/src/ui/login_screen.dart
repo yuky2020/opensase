@@ -144,6 +144,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               labelText: l.loginToken,
                               border: const OutlineInputBorder(),
                               suffixIcon: IconButton(
+                                tooltip: _obscure ? l.actionShowSecret : l.actionHideSecret,
                                 icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
                                 onPressed: () => setState(() => _obscure = !_obscure),
                               ),
@@ -271,6 +272,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               labelText: l.localFieldPassword,
                               border: const OutlineInputBorder(),
                               suffixIcon: IconButton(
+                                tooltip: _localObscure ? l.actionShowSecret : l.actionHideSecret,
                                 icon: Icon(_localObscure ? Icons.visibility : Icons.visibility_off),
                                 onPressed: () => setState(() => _localObscure = !_localObscure),
                               ),

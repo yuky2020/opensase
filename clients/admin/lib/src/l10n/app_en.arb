@@ -1790,5 +1790,37 @@
       }
     }
   },
-  "localUserSetupLinkHelp": "Send this link to the user. It works once and expires in 72 hours."
+  "localUserSetupLinkHelp": "Send this link to the user. It works once and expires in 72 hours.",
+  "actionSearch": "Search",
+  "actionClear": "Clear",
+  "actionShowSecret": "Show",
+  "actionHideSecret": "Hide",
+  "tablePageRange": "{from}-{to} of {total}",
+  "@tablePageRange": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "tablePrevPage": "Previous page",
+  "tableNextPage": "Next page",
+  "emptyNoMatches": "No matching items",
+  "localUserDisableTitle": "Disable {email}?",
+  "@localUserDisableTitle": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "localUserDisableBody": "This signs the user out of all sessions and blocks sign-ins and device enrolments until the account is enabled again.",
+  "discardChangesTitle": "Discard unsaved changes?",
+  "discardChangesBody": "Reloading from the server will discard your unsaved edits."
 }

@@ -347,4 +347,71 @@ void main() {
     expect(find.textContaining('/admin/#/local-setup?token=one-time-tok'), findsOneWidget);
     expect(find.byIcon(Icons.copy), findsOneWidget);
   });
+
+  testWidgets('disabling a local user asks first and Cancel sends nothing', (t) async {
+    final tab = MemoryStore()..write(tokenKey, 'good-token');
+    final cp = _FakeLocalCp()
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tenantRole': 'admin'})
+      ..json('GET /v1/admin/tenants', [
+        {'id': 'acme', 'name': 'Acme'},
+      ])
+      ..json('GET /v1/admin/edges', [])
+      ..json('GET /v1/admin/tenants/acme/devices', [])
+      ..json('GET /v1/admin/tenants/acme/connectors', [])
+      ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/users', [])
+      ..json('GET /v1/admin/tenants/acme/local-users', [
+        {
+          'id': 'lu1',
+          'email': 'admin@example.com',
+          'name': 'Alice Admin',
+          'portalRole': 'admin',
+          'devices': true,
+          'allowedCidrs': <String>[],
+          'allowedCountries': <String>[],
+          'disabled': false,
+          'state': 'active',
+          'createdAt': '2026-12-21T10:00:00Z',
+        },
+      ])
+      ..json('PUT /v1/admin/tenants/acme/local-users/lu1', {
+        'id': 'lu1',
+        'email': 'admin@example.com',
+        'name': 'Alice Admin',
+        'portalRole': 'admin',
+        'devices': true,
+        'allowedCidrs': <String>[],
+        'allowedCountries': <String>[],
+        'disabled': true,
+        'state': 'disabled',
+        'createdAt': '2026-12-21T10:00:00Z',
+      });
+
+    await _pumpApp(t, cp, tab: tab);
+
+    final container = ProviderScope.containerOf(t.element(find.byType(AdminApp)));
+    container.read(routerProvider).go('/users');
+    await t.pumpAndSettle();
+
+    await t.ensureVisible(find.byKey(const Key('local_user_toggle_lu1')));
+    await t.tap(find.byKey(const Key('local_user_toggle_lu1')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Disable admin@example.com?'), findsOneWidget);
+    expect(find.byKey(const Key('confirm_disable_local_user')), findsOneWidget);
+
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+
+    expect(find.byKey(const Key('confirm_disable_local_user')), findsNothing);
+    expect(cp.requests.where((r) => r.method == 'PUT'), isEmpty);
+
+    await t.tap(find.byKey(const Key('local_user_toggle_lu1')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirm_disable_local_user')));
+    await t.pumpAndSettle();
+
+    final put = cp.requests.singleWhere((r) => r.method == 'PUT');
+    expect((jsonDecode(put.body) as Map<String, dynamic>)['disabled'], isTrue);
+  });
 }

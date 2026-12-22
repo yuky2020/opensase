@@ -48,6 +48,7 @@ class _ExperienceView extends ConsumerStatefulWidget {
 
 class _ExperienceViewState extends ConsumerState<_ExperienceView> {
   ExperiencePeriod _period = ExperiencePeriod.hours24;
+  late DateTime _since;
   String _filter = '';
   final _filterController = TextEditingController();
   Timer? _timer;
@@ -55,6 +56,7 @@ class _ExperienceViewState extends ConsumerState<_ExperienceView> {
   @override
   void initState() {
     super.initState();
+    _since = ref.read(clockProvider)().subtract(_period.duration);
     _schedule();
   }
 
@@ -69,7 +71,13 @@ class _ExperienceViewState extends ConsumerState<_ExperienceView> {
   }
 
   void _refresh() {
-    ref.invalidate(experienceProvider);
+    final nextSince = ref.read(clockProvider)().subtract(_period.duration);
+    final oldQuery = ExperienceQuery(tenant: widget.tenant, since: _since);
+    final newQuery = ExperienceQuery(tenant: widget.tenant, since: nextSince);
+    setState(() => _since = nextSince);
+    if (oldQuery == newQuery) {
+      ref.invalidate(experienceProvider(newQuery));
+    }
     ref.invalidate(devicesProvider(widget.tenant));
   }
 
@@ -97,9 +105,7 @@ class _ExperienceViewState extends ConsumerState<_ExperienceView> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
-    final now = ref.watch(clockProvider)();
-    final since = now.subtract(_period.duration);
-    final query = ExperienceQuery(tenant: widget.tenant, since: since);
+    final query = ExperienceQuery(tenant: widget.tenant, since: _since);
     final expAsync = ref.watch(experienceProvider(query));
     final devAsync = ref.watch(devicesProvider(widget.tenant));
 
@@ -200,7 +206,12 @@ class _ExperienceViewState extends ConsumerState<_ExperienceView> {
                         for (final p in ExperiencePeriod.values) DropdownMenuItem(value: p, child: Text(p.label(l))),
                       ],
                       onChanged: (p) {
-                        if (p != null) setState(() => _period = p);
+                        if (p != null) {
+                          setState(() {
+                            _period = p;
+                            _since = ref.read(clockProvider)().subtract(p.duration);
+                          });
+                        }
                       },
                     ),
                   ),
@@ -216,6 +227,7 @@ class _ExperienceViewState extends ConsumerState<_ExperienceView> {
                         isDense: true,
                         suffixIcon: _filter.isNotEmpty
                             ? IconButton(
+                                tooltip: l.actionClear,
                                 icon: const Icon(Icons.clear, size: 18),
                                 onPressed: () {
                                   _filterController.clear();

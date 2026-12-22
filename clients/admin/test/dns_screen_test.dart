@@ -232,4 +232,30 @@ void main() {
     // No PUT request was made
     expect(cp.requests.where((r) => r.method == 'PUT'), isEmpty);
   });
+
+  testWidgets('two DNS records with the same name render', (t) async {
+    final multiRecordPolicy = {
+      ...basePolicy,
+      'dns': {
+        ...(basePolicy['dns']! as Map<String, Object>),
+        'records': [
+          {'name': 'nas.corp.internal', 'type': 'A', 'value': '10.0.0.5', 'ttl': 300},
+          {'name': 'nas.corp.internal', 'type': 'AAAA', 'value': 'fd00::5', 'ttl': 300},
+        ],
+      },
+    };
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/policy', multiRecordPolicy)
+      ..json('GET /v1/admin/blocklists', blocklistsCatalog);
+
+    await _pump(t, cp, const DnsScreen());
+
+    expect(find.text('nas.corp.internal'), findsNWidgets(2));
+    expect(find.text('10.0.0.5'), findsOneWidget);
+    expect(find.text('fd00::5'), findsOneWidget);
+    expect(find.byKey(const ValueKey('record_edit_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('record_edit_1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('record_delete_0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('record_delete_1')), findsOneWidget);
+  });
 }

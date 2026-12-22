@@ -38,6 +38,10 @@ func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
 	if err != nil {
 		return fmt.Errorf("store: marshal saml group roles: %w", err)
 	}
+	spKey, err := sealBytes(s.sealer, aadSAMLKey(cfg.TenantID), cfg.SPKey)
+	if err != nil {
+		return err
+	}
 	at := cfg.UpdatedAt
 	if at.IsZero() {
 		at = time.Now()
@@ -53,7 +57,7 @@ func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
 			sp_cert = excluded.sp_cert,
 			updated_at = excluded.updated_at`,
 		cfg.TenantID, cfg.IDPMetadata, cfg.IDPMetadataURL, cfg.GroupAttribute, string(raw),
-		cfg.SPKey, cfg.SPCert, at.Unix(), cfg.TenantID)
+		spKey, cfg.SPCert, at.Unix(), cfg.TenantID)
 	return affected(res, err)
 }
 
@@ -66,6 +70,10 @@ func (s *Store) GetTenantSAML(ctx context.Context, tenantID string) (TenantSAML,
 		Scan(&cfg.IDPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at)
 	if err != nil {
 		return TenantSAML{}, mapErr(err)
+	}
+	cfg.SPKey, err = openBytes(s.sealer, aadSAMLKey(tenantID), cfg.SPKey)
+	if err != nil {
+		return TenantSAML{}, err
 	}
 	if err := json.Unmarshal([]byte(rawRoles), &cfg.GroupRoles); err != nil {
 		return TenantSAML{}, fmt.Errorf("store: unmarshal saml group roles: %w", err)

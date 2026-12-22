@@ -86,6 +86,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to upgrade OpenSASE](upgrade-opensase.md)
 - [How to back up and restore the Control Plane](back-up-and-restore.md)
 - [How to renew and rotate certificates](renew-certificates.md)
+- [How to rotate the installation key](rotate-the-installation-key.md)
 
 ## For users
 

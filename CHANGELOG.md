@@ -19,6 +19,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   if allowed, for enrolling devices; portal access can be limited by network and country
   (ADR-0061). Admins create them under **Users > Local accounts** or with
   `opensasectl local-user`; the user finishes setup from a one-time link valid 72 hours.
+- Sealed secrets and key rotation: OIDC and SAML secrets and log export credentials are now
+  stored encrypted with the installation key, existing ones are encrypted at the first start;
+  `opensasectl store rotate-kek` replaces the key (ADR-0062).
+
+### Security
+
+- Admin API: 20 refused credentials a minute from one address block admin requests from it for
+  the rest of the minute (`-admin-auth-rate`); warning at start when the super-admin token is
+  shorter than 32 characters (ADR-0062).
 
 ## [1.1.0-rc.2] - 2026-12-21
 

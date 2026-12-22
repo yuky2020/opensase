@@ -24,10 +24,13 @@ A full backup of OpenSASE requires two components:
     - `edges.json`: Edge directory containing public keys and endpoints.
 
 !!! important "Back up ca-kek.key with the database"
-    Tenant intermediate CAs and web inspection CAs stored in the database are encrypted with
-    `ca-kek.key` (AES-256-GCM, [Certificates](certificates.md)). If you restore a database
-    without the corresponding `ca-kek.key`, the Control Plane cannot decrypt tenant CAs and
-    will fail to start or issue certificates (`wrong key encryption key or tampered row`).
+    Tenant intermediate CAs, web inspection CAs, local users' TOTP seeds, OIDC and SAML secrets,
+    and log export credentials stored in the database are sealed with `ca-kek.key`
+    (AES-256-GCM, [Certificates](certificates.md)). A restore needs the `ca-kek.key` that was
+    in use when the backup was taken; after a key rotation
+    ([How to rotate the installation key](../kb/rotate-the-installation-key.md)), keep the old
+    key with older backups. Without the matching key, the Control Plane cannot open sealed CA
+    keys or secrets (`wrong key encryption key or tampered row` or `wrong key or tampered value`).
 
 User data erased through the admin API or SCIM ([ADR-0036](../adr/0036-user-data-export-and-erasure.md))
 still exists in older backups until those backups expire.

@@ -248,3 +248,73 @@ func TestSealSecret(t *testing.T) {
 		t.Error("secret opened as a CA key")
 	}
 }
+
+func TestKeySealerMatchesAuthority(t *testing.T) {
+	kek := bytes.Repeat([]byte{7}, 32)
+	a := &Authority{kek: kek}
+	k, err := NewKeySealer(kek)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ct, err := a.SealSecret("oidc-client-secret:acme", []byte("s3cret"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.OpenSecret("oidc-client-secret:acme", ct); err != nil || string(got) != "s3cret" {
+		t.Fatalf("KeySealer cannot open what the Authority sealed: %q %v", got, err)
+	}
+	ct2, err := k.SealSecret("totp:u1", []byte("seed"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.OpenSecret("totp:u1", ct2); err != nil || string(got) != "seed" {
+		t.Fatalf("Authority cannot open what the KeySealer sealed: %q %v", got, err)
+	}
+	kek[0] ^= 1 // the KeySealer keeps its own copy
+	if _, err := k.OpenSecret("totp:u1", ct2); err != nil {
+		t.Fatalf("KeySealer shares the caller's key slice: %v", err)
+	}
+	if _, err := NewKeySealer(make([]byte, 16)); err == nil {
+		t.Fatal("accepted a 16-byte key")
+	}
+}
+
+func TestRekeyCAKey(t *testing.T) {
+	oldKEK, newKEK := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	ca, err := newInspectionRoot("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := sealKey(oldKEK, "acme", "tenant", ca)
+	if err != nil {
+		t.Fatal(err)
+	}
+	re, err := RekeyCAKey(oldKEK, newKEK, "acme", "tenant", sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPEM := ca.CertPEM()
+	got, err := openCA(newKEK, StoredCA{TenantID: "acme", Kind: "tenant", CertPEM: certPEM, SealedKey: re})
+	if err != nil {
+		t.Fatalf("open with the new key: %v", err)
+	}
+	if !got.Key.Equal(ca.Key) {
+		t.Fatal("key changed")
+	}
+	if _, err := openCA(oldKEK, StoredCA{TenantID: "acme", Kind: "tenant", CertPEM: certPEM, SealedKey: re}); err == nil {
+		t.Fatal("old key still opens the rekeyed CA")
+	}
+	for name, tc := range map[string]struct {
+		old    []byte
+		tenant string
+		sealed []byte
+	}{
+		"wrong old key": {newKEK, "acme", sealed},
+		"other tenant":  {oldKEK, "other", sealed},
+		"short":         {oldKEK, "acme", sealed[:4]},
+	} {
+		if _, err := RekeyCAKey(tc.old, newKEK, tc.tenant, "tenant", tc.sealed); err == nil {
+			t.Errorf("%s: rekeyed", name)
+		}
+	}
+}

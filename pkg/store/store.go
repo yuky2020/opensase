@@ -38,6 +38,7 @@ var (
 // Store wraps the SQLite database. It is safe for concurrent use.
 type Store struct {
 	db      *dbh
+	sealer  Sealer      // optional; seals stored secrets at rest (ADR-0062)
 	leader  atomic.Bool // PostgreSQL: this replica holds the leader lock (ADR-0033)
 	auditMu sync.Mutex  // serialises audit appends so the hash chain never forks
 }

@@ -24,6 +24,9 @@ services:
         ipv6_address: fd7a:5a5e:ff::3
     environment:
       OPENSASE_ADMIN_TOKEN: ${OPENSASE_ADMIN_TOKEN:?run bootstrap.sh first}
+      # Lets the security suite take its timing samples (SEC-AUTH-003); production uses 20.
+      # An environment variable, not a flag, so the upgrade test can start older releases.
+      OPENSASE_ADMIN_AUTH_RATE: "1000"
     # Only what the Control Plane needs (security review #2): never pki/edge (Edge keys).
     # tenants/ is writable because tenant CAs are created on demand.
     volumes:

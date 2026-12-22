@@ -547,3 +547,62 @@ func TestFilterHandshakes(t *testing.T) {
 		t.Fatal("nil map must give nil")
 	}
 }
+
+func TestLimitKey(t *testing.T) {
+	for remote, want := range map[string]string{
+		"203.0.113.7:4000":            "203.0.113.7",
+		"[::ffff:203.0.113.7]:4000":   "203.0.113.7",
+		"[2001:db8:1:2:3:4:5:6]:4000": "2001:db8:1:2::/64",
+		"[2001:db8:1:2:ffff::1]:4000": "2001:db8:1:2::/64",
+		"[2001:db8:1:3::1]:4000":      "2001:db8:1:3::/64",
+		"[fe80::1%eth0]:4000":         "fe80::/64",
+	} {
+		if got := limitKey(remote); got != want {
+			t.Errorf("limitKey(%q) = %q, want %q", remote, got, want)
+		}
+	}
+}
+
+// TestAdminAuthRateLimit checks ADR-0062: after AdminAuthRate refused credentials from one
+// source, every admin request from it gets 429 with Retry-After, the right token included,
+// until the window ends. Requests without any credential are not counted.
+func TestAdminAuthRateLimit(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Now()
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	e := newEnvCfg(t, func(c *Config) { c.AdminAuthRate = 3; c.Now = clock })
+	get := func(hdr map[string]string) int {
+		resp, _ := e.do(e.admin, "GET", "/v1/admin/tenants", nil, hdr)
+		if resp.StatusCode == http.StatusTooManyRequests && resp.Header.Get("Retry-After") == "" {
+			t.Fatal("429 without Retry-After")
+		}
+		return resp.StatusCode
+	}
+	good := map[string]string{"Authorization": "Bearer " + testToken}
+	bad := map[string]string{"Authorization": "Bearer wrong-token-0000000000"}
+	for range 10 {
+		if c := get(nil); c != http.StatusUnauthorized {
+			t.Fatalf("no credential: %d, want 401 (not counted)", c)
+		}
+	}
+	if c := get(good); c != http.StatusOK {
+		t.Fatalf("right token: %d", c)
+	}
+	for i := range 3 {
+		if c := get(bad); c != http.StatusUnauthorized {
+			t.Fatalf("wrong token %d: %d, want 401", i, c)
+		}
+	}
+	if c := get(bad); c != http.StatusTooManyRequests {
+		t.Fatalf("wrong token over the limit: %d, want 429", c)
+	}
+	if c := get(good); c != http.StatusTooManyRequests {
+		t.Fatalf("right token over the limit: %d, want 429 (a guess must not be confirmable)", c)
+	}
+	mu.Lock()
+	now = now.Add(time.Minute)
+	mu.Unlock()
+	if c := get(good); c != http.StatusOK {
+		t.Fatalf("right token after the window: %d", c)
+	}
+}

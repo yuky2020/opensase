@@ -94,6 +94,17 @@ func scanExportDestination(sc interface{ Scan(...any) error }) (ExportDestinatio
 	return d, nil
 }
 
+func (s *Store) openExport(d *ExportDestination) error {
+	var err error
+	if d.Authorization, err = openText(s.sealer, aadExportAuth(d.ID), d.Authorization); err != nil {
+		return err
+	}
+	if d.SigningSecret, err = openText(s.sealer, aadExportSigning(d.ID), d.SigningSecret); err != nil {
+		return err
+	}
+	return nil
+}
+
 func streamMaxID(ctx context.Context, tx *txh, tenantID, stream string) (int64, error) {
 	var q string
 	switch stream {
@@ -126,6 +137,14 @@ func (s *Store) CreateExportDestination(ctx context.Context, d ExportDestination
 	if updatedAt.IsZero() {
 		updatedAt = createdAt
 	}
+	auth, err := sealText(s.sealer, aadExportAuth(d.ID), d.Authorization)
+	if err != nil {
+		return err
+	}
+	signing, err := sealText(s.sealer, aadExportSigning(d.ID), d.SigningSecret)
+	if err != nil {
+		return err
+	}
 	return mapErr(s.tx(ctx, func(tx *txh) error {
 		var count int
 		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM export_destinations WHERE tenant_id = ?`, d.TenantID).Scan(&count); err != nil {
@@ -138,7 +157,7 @@ func (s *Store) CreateExportDestination(ctx context.Context, d ExportDestination
 			id, tenant_id, name, kind, streams, enabled, address, ca_pem, url, auth_header, signing_secret, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			d.ID, d.TenantID, d.Name, d.Kind, joinStreams(d.Streams), boolInt(d.Enabled),
-			d.Address, d.CAPEM, d.URL, d.Authorization, d.SigningSecret,
+			d.Address, d.CAPEM, d.URL, auth, signing,
 			createdAt.Unix(), updatedAt.Unix()); err != nil {
 			return err
 		}
@@ -164,7 +183,13 @@ func (s *Store) CreateExportDestination(ctx context.Context, d ExportDestination
 func (s *Store) GetExportDestination(ctx context.Context, tenantID, id string) (ExportDestination, error) {
 	d, err := scanExportDestination(s.db.QueryRowContext(ctx,
 		`SELECT `+exportDestCols+` FROM export_destinations WHERE tenant_id = ? AND id = ?`, tenantID, id))
-	return d, mapErr(err)
+	if err != nil {
+		return ExportDestination{}, mapErr(err)
+	}
+	if err := s.openExport(&d); err != nil {
+		return ExportDestination{}, err
+	}
+	return d, nil
 }
 
 // ListExportDestinations returns every export destination of tenantID, ordered by creation.
@@ -179,6 +204,9 @@ func (s *Store) ListExportDestinations(ctx context.Context, tenantID string) ([]
 	for rows.Next() {
 		d, err := scanExportDestination(rows)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.openExport(&d); err != nil {
 			return nil, err
 		}
 		out = append(out, d)
@@ -200,6 +228,9 @@ func (s *Store) ListEnabledExportDestinations(ctx context.Context) ([]ExportDest
 		if err != nil {
 			return nil, err
 		}
+		if err := s.openExport(&d); err != nil {
+			return nil, err
+		}
 		out = append(out, d)
 	}
 	return out, rows.Err()
@@ -216,12 +247,20 @@ func (s *Store) UpdateExportDestination(ctx context.Context, d ExportDestination
 	if updatedAt.IsZero() {
 		updatedAt = time.Now()
 	}
+	auth, err := sealText(s.sealer, aadExportAuth(d.ID), d.Authorization)
+	if err != nil {
+		return err
+	}
+	signing, err := sealText(s.sealer, aadExportSigning(d.ID), d.SigningSecret)
+	if err != nil {
+		return err
+	}
 	return mapErr(s.tx(ctx, func(tx *txh) error {
 		res, err := tx.ExecContext(ctx, `UPDATE export_destinations
 			SET name = ?, streams = ?, enabled = ?, address = ?, ca_pem = ?, url = ?, auth_header = ?, signing_secret = ?, updated_at = ?
 			WHERE tenant_id = ? AND id = ?`,
 			d.Name, joinStreams(d.Streams), boolInt(d.Enabled),
-			d.Address, d.CAPEM, d.URL, d.Authorization, d.SigningSecret, updatedAt.Unix(),
+			d.Address, d.CAPEM, d.URL, auth, signing, updatedAt.Unix(),
 			d.TenantID, d.ID)
 		if err := affected(res, err); err != nil {
 			return err

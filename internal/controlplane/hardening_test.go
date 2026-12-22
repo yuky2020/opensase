@@ -9,8 +9,11 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
+	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"sync"
@@ -604,5 +607,63 @@ func TestAdminAuthRateLimit(t *testing.T) {
 	mu.Unlock()
 	if c := get(good); c != http.StatusOK {
 		t.Fatalf("right token after the window: %d", c)
+	}
+}
+
+// TestSignInStartLimit: one source cannot start sign-ins without end, and other sources are
+// not affected.
+func TestSignInStartLimit(t *testing.T) {
+	t.Parallel()
+	now := time.Unix(1_800_000_000, 0)
+	l := newRateLimiter(3, time.Minute, func() time.Time { return now })
+	s := &Server{signInLimit: l, log: slog.New(slog.DiscardHandler)}
+	h := s.limitSignInStart(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusFound) }))
+	get := func(remote string) int {
+		r := httptest.NewRequest(http.MethodGet, "/v1/auth/oidc/acme/login", nil)
+		r.RemoteAddr = remote
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code
+	}
+	for i := range 3 {
+		if c := get(fmt.Sprintf("[2001:db8::%d]:1", i+1)); c != http.StatusFound {
+			t.Fatalf("start %d: %d", i, c)
+		}
+	}
+	if c := get("[2001:db8::99]:1"); c != http.StatusTooManyRequests {
+		t.Fatalf("same /64 over the limit: %d", c)
+	}
+	if c := get("192.0.2.1:1"); c != http.StatusFound {
+		t.Fatalf("other source: %d", c)
+	}
+	now = now.Add(time.Minute)
+	if c := get("[2001:db8::99]:1"); c != http.StatusFound {
+		t.Fatalf("next window: %d", c)
+	}
+}
+
+func TestRateLimiterReserve(t *testing.T) {
+	now := time.Unix(1_800_000_000, 0)
+	l := newRateLimiter(2, time.Minute, func() time.Time { return now })
+	r1, ok1 := l.reserve("a")
+	_, ok2 := l.reserve("a")
+	if _, ok := l.reserve("a"); !ok1 || !ok2 || ok {
+		t.Fatal("want exactly two reservations")
+	}
+	r1()
+	r3, ok := l.reserve("a")
+	if !ok {
+		t.Fatal("released unit not available")
+	}
+	// A release after the window ended does not add room to the next one.
+	now = now.Add(time.Minute)
+	l.reserve("a")
+	r3()
+	l.reserve("a")
+	if _, ok := l.reserve("a"); ok {
+		t.Fatal("late release counted in the new window")
+	}
+	if !l.first("log") || l.first("log") {
+		t.Fatal("first must be true once per window")
 	}
 }

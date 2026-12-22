@@ -218,15 +218,18 @@ func (s *Store) CompleteLocalSetup(ctx context.Context, userID string, setupHash
 	return affected(res, err)
 }
 
-// RecordLocalFailure increments the consecutive failure count in one statement, locking the
-// account for lock and resetting failed to 0 when failed+1 reaches maxFailures.
-func (s *Store) RecordLocalFailure(ctx context.Context, userID string, now time.Time, maxFailures int, lock time.Duration) error {
+// ReserveLocalAttempt counts a sign-in attempt as failed before it is verified, in one
+// statement, so concurrent attempts cannot pass the lockout. The attempt that reaches
+// maxFailures locks the account for lock and resets the count; it may still be verified.
+// ErrNotFound if the account is locked at now or absent: the attempt must be refused.
+// RecordLocalSuccess clears the count.
+func (s *Store) ReserveLocalAttempt(ctx context.Context, userID string, now time.Time, maxFailures int, lock time.Duration) error {
 	lockUntil := now.Add(lock).Unix()
 	res, err := s.db.ExecContext(ctx, `UPDATE local_accounts
 		SET locked_until = CASE WHEN failed + 1 >= ? THEN ? ELSE locked_until END,
 		    failed = CASE WHEN failed + 1 >= ? THEN 0 ELSE failed + 1 END
-		WHERE user_id = ?`,
-		int64(maxFailures), lockUntil, int64(maxFailures), userID)
+		WHERE user_id = ? AND locked_until <= ?`,
+		int64(maxFailures), lockUntil, int64(maxFailures), userID, now.Unix())
 	return affected(res, err)
 }
 

@@ -28,6 +28,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Admin API: 20 refused credentials a minute from one address block admin requests from it for
   the rest of the minute (`-admin-auth-rate`); warning at start when the super-admin token is
   shorter than 32 characters (ADR-0062).
+- Started OIDC, SAML and local browser sign-ins are capped per tenant (2,000, the oldest is
+  dropped) instead of for the whole installation, and one address can start 60 a minute.
+  Before, anonymous requests could block single sign-on for every tenant for 10 minutes.
+- Local users: parallel sign-in attempts can no longer pass the lockout after 5 failures, and
+  only a few password hashes are computed at once (ADR-0061).
+- The limit on failed sign-ins and enrolments also holds for parallel requests, and counts an
+  IPv6 source as its /64.
 
 ## [1.1.0-rc.2] - 2026-12-21
 

@@ -191,8 +191,15 @@ func TestSAMLRequests(t *testing.T) {
 			TenantID:  "acme",
 			Purpose:   "signin",
 			ExpiresAt: now.Add(5 * time.Minute),
-		}, now, 2); !errors.Is(err, ErrCapacity) {
-			t.Fatalf("PutSAMLRequest(over limit) = %v, want ErrCapacity", err)
+		}, now, 2); err != nil {
+			t.Fatalf("PutSAMLRequest(over limit): %v", err)
+		}
+		// The oldest request of the tenant made room.
+		if _, err := s.TakeSAMLRequest(ctx, "id-cap-1", now); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("oldest request = %v, want ErrNotFound", err)
+		}
+		if err := s.PutSAMLRequest(ctx, SAMLRequest{ID: "id-cap-1", TenantID: "acme", Purpose: "signin", ExpiresAt: now.Add(time.Minute)}, now, 10); err != nil {
+			t.Fatal(err)
 		}
 
 		// DeleteExpiredSAMLRequests deletes only expired rows.

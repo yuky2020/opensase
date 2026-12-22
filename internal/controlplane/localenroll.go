@@ -51,11 +51,7 @@ func (s *Server) renderLocalForm(w http.ResponseWriter, r *http.Request, status 
 	p.State = base64.RawURLEncoding.EncodeToString(raw)
 	clear(raw)
 	p.ExpiresAt = s.now().Add(localFormTTL)
-	err := s.cfg.Store.PutOIDCPending(r.Context(), p, s.now(), 10000)
-	if errors.Is(err, store.ErrCapacity) {
-		writeErr(w, http.StatusServiceUnavailable, "sign-in capacity exceeded")
-		return
-	}
+	err := s.cfg.Store.PutOIDCPending(r.Context(), p, s.now(), maxPendingSignIns)
 	if err != nil {
 		s.internalErr(w, r, "store local sign-in", err)
 		return
@@ -204,6 +200,10 @@ func (s *Server) handleEnrollLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, u, reason, err := s.localAuthenticate(r.Context(), tenant, email, password, code, r.RemoteAddr, false)
+	if errors.Is(err, errHashBusy) {
+		s.localBusy(w)
+		return
+	}
 	if err != nil {
 		s.internalErr(w, r, "local sign-in", err)
 		return

@@ -30,6 +30,7 @@ const (
 	localSessionTTL  = time.Hour
 	localMaxFailures = 5
 	localLockout     = 15 * time.Minute
+	localHashWait    = 5 * time.Second // wait for a password hash slot
 	localSetupTTL    = 72 * time.Hour
 	localSignInError = "sign-in failed"
 	localMaxBody     = 4 << 10
@@ -104,7 +105,9 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 	var none store.LocalAccount
 	u, err := s.cfg.Store.UserByEmail(ctx, tenant, strings.TrimSpace(email))
 	if errors.Is(err, store.ErrNotFound) {
-		localauth.DummyCheck(password)
+		if err := s.hashPassword(ctx, func() { localauth.DummyCheck(password) }); err != nil {
+			return none, store.User{}, "", err
+		}
 		return none, store.User{}, localReasonUnknown, nil
 	}
 	if err != nil {
@@ -112,17 +115,23 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 	}
 	a, err := s.cfg.Store.LocalAccountByUser(ctx, u.ID)
 	if errors.Is(err, store.ErrNotFound) || err == nil && a.TenantID != tenant {
-		localauth.DummyCheck(password)
+		if err := s.hashPassword(ctx, func() { localauth.DummyCheck(password) }); err != nil {
+			return none, store.User{}, "", err
+		}
 		return none, u, localReasonUnknown, nil
 	}
 	if err != nil {
 		return none, u, "", err
 	}
 	pwOK := false
-	if a.PasswordHash != "" {
-		pwOK = localauth.CheckPassword(a.PasswordHash, password)
-	} else {
-		localauth.DummyCheck(password)
+	if err := s.hashPassword(ctx, func() {
+		if a.PasswordHash != "" {
+			pwOK = localauth.CheckPassword(a.PasswordHash, password)
+		} else {
+			localauth.DummyCheck(password)
+		}
+	}); err != nil {
+		return a, u, "", err
 	}
 	active, err := s.cfg.Store.UserActive(ctx, tenant, u.ID)
 	if err != nil {
@@ -144,8 +153,15 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 	case portal && a.PortalRole == "", !portal && !a.Devices:
 		return a, u, localReasonRole, nil
 	}
+	// Counted as a failure before the result is used, so parallel attempts cannot get more
+	// than localMaxFailures answers; a success clears the count.
+	if err := s.cfg.Store.ReserveLocalAttempt(ctx, a.UserID, now, localMaxFailures, localLockout); errors.Is(err, store.ErrNotFound) {
+		return a, u, localReasonLocked, nil
+	} else if err != nil {
+		return a, u, "", err
+	}
 	if !pwOK {
-		return a, u, localReasonPassword, s.cfg.Store.RecordLocalFailure(ctx, a.UserID, now, localMaxFailures, localLockout)
+		return a, u, localReasonPassword, nil
 	}
 	seed, err := s.cfg.Authority.OpenSecret(totpAAD(a.UserID), a.TOTPSecret)
 	if err != nil {
@@ -154,7 +170,7 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 	step, ok := localauth.VerifyTOTP(seed, code, now, a.TOTPLastStep)
 	clear(seed)
 	if !ok {
-		return a, u, localReasonCode, s.cfg.Store.RecordLocalFailure(ctx, a.UserID, now, localMaxFailures, localLockout)
+		return a, u, localReasonCode, nil
 	}
 	// The store records the step only if it is newer than the last one, so two requests
 	// racing with the same code cannot both succeed.
@@ -164,6 +180,30 @@ func (s *Server) localAuthenticate(ctx context.Context, tenant, email, password,
 		return a, u, "", err
 	}
 	return a, u, "", nil
+}
+
+// errHashBusy is returned when no password hash slot frees up within localHashWait.
+var errHashBusy = errors.New("too many sign-ins in progress")
+
+// hashPassword runs f, which computes one password hash, in one of the hash slots: the hash is
+// slow on purpose, and a burst of sign-ins must not take every CPU from the other requests.
+func (s *Server) hashPassword(ctx context.Context, f func()) error {
+	ctx, cancel := context.WithTimeout(ctx, localHashWait)
+	defer cancel()
+	select {
+	case s.hashSlots <- struct{}{}:
+	case <-ctx.Done():
+		return errHashBusy
+	}
+	defer func() { <-s.hashSlots }()
+	f()
+	return nil
+}
+
+// localBusy answers a sign-in that got no password hash slot.
+func (s *Server) localBusy(w http.ResponseWriter) {
+	w.Header().Set("Retry-After", "5")
+	writeErr(w, http.StatusServiceUnavailable, "too many sign-ins in progress; retry in a few seconds")
 }
 
 // auditLocal records a local sign-in event. Secrets never reach it.
@@ -194,6 +234,10 @@ func (s *Server) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, _, reason, err := s.localAuthenticate(r.Context(), tenant, req.Email, req.Password, req.Code, r.RemoteAddr, true)
+	if errors.Is(err, errHashBusy) {
+		s.localBusy(w)
+		return
+	}
 	if err != nil {
 		s.internalErr(w, r, "local sign-in", err)
 		return
@@ -338,7 +382,14 @@ func (s *Server) handleLocalSetup(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "the code does not match; check the time on your phone and try again")
 		return
 	}
-	hash, err := localauth.HashPassword(req.Password)
+	var hash string
+	if herr := s.hashPassword(r.Context(), func() { hash, err = localauth.HashPassword(req.Password) }); herr != nil {
+		err = herr
+	}
+	if errors.Is(err, errHashBusy) {
+		s.localBusy(w)
+		return
+	}
 	if err != nil {
 		s.internalErr(w, r, "hash password", err)
 		return

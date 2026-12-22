@@ -128,7 +128,7 @@ func TestTenantOIDC(t *testing.T) {
 }
 
 // TestOIDCPending covers issue #66: a pending sign-in is taken once, expires, and the
-// capacity counts only live sign-ins.
+// limit per tenant counts only live sign-ins and drops the oldest.
 func TestOIDCPending(t *testing.T) {
 	s := open(t)
 	ctx := context.Background()
@@ -156,8 +156,20 @@ func TestOIDCPending(t *testing.T) {
 			t.Fatal(i, err)
 		}
 	}
-	if err := s.PutOIDCPending(ctx, OIDCPending{State: "c", TenantID: "acme", ExpiresAt: now.Add(time.Minute)}, now, 2); !errors.Is(err, ErrCapacity) {
-		t.Fatalf("capacity: %v", err)
+	if err := s.PutOIDCPending(ctx, OIDCPending{State: "c", TenantID: "acme", ExpiresAt: now.Add(time.Minute)}, now, 2); err != nil {
+		t.Fatalf("over the limit: %v", err)
+	}
+	// The oldest sign-in of the tenant made room; another tenant's are not touched.
+	if err := s.PutOIDCPending(ctx, OIDCPending{State: "other", TenantID: "beta", ExpiresAt: now.Add(time.Second)}, now, 2); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutOIDCPending(ctx, OIDCPending{State: "d", TenantID: "acme", ExpiresAt: now.Add(2 * time.Minute)}, now, 2); err != nil {
+		t.Fatal(err)
+	}
+	for st, want := range map[string]error{"a": ErrNotFound, "b": ErrNotFound, "c": nil, "d": nil, "other": nil} {
+		if _, err := s.TakeOIDCPending(ctx, st, now); !errors.Is(err, want) {
+			t.Errorf("take %s: %v, want %v", st, err, want)
+		}
 	}
 	// Once the two expire they no longer count.
 	if err := s.PutOIDCPending(ctx, OIDCPending{State: "c", TenantID: "acme", ExpiresAt: now.Add(time.Hour)}, now.Add(2*time.Minute), 2); err != nil {

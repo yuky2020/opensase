@@ -74,7 +74,12 @@ and setup tokens are stored as hashes and need no encryption key.
 ### Portal sign-in and per-request checks
 
 - `POST /v1/auth/local/{tenant}/login` takes `{email, password, code}` in one request.
-- Failed attempts count towards the per-address rate limit of enrolment (30 per minute by default).
+- Failed attempts count towards the per-address rate limit of enrolment (30 per minute by default;
+  an IPv6 source counts as its /64).
+- One address can start 60 browser sign-ins per minute. A tenant keeps at most 2,000 started
+  sign-ins and drops its oldest ones beyond that, so a flood cannot affect other tenants.
+- Password hashes run in a limited number of slots (half the CPUs). A sign-in that gets no slot
+  within 5 seconds is answered 503.
 - The Control Plane always computes a PBKDF2 hash, including for unknown emails, so timing does
   not reveal whether an account exists.
 - Source address limits are checked against the TCP peer (`r.RemoteAddr`, never `X-Forwarded-For`).
@@ -85,7 +90,8 @@ and setup tokens are stored as hashes and need no encryption key.
 - Every refusal returns `401 {"error":"sign-in failed"}`. The audit log records the real reason
   (`unknown`, `password`, `code`, `network`, `country`, `locked`, `disabled`, `setup` or `role`)
   without any secret.
-- Five wrong passwords or codes in a row lock the account for 15 minutes. Refusals for network or
+- Five wrong passwords or codes in a row lock the account for 15 minutes. An attempt is counted
+  before its result is used, so parallel attempts get no more than five answers. Refusals for network or
   country do not count towards the lockout, so an outsider on another network cannot lock a user
   out.
 - Success resets the failure counter and mints a 1-hour `osa_` portal token linked to the account

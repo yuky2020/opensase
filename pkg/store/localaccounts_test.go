@@ -287,7 +287,7 @@ func TestLocalAccountSetupFlow(t *testing.T) {
 		}
 
 		// Record a failure before setup completion to verify CompleteLocalSetup clears it.
-		if err := s.RecordLocalFailure(ctx, "u1", now, 1, 15*time.Minute); err != nil {
+		if err := s.ReserveLocalAttempt(ctx, "u1", now, 1, 15*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 
@@ -329,7 +329,7 @@ func TestLocalAccountSetupFlow(t *testing.T) {
 		if err := s.SetLocalPending(ctx, "u1", pending); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.RecordLocalFailure(ctx, "u1", completedAt, 1, 15*time.Minute); err != nil {
+		if err := s.ReserveLocalAttempt(ctx, "u1", completedAt, 1, 15*time.Minute); err != nil {
 			t.Fatal(err)
 		}
 		resetAt := now.Add(time.Hour)
@@ -524,8 +524,8 @@ func TestLocalAccountFailuresLockoutAndSuccess(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		if err := s.RecordLocalFailure(ctx, "ghost", base, maxFailures, lockDur); !errors.Is(err, ErrNotFound) {
-			t.Fatalf("RecordLocalFailure(ghost) = %v, want ErrNotFound", err)
+		if err := s.ReserveLocalAttempt(ctx, "ghost", base, maxFailures, lockDur); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("ReserveLocalAttempt(ghost) = %v, want ErrNotFound", err)
 		}
 		if err := s.RecordLocalSuccess(ctx, "ghost", 1, base); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("RecordLocalSuccess(ghost) = %v, want ErrNotFound", err)
@@ -542,12 +542,11 @@ func TestLocalAccountFailuresLockoutAndSuccess(t *testing.T) {
 			{name: "failure 3", at: base.Add(3 * time.Second), wantFailed: 3},
 			{name: "failure 4", at: base.Add(4 * time.Second), wantFailed: 4},
 			{name: "failure 5 triggers lockout", at: base.Add(5 * time.Second), wantFailed: 0, wantLocked: base.Add(5*time.Second + lockDur)},
-			{name: "failure 6 keeps lock and increments failed", at: base.Add(6 * time.Second), wantFailed: 1, wantLocked: base.Add(5*time.Second + lockDur)},
 		}
 		for _, tc := range failCases {
 			t.Run(tc.name, func(t *testing.T) {
-				if err := s.RecordLocalFailure(ctx, "u1", tc.at, maxFailures, lockDur); err != nil {
-					t.Fatalf("RecordLocalFailure: %v", err)
+				if err := s.ReserveLocalAttempt(ctx, "u1", tc.at, maxFailures, lockDur); err != nil {
+					t.Fatalf("ReserveLocalAttempt: %v", err)
 				}
 				got, err := s.LocalAccountByUser(ctx, "u1")
 				if err != nil {
@@ -558,6 +557,14 @@ func TestLocalAccountFailuresLockoutAndSuccess(t *testing.T) {
 						got.Failed, got.LockedUntil, tc.wantFailed, tc.wantLocked)
 				}
 			})
+		}
+
+		// A locked account grants no attempt; it does again when the lock ends.
+		if err := s.ReserveLocalAttempt(ctx, "u1", base.Add(6*time.Second), maxFailures, lockDur); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("attempt while locked = %v, want ErrNotFound", err)
+		}
+		if err := s.ReserveLocalAttempt(ctx, "u1", base.Add(5*time.Second+lockDur), maxFailures, lockDur); err != nil {
+			t.Fatalf("attempt after the lock: %v", err)
 		}
 
 		// RecordLocalSuccess resets failures and lockout and records step and last login.

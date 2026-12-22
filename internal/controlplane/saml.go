@@ -29,7 +29,6 @@ import (
 
 const (
 	samlRequestTTL           = 10 * time.Minute
-	samlMaxPendingRequests   = 10000
 	samlMaxMetadataBytes     = 1 << 20 // 1 MiB
 	samlMetadataFetchTimeout = 10 * time.Second
 	samlMaxACSBodyBytes      = 256 << 10 // 256 KiB
@@ -474,11 +473,7 @@ func (s *Server) startSAMLAuthn(w http.ResponseWriter, r *http.Request, tenant, 
 		Purpose:   purpose,
 		Relay:     relay,
 		ExpiresAt: s.now().Add(samlRequestTTL),
-	}, s.now(), samlMaxPendingRequests)
-	if errors.Is(err, store.ErrCapacity) {
-		writeErr(w, http.StatusServiceUnavailable, "sign-in capacity exceeded")
-		return
-	}
+	}, s.now(), maxPendingSignIns)
 	if err != nil {
 		s.internalErr(w, r, "store saml request", err)
 		return

@@ -17,6 +17,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -44,7 +45,12 @@ const (
 	// DefaultAuditRetention is how long admin audit entries are kept.
 	DefaultAuditRetention = 365 * 24 * time.Hour
 	DefaultFlowRate       = 1000 // flow records per device per minute
-	DefaultEnrollRate     = 30   // enrollment attempts per source IP per minute (ST-05)
+	// DefaultSignInRate is how many browser sign-ins (OIDC, SAML, local) one source may start
+	// per minute.
+	DefaultSignInRate = 60
+	// maxPendingSignIns is how many started sign-ins a tenant keeps; older ones are dropped.
+	maxPendingSignIns = 2000
+	DefaultEnrollRate = 30 // enrollment attempts per source IP per minute (ST-05)
 	// DefaultAdminAuthRate is how many refused admin credentials one source IP may send per
 	// minute before every admin request from it gets 429 (ADR-0062).
 	DefaultAdminAuthRate = 20
@@ -81,6 +87,7 @@ type Config struct {
 	AuditRetention time.Duration // admin audit entries older than this are deleted, default 365 days
 	FlowRate       int           // flow records accepted per device per minute, default 1000
 	EnrollRate     int           // enroll attempts (devices + connectors) per source IP per minute, default 30
+	SignInRate     int           // browser sign-ins started per source per minute, default 60
 	AdminAuthRate  int           // refused admin credentials per source IP per minute, default 20 (ADR-0062)
 	PortalDir      string        // if set, the admin portal (static Flutter web build) is served at /admin/
 	// Web categories (ADR-0022). CategoriesFile is the cached category archive (UT1
@@ -132,9 +139,11 @@ type Server struct {
 	polls       *pollLimiter
 	flowLimit   *rateLimiter
 	meshLimit   *rateLimiter
-	enrollLimit *rateLimiter // failed enroll attempts per source IP (ST-05)
-	adminLimit  *rateLimiter // refused admin credentials per source IP (ADR-0062)
-	reauthLimit *rateLimiter // step-up reauth requests per device per hour (ADR-0048)
+	enrollLimit *rateLimiter  // failed enroll attempts per source IP (ST-05)
+	adminLimit  *rateLimiter  // refused admin credentials per source IP (ADR-0062)
+	signInLimit *rateLimiter  // browser sign-ins started per source
+	hashSlots   chan struct{} // password hashes computed at once (ADR-0061)
+	reauthLimit *rateLimiter  // step-up reauth requests per device per hour (ADR-0048)
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
 	edgeCats   atomic.Pointer[catState] // cats plus downloaded blocklists, served to Edges (issue #63)
@@ -181,6 +190,9 @@ func New(cfg Config) (*Server, error) {
 	if cfg.EnrollRate <= 0 {
 		cfg.EnrollRate = DefaultEnrollRate
 	}
+	if cfg.SignInRate <= 0 {
+		cfg.SignInRate = DefaultSignInRate
+	}
 	if cfg.AdminAuthRate <= 0 {
 		cfg.AdminAuthRate = DefaultAdminAuthRate
 	}
@@ -206,6 +218,7 @@ func New(cfg Config) (*Server, error) {
 		polls:         newPollLimiter(maxLongPollsPerDev),
 		oidcProviders: make(map[string]*oidcProviderEntry),
 		exportShip:    newExportShipper(),
+		hashSlots:     make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 	}
 	if cfg.OIDCClient != nil {
 		s.oidcClient = cfg.OIDCClient
@@ -215,6 +228,7 @@ func New(cfg Config) (*Server, error) {
 	s.flowLimit = newRateLimiter(cfg.FlowRate, time.Minute, cfg.Now)
 	s.meshLimit = newRateLimiter(30, time.Minute, cfg.Now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollRate, time.Minute, cfg.Now)
+	s.signInLimit = newRateLimiter(cfg.SignInRate, time.Minute, cfg.Now)
 	s.adminLimit = newRateLimiter(cfg.AdminAuthRate, time.Minute, cfg.Now)
 	if len(cfg.AdminToken) < adminTokenAdvised {
 		s.log.Warn("the super-admin token is short; use at least 32 random characters (openssl rand -base64 32)", "length", len(cfg.AdminToken))
@@ -261,21 +275,21 @@ func (s *Server) Handler() http.Handler {
 
 	r.With(short, s.limitEnroll).Post("/v1/enroll", s.handleEnroll)
 	r.Get("/v1/pki/ca", s.handlePKI)
-	r.Get("/v1/auth/oidc/{tenant}/login", s.handleOIDCLogin)
+	r.With(s.limitSignInStart).Get("/v1/auth/oidc/{tenant}/login", s.handleOIDCLogin)
 	r.Get("/v1/auth/oidc/callback", s.handleOIDCCallback)
-	r.With(s.limitEnroll).Get("/v1/enroll/oidc/{tenant}/start", s.handleEnrollOIDCStart)
-	r.With(s.limitEnroll).Get("/v1/device/reauth/start", s.handleDeviceReauthStart)
+	r.With(s.limitEnroll, s.limitSignInStart).Get("/v1/enroll/oidc/{tenant}/start", s.handleEnrollOIDCStart)
+	r.With(s.limitEnroll, s.limitSignInStart).Get("/v1/device/reauth/start", s.handleDeviceReauthStart)
 	r.Get("/v1/device/reauth/callback", s.handleDeviceReauthCallback)
 	// Local users (ADR-0061): failures count towards the per-address limit.
 	r.With(short, s.limitEnroll).Post("/v1/auth/local/{tenant}/login", s.handleLocalLogin)
 	r.With(short, s.limitEnroll).Post("/v1/auth/local/setup/info", s.handleLocalSetupInfo)
 	r.With(short, s.limitEnroll).Post("/v1/auth/local/setup", s.handleLocalSetup)
-	r.With(s.limitEnroll).Get("/v1/enroll/local/{tenant}/start", s.handleEnrollLocalStart)
+	r.With(s.limitEnroll, s.limitSignInStart).Get("/v1/enroll/local/{tenant}/start", s.handleEnrollLocalStart)
 	r.With(short, s.limitEnroll).Post("/v1/enroll/local/{tenant}", s.handleEnrollLocal)
 	r.Get("/v1/auth/saml/{tenant}/metadata", s.handleSAMLMetadata)
-	r.With(s.limitEnroll).Get("/v1/auth/saml/{tenant}/login", s.handleSAMLLogin)
+	r.With(s.limitEnroll, s.limitSignInStart).Get("/v1/auth/saml/{tenant}/login", s.handleSAMLLogin)
 	r.With(s.limitEnroll).Post("/v1/auth/saml/{tenant}/acs", s.handleSAMLACS)
-	r.With(s.limitEnroll).Get("/v1/enroll/saml/{tenant}/start", s.handleEnrollSAMLStart)
+	r.With(s.limitEnroll, s.limitSignInStart).Get("/v1/enroll/saml/{tenant}/start", s.handleEnrollSAMLStart)
 	r.Route("/scim/v2/{tenant}", s.scimRoutes) // issue #68
 
 	r.Group(func(r chi.Router) {
@@ -516,6 +530,7 @@ func (s *Server) maintain(ctx context.Context) {
 		s.meshLimit.prune()
 		s.enrollLimit.prune()
 		s.adminLimit.prune()
+		s.signInLimit.prune()
 		s.reauthLimit.prune()
 		select {
 		case <-ctx.Done():

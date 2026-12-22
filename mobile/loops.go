@@ -43,6 +43,39 @@ func (b *backoff) next() time.Duration {
 
 func (b *backoff) reset() { b.cur = 0 }
 
+// reconnectBackoff paces the attempts to get a new Edge session. An Edge restart or upgrade
+// takes well under a minute, so attempts stay close together at first; in a long outage they
+// spread out to save battery and the Edge.
+type reconnectBackoff struct {
+	quick, slow backoff
+	quickFor    time.Duration
+	since       time.Time // first failure; zero when none
+}
+
+func newReconnectBackoff() reconnectBackoff {
+	return reconnectBackoff{
+		quick:    backoff{min: 2 * time.Second, max: 12 * time.Second},
+		slow:     backoff{min: 24 * time.Second, max: 2 * time.Minute},
+		quickFor: 3 * time.Minute,
+	}
+}
+
+func (b *reconnectBackoff) next(now time.Time) time.Duration {
+	if b.since.IsZero() {
+		b.since = now
+	}
+	if now.Sub(b.since) < b.quickFor {
+		return b.quick.next()
+	}
+	return b.slow.next()
+}
+
+func (b *reconnectBackoff) reset() {
+	b.quick.reset()
+	b.slow.reset()
+	b.since = time.Time{}
+}
+
 // sleep waits for d or until ctx is done; it reports whether ctx is still live.
 func sleep(ctx context.Context, d time.Duration) bool {
 	t := time.NewTimer(d)
@@ -379,7 +412,7 @@ func lossPct(unanswered, total int) float64 {
 //     "connecting" and a new session is set up.
 func (e *Engine) sessionLoop(rs *runState) {
 	defer rs.wg.Done()
-	bo := backoff{min: 5 * time.Second, max: 2 * time.Minute}
+	bo := newReconnectBackoff()
 	next := time.Now().Add(rs.session().rotateAfter())
 	reset := false // the next attempt is a new session, not a rotation
 	avoid := ""    // Edge to try last on the next new session (it stopped answering)
@@ -434,7 +467,7 @@ func (e *Engine) sessionLoop(rs *runState) {
 			}
 			e.log.Warn("session setup failed; retrying", "err", err)
 			e.emitError("session", err)
-			next = time.Now().Add(bo.next())
+			next = time.Now().Add(bo.next(time.Now()))
 			continue
 		}
 		reset, avoid = false, ""

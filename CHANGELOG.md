@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Clients reconnect sooner after an Edge restart: for the first three minutes they try again at
+  most 12 seconds after a failed attempt. Before, the wait could grow to two minutes.
+
 ### Fixed
 
 - Log export: destinations are served in parallel, so a slow or unreachable one no longer delays
@@ -20,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   up to 4,096 samples per device and Edge, and an even sample of the series above that.
 - Large DLP dataset uploads and export tests get the longer time limit they were meant to have.
 - Admin tokens, such as those of portal sessions, are deleted seven days after they expire.
+- The TCP 443 tunnel recovers within about 45 seconds after sleep, or when a router silently dropped
+  the connection. Before, it could stay dead for three minutes.
 
 ### Security
 

@@ -50,6 +50,18 @@ spec:
             - -categories-url={{ .Values.categoriesURL }}
             - -categories-file=/data/categories.tar.gz
             {{- end }}
+            {{- with .Values.geo.countryURL }}
+            - {{ printf "-geo-country-url=%s" . | quote }}
+            {{- end }}
+            {{- with .Values.geo.asnURL }}
+            - {{ printf "-geo-asn-url=%s" . | quote }}
+            {{- end }}
+            {{- if .Values.exportAllowPrivate }}
+            - -export-allow-private
+            {{- end }}
+            {{- range .Values.extraArgs }}
+            - {{ . | quote }}
+            {{- end }}
           env:
             - name: OPENSASE_ADMIN_TOKEN
               valueFrom: {secretKeyRef: {name: {{ .Values.adminToken.existingSecret }}, key: {{ .Values.adminToken.key }}}}

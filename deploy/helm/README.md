@@ -87,6 +87,16 @@ Point the DNS names at the LoadBalancer addresses. The Services use
 - **Bare metal without a LoadBalancer.** Use `service.type=NodePort` and point `wgEndpoint`
   and the session URL at a node.
 
+- **TLS inspection.** Set `inspect.enabled=true` on the Edge chart. Web rules, DLP, malware
+  scanning, read-only browsing and browser isolation need it. Set the addresses of the scanners
+  with `extraEnv` (`EDGE_CLAMD`, `EDGE_ICAP`, `EDGE_OCR`).
+
+## Country rules and log export
+
+On the Control Plane chart, set `geo.countryURL` and `geo.asnURL` for country and ASN rules, and
+`exportAllowPrivate=true` when a log export destination has a private address. Pass any other flag
+with `extraArgs`.
+
 ## Monitoring
 
 Both charts expose `/metrics`, `/healthz` and `/readyz` on the ClusterIP Service

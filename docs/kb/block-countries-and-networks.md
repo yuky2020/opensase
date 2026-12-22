@@ -68,7 +68,7 @@ Filter outbound traffic by destination country or autonomous system number (ASN)
 
 ## If something goes wrong
 
-- **Country or ASN rule never matches:** Ask your operator to verify that `controlplane` is running with `-geo-country-url` and `-geo-asn-url` and that `geoDataAgeSec` in `GET /v1/admin/status` (or the `opensase_cp_geo_data_age_seconds` metric) is not `-1`.
+- **Country or ASN rule never matches:** Ask your operator to verify that `controlplane` is running with `-geo-country-url` and `-geo-asn-url` and that `geoDataAgeSeconds` in `GET /v1/admin/status` (or the `opensase_cp_geo_data_age_seconds` metric) is not `-1`.
 - **Validation error on country code or ASN:** Country codes must be two uppercase ASCII letters (max 300); ASNs must be integers from `1` to `4294967295` without the `AS` prefix (max 1000).
 - **Unexpected country for a CDN or VPN IP:** Free IP geolocation databases map anycast CDNs and VPN providers to the provider's registration country rather than the service's local PoP.
 

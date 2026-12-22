@@ -44,7 +44,12 @@ const (
 	DefaultAuditRetention = 365 * 24 * time.Hour
 	DefaultFlowRate       = 1000 // flow records per device per minute
 	DefaultEnrollRate     = 30   // enrollment attempts per source IP per minute (ST-05)
-	maxLongPollsPerDev    = 2
+	// DefaultAdminAuthRate is how many refused admin credentials one source IP may send per
+	// minute before every admin request from it gets 429 (ADR-0062).
+	DefaultAdminAuthRate = 20
+	// adminTokenAdvised is the super-admin token length below which the Control Plane warns.
+	adminTokenAdvised  = 32
+	maxLongPollsPerDev = 2
 
 	// DefaultClientReleaseURL is the release download base URL template sent to clients
 	// (ADR-0043). "{version}" is replaced by the effective release version.
@@ -75,6 +80,7 @@ type Config struct {
 	AuditRetention time.Duration // admin audit entries older than this are deleted, default 365 days
 	FlowRate       int           // flow records accepted per device per minute, default 1000
 	EnrollRate     int           // enroll attempts (devices + connectors) per source IP per minute, default 30
+	AdminAuthRate  int           // refused admin credentials per source IP per minute, default 20 (ADR-0062)
 	PortalDir      string        // if set, the admin portal (static Flutter web build) is served at /admin/
 	// Web categories (ADR-0022). CategoriesFile is the cached category archive (UT1
 	// blacklists.tar.gz), loaded at start; CategoriesURL, if set, refreshes it every
@@ -126,6 +132,7 @@ type Server struct {
 	flowLimit   *rateLimiter
 	meshLimit   *rateLimiter
 	enrollLimit *rateLimiter // failed enroll attempts per source IP (ST-05)
+	adminLimit  *rateLimiter // refused admin credentials per source IP (ADR-0062)
 	reauthLimit *rateLimiter // step-up reauth requests per device per hour (ADR-0048)
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
@@ -173,6 +180,9 @@ func New(cfg Config) (*Server, error) {
 	if cfg.EnrollRate <= 0 {
 		cfg.EnrollRate = DefaultEnrollRate
 	}
+	if cfg.AdminAuthRate <= 0 {
+		cfg.AdminAuthRate = DefaultAdminAuthRate
+	}
 	if cfg.FlowRate <= 0 {
 		cfg.FlowRate = DefaultFlowRate
 	}
@@ -204,6 +214,10 @@ func New(cfg Config) (*Server, error) {
 	s.flowLimit = newRateLimiter(cfg.FlowRate, time.Minute, cfg.Now)
 	s.meshLimit = newRateLimiter(30, time.Minute, cfg.Now)
 	s.enrollLimit = newRateLimiter(cfg.EnrollRate, time.Minute, cfg.Now)
+	s.adminLimit = newRateLimiter(cfg.AdminAuthRate, time.Minute, cfg.Now)
+	if len(cfg.AdminToken) < adminTokenAdvised {
+		s.log.Warn("the super-admin token is short; use at least 32 random characters (openssl rand -base64 32)", "length", len(cfg.AdminToken))
+	}
 	s.reauthLimit = newRateLimiter(reauthRateLimit, reauthRateWindow, cfg.Now)
 	s.pool.Store(cfg.Authority.ClientCAPool())
 	s.auditOK.Store(-1)

@@ -44,4 +44,27 @@ func TestZZEnrollRateLimit(t *testing.T) {
 		}
 		return fmt.Errorf("60 wrong keys in a burst, no 429: online guessing is unthrottled (%v)", time.Now().Format(time.TimeOnly))
 	})
+
+	// Admin credential guessing (ADR-0062): wrong Bearer tokens in a burst must hit 429 with
+	// Retry-After. The dev stack sets -admin-auth-rate 1000 so that SEC-AUTH-003 can take its
+	// timing samples; production defaults to 20 a minute.
+	check(t, "SEC-AUTH-006", "admin token guessing is rate-limited (429 + Retry-After)", "", func(t *testing.T) error {
+		c := f.anon()
+		hdr := map[string]string{hdrNoRetry: "1", "Authorization": "Bearer sectest-wrong-admin-token-0000"}
+		for i := range 1100 {
+			r := do(c, "GET", f.cpURL+"/v1/admin/tenants", nil, hdr)
+			switch r.code {
+			case http.StatusUnauthorized:
+				continue
+			case http.StatusTooManyRequests:
+				if r.hdr.Get("Retry-After") == "" {
+					return fmt.Errorf("429 without Retry-After after %d attempts", i)
+				}
+				return nil
+			default:
+				return fmt.Errorf("attempt %d: unexpected %s", i, r)
+			}
+		}
+		return fmt.Errorf("1100 wrong admin tokens in a burst, no 429: admin token guessing is unthrottled")
+	})
 }

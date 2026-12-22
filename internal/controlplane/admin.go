@@ -52,6 +52,18 @@ func adminFrom(r *http.Request) adminScope {
 func (s *Server) requireAdmin(next http.Handler) http.Handler {
 	want := sha256.Sum256([]byte(s.cfg.AdminToken))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Guessing limit (ADR-0062): a source that sent too many refused credentials gets
+		// 429 for every admin request, valid or not, until its window ends, so a guess
+		// cannot be confirmed by a different answer. The source is the TCP peer.
+		ip := sourceAddr(r.RemoteAddr).String()
+		if !s.adminLimit.has(ip, s.cfg.AdminAuthRate) {
+			if s.adminLimit.take("log:"+ip, 1) == 1 {
+				s.log.WarnContext(r.Context(), "admin authentication limit hit", "remote", ip)
+			}
+			w.Header().Set("Retry-After", "60")
+			writeErr(w, http.StatusTooManyRequests, "too many refused admin credentials; retry later")
+			return
+		}
 		tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		got := sha256.Sum256([]byte(tok))
 		isSuper := subtle.ConstantTimeCompare(got[:], want[:]) == 1
@@ -81,6 +93,9 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 			}
 		}
 		if !authed {
+			if ok && tok != "" {
+				s.adminLimit.take(ip, 1) // only a presented credential is a guess
+			}
 			w.Header().Set("WWW-Authenticate", `Bearer realm="opensase-admin"`)
 			writeErr(w, http.StatusUnauthorized, "admin token required")
 			return

@@ -159,7 +159,9 @@ func TestResolverInternalDNS(t *testing.T) {
 	d2.offset, d2.ip4 = 3, netip.MustParseAddr("100.64.0.3")
 	r.reindexLocked()
 	r.mu.Unlock()
-	edgeDNS := startDNS(t, newResolver(fx.e, upstream))
+	rs := newResolver(fx.e, upstream)
+	rs.anyServer = true // the forwarder of the test is on loopback
+	edgeDNS := startDNS(t, rs)
 
 	ask := func(name string, qt uint16) *dns.Msg {
 		t.Helper()
@@ -422,7 +424,9 @@ func TestResolverIPv6(t *testing.T) {
 		d2.offset, d2.ip4, d2.ip6 = 3, netip.MustParseAddr("100.64.0.3"), netip.MustParseAddr("fd7a:5a5e::3")
 		r.reindexLocked()
 		r.mu.Unlock()
-		edgeUDP6 := startDNS6(t, newResolver(fx.e, upstream))
+		rs := newResolver(fx.e, upstream)
+		rs.anyServer = true // the forwarder of the test is on loopback
+		edgeUDP6 := startDNS6(t, rs)
 
 		tests := []struct {
 			name      string

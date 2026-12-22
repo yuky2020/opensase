@@ -280,6 +280,23 @@ services:
         condition: service_started
     command: ["-http-listen", ":80", "-http-body", "hello from the connector exit\n", "-udp-echo", ":7"]
 
+  # The company DNS server of the tests (ADR-0063), on corp: only the Connector reaches it.
+  corpdns:
+    image: opensase/e2e-origin:dev # built by the origin service
+    restart: unless-stopped
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    sysctls:
+      net.ipv4.ip_unprivileged_port_start: 0
+    networks:
+      - corp
+    depends_on:
+      origin:
+        condition: service_started
+    command: ["-dns-listen", ":53", "-dns-zones", "ad.corp-e2e.test", "-dns-answer", "10.77.0.9"]
+
   # Local HTTPS site for the end-to-end tests (test/tools/e2e-origin): SNI, TLS inspection,
   # DLP and malware tests reach it through the tunnel with curl --connect-to instead of
   # depending on public sites. Only the Edge is on its network.

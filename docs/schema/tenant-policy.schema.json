@@ -323,6 +323,10 @@
                   "type": "string",
                   "description": "IP or IP:port"
                 }
+              },
+              "connectorGroup": {
+                "type": "string",
+                "description": "Connector group that asks the servers. Without it the Edge asks them, and they must be public addresses (ADR-0063)."
               }
             },
             "additionalProperties": false

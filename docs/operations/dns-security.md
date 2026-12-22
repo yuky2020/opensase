@@ -72,7 +72,7 @@ The Edge resolver also answers the tenant's internal names (issue #62):
     {"name": "wiki.corp.internal", "type": "CNAME", "value": "nas.corp.internal"}
   ],
   "forwarders": [
-    {"zone": "ad.example.com", "servers": ["10.0.0.53", "10.0.0.54"]}
+    {"zone": "ad.example.com", "servers": ["10.0.0.53", "10.0.0.54"], "connectorGroup": "default"}
   ],
   "logQueries": false
 }
@@ -82,7 +82,7 @@ The Edge resolver also answers the tenant's internal names (issue #62):
 |---|---|
 | `zone` | With `zone` set, every device of the tenant gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) answering with the device's tunnel addresses, which stay the same on every Edge. The Control Plane derives the name from the device name and user ID, adding a suffix when two devices of a user share a name. |
 | `records` | Holds `A`, `AAAA`, `CNAME`, and `TXT` records the Edge answers itself. The TTL defaults to `300` seconds and is at most `86400`. |
-| `forwarders` | Sends a zone and its subdomains to other resolvers, for example internal DNS reachable from a Private Edge. The most specific zone wins. |
+| `forwarders` | Sends a zone and its subdomains to other resolvers. `connectorGroup` names the Connector group that asks them; without it the Edge does, and they must be public. The most specific zone wins. |
 | `logQueries` | Also records allowed queries as flow records (layer `dns`), so the portal can show them. Blocked queries are always recorded. Mind the volume and retention of flow records. |
 
 !!! note

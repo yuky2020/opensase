@@ -841,6 +841,9 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil {
 		err = s.validateForwardingTargets(r.Context(), t, tp.Forwarding)
+		if err == nil {
+			err = s.validateDNSForwarders(r.Context(), t, tp.DNS.Forwarders)
+		}
 		var ve *policy.ValidationError
 		if err != nil && !errors.As(err, &ve) {
 			s.internalErr(w, r, "forwarding targets", err)

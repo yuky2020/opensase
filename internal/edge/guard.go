@@ -2,6 +2,7 @@ package edge
 
 import (
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -92,13 +93,16 @@ func newGuard(extra []netip.Prefix, local []netip.Addr, allowPrivate, blockDoH b
 	return g
 }
 
+// denies reports whether the deny list covers a (already unmapped).
+func (g *guard) denies(a netip.Addr) bool {
+	return slices.ContainsFunc(g.deny, func(p netip.Prefix) bool { return p.Contains(a) })
+}
+
 // check returns a block decision if a built-in rule applies to an outbound tunnel flow to
 // dst (already unmapped). Flows to the Edge's own tunnel address never reach it.
 func (g *guard) check(dst netip.Addr, f policy.Flow) (policy.Decision, bool) {
-	for _, p := range g.deny {
-		if p.Contains(dst) {
-			return policy.Decision{Action: policy.ActionBlock, RuleID: RuleBuiltinDeny, Layer: LayerEdge, Log: true}, true
-		}
+	if g.denies(dst) {
+		return policy.Decision{Action: policy.ActionBlock, RuleID: RuleBuiltinDeny, Layer: LayerEdge, Log: true}, true
 	}
 	if f.Protocol == "tcp" || f.Protocol == "udp" {
 		bypass := f.DstPort == dnsPort || f.DstPort == dotPort ||

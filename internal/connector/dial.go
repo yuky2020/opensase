@@ -35,6 +35,7 @@ type Resolver interface {
 type DialHandler struct {
 	Apps          func() []policy.PrivateApp    // current ConnectorConfig.Apps
 	Forward       func() []api.ConnectorForward // current ConnectorConfig.Forward (ADR-0060)
+	DNS           func() []policy.DNSForwarder  // current ConnectorConfig.DNS (ADR-0063)
 	Resolver      Resolver                      // default net.DefaultResolver
 	AllowLoopback bool                          // tests only
 	Log           *slog.Logger
@@ -71,6 +72,9 @@ func (h *DialHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case pathDial, pathForward:
 	case pathDialUDP, pathForwardUDP:
 		h.serveUDP(w, r)
+		return
+	case api.BrokerDNSPath:
+		h.serveDNS(w, r)
 		return
 	default:
 		http.Error(w, "not found", http.StatusNotFound)

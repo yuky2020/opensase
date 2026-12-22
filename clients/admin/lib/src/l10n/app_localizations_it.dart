@@ -1168,6 +1168,15 @@ class AppLocalizationsIt extends AppLocalizations {
   String get dnsForwarderServers => 'Server (separati da virgola)';
 
   @override
+  String get dnsForwarderThrough => 'Tramite';
+
+  @override
+  String get dnsForwarderEdge => 'Edge (solo server pubblici)';
+
+  @override
+  String get dnsForwarderGroupHelp => 'Un connettore di questo gruppo interroga i server dalla rete aziendale.';
+
+  @override
   String get dnsAddForwarder => 'Aggiungi inoltro';
 
   @override
@@ -1235,6 +1244,10 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get dnsErrorInvalidServers => 'Ciascun server deve essere un IP o IP:porta';
+
+  @override
+  String get dnsErrorPrivateNeedsConnector =>
+      'Questi server non sono pubblici: scegli il gruppo di connettori che li raggiunge';
 
   @override
   String get dnsErrorInvalidListId => 'L\'ID deve contenere solo lettere minuscole, numeri e trattini';

@@ -23,6 +23,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   stored encrypted with the installation key, existing ones are encrypted at the first start;
   `opensasectl store rotate-kek` replaces the key (ADR-0062).
 
+### Changed
+
+- **Action needed for forwarded DNS zones with a private server.** The Edge no longer asks private
+  DNS servers itself: choose the Connector group that reaches them (**DNS > Forwarders > Through**,
+  `connectorGroup`). Until then the zone does not resolve. Update Connectors first. Before, the
+  admin of one tenant could make a shared Edge query its operator's network (ADR-0063).
+
 ### Security
 
 - Admin API: 20 refused credentials a minute from one address block admin requests from it for

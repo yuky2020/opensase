@@ -420,16 +420,22 @@ class DnsRecord {
 }
 
 class DnsForwarder {
-  DnsForwarder({required this.zone, List<String>? servers}) : servers = servers ?? [];
+  DnsForwarder({required this.zone, List<String>? servers, this.connectorGroup = ''}) : servers = servers ?? [];
 
   String zone;
   List<String> servers;
+  String connectorGroup;
 
-  factory DnsForwarder.fromJson(Json j) => DnsForwarder(zone: str(j, 'zone'), servers: strList(j, 'servers'));
+  factory DnsForwarder.fromJson(Json j) =>
+      DnsForwarder(zone: str(j, 'zone'), servers: strList(j, 'servers'), connectorGroup: str(j, 'connectorGroup'));
 
-  Json toJson() => {'zone': zone, 'servers': servers};
+  Json toJson() {
+    final j = <String, dynamic>{'zone': zone, 'servers': servers};
+    putOmit(j, 'connectorGroup', connectorGroup);
+    return j;
+  }
 
-  DnsForwarder copy() => DnsForwarder(zone: zone, servers: [...servers]);
+  DnsForwarder copy() => DnsForwarder(zone: zone, servers: [...servers], connectorGroup: connectorGroup);
 }
 
 class DnsPolicy {

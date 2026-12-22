@@ -22,6 +22,8 @@ type resolver struct {
 	upstream string
 	udp      *dns.Client
 	tcp      *dns.Client
+	// anyServer lets tests forward zones to a server on loopback.
+	anyServer bool
 }
 
 func newResolver(e *Edge, upstream string) *resolver {
@@ -158,20 +160,12 @@ func (rs *resolver) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 
 	ctx, cancel := context.WithTimeout(rs.e.ctx, 5*time.Second)
 	defer cancel()
-	servers := []string{rs.upstream}
-	if f, ok := c.Forwarder(name); ok { // conditional forwarding (issue #62)
-		servers = servers[:0]
-		for _, sv := range f.Servers {
-			servers = append(servers, sv.String())
-		}
-	}
 	var resp *dns.Msg
 	var err error
-	for _, server := range servers {
-		resp, err = rs.exchange(ctx, d.tenantID, req, server)
-		if err == nil && resp != nil {
-			break
-		}
+	if f, ok := c.Forwarder(name); ok { // conditional forwarding (issue #62, ADR-0063)
+		resp, err = rs.forwardZone(ctx, d, f, req)
+	} else {
+		resp, err = rs.exchange(ctx, d.tenantID, req, rs.upstream)
 	}
 	if err != nil || resp == nil {
 		m := new(dns.Msg)

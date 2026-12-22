@@ -280,6 +280,7 @@ nav:
       - "0060 Forwarding control": adr/0060-forwarding-control.md
       - "0061 Local users": adr/0061-local-users.md
       - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
+      - "0063 DNS zones through a Connector": adr/0063-dns-zones-through-a-connector.md
   - Security:
       - Security policy: security-policy.md
       - Threat model: security/threat-model.md

@@ -17,7 +17,7 @@ see [DNS security](../operations/dns-security.md).
 flowchart TD
     Client[Client Device] -->|DNS Query| Edge[Edge Resolver 100.64.0.1]
     Edge -->|1. Internal zone & records| Internal[Answer internal IP]
-    Edge -->|2. Conditional forwarders| CorpDNS[Forward to corp DNS]
+    Edge -->|2. Conditional forwarders| Conn[Connector] --> CorpDNS[Company DNS server]
     Edge -->|3. Allow domains override| Upstream[Resolve upstream]
     Edge -->|4. Blocklists & Categories| Block[Block: NXDOMAIN / Zero IP]
     Edge -->|5. Permitted queries| Upstream
@@ -46,7 +46,7 @@ without consulting upstream resolvers:
 |---|---|---|
 | **Internal zone** | `dns.zone` | Tenant internal domain suffix (for example `corp.internal`). Every enrolled device automatically gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) pointing to its tunnel IP addresses, which are static across all Edges. |
 | **Custom records** | `dns.records` | Static DNS records served by the Edge resolver: **Name** (FQDN, for example `nas.corp.internal`), **Type** (`A`, `AAAA`, `CNAME`, or `TXT`), **Value** (IP address, target hostname, or text string), and **TTL** (seconds; default `300`, maximum `86400`). |
-| **Conditional forwarders** | `dns.forwarders` | Delegates specific zones to upstream internal nameservers: **Zone** (domain prefix, for example `ad.example.com`) and **Servers** (comma-separated nameserver IP addresses reachable from the Edge, for example `10.0.0.53, 10.0.0.54`). The most specific matching zone forwarder wins. |
+| **Conditional forwarders** | `dns.forwarders` | Delegates specific zones to upstream internal nameservers: **Zone** (domain prefix, for example `ad.example.com`), **Servers** (comma-separated nameserver IP addresses, for example `10.0.0.53, 10.0.0.54`) and **Through** (`connectorGroup`), the Connector group that asks them from the company network. Without a group the Edge asks them, and they must be public addresses ([ADR-0063](../adr/0063-dns-zones-through-a-connector.md)). When no Connector of the group is connected, names in the zone do not resolve. The most specific matching zone forwarder wins. |
 
 Internal zone names, static records, and forwarders are evaluated before blocklists and are never sent
 to public upstream resolvers.

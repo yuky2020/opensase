@@ -391,7 +391,7 @@ type DNSPolicy struct {
 	// Internal DNS (issue #62). Zone is the tenant's internal zone: the Edge answers
 	// <device>.<user>.<zone> with the device's tunnel addresses. Records are answered by the
 	// Edge; Forwarders send their zones to other resolvers (for example the company's own
-	// DNS, reachable from the Edge). LogQueries records allowed queries as flows too.
+	// DNS, through a connector). LogQueries records allowed queries as flows too.
 	Zone       string         `json:"zone,omitempty"`
 	Records    []DNSRecord    `json:"records,omitempty"`
 	Forwarders []DNSForwarder `json:"forwarders,omitempty"`
@@ -406,10 +406,13 @@ type DNSRecord struct {
 	TTL   int    `json:"ttl,omitempty"` // seconds, default 300, at most 86400
 }
 
-// DNSForwarder sends queries for Zone and its subdomains to Servers (IP or IP:port).
+// DNSForwarder sends queries for Zone and its subdomains to Servers (IP or IP:port). With
+// ConnectorGroup a live connector of that group asks them (ADR-0063). Without it the Edge asks
+// them itself, and they must be public addresses: the Edge is not part of the company network.
 type DNSForwarder struct {
-	Zone    string   `json:"zone"`
-	Servers []string `json:"servers"`
+	Zone           string   `json:"zone"`
+	Servers        []string `json:"servers"`
+	ConnectorGroup string   `json:"connectorGroup,omitempty"`
 }
 
 // Blocklist is a named list of blocked domains in one category.

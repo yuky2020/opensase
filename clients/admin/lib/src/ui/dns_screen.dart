@@ -155,11 +155,11 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
     });
   }
 
-  Future<void> _addOrEditForwarder(int? index) async {
+  Future<void> _addOrEditForwarder(int? index, List<String> connectorGroups) async {
     final fwd = index != null ? _dns.forwarders[index] : null;
     final res = await showDialog<DnsForwarder>(
       context: context,
-      builder: (_) => _ForwarderDialog(initial: fwd),
+      builder: (_) => _ForwarderDialog(initial: fwd, connectorGroups: connectorGroups),
     );
     if (res == null) return;
     _edit(() {
@@ -274,6 +274,11 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
 
   Widget _buildInternalZoneSection(BuildContext context) {
     final l = context.l10n;
+    final connectors = ref.watch(connectorsProvider(widget.tenant)).value ?? const <AdminConnector>[];
+    final connectorGroups = {
+      for (final c in connectors)
+        if (!c.revoked && c.group.isNotEmpty) c.group,
+    }.toList()..sort();
     return SectionCard(
       title: l.dnsInternalZone,
       children: [
@@ -354,7 +359,7 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
             Text(l.dnsForwarders, style: Theme.of(context).textTheme.titleSmall),
             FilledButton.tonalIcon(
               key: const ValueKey('forwarder_add'),
-              onPressed: () => _addOrEditForwarder(null),
+              onPressed: () => _addOrEditForwarder(null, connectorGroups),
               icon: const Icon(Icons.add),
               label: Text(l.actionAdd),
             ),
@@ -370,6 +375,7 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
               columns: [
                 DataColumn(label: Text(l.dnsForwarderZone)),
                 DataColumn(label: Text(l.dnsForwarderServers)),
+                DataColumn(label: Text(l.dnsForwarderThrough)),
                 const DataColumn(label: SizedBox.shrink()),
               ],
               rows: [
@@ -379,6 +385,7 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
                     cells: [
                       DataCell(Text(f.zone)),
                       DataCell(Text(f.servers.join(', '))),
+                      DataCell(Text(f.connectorGroup.isEmpty ? l.dnsForwarderEdge : f.connectorGroup)),
                       DataCell(
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -387,7 +394,7 @@ class _DnsEditorViewState extends ConsumerState<DnsEditorView> {
                               key: ValueKey('forwarder_edit_${f.zone}'),
                               tooltip: l.actionEdit,
                               icon: const Icon(Icons.edit),
-                              onPressed: () => _addOrEditForwarder(i),
+                              onPressed: () => _addOrEditForwarder(i, connectorGroups),
                             ),
                             IconButton(
                               key: ValueKey('forwarder_delete_${f.zone}'),
@@ -717,9 +724,10 @@ class _RecordDialogState extends State<_RecordDialog> {
 }
 
 class _ForwarderDialog extends StatefulWidget {
-  const _ForwarderDialog({this.initial});
+  const _ForwarderDialog({this.initial, required this.connectorGroups});
 
   final DnsForwarder? initial;
+  final List<String> connectorGroups;
 
   @override
   State<_ForwarderDialog> createState() => _ForwarderDialogState();
@@ -729,6 +737,9 @@ class _ForwarderDialogState extends State<_ForwarderDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _zoneCtrl = TextEditingController(text: widget.initial?.zone ?? '');
   late final TextEditingController _serversCtrl = TextEditingController(text: widget.initial?.servers.join(', ') ?? '');
+  late String _connectorGroup = widget.initial != null
+      ? widget.initial!.connectorGroup
+      : (widget.connectorGroups.isNotEmpty ? widget.connectorGroups.first : '');
 
   @override
   void dispose() {
@@ -739,13 +750,25 @@ class _ForwarderDialogState extends State<_ForwarderDialog> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.pop(context, DnsForwarder(zone: _zoneCtrl.text.trim(), servers: _splitServers(_serversCtrl.text)));
+    Navigator.pop(
+      context,
+      DnsForwarder(
+        zone: _zoneCtrl.text.trim(),
+        servers: _splitServers(_serversCtrl.text),
+        connectorGroup: _connectorGroup,
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final isNew = widget.initial == null;
+    final initialGroup = widget.initial?.connectorGroup ?? '';
+    final groupOptions = [
+      if (initialGroup.isNotEmpty && !widget.connectorGroups.contains(initialGroup)) initialGroup,
+      ...widget.connectorGroups,
+    ];
 
     return AlertDialog(
       title: Text(isNew ? l.dnsAddForwarder : l.dnsEditForwarder),
@@ -769,6 +792,7 @@ class _ForwarderDialogState extends State<_ForwarderDialog> {
                 decoration: InputDecoration(
                   labelText: l.dnsForwarderServers,
                   hintText: '10.0.0.1, 10.0.0.2:53',
+                  errorMaxLines: 2,
                   border: const OutlineInputBorder(),
                 ),
                 validator: (s) {
@@ -777,7 +801,33 @@ class _ForwarderDialogState extends State<_ForwarderDialog> {
                   for (final srv in srvs) {
                     if (!isValidIPOrIPPort(srv)) return l.dnsErrorInvalidServers;
                   }
+                  if (_connectorGroup.isEmpty) {
+                    for (final srv in srvs) {
+                      if (isPrivateIPOrIPPort(srv)) return l.dnsErrorPrivateNeedsConnector;
+                    }
+                  }
                   return null;
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('forwarder_connector_group'),
+                isExpanded: true,
+                initialValue: _connectorGroup,
+                decoration: InputDecoration(
+                  labelText: l.dnsForwarderThrough,
+                  helperText: l.dnsForwarderGroupHelp,
+                  helperMaxLines: 2,
+                  border: const OutlineInputBorder(),
+                ),
+                items: [
+                  DropdownMenuItem(value: '', child: Text(l.dnsForwarderEdge)),
+                  for (final g in groupOptions) DropdownMenuItem(value: g, child: Text(g)),
+                ],
+                onChanged: (v) {
+                  if (v != null) {
+                    setState(() => _connectorGroup = v);
+                  }
                 },
               ),
             ],
@@ -952,4 +1002,40 @@ bool isValidIPOrIPPort(String s) {
     }
   }
   return isValidIPv4(s);
+}
+
+bool _isPrivateIPv4(int a, int b) =>
+    a == 10 ||
+    (a == 172 && b >= 16 && b <= 31) ||
+    (a == 192 && b == 168) ||
+    (a == 100 && b >= 64 && b <= 127) ||
+    a == 127 ||
+    (a == 169 && b == 254) ||
+    a == 0;
+
+bool isPrivateIPOrIPPort(String s) {
+  var host = s.trim();
+  if (host.startsWith('[')) {
+    final closeIdx = host.indexOf(']');
+    if (closeIdx == -1) return false;
+    host = host.substring(1, closeIdx);
+  } else if (':'.allMatches(host).length == 1) {
+    host = host.substring(0, host.indexOf(':'));
+  }
+  if (isValidIPv4(host)) {
+    final parts = host.split('.');
+    return _isPrivateIPv4(int.parse(parts[0]), int.parse(parts[1]));
+  }
+  try {
+    final bytes = Uri.parseIPv6Address(host);
+    if ((bytes[0] & 0xfe) == 0xfc) return true; // fc00::/7
+    if (bytes[0] == 0xfe && (bytes[1] & 0xc0) == 0x80) return true; // fe80::/10
+    if (bytes.take(15).every((b) => b == 0) && (bytes[15] == 0 || bytes[15] == 1)) return true; // ::, ::1
+    if (bytes.take(10).every((b) => b == 0) && bytes[10] == 0xff && bytes[11] == 0xff) {
+      return _isPrivateIPv4(bytes[12], bytes[13]);
+    }
+    return false;
+  } on FormatException {
+    return false;
+  }
 }

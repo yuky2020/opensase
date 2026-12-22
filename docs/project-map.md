@@ -49,6 +49,7 @@ changes a state ([how to update](#how-to-update)).
 |---|---|---|---|
 | TCP apps through a Connector | ✅ Done | 1.0 | [ADR-0013](adr/0013-ztna-connector.md) |
 | UDP apps through a Connector | ✅ Done | 1.1 rc.1 | [ADR-0049](adr/0049-connector-udp.md) |
+| Company DNS zones through a Connector | ✅ Done | next 1.1 | [ADR-0063](adr/0063-dns-zones-through-a-connector.md) |
 | Device-to-device mesh rules | ✅ Done | 1.0 | [Guide](operations/mesh.md) |
 | Mesh rules to hosts in a site | ✅ Done | 1.1 rc.1 | [ADR-0053](adr/0053-reach-hosts-in-a-site.md) |
 | Step-up authentication | ✅ Done | 1.1 rc.1 | [ADR-0048](adr/0048-step-up-auth.md) |

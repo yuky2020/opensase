@@ -40,22 +40,31 @@ func HashPassword(pw string) (string, error) {
 	return scheme + "$" + strconv.Itoa(iterations) + "$" + b64.EncodeToString(salt) + "$" + b64.EncodeToString(dk), nil
 }
 
-// CheckPassword reports whether pw matches encoded. A malformed encoding never matches.
-func CheckPassword(encoded, pw string) bool {
+// parseHash splits a stored hash into its parts. ok is false for any malformed encoding.
+func parseHash(encoded string) (iter int, salt, want []byte, ok bool) {
 	parts := strings.Split(encoded, "$")
 	if len(parts) != 4 || parts[0] != scheme {
-		return false
+		return 0, nil, nil, false
 	}
 	iter, err := strconv.Atoi(parts[1])
 	if err != nil || iter < 1 || iter > maxIter {
-		return false
+		return 0, nil, nil, false
 	}
-	salt, err := b64.DecodeString(parts[2])
+	salt, err = b64.DecodeString(parts[2])
 	if err != nil || len(salt) == 0 {
-		return false
+		return 0, nil, nil, false
 	}
-	want, err := b64.DecodeString(parts[3])
+	want, err = b64.DecodeString(parts[3])
 	if err != nil || len(want) != keyLen {
+		return 0, nil, nil, false
+	}
+	return iter, salt, want, true
+}
+
+// CheckPassword reports whether pw matches encoded. A malformed encoding never matches.
+func CheckPassword(encoded, pw string) bool {
+	iter, salt, want, ok := parseHash(encoded)
+	if !ok {
 		return false
 	}
 	got, err := pbkdf2.Key(sha256.New, pw, salt, iter, keyLen)

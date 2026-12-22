@@ -548,6 +548,21 @@ func TestFilterHandshakes(t *testing.T) {
 	}
 }
 
+func TestLimitKey(t *testing.T) {
+	for remote, want := range map[string]string{
+		"203.0.113.7:4000":            "203.0.113.7",
+		"[::ffff:203.0.113.7]:4000":   "203.0.113.7",
+		"[2001:db8:1:2:3:4:5:6]:4000": "2001:db8:1:2::/64",
+		"[2001:db8:1:2:ffff::1]:4000": "2001:db8:1:2::/64",
+		"[2001:db8:1:3::1]:4000":      "2001:db8:1:3::/64",
+		"[fe80::1%eth0]:4000":         "fe80::/64",
+	} {
+		if got := limitKey(remote); got != want {
+			t.Errorf("limitKey(%q) = %q, want %q", remote, got, want)
+		}
+	}
+}
+
 // TestAdminAuthRateLimit checks ADR-0062: after AdminAuthRate refused credentials from one
 // source, every admin request from it gets 429 with Retry-After, the right token included,
 // until the window ends. Requests without any credential are not counted.

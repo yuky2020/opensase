@@ -55,7 +55,7 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 		// Guessing limit (ADR-0062): a source that sent too many refused credentials gets
 		// 429 for every admin request, valid or not, until its window ends, so a guess
 		// cannot be confirmed by a different answer. The source is the TCP peer.
-		ip := sourceAddr(r.RemoteAddr).String()
+		ip := limitKey(r.RemoteAddr)
 		if !s.adminLimit.has(ip, s.cfg.AdminAuthRate) {
 			if s.adminLimit.take("log:"+ip, 1) == 1 {
 				s.log.WarnContext(r.Context(), "admin authentication limit hit", "remote", ip)

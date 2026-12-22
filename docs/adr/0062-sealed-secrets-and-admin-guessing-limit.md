@@ -72,6 +72,7 @@ Bearer tokens using the TCP peer address (`r.RemoteAddr`):
   admin API request from that IP gets `429 Too Many Requests` with `Retry-After: 60` until the
   minute ends, including requests with a valid token, so a guess cannot be confirmed by a
   different answer.
+- An IPv6 source counts as its /64, since one host can use any address of it.
 - Requests without a Bearer credential do not count towards the limit.
 - Control Plane flag `-admin-auth-rate N` or variable `OPENSASE_ADMIN_AUTH_RATE` (default `20`, `DefaultAdminAuthRate` in
   `internal/controlplane/server.go`) configures the limit. The dev stack sets `1000` so the

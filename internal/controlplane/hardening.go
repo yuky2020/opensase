@@ -295,6 +295,18 @@ func (l *pollLimiter) release(id string) {
 	}
 }
 
+// limitKey names the source of a request for a per-source limit: the IPv4 address of the TCP
+// peer, or its IPv6 /64, since one host can use any address of its /64.
+func limitKey(remote string) string {
+	a := sourceAddr(remote)
+	if a.Is6() {
+		if p, err := a.Prefix(64); err == nil {
+			return p.String()
+		}
+	}
+	return a.String()
+}
+
 // limitEnroll caps FAILED enrollment attempts per source IP (ST-05):
 // provisioning keys are high-entropy, but unlimited guessing still costs CPU (CSR checks)
 // and log volume. Successful enrollments are free, so many devices behind one NAT can enroll

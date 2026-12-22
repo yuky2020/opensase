@@ -515,6 +515,7 @@ func (s *Server) maintain(ctx context.Context) {
 		s.flowLimit.prune()
 		s.meshLimit.prune()
 		s.enrollLimit.prune()
+		s.adminLimit.prune()
 		s.reauthLimit.prune()
 		select {
 		case <-ctx.Done():

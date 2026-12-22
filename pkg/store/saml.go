@@ -101,8 +101,9 @@ type SAMLRequest struct {
 	ExpiresAt time.Time
 }
 
-// PutSAMLRequest stores req after deleting expired requests. It returns ErrCapacity when
-// limit is positive and at least limit unexpired requests are already pending.
+// PutSAMLRequest stores req after deleting expired requests. With a positive limit, a tenant
+// keeps at most limit pending requests: beyond it its oldest ones are dropped (see
+// PutOIDCPending).
 func (s *Store) PutSAMLRequest(ctx context.Context, req SAMLRequest, now time.Time, limit int) error {
 	if now.IsZero() {
 		now = time.Now()
@@ -117,11 +118,14 @@ func (s *Store) PutSAMLRequest(ctx context.Context, req SAMLRequest, now time.Ti
 	}
 	if limit > 0 {
 		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM saml_requests`).Scan(&n); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM saml_requests WHERE tenant_id = ?`, req.TenantID).Scan(&n); err != nil {
 			return err
 		}
 		if n >= limit {
-			return ErrCapacity
+			if _, err := tx.ExecContext(ctx, `DELETE FROM saml_requests WHERE id IN
+				(SELECT id FROM saml_requests WHERE tenant_id = ? ORDER BY expires_at, id LIMIT ?)`, req.TenantID, n-limit+1); err != nil {
+				return err
+			}
 		}
 	}
 	if req.Purpose == "" {

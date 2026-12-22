@@ -57,7 +57,7 @@ func (s *Server) requireAdmin(next http.Handler) http.Handler {
 		// cannot be confirmed by a different answer. The source is the TCP peer.
 		ip := limitKey(r.RemoteAddr)
 		if !s.adminLimit.has(ip, s.cfg.AdminAuthRate) {
-			if s.adminLimit.take("log:"+ip, 1) == 1 {
+			if s.adminLimit.first("log:" + ip) {
 				s.log.WarnContext(r.Context(), "admin authentication limit hit", "remote", ip)
 			}
 			w.Header().Set("Retry-After", "60")

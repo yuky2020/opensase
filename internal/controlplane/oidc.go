@@ -266,11 +266,7 @@ func (s *Server) handleOIDCLogin(w http.ResponseWriter, r *http.Request) {
 		Verifier:  authReq.Verifier,
 		Nonce:     authReq.Nonce,
 		ExpiresAt: s.now().Add(10 * time.Minute),
-	}, s.now(), 10000)
-	if errors.Is(err, store.ErrCapacity) {
-		writeErr(w, http.StatusServiceUnavailable, "sign-in capacity exceeded")
-		return
-	}
+	}, s.now(), maxPendingSignIns)
 	if err != nil {
 		s.internalErr(w, r, "store oidc sign-in", err)
 		return

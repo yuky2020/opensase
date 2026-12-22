@@ -4,7 +4,6 @@ import (
 	"crypto"
 	"encoding/json"
 	"errors"
-	"net"
 	"net/http"
 	"net/netip"
 	"sync"
@@ -315,12 +314,12 @@ func limitKey(remote string) string {
 // block every enrollment; provisioning keys carry 256 random bits, so distributed guessing is moot.
 func (s *Server) limitEnroll(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ip, _, err := net.SplitHostPort(r.RemoteAddr)
-		if err != nil {
-			ip = r.RemoteAddr
-		}
-		if !s.enrollLimit.has(ip, s.cfg.EnrollRate) {
-			if s.enrollLimit.take("log:"+ip, 1) == 1 {
+		ip := limitKey(r.RemoteAddr)
+		// Counted before the attempt runs and given back unless it fails, so a burst of
+		// parallel attempts cannot pass the limit.
+		release, ok := s.enrollLimit.reserve(ip)
+		if !ok {
+			if s.enrollLimit.first("log:" + ip) {
 				s.log.WarnContext(r.Context(), "enroll rate limit hit", "remote", ip)
 			}
 			w.Header().Set("Retry-After", "60")
@@ -329,9 +328,26 @@ func (s *Server) limitEnroll(next http.Handler) http.Handler {
 		}
 		sw := &statusWriter{ResponseWriter: w, code: http.StatusOK}
 		next.ServeHTTP(sw, r)
-		if sw.code >= 400 && sw.code < 500 {
-			s.enrollLimit.take(ip, 1)
+		if sw.code < 400 || sw.code >= 500 {
+			release()
 		}
+	})
+}
+
+// limitSignInStart caps how many browser sign-ins one source may start per minute, successful
+// or not: each one stores a pending sign-in. Over the limit: 429 with Retry-After.
+func (s *Server) limitSignInStart(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ip := limitKey(r.RemoteAddr)
+		if s.signInLimit.take(ip, 1) == 0 {
+			if s.signInLimit.first("log:" + ip) {
+				s.log.WarnContext(r.Context(), "sign-in start limit hit", "remote", ip)
+			}
+			w.Header().Set("Retry-After", "60")
+			writeErr(w, http.StatusTooManyRequests, "too many sign-ins started; retry later")
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -382,6 +398,26 @@ func (l *rateLimiter) take(key string, n int) int {
 	w.n += got
 	return got
 }
+
+// reserve takes one unit for key. release gives it back, in the window it was taken from.
+func (l *rateLimiter) reserve(key string) (release func(), ok bool) {
+	if l.take(key, 1) == 0 {
+		return nil, false
+	}
+	l.mu.Lock()
+	w := l.m[key]
+	l.mu.Unlock()
+	return func() {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if w != nil && w.n > 0 {
+			w.n--
+		}
+	}, true
+}
+
+// first reports whether this is the first call for key in its current window.
+func (l *rateLimiter) first(key string) bool { return l.take(key, l.limit) == l.limit }
 
 // has reports whether key still has room under limit in its current window.
 func (l *rateLimiter) has(key string, limit int) bool {

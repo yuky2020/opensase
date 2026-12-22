@@ -205,11 +205,7 @@ func (s *Server) handleDeviceReauthStart(w http.ResponseWriter, r *http.Request)
 			Purpose:     "reauth",
 			ReturnTo:    reauthReq.ReturnTo,
 			ClientState: reauthReq.ID,
-		}, now, 10000)
-		if errors.Is(err, store.ErrCapacity) {
-			writeErr(w, http.StatusServiceUnavailable, "sign-in capacity exceeded")
-			return
-		}
+		}, now, maxPendingSignIns)
 		if err != nil {
 			s.internalErr(w, r, "store oidc reauth", err)
 			return

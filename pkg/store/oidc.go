@@ -71,8 +71,8 @@ func (s *Store) DeleteTenantOIDC(ctx context.Context, tenantID string) error {
 	return affected(res, err)
 }
 
-// ErrCapacity is returned when too many sign-ins are pending.
-var ErrCapacity = errors.New("store: too many pending sign-ins")
+// ErrCapacity is returned when too many step-up requests are pending.
+var ErrCapacity = errors.New("store: too many pending requests")
 
 // OIDCPending is a sign-in started at the identity provider and not yet completed.
 type OIDCPending struct {
@@ -88,8 +88,9 @@ type OIDCPending struct {
 	ClientState string
 }
 
-// PutOIDCPending stores p after deleting expired sign-ins. It returns ErrCapacity when limit
-// sign-ins are still pending.
+// PutOIDCPending stores p after deleting expired sign-ins. A tenant keeps at most limit pending
+// sign-ins: beyond it the oldest ones of the same tenant are dropped, so a flood of started
+// sign-ins neither affects other tenants nor blocks new ones.
 func (s *Store) PutOIDCPending(ctx context.Context, p OIDCPending, now time.Time, limit int) error {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -100,11 +101,14 @@ func (s *Store) PutOIDCPending(ctx context.Context, p OIDCPending, now time.Time
 		return err
 	}
 	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM oidc_pending`).Scan(&n); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM oidc_pending WHERE tenant_id = ?`, p.TenantID).Scan(&n); err != nil {
 		return err
 	}
 	if n >= limit {
-		return ErrCapacity
+		if _, err := tx.ExecContext(ctx, `DELETE FROM oidc_pending WHERE state IN
+			(SELECT state FROM oidc_pending WHERE tenant_id = ? ORDER BY expires_at, state LIMIT ?)`, p.TenantID, n-limit+1); err != nil {
+			return err
+		}
 	}
 	if p.Purpose == "" {
 		p.Purpose = "admin"

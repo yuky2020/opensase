@@ -108,11 +108,7 @@ func (s *Server) handleEnrollOIDCStart(w http.ResponseWriter, r *http.Request) {
 	err = s.cfg.Store.PutOIDCPending(r.Context(), store.OIDCPending{
 		State: authReq.State, TenantID: tenant, Verifier: authReq.Verifier, Nonce: authReq.Nonce,
 		ExpiresAt: s.now().Add(10 * time.Minute), Purpose: "enroll", ReturnTo: returnTo, ClientState: cstate,
-	}, s.now(), 10000)
-	if errors.Is(err, store.ErrCapacity) {
-		writeErr(w, http.StatusServiceUnavailable, "sign-in capacity exceeded")
-		return
-	}
+	}, s.now(), maxPendingSignIns)
 	if err != nil {
 		s.internalErr(w, r, "store oidc sign-in", err)
 		return

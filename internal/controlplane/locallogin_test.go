@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -520,5 +521,47 @@ func TestLocalLoginInactiveUser(t *testing.T) {
 	}
 	if a := lastAudit(t, e); a.Path != "reason="+localReasonDisabled {
 		t.Errorf("audit %s", a.Path)
+	}
+}
+
+// TestLocalLoginParallelGuesses: parallel attempts get no more answers than the lockout
+// allows (ADR-0061).
+func TestLocalLoginParallelGuesses(t *testing.T) {
+	t.Parallel()
+	e, c := newLocalEnv(t)
+	e.s.hashSlots = make(chan struct{}, 25) // all at once: a slow machine must not answer "busy"
+	addLocalUser(t, e, "u1", "ana@acme.example", nil)
+	c.add(30 * time.Second)
+	var wg sync.WaitGroup
+	for range 25 {
+		wg.Go(func() {
+			if st, _, b := localLogin(t, e, "ana@acme.example", localTestPassword, "000000"); st != http.StatusUnauthorized {
+				t.Errorf("status %d %s", st, b)
+			}
+		})
+	}
+	wg.Wait()
+	rows, err := e.s.cfg.Store.ListAudit(context.Background(), store.AuditFilter{TenantID: "acme", Limit: 500})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := map[string]int{}
+	for _, r := range rows {
+		n[r.Path]++
+	}
+	if n["reason="+localReasonCode] != localMaxFailures || n["reason="+localReasonLocked] != 25-localMaxFailures {
+		t.Fatalf("audit %v, want %d codes checked", n, localMaxFailures)
+	}
+}
+
+// TestLocalLoginBusy: no password hash is computed without a free slot.
+func TestLocalLoginBusy(t *testing.T) {
+	t.Parallel()
+	e, _ := newLocalEnv(t)
+	e.s.hashSlots = make(chan struct{}) // never free
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if err := e.s.hashPassword(ctx, func() { t.Error("ran without a slot") }); !errors.Is(err, errHashBusy) {
+		t.Fatalf("got %v", err)
 	}
 }

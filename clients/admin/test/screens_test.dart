@@ -519,6 +519,28 @@ void main() {
     expect(cp.requests.any((r) => r.method == 'DELETE' && r.url.path == '/v1/admin/tenants/acme/oidc'), isTrue);
   });
 
+  testWidgets('Single sign-on delete failure shows no success message', (t) async {
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/oidc', {
+        'issuer': 'https://idp.example.com',
+        'clientId': 'client-xyz',
+        'hasSecret': true,
+        'groupRoles': {'domain-admins': 'admin'},
+        'redirectUrl': 'https://cp.test:9443/v1/auth/oidc/callback',
+      })
+      ..json('DELETE /v1/admin/tenants/acme/oidc', {'error': 'forbidden'}, status: 403);
+
+    await _pump(t, cp, const SsoScreen());
+
+    await t.tap(find.byKey(const Key('sso_delete')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirm_delete')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Single sign-on configuration removed'), findsNothing);
+    expect(find.textContaining('forbidden'), findsOneWidget);
+  });
+
   testWidgets('Data retention loads values, validates range, and saves for tenant admin', (t) async {
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tokenId': 't1', 'tenantRole': 'admin'})

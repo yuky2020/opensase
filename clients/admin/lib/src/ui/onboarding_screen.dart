@@ -161,19 +161,18 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final name = _orgNameCtrl.text.trim();
     if (name.isEmpty) return;
     setState(() => _creatingOrg = true);
-    try {
-      final t = await ref.read(apiProvider).createTenant(AdminTenant(id: _orgIdCtrl.text.trim(), name: name));
-      ref.invalidate(tenantsProvider);
-      ref.read(selectedTenantProvider.notifier).select(t.id);
-      if (mounted) {
-        showSnack(context, context.l10n.msgSaved);
-        setState(() => _currentStep = 2);
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    } finally {
-      if (mounted) setState(() => _creatingOrg = false);
-    }
+    final t = await runAction(
+      context,
+      ref,
+      () => ref.read(apiProvider).createTenant(AdminTenant(id: _orgIdCtrl.text.trim(), name: name)),
+    );
+    if (!mounted) return;
+    setState(() => _creatingOrg = false);
+    if (t == null) return;
+    ref.invalidate(tenantsProvider);
+    ref.read(selectedTenantProvider.notifier).select(t.id);
+    showSnack(context, context.l10n.msgSaved);
+    setState(() => _currentStep = 2);
   }
 
   // --- Step 3 actions ---
@@ -188,21 +187,19 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       clientId: clientId,
       groupRoles: _ssoGroupRoles.isEmpty ? {'admin': 'admin'} : _ssoGroupRoles,
     );
-    try {
+    final ok = await runAction<bool>(context, ref, () async {
       await ref
           .read(apiProvider)
           .putTenantOidc(tenant, oidc, clientSecret: clientSecret.isNotEmpty ? clientSecret : null);
-      ref.invalidate(tenantOidcProvider(tenant));
-      if (mounted) {
-        showSnack(context, context.l10n.ssoSaved);
-        setState(() {
-          _ssoSaved = true;
-          _currentStep = 3;
-        });
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    }
+      return true;
+    });
+    if (ok != true || !mounted) return;
+    ref.invalidate(tenantOidcProvider(tenant));
+    showSnack(context, context.l10n.ssoSaved);
+    setState(() {
+      _ssoSaved = true;
+      _currentStep = 3;
+    });
   }
 
   void _safeGo(BuildContext context, String path) {
@@ -220,54 +217,50 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   // --- Step 4 actions ---
   Future<void> _applyPolicy(String tenant, TenantPolicy initial) async {
     setState(() => _savingPolicy = true);
-    try {
-      final resulting = _applyTemplate(initial, _policyTemplate);
+    final resulting = _applyTemplate(initial, _policyTemplate);
+    final ok = await runAction<bool>(context, ref, () async {
       await ref.read(apiProvider).putPolicy(tenant, resulting);
-      ref.invalidate(policyProvider(tenant));
-      if (mounted) {
-        showSnack(context, context.l10n.msgSaved);
-        setState(() {
-          _policySaved = true;
-          _currentStep = 4;
-        });
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    } finally {
-      if (mounted) setState(() => _savingPolicy = false);
-    }
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _savingPolicy = false);
+    if (ok != true) return;
+    ref.invalidate(policyProvider(tenant));
+    showSnack(context, context.l10n.msgSaved);
+    setState(() {
+      _policySaved = true;
+      _currentStep = 4;
+    });
   }
 
   // --- Step 5 actions ---
   Future<void> _saveDns(String tenant, TenantPolicy initial, BuiltinBlocklist? firstBlocklist) async {
     setState(() => _savingDns = true);
-    try {
-      final p = initial.copy();
-      p.dns.zone = _dnsZoneCtrl.text.trim();
-      p.dns.redirectQueries = _dnsRedirectQueries;
-      if (firstBlocklist != null) {
-        if (_builtinBlocklistEnabled) {
-          if (!p.builtinLists.contains(firstBlocklist.id)) {
-            p.builtinLists.add(firstBlocklist.id);
-          }
-        } else {
-          p.builtinLists.remove(firstBlocklist.id);
+    final p = initial.copy();
+    p.dns.zone = _dnsZoneCtrl.text.trim();
+    p.dns.redirectQueries = _dnsRedirectQueries;
+    if (firstBlocklist != null) {
+      if (_builtinBlocklistEnabled) {
+        if (!p.builtinLists.contains(firstBlocklist.id)) {
+          p.builtinLists.add(firstBlocklist.id);
         }
+      } else {
+        p.builtinLists.remove(firstBlocklist.id);
       }
-      await ref.read(apiProvider).putPolicy(tenant, p);
-      ref.invalidate(policyProvider(tenant));
-      if (mounted) {
-        showSnack(context, context.l10n.msgSaved);
-        setState(() {
-          _dnsSaved = true;
-          _currentStep = 5;
-        });
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    } finally {
-      if (mounted) setState(() => _savingDns = false);
     }
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).putPolicy(tenant, p);
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => _savingDns = false);
+    if (ok != true) return;
+    ref.invalidate(policyProvider(tenant));
+    showSnack(context, context.l10n.msgSaved);
+    setState(() {
+      _dnsSaved = true;
+      _currentStep = 5;
+    });
   }
 
   // --- Step 6 actions ---
@@ -275,19 +268,16 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final name = _connectorNameCtrl.text.trim();
     if (name.isEmpty) return;
     setState(() => _creatingConnector = true);
-    try {
-      final created = await ref
-          .read(apiProvider)
-          .createConnector(tenant, AdminConnectorRequest(name: name, group: 'default'));
-      ref.invalidate(connectorsProvider(tenant));
-      if (mounted) {
-        setState(() => _createdConnectorKey = created.provisioningKey);
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    } finally {
-      if (mounted) setState(() => _creatingConnector = false);
-    }
+    final created = await runAction(
+      context,
+      ref,
+      () => ref.read(apiProvider).createConnector(tenant, AdminConnectorRequest(name: name, group: 'default')),
+    );
+    if (!mounted) return;
+    setState(() => _creatingConnector = false);
+    if (created == null) return;
+    ref.invalidate(connectorsProvider(tenant));
+    setState(() => _createdConnectorKey = created.provisioningKey);
   }
 
   // --- Step 7 actions ---
@@ -295,18 +285,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final userId = _userIdCtrl.text.trim();
     if (userId.isEmpty) return;
     setState(() => _creatingKey = true);
-    try {
-      final pk = await ref
+    final pk = await runAction(
+      context,
+      ref,
+      () => ref
           .read(apiProvider)
-          .createProvisioningKey(tenant, ProvisioningKeyRequest(userId: userId, maxUses: 1, validFor: 86400));
-      if (mounted) {
-        setState(() => _createdProvisioningKey = pk.key);
-      }
-    } on Object catch (e) {
-      if (mounted) showSnack(context, context.l10n.msgError(errorText(e)));
-    } finally {
-      if (mounted) setState(() => _creatingKey = false);
-    }
+          .createProvisioningKey(tenant, ProvisioningKeyRequest(userId: userId, maxUses: 1, validFor: 86400)),
+    );
+    if (!mounted) return;
+    setState(() => _creatingKey = false);
+    if (pk == null) return;
+    setState(() => _createdProvisioningKey = pk.key);
   }
 
   @override
@@ -643,6 +632,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     title: Text(e.key),
                     subtitle: Text(e.value),
                     trailing: IconButton(
+                      tooltip: l.actionDelete,
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => setState(() => _ssoGroupRoles.remove(e.key)),
                     ),

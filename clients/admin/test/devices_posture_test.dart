@@ -155,4 +155,45 @@ void main() {
     expect(posture['require'], containsAll(['diskEncryption', 'screenLock']));
     expect(posture['remediationDomains'], containsAll(['update.example.com', 'help.example.com']));
   });
+
+  testWidgets('device list: 120 devices cause at most 50 posture requests and search finds page 3', (t) async {
+    final devices = [
+      for (var i = 0; i < 120; i++)
+        {
+          'id': 'dev-${i.toString().padLeft(3, '0')}',
+          'name': i == 115 ? 'Needle Device' : 'Device ${i.toString().padLeft(3, '0')}',
+          'platform': 'android',
+        },
+    ];
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants/acme/devices', devices)
+      ..json('GET /v1/admin/tenants/acme/devices/dev-115/posture', {
+        'os': 'android',
+        'osVersion': '15',
+        'clientVersion': '1.0.0',
+        'failing': <String>[],
+      });
+
+    await _pump(t, cp, const DevicesScreen());
+
+    final initialPosture = cp.requests.where((r) => r.url.path.endsWith('/posture')).toList();
+    expect(initialPosture.length, lessThanOrEqualTo(50));
+    expect(initialPosture.any((r) => r.url.path.contains('/dev-115/posture')), isFalse);
+    expect(find.text('1-50 of 120'), findsOneWidget);
+    expect(find.text('Needle Device'), findsNothing);
+
+    await t.enterText(find.byKey(const ValueKey('devices_search')), 'Needle');
+    await t.pumpAndSettle();
+
+    expect(find.text('Needle Device'), findsOneWidget);
+    expect(find.text('1-1 of 1'), findsOneWidget);
+    expect(find.byKey(const ValueKey('posture_chip_dev-115')), findsOneWidget);
+
+    // Search text survives a refresh of the data.
+    await t.tap(find.byTooltip('Refresh'));
+    await t.pumpAndSettle();
+
+    expect(t.widget<TextField>(find.byKey(const ValueKey('devices_search'))).controller!.text, 'Needle');
+    expect(find.text('Needle Device'), findsOneWidget);
+  });
 }

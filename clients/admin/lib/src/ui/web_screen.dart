@@ -215,31 +215,27 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
 
   Future<void> _showRoot() async {
     final l = context.l10n;
-    try {
-      final pem = await ref.read(apiProvider).inspectionRoot(widget.tenant);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text(l.webRootTitle),
-          content: SizedBox(
-            width: 560,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(l.webRootHelp),
-                const SizedBox(height: 12),
-                OneTimeSecret(secret: pem.trim()),
-              ],
-            ),
+    final pem = await runAction(context, ref, () => ref.read(apiProvider).inspectionRoot(widget.tenant));
+    if (pem == null || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(l.webRootTitle),
+        content: SizedBox(
+          width: 560,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(l.webRootHelp),
+              const SizedBox(height: 12),
+              OneTimeSecret(secret: pem.trim()),
+            ],
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(l.actionClose))],
         ),
-      );
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = context.l10n.policyServerError(e.message));
-    }
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(l.actionClose))],
+      ),
+    );
   }
 
   @override

@@ -166,4 +166,31 @@ void main() {
     await t.pumpAndSettle();
     expect(find.textContaining('changed since it was read'), findsOneWidget);
   });
+
+  testWidgets('Reload with unsaved edits asks first and Cancel discards nothing', (t) async {
+    final cp = await _pump(t);
+    await t.tap(find.byKey(const Key('lockdown')));
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(find.byKey(const Key('lockdown'))).value, isTrue);
+
+    await t.tap(find.byKey(const Key('policy_reload')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    expect(find.byKey(const Key('confirm_discard')), findsOneWidget);
+
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+
+    expect(cp.requests.where((r) => r.method == 'GET' && r.url.path == '/v1/admin/tenants/acme/policy'), isEmpty);
+    expect(t.widget<SwitchListTile>(find.byKey(const Key('lockdown'))).value, isTrue);
+
+    await t.tap(find.byKey(const Key('policy_reload')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirm_discard')));
+    await t.pumpAndSettle();
+
+    expect(cp.requests.where((r) => r.method == 'GET' && r.url.path == '/v1/admin/tenants/acme/policy'), hasLength(1));
+    expect(t.widget<SwitchListTile>(find.byKey(const Key('lockdown'))).value, isFalse);
+  });
 }

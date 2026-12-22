@@ -2735,4 +2735,45 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get localUserSetupLinkHelp => 'Send this link to the user. It works once and expires in 72 hours.';
+
+  @override
+  String get actionSearch => 'Search';
+
+  @override
+  String get actionClear => 'Clear';
+
+  @override
+  String get actionShowSecret => 'Show';
+
+  @override
+  String get actionHideSecret => 'Hide';
+
+  @override
+  String tablePageRange(int from, int to, int total) {
+    return '$from-$to of $total';
+  }
+
+  @override
+  String get tablePrevPage => 'Previous page';
+
+  @override
+  String get tableNextPage => 'Next page';
+
+  @override
+  String get emptyNoMatches => 'No matching items';
+
+  @override
+  String localUserDisableTitle(String email) {
+    return 'Disable $email?';
+  }
+
+  @override
+  String get localUserDisableBody =>
+      'This signs the user out of all sessions and blocks sign-ins and device enrolments until the account is enabled again.';
+
+  @override
+  String get discardChangesTitle => 'Discard unsaved changes?';
+
+  @override
+  String get discardChangesBody => 'Reloading from the server will discard your unsaved edits.';
 }

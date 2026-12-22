@@ -843,5 +843,17 @@
   "localUserDeleteTitle": "Eliminare l'account locale {email}?",
   "localUserDeleteBody": "Questa operazione rimuove l'account locale e disconnette l'utente. La voce utente nella directory rimane.",
   "localUserSetupLinkTitle": "Link di configurazione per {email}",
-  "localUserSetupLinkHelp": "Invia questo link all'utente. Funziona una sola volta e scade tra 72 ore."
+  "localUserSetupLinkHelp": "Invia questo link all'utente. Funziona una sola volta e scade tra 72 ore.",
+  "actionSearch": "Cerca",
+  "actionClear": "Svuota",
+  "actionShowSecret": "Mostra",
+  "actionHideSecret": "Nascondi",
+  "tablePageRange": "{from}-{to} di {total}",
+  "tablePrevPage": "Pagina precedente",
+  "tableNextPage": "Pagina successiva",
+  "emptyNoMatches": "Nessun elemento corrispondente",
+  "localUserDisableTitle": "Disabilitare {email}?",
+  "localUserDisableBody": "Questa operazione disconnette l'utente da tutte le sessioni e blocca gli accessi e la registrazione dei dispositivi finché l'account non viene riabilitato.",
+  "discardChangesTitle": "Annullare le modifiche non salvate?",
+  "discardChangesBody": "Il ricaricamento dal server annullerà le modifiche non salvate."
 }

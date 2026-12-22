@@ -95,9 +95,11 @@ class TenantScoped extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final t = ref.watch(currentTenantProvider);
     if (t == null) {
-      final tenants = ref.watch(tenantsProvider);
-      if (tenants.isLoading) return const Center(child: CircularProgressIndicator());
-      return EmptyState(text: context.l10n.emptyNoTenant, icon: Icons.domain_add);
+      return AsyncBody(
+        value: ref.watch(tenantsProvider),
+        onRetry: () => ref.invalidate(tenantsProvider),
+        builder: (_) => EmptyState(text: context.l10n.emptyNoTenant, icon: Icons.domain_add),
+      );
     }
     return builder(t);
   }
@@ -185,6 +187,140 @@ class ScrollTable extends StatelessWidget {
   );
 }
 
+/// A client-side searchable and paginated DataTable. Only rows on the current page are built.
+class PagedTable<T> extends StatefulWidget {
+  const PagedTable({
+    super.key,
+    required this.items,
+    required this.columns,
+    required this.buildRow,
+    required this.matches,
+    this.searchController,
+    this.searchHint,
+    this.keyPrefix,
+    this.pageSize = 50,
+  });
+
+  final List<T> items;
+  final List<DataColumn> columns;
+  final DataRow Function(T item) buildRow;
+  final bool Function(T item, String query) matches;
+  final TextEditingController? searchController;
+  final String? searchHint;
+  final String? keyPrefix;
+  final int pageSize;
+
+  @override
+  State<PagedTable<T>> createState() => _PagedTableState<T>();
+}
+
+class _PagedTableState<T> extends State<PagedTable<T>> {
+  TextEditingController? _ownController;
+  int _page = 0;
+
+  TextEditingController get _controller => widget.searchController ?? (_ownController ??= TextEditingController());
+
+  @override
+  void dispose() {
+    _ownController?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final prefix = widget.keyPrefix;
+    final query = _controller.text.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? widget.items
+        : [
+            for (final item in widget.items)
+              if (widget.matches(item, query)) item,
+          ];
+    final total = filtered.length;
+    final pageSize = widget.pageSize;
+    final pageCount = total == 0 ? 1 : ((total - 1) ~/ pageSize) + 1;
+    final page = _page.clamp(0, pageCount - 1);
+    final start = page * pageSize;
+    final end = (start + pageSize) > total ? total : (start + pageSize);
+    final List<T> pageItems = total == 0 ? const [] : filtered.sublist(start, end);
+    final from = total == 0 ? 0 : start + 1;
+    final to = total == 0 ? 0 : end;
+
+    final toolbar = Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 12,
+      runSpacing: 8,
+      children: [
+        SizedBox(
+          width: 280,
+          child: TextField(
+            key: prefix == null ? null : ValueKey('${prefix}_search'),
+            controller: _controller,
+            decoration: InputDecoration(
+              labelText: widget.searchHint ?? l.actionSearch,
+              prefixIcon: const Icon(Icons.search),
+              border: const OutlineInputBorder(),
+              isDense: true,
+              suffixIcon: _controller.text.isNotEmpty
+                  ? IconButton(
+                      tooltip: l.actionClear,
+                      icon: const Icon(Icons.clear, size: 18),
+                      onPressed: () {
+                        _controller.clear();
+                        setState(() => _page = 0);
+                      },
+                    )
+                  : null,
+            ),
+            onChanged: (_) => setState(() => _page = 0),
+          ),
+        ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l.tablePageRange(from, to, total),
+              key: prefix == null ? null : ValueKey('${prefix}_page_range'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              key: prefix == null ? null : ValueKey('${prefix}_prev_page'),
+              tooltip: l.tablePrevPage,
+              icon: const Icon(Icons.chevron_left),
+              onPressed: page > 0 ? () => setState(() => _page = page - 1) : null,
+            ),
+            IconButton(
+              key: prefix == null ? null : ValueKey('${prefix}_next_page'),
+              tooltip: l.tableNextPage,
+              icon: const Icon(Icons.chevron_right),
+              onPressed: page + 1 < pageCount ? () => setState(() => _page = page + 1) : null,
+            ),
+          ],
+        ),
+      ],
+    );
+
+    final table = pageItems.isEmpty
+        ? EmptyState(text: l.emptyNoMatches, icon: Icons.search_off)
+        : ScrollTable(columns: widget.columns, rows: [for (final item in pageItems) widget.buildRow(item)]);
+
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        mainAxisSize: constraints.hasBoundedHeight ? MainAxisSize.max : MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          toolbar,
+          const SizedBox(height: 8),
+          if (constraints.hasBoundedHeight) Expanded(child: table) else table,
+        ],
+      ),
+    );
+  }
+}
+
 class StatusChip extends StatelessWidget {
   const StatusChip({super.key, required this.label, required this.color});
 
@@ -251,6 +387,31 @@ Future<bool> confirmRevoke(BuildContext context, {required String name, required
           ),
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(l.actionRevoke),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
+/// Asks for confirmation before discarding unsaved edits.
+Future<bool> confirmDiscardChanges(BuildContext context) async {
+  final l = context.l10n;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l.discardChangesTitle),
+      content: Text(l.discardChangesBody),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.actionCancel)),
+        FilledButton(
+          key: const Key('confirm_discard'),
+          style: FilledButton.styleFrom(
+            backgroundColor: Theme.of(ctx).colorScheme.error,
+            foregroundColor: Theme.of(ctx).colorScheme.onError,
+          ),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l.actionReload),
         ),
       ],
     ),

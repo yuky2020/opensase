@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Android app: "Reconnect after restart" shows the saved choice. It always showed on, even when it was
+  off.
+- Windows and Linux app: Rules, Apps and DNS no longer offer personal rules, which could not be saved
+  there, and say so.
+- Portal: the help for a new Connector names the right option, `-key-file`.
+
 ## [1.1.0] - 2026-12-23
 
 The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an

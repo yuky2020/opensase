@@ -36,6 +36,9 @@ class DaemonEngine implements Engine {
   String get name => 'daemon';
 
   @override
+  bool get supportsUserRules => false;
+
+  @override
   Future<bool> isEnrolled() async {
     final st = await status();
     try {
@@ -211,6 +214,9 @@ class DaemonEngine implements Engine {
 
   @override
   Future<String?> takeReauthLink() async => null;
+
+  @override
+  Future<bool> connectOnBoot() async => true;
 
   @override
   Future<void> setConnectOnBoot(bool enabled) async {}

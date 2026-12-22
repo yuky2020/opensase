@@ -300,5 +300,6 @@
   "insightsSemanticsMostBlocked": "Grafico dei siti più bloccati con {count} siti. Il primo è {topName} con {topCount} blocchi.",
   "insightsSemanticsTopApps": "Grafico delle app principali per traffico con {count} app. La prima è {topName} con {topValue}.",
   "insightsSemanticsWhyBlocked": "Grafico dei motivi di blocco. {total} connessioni bloccate: {summary}.",
-  "insightsBlockedTotalLabel": "bloccate"
+  "insightsBlockedTotalLabel": "bloccate",
+  "userRulesNotOnDesktop": "Le regole personali non sono ancora disponibili su Windows e Linux."
 }

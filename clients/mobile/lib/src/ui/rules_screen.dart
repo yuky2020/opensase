@@ -69,7 +69,10 @@ class RulesScreen extends ConsumerWidget {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: InfoBanner(l.rulesUserDisabled, warning: true),
+                child: InfoBanner(
+                  policy.userRulesSupported ? l.rulesUserDisabled : l.userRulesNotOnDesktop,
+                  warning: true,
+                ),
               ),
             ),
           if (user.isEmpty) SliverToBoxAdapter(child: EmptyState(l.rulesEmptyUser)),

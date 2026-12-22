@@ -464,7 +464,8 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get connectorsKeyHelp => 'Chiave monouso, valida 24 ore. Passala a opensase-connector -key al primo avvio.';
+  String get connectorsKeyHelp =>
+      'Chiave monouso, valida 24 ore. Salvala in un file e passa il file con opensase-connector -key-file al primo avvio.';
 
   @override
   String get connectorsGroupHint => 'default';

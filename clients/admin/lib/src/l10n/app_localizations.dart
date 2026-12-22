@@ -953,7 +953,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectorsKeyHelp.
   ///
   /// In en, this message translates to:
-  /// **'Single-use key, valid 24 hours. Pass it to opensase-connector -key at its first start.'**
+  /// **'Single-use key, valid 24 hours. Save it in a file and pass the file with opensase-connector -key-file at the first start.'**
   String get connectorsKeyHelp;
 
   /// No description provided for @connectorsGroupHint.

@@ -43,7 +43,8 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
     final l = context.l10n;
     final f = ref.watch(appsFilterProvider);
     final rows = ref.watch(appRowsProvider);
-    final editable = ref.watch(coreProvider.select((s) => s.policy.userLayerEditable));
+    final policy = ref.watch(coreProvider.select((s) => s.policy));
+    final editable = policy.userLayerEditable;
     final n = ref.read(appsFilterProvider.notifier);
     return Column(
       children: [
@@ -95,7 +96,10 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
           ),
         ),
         if (!editable)
-          Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 0), child: InfoBanner(l.appsUserRulesDisabled)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: InfoBanner(policy.userRulesSupported ? l.appsUserRulesDisabled : l.userRulesNotOnDesktop),
+          ),
         Expanded(
           child: rows.when(
             loading: () => Column(children: [const LinearProgressIndicator(), EmptyState(l.appsLoading)]),
@@ -106,8 +110,13 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
                     key: const Key('apps_list'),
                     itemCount: list.length,
                     separatorBuilder: (_, _) => const Divider(height: 1, indent: 72),
-                    itemBuilder: (context, i) =>
-                        AppRowTile(row: list[i], saving: _saving, onToggle: _toggle, onOpen: widget.onOpen),
+                    itemBuilder: (context, i) => AppRowTile(
+                      row: list[i],
+                      saving: _saving,
+                      onToggle: _toggle,
+                      onOpen: widget.onOpen,
+                      editable: editable,
+                    ),
                   ),
           ),
         ),
@@ -117,12 +126,20 @@ class _AppsScreenState extends ConsumerState<AppsScreen> {
 }
 
 class AppRowTile extends StatelessWidget {
-  const AppRowTile({super.key, required this.row, required this.saving, required this.onToggle, required this.onOpen});
+  const AppRowTile({
+    super.key,
+    required this.row,
+    required this.saving,
+    required this.onToggle,
+    required this.onOpen,
+    this.editable = true,
+  });
 
   final AppRow row;
   final Set<String> saving;
   final void Function(String pkg, NetworkType net, bool allowed) onToggle;
   final void Function(String pkg) onOpen;
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +184,7 @@ class AppRowTile extends StatelessWidget {
                 verdict: v,
                 saving: saving.contains('$pkg/${v.network.wire}'),
                 onToggle: onToggle,
+                editable: editable,
               ),
           ],
         ),
@@ -184,17 +202,20 @@ class NetworkToggle extends StatelessWidget {
     required this.verdict,
     required this.saving,
     required this.onToggle,
+    this.editable = true,
   });
 
   final String pkg;
   final NetworkVerdict verdict;
   final bool saving;
   final void Function(String pkg, NetworkType net, bool allowed) onToggle;
+  final bool editable;
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final allowed = verdict.allowed;
+    final disabled = !editable || verdict.locked;
     final color = verdictColor(context, allowed ? Verdict.allow : Verdict.block);
     final tip =
         '${networkLabel(context, verdict.network)}: ${allowed ? l.verdictAllow : l.verdictBlock}'
@@ -203,10 +224,10 @@ class NetworkToggle extends StatelessWidget {
       key: Key('toggle_${pkg}_${verdict.network.wire}'),
       tooltip: tip,
       isSelected: allowed,
-      onPressed: verdict.locked || saving ? null : () => onToggle(pkg, verdict.network, !allowed),
+      onPressed: disabled || saving ? null : () => onToggle(pkg, verdict.network, !allowed),
       icon: Icon(
         networkIcon(verdict.network, blocked: !allowed),
-        color: verdict.locked ? color.withValues(alpha: 0.45) : color,
+        color: disabled ? color.withValues(alpha: 0.45) : color,
       ),
     );
   }

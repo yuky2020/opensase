@@ -15,6 +15,7 @@ import 'engine.dart';
 class FakeEngine implements Engine {
   FakeEngine({
     this.allowUserRules = true,
+    this.supportsUserRules = true,
     this.liveTraffic = true,
     this.postureFailing = const [],
     this._enrolled = false,
@@ -26,6 +27,8 @@ class FakeEngine implements Engine {
   }
 
   final bool allowUserRules;
+  @override
+  bool supportsUserRules;
   final bool liveTraffic;
   List<String> postureFailing;
   final Random _random;
@@ -244,8 +247,16 @@ class FakeEngine implements Engine {
   /// Simulates an `opensase://reauth?...` deep link arriving while the app runs.
   void deliverReauthLink(String uri) => _emit(EngineEvent.reauthLink, uri);
 
+  bool connectOnBootValue = true;
+
   @override
-  Future<void> setConnectOnBoot(bool enabled) async => calls.add('setConnectOnBoot:$enabled');
+  Future<bool> connectOnBoot() async => connectOnBootValue;
+
+  @override
+  Future<void> setConnectOnBoot(bool enabled) async {
+    calls.add('setConnectOnBoot:$enabled');
+    connectOnBootValue = enabled;
+  }
 
   String transportPref = 'auto';
 

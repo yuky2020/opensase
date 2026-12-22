@@ -19,7 +19,8 @@ class AppDetailScreen extends ConsumerWidget {
     final verdicts = ref.watch(appVerdictsProvider(pkg));
     final stat = ref.watch(coreProvider.select((s) => s.stats.where((a) => a.app == pkg).firstOrNull));
     final flows = ref.watch(coreProvider.select((s) => s.flows.where((f) => f.flow.app == pkg).take(100).toList()));
-    final editable = verdicts.any((v) => !v.locked);
+    final policyEditable = ref.watch(coreProvider.select((s) => s.policy.userLayerEditable));
+    final editable = policyEditable && verdicts.any((v) => !v.locked);
 
     Future<void> save(UserRules Function(UserRules) f) async {
       final r = await ref.read(coreProvider.notifier).updateUserLayer(f);
@@ -76,7 +77,7 @@ class AppDetailScreen extends ConsumerWidget {
                         VerdictOrigin.lockdown => l.originLockdown,
                       }),
                       value: v.allowed,
-                      onChanged: v.locked
+                      onChanged: !policyEditable || v.locked
                           ? null
                           : (on) => save((u) => PolicyLogic.setAppNetwork(u, pkg, v.network, on)),
                     ),

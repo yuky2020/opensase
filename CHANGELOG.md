@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Clients reconnect sooner after an Edge restart: for the first three minutes they try again at
+  most 12 seconds after a failed attempt. Before, the wait could grow to two minutes.
+
+### Fixed
+
+- The TCP 443 tunnel recovers within about 45 seconds after sleep, or when a router silently dropped
+  the connection. Before, it could stay dead for three minutes.
+
 ## [1.1.0] - 2026-12-23
 
 The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an

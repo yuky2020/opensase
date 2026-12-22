@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.zx2c4.com/wireguard/device"
@@ -71,6 +73,32 @@ func (rs *runState) notifyTransport() {
 	}
 }
 
+// tunnelUserTimeout is how long data on the TCP tunnel may stay unacknowledged before the
+// system closes the connection and the client dials again.
+const tunnelUserTimeout = 20 * time.Second
+
+type controlFunc = func(network, address string, c syscall.RawConn) error
+
+// withUserTimeout adds the TCP user timeout to a dialer's Control function. A system that
+// refuses it keeps its own, longer timeout.
+func withUserTimeout(next controlFunc, d time.Duration, log *slog.Logger) controlFunc {
+	return func(network, address string, c syscall.RawConn) error {
+		if next != nil {
+			if err := next(network, address, c); err != nil {
+				return err
+			}
+		}
+		var serr error
+		if err := c.Control(func(fd uintptr) { serr = setTCPUserTimeout(fd, d) }); err != nil {
+			return err
+		}
+		if serr != nil {
+			log.Debug("TCP user timeout not set", "err", serr)
+		}
+		return nil
+	}
+}
+
 // dialTunnel opens the TCP tunnel connection to the current session's Edge: the host and
 // port of its session URL, TLS restricted to X25519MLKEM768 with the device certificate and
 // ALPN api.WGOverTLSALPN.
@@ -83,6 +111,10 @@ func (e *Engine) dialTunnel(ctx context.Context, rs *runState) (net.Conn, error)
 	cfg := mtlsConfig(rs.id.enrollment, pki.ServerEdge, sess.edge.ID)
 	cfg.NextProtos = []string{api.WGOverTLSALPN}
 	d := dialer(e.protect)
+	// After sleep, or when a NAT forgot the connection, nothing answers and nothing closes it.
+	// The Edge sends nothing on an idle tunnel, so a read deadline cannot tell; unacknowledged
+	// keepalives can.
+	d.Control = withUserTimeout(d.Control, tunnelUserTimeout, e.log)
 	dial := d.DialContext
 	if e.hosts != nil {
 		dial = e.hosts.dialContext(d)

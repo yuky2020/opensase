@@ -61,6 +61,23 @@ func (s *Server) caBundle(ca *pki.CA) string {
 	return string(append(s.cfg.Authority.Root.CertPEM(), ca.CertPEM()...))
 }
 
+var errKeyTenantChanged = errors.New("provisioning key changed during enrolment")
+
+// keyTenantCA returns the tenant of a provisioning key and that tenant's CA, before the
+// enrolment transaction starts. An unknown key gives no CA and no error: the enrolment itself
+// then rejects the key.
+func (s *Server) keyTenantCA(ctx context.Context, hash []byte, lookup func(context.Context, []byte) (string, error)) (string, *pki.CA, error) {
+	t, err := lookup(ctx, hash)
+	if errors.Is(err, store.ErrNotFound) {
+		return "", nil, nil
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	ca, err := s.cfg.Authority.TenantCA(ctx, t)
+	return t, ca, err
+}
+
 func (s *Server) handleConnectorEnroll(w http.ResponseWriter, r *http.Request) {
 	var req api.ConnectorEnrollRequest
 	if !decodeJSON(w, r, &req) {
@@ -76,12 +93,15 @@ func (s *Server) handleConnectorEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	hash := sha256.Sum256([]byte(req.ProvisioningKey))
 	var certPEM []byte
-	var ca *pki.CA
+	keyTenant, ca, err := s.keyTenantCA(r.Context(), hash[:], s.cfg.Store.ConnectorKeyTenant)
+	if err != nil {
+		s.internalErr(w, r, "connector enroll", err)
+		return
+	}
 	errBadKey := errors.New("bad connector key")
 	c, err := s.cfg.Store.EnrollConnector(r.Context(), hash[:], s.now(), func(c store.Connector) (string, error) { //nolint:contextcheck // runs synchronously inside the store transaction and uses r.Context()
-		var err error
-		if ca, err = s.cfg.Authority.TenantCA(r.Context(), c.TenantID); err != nil {
-			return "", err
+		if ca == nil || c.TenantID != keyTenant {
+			return "", errKeyTenantChanged
 		}
 		chain, leaf, err := ca.SignConnectorCSR([]byte(req.CSRPEM), c.TenantID, c.ID, pki.DeviceValidity)
 		if err != nil {

@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Log export: destinations are served in parallel, so a slow or unreachable one no longer delays
+  the exports of other tenants.
+- A revoked or erased gateway frees its routed subnets, and a user who is deprovisioned by SCIM or
+  erased also leaves the branch site. Before, a replacement was refused with a conflict.
+- Enrolment no longer blocks the Control Plane for 15 seconds, with SQLite, when a tenant has no CA
+  yet (for example after a tenant creation that was interrupted).
+- The audit check reads one snapshot of the database, so retention that runs at the same time no
+  longer looks like tampering.
+- The Experience page no longer loads up to 30 days of samples into memory. Percentiles are exact
+  up to 4,096 samples per device and Edge, and an even sample of the series above that.
+- Large DLP dataset uploads and export tests get the longer time limit they were meant to have.
+- Admin tokens, such as those of portal sessions, are deleted seven days after they expire.
+
+### Security
+
+- Two devices that registered the same mesh key at the same moment could both keep it. The check
+  and the write are now one transaction.
+
 ## [1.1.0] - 2026-12-23
 
 The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an

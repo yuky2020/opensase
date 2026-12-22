@@ -188,20 +188,7 @@ func (s *Server) handleMeshCandidates(w http.ResponseWriter, r *http.Request) {
 		cands = append(cands, api.MeshCandidate{Addr: canon, Kind: api.MeshCandidateLAN})
 	}
 	now := s.now().UTC()
-	// A mesh WireGuard key belongs to one device: a device that registered a peer's key would
-	// make a third device rewrite its WireGuard peer for that key (review of #61).
-	existing, err := s.cfg.Store.ListMeshCandidates(r.Context(), p.device.TenantID, now)
-	if err != nil {
-		s.internalErr(w, r, "list mesh candidates", err)
-		return
-	}
-	for _, e := range existing {
-		if e.DeviceID != p.device.ID && e.WGPublicKey == req.WGPublicKey {
-			writeErr(w, http.StatusConflict, "wgPublicKey is registered by another device")
-			return
-		}
-	}
-	err = s.cfg.Store.UpsertMeshCandidates(r.Context(), store.MeshEntry{
+	err := s.cfg.Store.UpsertMeshCandidates(r.Context(), store.MeshEntry{
 		DeviceID:    p.device.ID,
 		TenantID:    p.device.TenantID,
 		WGPublicKey: req.WGPublicKey,
@@ -210,6 +197,10 @@ func (s *Server) handleMeshCandidates(w http.ResponseWriter, r *http.Request) {
 		UpdatedAt:   now,
 		ExpiresAt:   now.Add(meshCandidateTTL),
 	})
+	if errors.Is(err, store.ErrConflict) {
+		writeErr(w, http.StatusConflict, "wgPublicKey is registered by another device")
+		return
+	}
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusForbidden, "device revoked or unknown")
 		return

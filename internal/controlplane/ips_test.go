@@ -292,7 +292,7 @@ func TestFlowsIPSAlertSanitizationAndExport(t *testing.T) {
 	}
 
 	// Ship log exports and confirm the Alert flows through in the exported FlowRecord JSON.
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	mu.Lock()
 	gotExported := append([]api.ExportEvent(nil), exported...)
 	mu.Unlock()

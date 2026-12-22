@@ -37,6 +37,9 @@ const (
 	exportMinBackoff   = 5 * time.Second
 	exportMaxBackoff   = 5 * time.Minute
 	exportMaxErrLen    = 200
+	exportMaxRun       = 30 * time.Second // one destination's turn; the rest waits for the next tick
+	exportMaxParallel  = 16
+	exportMaxPerTenant = 2
 )
 
 var (
@@ -62,12 +65,42 @@ type exportShipper struct {
 	mu          sync.Mutex
 	backoff     map[string]destBackoff
 	lastDropped map[string]int64
+	running     map[string]string // destination ID to tenant ID
+	next        int               // where the next tick starts in the list, so that all get a turn
+}
+
+// start reserves a slot for a destination, unless it is still sending or its tenant or the
+// server is at the limit. done gives the slot back.
+func (e *exportShipper) start(destID, tenantID string) bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if _, busy := e.running[destID]; busy || len(e.running) >= exportMaxParallel {
+		return false
+	}
+	n := 0
+	for _, t := range e.running {
+		if t == tenantID {
+			n++
+		}
+	}
+	if n >= exportMaxPerTenant {
+		return false
+	}
+	e.running[destID] = tenantID
+	return true
+}
+
+func (e *exportShipper) done(destID string) {
+	e.mu.Lock()
+	delete(e.running, destID)
+	e.mu.Unlock()
 }
 
 func newExportShipper() *exportShipper {
 	return &exportShipper{
 		backoff:     make(map[string]destBackoff),
 		lastDropped: make(map[string]int64),
+		running:     make(map[string]string),
 	}
 }
 
@@ -459,6 +492,8 @@ func sanitizeExportError(err error) string {
 func (s *Server) exportLoop(ctx context.Context) {
 	t := time.NewTicker(exportTickInterval)
 	defer t.Stop()
+	var wg sync.WaitGroup
+	defer wg.Wait()
 	for {
 		select {
 		case <-ctx.Done():
@@ -468,11 +503,13 @@ func (s *Server) exportLoop(ctx context.Context) {
 		if !s.cfg.Store.IsLeader() {
 			continue
 		}
-		s.shipAll(ctx)
+		s.shipAll(ctx, &wg)
 	}
 }
 
-func (s *Server) shipAll(ctx context.Context) {
+// shipAll starts one goroutine per destination that has a free slot and does not wait for
+// them: a slow destination delays only itself, not the exports of other tenants.
+func (s *Server) shipAll(ctx context.Context, wg *sync.WaitGroup) {
 	dests, err := s.cfg.Store.ListEnabledExportDestinations(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -480,23 +517,31 @@ func (s *Server) shipAll(ctx context.Context) {
 		}
 		return
 	}
-	for _, d := range dests {
+	first := s.exportShip.next
+	for i := range dests {
+		k := (first + i) % len(dests)
+		d := dests[k]
 		if ctx.Err() != nil {
 			return
 		}
-		if !s.exportShip.ready(d.ID, s.now()) {
+		if !s.exportShip.ready(d.ID, s.now()) || !s.exportShip.start(d.ID, d.TenantID) {
 			continue
 		}
-		s.shipDestination(ctx, d)
+		s.exportShip.next = k + 1
+		wg.Go(func() {
+			defer s.exportShip.done(d.ID)
+			s.shipDestination(ctx, d)
+		})
 	}
 }
 
 func (s *Server) shipDestination(ctx context.Context, d store.ExportDestination) {
+	began := time.Now()
 	for _, stream := range d.Streams {
 		// Drain up to exportMaxBatches full batches per tick, so a busy tenant is not
 		// limited to one batch every exportTickInterval.
 		for batch := 0; batch < exportMaxBatches; batch++ {
-			if ctx.Err() != nil {
+			if ctx.Err() != nil || time.Since(began) > exportMaxRun {
 				return
 			}
 			lastID, _, dropped, err := s.cfg.Store.ExportCursor(ctx, d.ID, stream)

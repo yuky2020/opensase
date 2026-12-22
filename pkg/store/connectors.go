@@ -112,6 +112,15 @@ func (s *Store) RevokeConnector(ctx context.Context, tenantID, id string) error 
 	})
 }
 
+// ConnectorKeyTenant returns the tenant of the connector provisioning key with the given hash,
+// valid or not. ErrNotFound if there is no such key.
+func (s *Store) ConnectorKeyTenant(ctx context.Context, hash []byte) (string, error) {
+	var t string
+	err := s.db.QueryRowContext(ctx, `SELECT c.tenant_id FROM connector_provisioning_keys k
+		JOIN connectors c ON c.id = k.connector_id WHERE k.key_hash = ?`, hash).Scan(&t)
+	return t, mapErr(err)
+}
+
 // EnrollConnector atomically consumes the single-use connector provisioning key with the given
 // hash and stores the certificate serial returned by sign (called inside the transaction with
 // the key's connector). The key must be unused and unexpired at now, and the connector must

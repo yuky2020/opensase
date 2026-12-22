@@ -520,7 +520,10 @@ func (s *Server) refreshCAs(ctx context.Context) {
 	}
 }
 
-const caRefreshInterval = 30 * time.Second
+const (
+	caRefreshInterval = 30 * time.Second
+	expiredTokenKeep  = 7 * 24 * time.Hour // expired admin tokens stay listed this long
+)
 
 // maintain re-signs snapshots before they expire and prunes old versions.
 func (s *Server) maintain(ctx context.Context) {
@@ -573,6 +576,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredReauthRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("reauth request retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteAdminTokensExpiredBefore(ctx, s.now().Add(-expiredTokenKeep)); err != nil && ctx.Err() == nil {
+		s.log.Warn("admin token retention failed", "err", err)
 	}
 	s.logAuditHead(ctx)
 }

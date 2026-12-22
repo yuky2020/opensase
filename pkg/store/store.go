@@ -413,6 +413,14 @@ func (s *Store) assignTunnelOffsets(ctx context.Context) error {
 	})
 }
 
+// ProvisioningKeyTenant returns the tenant of the provisioning key with the given hash, valid
+// or not. ErrNotFound if there is no such key.
+func (s *Store) ProvisioningKeyTenant(ctx context.Context, hash []byte) (string, error) {
+	var t string
+	err := s.db.QueryRowContext(ctx, `SELECT tenant_id FROM provisioning_keys WHERE key_hash = ?`, hash).Scan(&t)
+	return t, mapErr(err)
+}
+
 // Enroll atomically consumes one use of the provisioning key with the given hash and
 // creates the device returned by mkDevice (called inside the transaction with the key's
 // tenant and user). If mkDevice fails, the key use is not consumed.
@@ -509,7 +517,7 @@ func (s *Store) ListDevices(ctx context.Context, f DeviceFilter) ([]Device, erro
 
 // RevokeDevice marks a device of a tenant as revoked. A revoked Branch Connector leaves its
 // site (ADR-0041); if it was the active one, the site has no active connector until the
-// other one claims it.
+// other one claims it. The routed subnets of a revoked gateway become free.
 func (s *Store) RevokeDevice(ctx context.Context, tenantID, deviceID string) error {
 	return s.tx(ctx, func(tx *txh) error {
 		res, err := tx.ExecContext(ctx, `UPDATE devices SET revoked = 1 WHERE tenant_id = ? AND id = ?`, tenantID, deviceID)
@@ -519,12 +527,25 @@ func (s *Store) RevokeDevice(ctx context.Context, tenantID, deviceID string) err
 		if n, _ := res.RowsAffected(); n == 0 {
 			return ErrNotFound
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM site_connectors WHERE device_id = ?`, deviceID); err != nil {
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE sites SET active = '', active_at = 0 WHERE active = ?`, deviceID)
-		return err
+		return releaseDevicesTx(ctx, tx, []string{deviceID})
 	})
+}
+
+// releaseDevicesTx frees what revoked or erased devices hold: their place in a site, the
+// active role and their routed subnets, which another gateway can then take over.
+func releaseDevicesTx(ctx context.Context, tx *txh, deviceIDs []string) error {
+	for _, id := range deviceIDs {
+		for _, q := range []string{
+			`DELETE FROM site_connectors WHERE device_id = ?`,
+			`UPDATE sites SET active = '', active_at = 0 WHERE active = ?`,
+			`DELETE FROM device_routes WHERE device_id = ?`,
+		} {
+			if _, err := tx.ExecContext(ctx, q, id); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 // SetDeviceAuthAt records the device owner's last identity provider sign-in time

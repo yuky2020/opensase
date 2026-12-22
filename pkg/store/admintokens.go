@@ -85,6 +85,16 @@ func (s *Store) ListAdminTokens(ctx context.Context, tenantID string) ([]AdminTo
 	return out, rows.Err()
 }
 
+// DeleteAdminTokensExpiredBefore deletes the admin tokens that expired before t. Every portal
+// sign-in makes one, so they would otherwise grow without limit.
+func (s *Store) DeleteAdminTokensExpiredBefore(ctx context.Context, t time.Time) (int64, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM admin_tokens WHERE expires_at < ?`, t.Unix())
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
 // RevokeAdminToken revokes one of the tenant's admin tokens. ErrNotFound if it does not exist.
 func (s *Store) RevokeAdminToken(ctx context.Context, tenantID, id string) error {
 	res, err := s.db.ExecContext(ctx, `UPDATE admin_tokens SET revoked = 1 WHERE tenant_id = ? AND id = ?`, tenantID, id)

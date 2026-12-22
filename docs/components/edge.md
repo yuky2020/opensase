@@ -115,8 +115,11 @@ opensasectl egress tenant -tenant acme
 - **Forwarded traffic.** The Edge owns an `OPENSASE-EGRESS` chain in the `nat` table, jumped from
   position 1 of `POSTROUTING` (`-I POSTROUTING 1 -j OPENSASE-EGRESS`) ahead of the shared
   `MASQUERADE`. Each device belonging to a tenant with a dedicated address gets one rule
-  (`-s <device-tunnel-ip>/32 -j SNAT --to-source <tenant-address>`). The chain is flushed and
-  rebuilt at most once per peer refresh, only when the computed rule list changes. Devices of
+  (`-s <device-tunnel-ip>/32 -j SNAT --to-source <tenant-address>`), and so does each subnet
+  routed behind a gateway or site device. Traffic that leaves through the tunnel or the backbone
+  keeps its source. When the rule list changes, the Edge fills a second chain
+  (`OPENSASE-EGRESS-A` or `-B`) and switches to it in one step, so no packet passes without the
+  rules, and a failed update leaves the old ones. Devices of
   tenants without an assignment fall through to `MASQUERADE`. On hosts without `CAP_NET_ADMIN`,
   NAT commands fail gracefully: the Edge logs once and continues.
 - **Inspected web traffic and DNS.** Outbound TCP dials from the TLS inspection / web proxy
@@ -167,7 +170,7 @@ ip -6 route replace fd7a:5a5e::/64 dev wg0 table 100
   Table 100 must also route the tunnel prefix back to the tunnel: on hosts with `net.ipv4.conf.all.src_valid_mark=1` (set by WireGuard and Tailscale) the reverse-path check uses the mark, and with only a local default route the device's address looks local and every datagram is dropped as martian.
 
   If the host runs a restrictive `INPUT` policy (like `OSASE_IN` / `OSASE_IN6`), accept tunnel UDP to the synthetic prefix carrying mark `0x1/0x1`. With TLS inspection on, also accept tunnel UDP to the Edge tunnel address on the browser isolation relay ports (`-isolation-ports`, default `40000-40999`, ADR-0059); the container entrypoint does both.
-- **Limits and metrics.** Datagrams larger than `8192` bytes (`api.BrokerMaxDatagram`) are dropped; each device is capped at `256` concurrent UDP flows (excess flows are dropped and recorded with rule `ztna:udp-limit`); at most `16` datagrams are queued per flow while its Connector stream is opening; denied keys are rate-limited to one log/flow record per 10 seconds; idle flows expire after `60s` (`30s` for destination port `53`), swept every `5s`. Prometheus counters `opensase_edge_ztna_udp_flows_total{result}` and `opensase_edge_ztna_udp_dropped_total{reason}` are exported on `/metrics`.
+- **Limits and metrics.** Datagrams larger than `8192` bytes (`api.BrokerMaxDatagram`) are dropped; each device is capped at `256` concurrent UDP flows (excess flows are dropped and recorded with rule `ztna:udp-limit`); at most `16` datagrams are queued per flow while its Connector stream is opening; denied keys are rate-limited to one log/flow record per 10 seconds; datagrams of a flow that matches an `ask` rule are dropped until the Control Plane has decided (reason `undecided`); idle flows expire after `60s` (`30s` for destination port `53`), swept every `5s`. Prometheus counters `opensase_edge_ztna_udp_flows_total{result}` and `opensase_edge_ztna_udp_dropped_total{reason}` are exported on `/metrics`.
 - **Head-of-line blocking.** Because UDP datagrams are framed over the Connector's TCP/HTTP/2 broker connection, TCP loss between the Edge and Connector introduces head-of-line delay across concurrent streams. This transport targets DNS, NTP, RADIUS, Syslog, and moderate-rate internal UDP services; native unreliable datagrams over QUIC/HTTP/3 are deferred.
 
 ## Intrusion prevention (Suricata)
@@ -184,6 +187,7 @@ edge -ips-queue 0 -ips-detect-queue 1 -ips-eve-socket /run/opensase-ips/eve.sock
   - `off`: tunnel traffic is not sent to Suricata.
   - `detect` (default): the Edge queues forwarded packets of that tenant's devices to a second `NFQUEUE` (`-ips-detect-queue`, default `1`, always with `--queue-bypass`) in the `mangle` table's `OPENSASE-IPS` chain (jumped from position 1 of `FORWARD`, and the `ip6tables` twin when IPv6 is active). `suricata-ids` has only alert rules and runs with `exception-policy=ignore`, so it never drops, and traffic passes when it is down. It emits alerts (`decision.action = "allow"`, `decision.log = true`).
   - `prevent`: the Edge queues forwarded packets inline to `NFQUEUE` (`-ips-queue`, default `0`) in `OPENSASE-IPS`. `suricata-ips` inspects packets inline and drops traffic matching `drop` rules (`decision.action = "block"`).
+- **Routed subnets.** The mode of a gateway or site device also covers the subnets behind it. `OPENSASE-IPS` changes in one step, like `OPENSASE-EGRESS`.
 - **Deployment.** Suricata runs as two optional sidecar containers (`suricata-ips` on NFQUEUE `-q <queue>` and `suricata-ids` on NFQUEUE `-q <detect-queue>`, image `jasonish/suricata:8.0.8`) sharing the Edge's network namespace and a `/run/opensase-ips` volume. Detect mode does not use NFLOG because this image is built without NFLOG support. The socket is not under `/run/suricata`, because the image declares that path as a volume, which would hide the shared one:
   - **Docker Compose:** enable with `--profile ips` (`docker compose --profile ips up -d` in `deploy/dev`; copy the `suricata-ips`/`suricata-ids` services and `deploy/suricata/` next to your own Edge deployment). Default deployments without `--profile ips` are unchanged.
   - **Helm:** set `ips.enabled=true` in `deploy/helm/opensase-edge/values.yaml` (default `false`). The chart mounts a shared `emptyDir` at `/run/opensase-ips` and passes the matching `-ips-*` flags to the Edge container.

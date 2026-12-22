@@ -2,6 +2,7 @@ package clientnet
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/netip"
@@ -262,5 +263,66 @@ func TestKillSwitchScriptLocalNames(t *testing.T) {
 				t.Errorf("accept after reject:\n%s", s)
 			}
 		})
+	}
+}
+
+// Reapply on Linux: a table with the drop policy exists at every moment.
+func TestReapplyKeepsBlocking(t *testing.T) {
+	tables := map[string]bool{}
+	var trace []string
+	orig, origLook := nft, lookNft
+	nft = func(_ context.Context, script string, _ ...string) error {
+		for _, tb := range []string{ksTable, ksHoldTable} {
+			if strings.Contains(script, "delete table inet "+tb+"\n") {
+				delete(tables, tb)
+			}
+			if strings.Contains(script, "table inet "+tb+" {\n") && strings.Contains(script, "policy drop") {
+				tables[tb] = true
+			}
+		}
+		trace = append(trace, script)
+		if len(tables) == 0 {
+			t.Errorf("nothing blocks after:\n%s", script)
+		}
+		return nil
+	}
+	lookNft = func() error { return nil }
+	defer func() { nft, lookNft = orig, origLook }()
+
+	ctx := context.Background()
+	install := func(ctx context.Context, c Config) (func(), error) {
+		return enableKillSwitch(ctx, c.Dev, nil, c.LocalNetworks, c.MeshMark, localNameRules{}, discardLog())
+	}
+	hold := func(ctx context.Context, c Config) (func(), error) { return HoldKillSwitch(ctx, c, discardLog()) }
+	old := Config{Dev: "osase0", KillSwitch: true}
+	next := old
+	next.LocalNetworks = []netip.Prefix{netip.MustParsePrefix("192.168.0.0/16")}
+	undo, err := install(ctx, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if undo, err = Reapply(ctx, old, next, undo, install, hold); err != nil {
+		t.Fatal(err)
+	}
+	if !tables[ksTable] || tables[ksHoldTable] || len(trace) != 5 {
+		t.Fatalf("tables %v after %d scripts", tables, len(trace))
+	}
+
+	// Neither configuration installs: the copy blocks until undo.
+	broken := func(context.Context, Config) (func(), error) { return nil, errors.New("boom") }
+	undo, err = Reapply(ctx, next, old, undo, broken, hold)
+	if err == nil || errors.Is(err, ErrKeptOld) || undo == nil || tables[ksTable] || !tables[ksHoldTable] {
+		t.Fatalf("err %v, tables %v", err, tables)
+	}
+
+	// Without the kill switch in the new settings nothing stays behind.
+	off := old
+	off.KillSwitch = false
+	released := false
+	undo, err = Reapply(ctx, old, off, func() {}, broken, func(context.Context, Config) (func(), error) {
+		return func() { released = true }, nil
+	})
+	if err == nil || undo != nil || !released {
+		t.Fatalf("err %v, released %v", err, released)
 	}
 }

@@ -8,9 +8,12 @@ import (
 	"net/http"
 	"net/netip"
 	"strconv"
+	"strings"
+	"syscall"
 	"time"
 
 	"github.com/miekg/dns"
+	"gvisor.dev/gvisor/pkg/tcpip"
 
 	"github.com/yuky2020/opensase/internal/udpframe"
 	"github.com/yuky2020/opensase/pkg/api"
@@ -410,6 +413,16 @@ func (u directUDP) dial(ctx context.Context) (net.Conn, error) {
 	return dialer.DialContext(ctx, "udp", u.dst.String())
 }
 
+// connRefused reports whether a UDP read failed because the peer answered an earlier datagram
+// with an ICMP error. The socket reports it once and stays usable. The user-space stack of a
+// site exit has its own error text.
+func connRefused(err error) bool {
+	if err == nil {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNREFUSED) || strings.HasSuffix(err.Error(), (&tcpip.ErrConnectionRefused{}).String())
+}
+
 // roundTrip relays the framed datagrams of r to dst and back until r's context ends or its
 // body is closed.
 func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
@@ -417,6 +430,10 @@ func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
+	return relayUDP(r, c), nil
+}
+
+func relayUDP(r *http.Request, c net.Conn) *http.Response {
 	stop := context.AfterFunc(r.Context(), func() { _ = c.Close() })
 	pr, pw := io.Pipe()
 	go func() {
@@ -435,12 +452,13 @@ func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
 		buf := make([]byte, api.BrokerMaxDatagram)
 		for {
 			n, err := c.Read(buf)
-			if errors.Is(err, net.ErrClosed) {
-				_ = pw.CloseWithError(io.EOF)
-				return
+			if connRefused(err) {
+				continue // an ICMP error for one datagram; the flow idles out
 			}
 			if err != nil {
-				continue // for example ECONNREFUSED from an ICMP error; the flow idles out
+				_ = c.Close()
+				_ = pw.CloseWithError(io.EOF)
+				return
 			}
 			if err := udpframe.WriteDatagram(pw, buf[:n]); err != nil {
 				_ = c.Close()
@@ -448,5 +466,5 @@ func (u directUDP) roundTrip(r *http.Request) (*http.Response, error) {
 			}
 		}
 	}()
-	return &http.Response{StatusCode: http.StatusOK, Body: pr}, nil
+	return &http.Response{StatusCode: http.StatusOK, Body: pr}
 }

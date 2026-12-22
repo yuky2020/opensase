@@ -282,7 +282,7 @@ func checkSiteConnectorsTx(ctx context.Context, tx *txh, tenantID, siteID string
 	return nil
 }
 
-func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string, connectors []string, norm []netip.Prefix) error {
+func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, tenantID, excludeSiteID string, connectors []string, norm []netip.Prefix) error {
 	if len(norm) == 0 {
 		return nil
 	}
@@ -294,20 +294,20 @@ func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string
 	// Check device routes of other devices in the tenant.
 	// Routes are global on an Edge, so overlaps are checked across tenants, like
 	// SetDeviceRoutes does.
-	rows, err := tx.QueryContext(ctx, `SELECT device_id, cidr FROM device_routes`)
+	rows, err := tx.QueryContext(ctx, `SELECT device_id, tenant_id, cidr FROM device_routes`)
 	if err != nil {
 		return mapErr(err)
 	}
 	var devRoutes []struct {
-		dev  string
-		cidr string
+		dev, tenant string
+		cidr        string
 	}
 	for rows.Next() {
 		var r struct {
-			dev  string
-			cidr string
+			dev, tenant string
+			cidr        string
 		}
-		if err := rows.Scan(&r.dev, &r.cidr); err != nil {
+		if err := rows.Scan(&r.dev, &r.tenant, &r.cidr); err != nil {
 			_ = rows.Close()
 			return mapErr(err)
 		}
@@ -329,29 +329,31 @@ func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string
 		}
 		for _, p := range norm {
 			if routesOverlap(p, otherP) {
-				return fmt.Errorf("%w: %s overlaps %s of device %s", ErrRouteOverlap, p, r.cidr, r.dev)
+				return overlapErr(p, otherP, r.tenant == tenantID, "device "+r.dev)
 			}
 		}
 	}
 
 	// Check other routed sites across all tenants.
-	srows, err := tx.QueryContext(ctx, `SELECT id, name, routes FROM sites WHERE id != ? AND mode = ?`,
+	srows, err := tx.QueryContext(ctx, `SELECT id, tenant_id, name, routes FROM sites WHERE id != ? AND mode = ?`,
 		excludeSiteID, api.SiteModeRouted)
 	if err != nil {
 		return mapErr(err)
 	}
 	var otherSites []struct {
 		id     string
+		tenant string
 		name   string
 		routes string
 	}
 	for srows.Next() {
 		var r struct {
 			id     string
+			tenant string
 			name   string
 			routes string
 		}
-		if err := srows.Scan(&r.id, &r.name, &r.routes); err != nil {
+		if err := srows.Scan(&r.id, &r.tenant, &r.name, &r.routes); err != nil {
 			_ = srows.Close()
 			return mapErr(err)
 		}
@@ -371,7 +373,7 @@ func checkRoutedSiteOverlapTx(ctx context.Context, tx *txh, excludeSiteID string
 		for _, otherP := range ps {
 			for _, p := range norm {
 				if routesOverlap(p, otherP) {
-					return fmt.Errorf("%w: %s overlaps %s of site %s", ErrRouteOverlap, p, otherP, os.name)
+					return overlapErr(p, otherP, os.tenant == tenantID, "site "+os.name)
 				}
 			}
 		}
@@ -397,7 +399,7 @@ func (s *Store) CreateSite(ctx context.Context, site Site, now time.Time) (Site,
 			return err
 		}
 		if site.Mode == api.SiteModeRouted {
-			if err := checkRoutedSiteOverlapTx(ctx, tx, "", conns, routes); err != nil {
+			if err := checkRoutedSiteOverlapTx(ctx, tx, site.TenantID, "", conns, routes); err != nil {
 				return err
 			}
 		}
@@ -558,7 +560,7 @@ func (s *Store) UpdateSite(ctx context.Context, site Site, now time.Time) (Site,
 			return err
 		}
 		if site.Mode == api.SiteModeRouted {
-			if err := checkRoutedSiteOverlapTx(ctx, tx, site.ID, conns, routes); err != nil {
+			if err := checkRoutedSiteOverlapTx(ctx, tx, site.TenantID, site.ID, conns, routes); err != nil {
 				return err
 			}
 		}
@@ -755,26 +757,31 @@ func joinSiteTx(ctx context.Context, tx *txh, tenantID, siteRef, deviceID string
 	return mapErr(err)
 }
 
+type routedSite struct {
+	tenant, name string
+	routes       []netip.Prefix
+}
+
 // routedSiteSubnetsTx returns the routes of every routed site that deviceID is not a
 // connector of, keyed by site name, for the device route overlap check.
-func routedSiteSubnetsTx(ctx context.Context, tx *txh, deviceID string) (map[string][]netip.Prefix, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT name, routes FROM sites WHERE mode = ?
+func routedSiteSubnetsTx(ctx context.Context, tx *txh, deviceID string) ([]routedSite, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT tenant_id, name, routes FROM sites WHERE mode = ?
 		AND id NOT IN (SELECT site_id FROM site_connectors WHERE device_id = ?)`, api.SiteModeRouted, deviceID)
 	if err != nil {
 		return nil, mapErr(err)
 	}
 	defer func() { _ = rows.Close() }()
-	out := map[string][]netip.Prefix{}
+	var out []routedSite
 	for rows.Next() {
-		var name, raw string
-		if err := rows.Scan(&name, &raw); err != nil {
+		var tenant, name, raw string
+		if err := rows.Scan(&tenant, &name, &raw); err != nil {
 			return nil, mapErr(err)
 		}
 		ps, err := parsePrefixes(raw)
 		if err != nil {
 			return nil, err
 		}
-		out[name] = append(out[name], ps...)
+		out = append(out, routedSite{tenant: tenant, name: name, routes: ps})
 	}
 	return out, mapErr(rows.Err())
 }

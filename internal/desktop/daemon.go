@@ -57,6 +57,7 @@ type Engine interface {
 type NetworkManager interface {
 	CreateTUN(name string, mtu int) (tun.Device, error)
 	Configure(ctx context.Context, dev tun.Device, c clientnet.Config, log *slog.Logger) (undo func(), err error)
+	HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (release func(), err error)
 }
 
 type defaultNetworkManager struct{}
@@ -67,6 +68,10 @@ func (defaultNetworkManager) CreateTUN(name string, mtu int) (tun.Device, error)
 
 func (defaultNetworkManager) Configure(ctx context.Context, dev tun.Device, c clientnet.Config, log *slog.Logger) (undo func(), err error) {
 	return clientnet.Configure(ctx, dev, c, log)
+}
+
+func (defaultNetworkManager) HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (func(), error) {
+	return clientnet.HoldKillSwitch(ctx, c, log)
 }
 
 // Config defines daemon parameters.
@@ -139,9 +144,10 @@ func (p daemonPlatform) OnEvent(kind, payload string) {
 }
 
 // reapplyNetwork re-applies routes and kill switch when a new snapshot changes the local
-// networks or the kill switch setting (ADR-0054). The tunnel and its session stay up; the
-// old rules are removed just before the new ones are installed. If that fails, the tunnel
-// is stopped so nothing keeps running half configured.
+// networks or the kill switch setting (ADR-0054). The tunnel and its session stay up, and so
+// does the block outside the tunnel. If the new settings cannot be installed, the old ones are
+// put back; if that fails too, the tunnel stops and the kill switch stays on until the user
+// connects again or disconnects.
 func (d *Daemon) reapplyNetwork() {
 	d.connMu.Lock()
 	defer d.connMu.Unlock()
@@ -157,17 +163,25 @@ func (d *Daemon) reapplyNetwork() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	d.undo()
-	d.undo = nil
-	undo, err := d.netMgr.Configure(ctx, d.dev, cfg, d.log)
+	undo, err := clientnet.Reapply(ctx, d.netCfg, cfg, d.undo,
+		func(ctx context.Context, c clientnet.Config) (func(), error) {
+			return d.netMgr.Configure(ctx, d.dev, c, d.log)
+		},
+		func(ctx context.Context, c clientnet.Config) (func(), error) {
+			return d.netMgr.HoldKillSwitch(ctx, c, d.log)
+		})
+	d.undo = undo
+	if errors.Is(err, clientnet.ErrKeptOld) {
+		d.log.Error("new network settings not applied; the previous ones stay active", "err", err)
+		return
+	}
 	if err != nil {
-		d.log.Error("re-applying network settings failed; tunnel stopped", "err", err)
+		d.log.Error("re-applying network settings failed; tunnel stopped", "err", err, "trafficBlocked", undo != nil)
 		d.eng.Stop()
 		d.connected = false
 		d.dev = nil
 		return
 	}
-	d.undo = undo
 	d.netCfg = cfg
 	d.log.Info("network settings re-applied", "localNetworks", len(cfg.LocalNetworks), "localDomains", len(cfg.LocalDomains), "mdns", cfg.LocalMDNS, "killSwitch", cfg.KillSwitch)
 }
@@ -287,6 +301,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		return errors.New("not enrolled")
 	}
 
+	d.releaseHeld() // connecting needs the network, as it does without a held kill switch
 	d.updatePosture()
 
 	cfgJSON, err := d.eng.TunnelConfig()
@@ -350,12 +365,22 @@ func (d *Daemon) Connect(ctx context.Context) error {
 	return nil
 }
 
+// releaseHeld removes the kill switch that a failed reapplyNetwork left on. The caller holds
+// connMu, and the tunnel is not connected.
+func (d *Daemon) releaseHeld() {
+	if d.undo != nil {
+		d.undo()
+		d.undo = nil
+	}
+}
+
 // Disconnect stops the tunnel and undoes routing. It is idempotent.
 func (d *Daemon) Disconnect() error {
 	d.connMu.Lock()
 	defer d.connMu.Unlock()
 
 	if !d.connected {
+		d.releaseHeld()
 		return nil
 	}
 

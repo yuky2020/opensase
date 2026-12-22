@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
@@ -137,6 +138,10 @@ func TestDeviceRoutesOverlapAcrossTenants(t *testing.T) {
 			}
 			if tc.wantErr && !errors.Is(err, ErrRouteOverlap) {
 				t.Fatalf("SetDeviceRoutes(%s) on d2: err = %v, want ErrRouteOverlap", tc.cidr, err)
+			}
+			// d1 belongs to another tenant: beta must not learn whose route it is.
+			if tc.wantErr && (strings.Contains(err.Error(), "d1") || strings.Contains(err.Error(), "of device")) {
+				t.Fatalf("the error describes another tenant's device: %v", err)
 			}
 		})
 	}

@@ -135,7 +135,11 @@ func (f *Filter) Read(bufs [][]byte, sizes []int, offset int) (int, error) {
 				}
 			}
 			err := b.err
-			f.ack <- struct{}{}
+			select {
+			case f.ack <- struct{}{}:
+			case <-f.closed: // the pump is gone; nobody takes the ack
+				return 0, os.ErrClosed
+			}
 			if n > 0 || err != nil {
 				return n, err
 			}

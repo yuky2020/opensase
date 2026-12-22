@@ -193,6 +193,9 @@ type fakeNetManager struct {
 	undoCalls   int
 	createErr   error
 	configErr   error
+	failConfigs int // the next Configure calls that fail
+	holds       int // kill switch copies installed and not released
+	holdCalls   int
 	lastCfg     clientnet.Config
 	onUndo      func()
 }
@@ -215,6 +218,10 @@ func (m *fakeNetManager) Configure(ctx context.Context, dev tun.Device, c client
 	if m.configErr != nil {
 		return nil, m.configErr
 	}
+	if m.failConfigs > 0 {
+		m.failConfigs--
+		return nil, errors.New("boom")
+	}
 	onUndo := m.onUndo
 	return func() {
 		m.mu.Lock()
@@ -223,6 +230,18 @@ func (m *fakeNetManager) Configure(ctx context.Context, dev tun.Device, c client
 		if onUndo != nil {
 			onUndo()
 		}
+	}, nil
+}
+
+func (m *fakeNetManager) HoldKillSwitch(context.Context, clientnet.Config, *slog.Logger) (func(), error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.holds++
+	m.holdCalls++
+	return func() {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		m.holds--
 	}, nil
 }
 
@@ -836,7 +855,23 @@ func TestReapplyNetworkOnSnapshot(t *testing.T) {
 		t.Fatalf("re-applied config lost fields: %+v", netMgr.lastCfg)
 	}
 
-	// A failed re-apply stops the tunnel.
+	if netMgr.holdCalls != 1 || netMgr.holds != 0 {
+		t.Fatalf("holds: %d calls, %d left", netMgr.holdCalls, netMgr.holds)
+	}
+
+	// The new settings fail once: the old ones come back and the tunnel stays up.
+	eng.mu.Lock()
+	eng.localNets = lan
+	eng.mu.Unlock()
+	netMgr.mu.Lock()
+	netMgr.failConfigs = 1
+	netMgr.mu.Unlock()
+	d.reapplyNetwork()
+	if !d.IsConnected() || netMgr.configCalls != 4 || netMgr.lastCfg.LocalNetworks != nil || netMgr.holds != 0 {
+		t.Fatalf("kept old: connected %v, configure %d, nets %v, holds %d", d.IsConnected(), netMgr.configCalls, netMgr.lastCfg.LocalNetworks, netMgr.holds)
+	}
+
+	// Old and new fail: the tunnel stops, and the kill switch stays until the user acts.
 	eng.mu.Lock()
 	eng.localNets = lan
 	eng.mu.Unlock()
@@ -848,8 +883,14 @@ func TestReapplyNetworkOnSnapshot(t *testing.T) {
 		t.Fatal("tunnel must stop when re-apply fails")
 	}
 	d.reapplyNetwork() // not connected: no-op
-	if netMgr.configCalls != 3 {
+	if netMgr.configCalls != 6 {
 		t.Fatalf("configure calls %d", netMgr.configCalls)
+	}
+	if netMgr.holds != 1 {
+		t.Fatalf("traffic is not blocked after the tunnel stopped: %d holds", netMgr.holds)
+	}
+	if err := d.Disconnect(); err != nil || netMgr.holds != 0 {
+		t.Fatalf("disconnect: %v, %d holds left", err, netMgr.holds)
 	}
 }
 

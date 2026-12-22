@@ -59,10 +59,12 @@ type ipsDevice struct {
 	ip4  netip.Addr
 	ip6  netip.Addr
 	mode string
+	// routes are the subnets behind a gateway or site device: the device's policy covers them.
+	routes []netip.Prefix
 }
 
 type ipsRule struct {
-	addr netip.Addr
+	addr netip.Prefix
 	mode string
 }
 
@@ -90,8 +92,8 @@ type ipsState struct {
 	natMu    sync.Mutex
 	applied4 []ipsRule
 	applied6 []ipsRule
-	inited4  bool
-	inited6  bool
+	active4  string // chain in use, see swapChain
+	active6  string
 	warned4  bool
 	warned6  bool
 
@@ -117,6 +119,21 @@ func newIPSState(cfg Config, reg *registry, snoop *snoop, flows *flowLog, log *s
 	}
 }
 
+// devicePrefixes returns the addresses whose traffic is a device's: its tunnel addresses and
+// the subnets routed behind it.
+func devicePrefixes(ip4, ip6 netip.Addr, routes []netip.Prefix) []netip.Prefix {
+	var out []netip.Prefix
+	for _, a := range []netip.Addr{ip4, ip6} {
+		if a.IsValid() {
+			out = append(out, netip.PrefixFrom(a, a.BitLen()))
+		}
+	}
+	for _, r := range routes {
+		out = append(out, r.Masked())
+	}
+	return out
+}
+
 // computeRules returns deterministic IPv4 and (when ipv6 is true) IPv6 steering rules for
 // devices whose IPS mode is detect or prevent.
 func (s *ipsState) computeRules(devices []ipsDevice, ipv6 bool) (rules4, rules6 []ipsRule) {
@@ -124,11 +141,12 @@ func (s *ipsState) computeRules(devices []ipsDevice, ipv6 bool) (rules4, rules6 
 		if d.mode != policy.IPSDetect && d.mode != policy.IPSPrevent {
 			continue
 		}
-		if d.ip4.IsValid() {
-			rules4 = append(rules4, ipsRule{addr: d.ip4, mode: d.mode})
-		}
-		if ipv6 && d.ip6.IsValid() {
-			rules6 = append(rules6, ipsRule{addr: d.ip6, mode: d.mode})
+		for _, p := range devicePrefixes(d.ip4, d.ip6, d.routes) {
+			if p.Addr().Is4() {
+				rules4 = append(rules4, ipsRule{addr: p, mode: d.mode})
+			} else if ipv6 {
+				rules6 = append(rules6, ipsRule{addr: p, mode: d.mode})
+			}
 		}
 	}
 	cmpRule := func(a, b ipsRule) int {
@@ -139,7 +157,7 @@ func (s *ipsState) computeRules(devices []ipsDevice, ipv6 bool) (rules4, rules6 
 	}
 	slices.SortFunc(rules4, cmpRule)
 	slices.SortFunc(rules6, cmpRule)
-	return rules4, rules6
+	return slices.Compact(rules4), slices.Compact(rules6) // the connectors of a site share its subnets
 }
 
 // reconcile updates the OPENSASE-IPS mangle chain for IPv4 (and IPv6 when ipv6 is true)
@@ -148,9 +166,9 @@ func (s *ipsState) reconcile(ctx context.Context, run func(context.Context, stri
 	rules4, rules6 := s.computeRules(devices, ipv6)
 	s.natMu.Lock()
 	defer s.natMu.Unlock()
-	s.reconcileFamily(ctx, run, log, "iptables", "32", rules4, &s.applied4, &s.inited4, &s.warned4)
+	s.reconcileFamily(ctx, run, log, "iptables", rules4, &s.applied4, &s.active4, &s.warned4)
 	if ipv6 {
-		s.reconcileFamily(ctx, run, log, "ip6tables", "128", rules6, &s.applied6, &s.inited6, &s.warned6)
+		s.reconcileFamily(ctx, run, log, "ip6tables", rules6, &s.applied6, &s.active6, &s.warned6)
 	}
 }
 
@@ -158,10 +176,11 @@ func (s *ipsState) reconcileFamily(
 	ctx context.Context,
 	run func(context.Context, string, ...string) error,
 	log *slog.Logger,
-	bin, prefixBits string,
+	bin string,
 	want []ipsRule,
 	applied *[]ipsRule,
-	inited, warned *bool,
+	active *string,
+	warned *bool,
 ) {
 	if slices.Equal(want, *applied) {
 		return
@@ -178,43 +197,30 @@ func (s *ipsState) reconcileFamily(
 		}
 	}
 
-	if !*inited {
-		_ = ipt("-N", ipsChain) // ignore "Chain already exists"; permission errors surface below
-		if ipt("-C", "FORWARD", "-j", ipsChain) != nil {
-			if err := ipt("-I", "FORWARD", "1", "-j", ipsChain); err != nil {
-				warnOnce(err)
-				return
-			}
-		}
-		*inited = true
-	}
-	if err := ipt("-F", ipsChain); err != nil {
-		warnOnce(err)
-		return
-	}
 	qStr := strconv.Itoa(s.queue)
 	dStr := strconv.Itoa(s.detectQueue)
+	var rules [][]string
 	for _, r := range want {
-		cidr := r.addr.String() + "/" + prefixBits
 		for _, dir := range []string{"-s", "-d"} {
-			var args []string
+			args := []string{dir, r.addr.String(), "-j", "NFQUEUE", "--queue-num"}
 			switch r.mode {
 			case policy.IPSPrevent:
-				args = []string{"-A", ipsChain, dir, cidr, "-j", "NFQUEUE", "--queue-num", qStr}
+				args = append(args, qStr)
 				if !s.failClosed {
 					args = append(args, "--queue-bypass")
 				}
 			case policy.IPSDetect:
 				// Always fail open: detect mode must never block traffic.
-				args = []string{"-A", ipsChain, dir, cidr, "-j", "NFQUEUE", "--queue-num", dStr, "--queue-bypass"}
+				args = append(args, dStr, "--queue-bypass")
 			default:
 				continue
 			}
-			if err := ipt(args...); err != nil {
-				warnOnce(err)
-				return
-			}
+			rules = append(rules, args)
 		}
+	}
+	if err := swapChain(ipt, "FORWARD", ipsChain, active, rules); err != nil {
+		warnOnce(err)
+		return
 	}
 	if len(want) == 0 {
 		*applied = nil
@@ -538,7 +544,7 @@ func (e *Edge) ipsDevices() []ipsDevice {
 		if d.offset != 0 && d.ip4.IsValid() {
 			claimed[d.ip4] = struct{}{}
 			if m := modeOf(d); m == policy.IPSDetect || m == policy.IPSPrevent {
-				out = append(out, ipsDevice{ip4: d.ip4, ip6: d.ip6, mode: m})
+				out = append(out, ipsDevice{ip4: d.ip4, ip6: d.ip6, mode: m, routes: slices.Clone(d.routes)})
 			}
 		}
 	}
@@ -550,7 +556,7 @@ func (e *Edge) ipsDevices() []ipsDevice {
 			}
 			claimed[ip4] = struct{}{}
 			if m := modeOf(d); m == policy.IPSDetect || m == policy.IPSPrevent {
-				out = append(out, ipsDevice{ip4: ip4, ip6: ip6, mode: m})
+				out = append(out, ipsDevice{ip4: ip4, ip6: ip6, mode: m, routes: slices.Clone(d.routes)})
 			}
 		}
 	}

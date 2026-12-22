@@ -25,6 +25,9 @@ import (
 
 const ksTable = "opensase_killswitch"
 
+// ksHoldTable is a second copy of the kill switch that stays while Reapply replaces the first.
+const ksHoldTable = "opensase_killswitch_hold"
+
 // localNameRules are the kill switch exceptions for local names (ADR-0058).
 type localNameRules struct {
 	// DNS are the physical network's resolvers that systemd-resolved may query on port 53.
@@ -37,6 +40,10 @@ type localNameRules struct {
 
 // killSwitchScript returns the nft script installing the kill switch.
 func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules) string {
+	return killSwitchTable(ksTable, tunDev, allow, localNets, meshMark, ln)
+}
+
+func killSwitchTable(table, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules) string {
 	var v4, v6 []string
 	seen := make(map[netip.Addr]bool, len(allow))
 	for _, a := range allow {
@@ -55,7 +62,7 @@ func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefi
 	sort.Strings(v6)
 	var b strings.Builder
 	// Delete-and-create in one transaction: re-running replaces the old rules atomically.
-	fmt.Fprintf(&b, "table inet %s {}\ndelete table inet %s\ntable inet %s {\n", ksTable, ksTable, ksTable)
+	fmt.Fprintf(&b, "table inet %s {}\ndelete table inet %s\ntable inet %s {\n", table, table, table)
 	b.WriteString("\tchain output {\n\t\ttype filter hook output priority 0; policy drop;\n")
 	b.WriteString("\t\toifname \"lo\" accept\n")
 	if meshMark != 0 {
@@ -166,7 +173,7 @@ func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, lo
 	}
 	log.Info("kill switch on: traffic outside the tunnel is blocked", "allowed", len(allow), "localNetworks", len(localNets), "localResolvers", len(ln.DNS), "mdns", ln.MDNS)
 	return func() { //nolint:contextcheck // runs at teardown, after the connect request's context is gone
-		if err := nft(context.Background(), fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", ksTable, ksTable), "-f", "-"); err != nil {
+		if err := nft(context.Background(), dropTableScript(ksTable), "-f", "-"); err != nil {
 			log.Error("kill switch not removed; run: nft delete table inet "+ksTable, "err", err)
 			return
 		}
@@ -174,9 +181,27 @@ func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, lo
 	}, nil
 }
 
+// holdKillSwitchPlatform installs the second copy. A packet must pass both tables, so the
+// first can be removed and installed again behind it.
+func holdKillSwitchPlatform(ctx context.Context, c Config, log *slog.Logger) (func(), error) {
+	script := killSwitchTable(ksHoldTable, c.Dev, resolveAllow(ctx, c.Bypass), c.LocalNetworks, c.MeshMark, localNameRules{MDNS: c.LocalMDNS})
+	if err := nft(ctx, script, "-f", "-"); err != nil {
+		return nil, err
+	}
+	return func() { //nolint:contextcheck // may run at teardown
+		if err := nft(context.Background(), dropTableScript(ksHoldTable), "-f", "-"); err != nil {
+			log.Error("kill switch not removed; run: nft delete table inet "+ksHoldTable, "err", err)
+		}
+	}, nil
+}
+
+func dropTableScript(table string) string {
+	return fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", table, table)
+}
+
 func cleanupKillSwitchPlatform(ctx context.Context) error {
 	if _, err := exec.LookPath("nft"); err != nil {
 		return nil
 	}
-	return nft(ctx, fmt.Sprintf("table inet %s {}\ndelete table inet %s\n", ksTable, ksTable), "-f", "-")
+	return nft(ctx, dropTableScript(ksTable)+dropTableScript(ksHoldTable), "-f", "-")
 }

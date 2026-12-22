@@ -268,7 +268,7 @@ func (c *Compiled) BlockECH() bool { return c != nil && c.web != nil && c.web.bl
 // rule, malware scan or category rule).
 func (c *Compiled) HasWebRules() bool {
 	return c.web != nil && (len(c.web.rules) > 0 || len(c.web.headers) > 0 || len(c.web.dlp) > 0 ||
-		c.web.malware.Uploads || c.web.malware.Downloads || len(c.web.categoryRules.readOnly) > 0)
+		c.web.malware.Uploads || c.web.malware.Downloads || len(c.web.categoryRules.readOnly) > 0 || len(c.web.categoryRules.isolate) > 0)
 }
 
 // WebDecide returns the action for one request and the ID of the rule that decided it ("" if

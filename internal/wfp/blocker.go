@@ -8,6 +8,7 @@
 package wfp
 
 import (
+	"errors"
 	"net/netip"
 	"unsafe"
 
@@ -36,11 +37,27 @@ var (
 		Data3: 0x47e2,
 		Data4: [8]byte{0xbb, 0x93, 0x41, 0x59, 0xd0, 0x82, 0x73, 0x6e},
 	}
+	// The same objects for Hold, which exists next to them.
+	holdProviderGUID = windows.GUID{
+		Data1: 0xc2d7f0a6,
+		Data2: 0x1b3e,
+		Data3: 0x4d95,
+		Data4: [8]byte{0xa4, 0x07, 0x5e, 0xc1, 0x3b, 0x98, 0x62, 0xf4},
+	}
+	holdSublayerGUID = windows.GUID{
+		Data1: 0x9b06e5d3,
+		Data2: 0x74c8,
+		Data3: 0x4a1f,
+		Data4: [8]byte{0x8e, 0x52, 0xd6, 0x2a, 0xf7, 0x40, 0x1c, 0x89},
+	}
 )
 
 // wfpSession holds the engine handle to the single active dynamic WFP session.
 // Closing the session automatically removes all associated filters, sublayers, and providers.
 var wfpSession uintptr
+
+// wfpOptions are the options of wfpSession.
+var wfpOptions Options
 
 // Options configures the OpenSASE Windows Filtering Platform kill switch.
 type Options struct {
@@ -76,11 +93,8 @@ func createWfpSession() (uintptr, error) {
 	return sessionHandle, nil
 }
 
-func registerBaseObjects(session uintptr) (*baseObjects, error) {
-	bo := &baseObjects{
-		provider: openSASEProviderGUID,
-		filters:  openSASESublayerGUID,
-	}
+func registerBaseObjects(session uintptr, ids baseObjects) (*baseObjects, error) {
+	bo := &ids
 
 	//
 	// Register provider.
@@ -128,14 +142,36 @@ func Enable(o Options) error {
 	if wfpSession != 0 {
 		Disable()
 	}
+	session, err := install(o, baseObjects{provider: openSASEProviderGUID, filters: openSASESublayerGUID})
+	if err != nil {
+		return err
+	}
+	wfpSession, wfpOptions = session, o
+	return nil
+}
 
+// Hold installs a second copy of the active rules, which stays while Enable or Disable replace
+// the first one. The returned function removes it.
+func Hold() (release func(), err error) {
+	if wfpSession == 0 {
+		return nil, errors.New("wfp: no active rules to hold")
+	}
+	session, err := install(wfpOptions, baseObjects{provider: holdProviderGUID, filters: holdSublayerGUID})
+	if err != nil {
+		return nil, err
+	}
+	return func() { fwpmEngineClose0(session) }, nil
+}
+
+// install puts all rules under ids in one transaction of a new dynamic session.
+func install(o Options, ids baseObjects) (uintptr, error) {
 	session, err := createWfpSession()
 	if err != nil {
-		return wrapErr(err)
+		return 0, wrapErr(err)
 	}
 
 	objectInstaller := func(session uintptr) error {
-		baseObjects, err := registerBaseObjects(session)
+		baseObjects, err := registerBaseObjects(session, ids)
 		if err != nil {
 			return wrapErr(err)
 		}
@@ -214,11 +250,9 @@ func Enable(o Options) error {
 	err = runTransaction(session, objectInstaller)
 	if err != nil {
 		fwpmEngineClose0(session)
-		return wrapErr(err)
+		return 0, wrapErr(err)
 	}
-
-	wfpSession = session
-	return nil
+	return session, nil
 }
 
 // Disable removes the dynamic WFP session and all installed filters.

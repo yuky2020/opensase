@@ -90,6 +90,9 @@ func addPeerWithTenant(t *testing.T, fx *fixture, tenant, deviceID string, offse
 	})
 }
 
+// host returns the prefix of a single address.
+func host(a netip.Addr) netip.Prefix { return netip.PrefixFrom(a, a.BitLen()) }
+
 func TestEgressRuleComputation(t *testing.T) {
 	st := newEgressState()
 	st.update(
@@ -117,8 +120,8 @@ func TestEgressRuleComputation(t *testing.T) {
 
 	r4, r6 := st.computeRules(devices, false)
 	want4 := []egressRule{
-		{src: d1v4, dst: netip.MustParseAddr("198.51.100.10")},
-		{src: d2v4, dst: netip.MustParseAddr("198.51.100.10")},
+		{src: host(d1v4), dst: netip.MustParseAddr("198.51.100.10")},
+		{src: host(d2v4), dst: netip.MustParseAddr("198.51.100.10")},
 	}
 	if !reflect.DeepEqual(r4, want4) {
 		t.Fatalf("rules4 (ipv6=false) = %+v, want %+v", r4, want4)
@@ -129,8 +132,8 @@ func TestEgressRuleComputation(t *testing.T) {
 
 	r4, r6 = st.computeRules(devices, true)
 	want6 := []egressRule{
-		{src: d1v6, dst: netip.MustParseAddr("2001:db8::10")},
-		{src: d2v6, dst: netip.MustParseAddr("2001:db8::10")},
+		{src: host(d1v6), dst: netip.MustParseAddr("2001:db8::10")},
+		{src: host(d2v6), dst: netip.MustParseAddr("2001:db8::10")},
 	}
 	if !reflect.DeepEqual(r4, want4) {
 		t.Fatalf("rules4 (ipv6=true) = %+v, want %+v", r4, want4)
@@ -172,12 +175,12 @@ func TestEgressReconcileOnlyOnChange(t *testing.T) {
 		return out
 	}
 
-	host := []netip.Addr{
+	hostIPs := []netip.Addr{
 		netip.MustParseAddr("198.51.100.10"),
 		netip.MustParseAddr("198.51.100.20"),
 		netip.MustParseAddr("2001:db8::10"),
 	}
-	fx.e.hostAddrsFn = func() []netip.Addr { return host }
+	fx.e.hostAddrsFn = func() []netip.Addr { return hostIPs }
 
 	addPeerWithTenant(t, fx, "acme", "d1", 2)
 	addPeerWithTenant(t, fx, "beta", "d2", 3)
@@ -203,12 +206,18 @@ func TestEgressReconcileOnlyOnChange(t *testing.T) {
 		"iptables -w 5 -t nat -C POSTROUTING -j OPENSASE-EGRESS",
 		"iptables -w 5 -t nat -I POSTROUTING 1 -j OPENSASE-EGRESS",
 		"iptables -w 5 -t nat -F OPENSASE-EGRESS",
-		"iptables -w 5 -t nat -A OPENSASE-EGRESS -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
+		"iptables -w 5 -t nat -N OPENSASE-EGRESS-A",
+		"iptables -w 5 -t nat -F OPENSASE-EGRESS-A",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS-A -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS -j OPENSASE-EGRESS-A",
 		"ip6tables -w 5 -t nat -N OPENSASE-EGRESS",
 		"ip6tables -w 5 -t nat -C POSTROUTING -j OPENSASE-EGRESS",
 		"ip6tables -w 5 -t nat -I POSTROUTING 1 -j OPENSASE-EGRESS",
 		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS",
-		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS -s " + d1v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
+		"ip6tables -w 5 -t nat -N OPENSASE-EGRESS-A",
+		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS-A",
+		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS-A -s " + d1v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
+		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS -j OPENSASE-EGRESS-A",
 	}
 	if got := takeCmds(); !reflect.DeepEqual(got, wantFirst) {
 		t.Fatalf("first reconcile commands:\n got: %v\nwant: %v", got, wantFirst)
@@ -222,19 +231,23 @@ func TestEgressReconcileOnlyOnChange(t *testing.T) {
 		t.Fatalf("unchanged sync ran commands: %v", got)
 	}
 
-	// Adding a second acme device rebuilds both chains (flush + add, no re-init).
+	// Adding a second acme device fills the spare chains and switches to them.
 	addPeerWithTenant(t, fx, "acme", "d3", 4)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	d3v4, d3v6 := addrAt(4)
 	wantAdded := []string{
-		"iptables -w 5 -t nat -F OPENSASE-EGRESS",
-		"iptables -w 5 -t nat -A OPENSASE-EGRESS -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
-		"iptables -w 5 -t nat -A OPENSASE-EGRESS -s " + d3v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
-		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS",
-		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS -s " + d1v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
-		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS -s " + d3v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
+		"iptables -w 5 -t nat -N OPENSASE-EGRESS-B",
+		"iptables -w 5 -t nat -F OPENSASE-EGRESS-B",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS-B -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS-B -s " + d3v4.String() + "/32 -j SNAT --to-source 198.51.100.10",
+		"iptables -w 5 -t nat -R OPENSASE-EGRESS 1 -j OPENSASE-EGRESS-B",
+		"ip6tables -w 5 -t nat -N OPENSASE-EGRESS-B",
+		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS-B",
+		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS-B -s " + d1v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
+		"ip6tables -w 5 -t nat -A OPENSASE-EGRESS-B -s " + d3v6.String() + "/128 -j SNAT --to-source 2001:db8::10",
+		"ip6tables -w 5 -t nat -R OPENSASE-EGRESS 1 -j OPENSASE-EGRESS-B",
 	}
 	if got := takeCmds(); !reflect.DeepEqual(got, wantAdded) {
 		t.Fatalf("device-added reconcile commands:\n got: %v\nwant: %v", got, wantAdded)
@@ -248,22 +261,28 @@ func TestEgressReconcileOnlyOnChange(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantV4Only := []string{
-		"iptables -w 5 -t nat -F OPENSASE-EGRESS",
-		"iptables -w 5 -t nat -A OPENSASE-EGRESS -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.20",
-		"iptables -w 5 -t nat -A OPENSASE-EGRESS -s " + d3v4.String() + "/32 -j SNAT --to-source 198.51.100.20",
+		"iptables -w 5 -t nat -N OPENSASE-EGRESS-A",
+		"iptables -w 5 -t nat -F OPENSASE-EGRESS-A",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS-A -s " + d1v4.String() + "/32 -j SNAT --to-source 198.51.100.20",
+		"iptables -w 5 -t nat -A OPENSASE-EGRESS-A -s " + d3v4.String() + "/32 -j SNAT --to-source 198.51.100.20",
+		"iptables -w 5 -t nat -R OPENSASE-EGRESS 1 -j OPENSASE-EGRESS-A",
 	}
 	if got := takeCmds(); !reflect.DeepEqual(got, wantV4Only) {
 		t.Fatalf("v4-only change commands:\n got: %v\nwant: %v", got, wantV4Only)
 	}
 
-	// Clearing egress flushes both chains once, then subsequent syncs are silent.
+	// Clearing egress switches both families to an empty chain once, then subsequent syncs are silent.
 	wcp.setEgress(nil)
 	if err := fx.e.syncPeers(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	wantClear := []string{
-		"iptables -w 5 -t nat -F OPENSASE-EGRESS",
-		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS",
+		"iptables -w 5 -t nat -N OPENSASE-EGRESS-B",
+		"iptables -w 5 -t nat -F OPENSASE-EGRESS-B",
+		"iptables -w 5 -t nat -R OPENSASE-EGRESS 1 -j OPENSASE-EGRESS-B",
+		"ip6tables -w 5 -t nat -N OPENSASE-EGRESS-A",
+		"ip6tables -w 5 -t nat -F OPENSASE-EGRESS-A",
+		"ip6tables -w 5 -t nat -R OPENSASE-EGRESS 1 -j OPENSASE-EGRESS-A",
 	}
 	if got := takeCmds(); !reflect.DeepEqual(got, wantClear) {
 		t.Fatalf("clear commands:\n got: %v\nwant: %v", got, wantClear)

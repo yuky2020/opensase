@@ -460,12 +460,21 @@ func run(o options, log *slog.Logger) error {
 			if !clientnet.NetworkSettingsChanged(netCfg, next) {
 				continue
 			}
-			// Same as the desktop daemon: remove the old routes and kill switch, install the new.
-			if undo != nil {
-				undo()
-				undo = nil
+			// Same as the desktop daemon. On a failure this process ends, and with it the block.
+			if undo == nil {
+				undo = func() {}
 			}
-			undo, err = clientnet.Configure(ctx, dev, next, log)
+			undo, err = clientnet.Reapply(ctx, netCfg, next, undo,
+				func(ctx context.Context, c clientnet.Config) (func(), error) {
+					return clientnet.Configure(ctx, dev, c, log)
+				},
+				func(ctx context.Context, c clientnet.Config) (func(), error) {
+					return clientnet.HoldKillSwitch(ctx, c, log)
+				})
+			if errors.Is(err, clientnet.ErrKeptOld) {
+				log.Error("new network settings not applied; the previous ones stay active", "err", err)
+				continue
+			}
 			if err != nil {
 				eng.Stop()
 				return fmt.Errorf("re-apply network settings: %w", err)

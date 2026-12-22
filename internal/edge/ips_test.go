@@ -73,8 +73,8 @@ func TestIPSRuleComputation(t *testing.T) {
 
 	r4, r6 := st.computeRules(devices, false)
 	want4 := []ipsRule{
-		{addr: d2v4, mode: policy.IPSDetect},
-		{addr: d5v4, mode: policy.IPSPrevent},
+		{addr: host(d2v4), mode: policy.IPSDetect},
+		{addr: host(d5v4), mode: policy.IPSPrevent},
 	}
 	if !reflect.DeepEqual(r4, want4) {
 		t.Fatalf("rules4 (ipv6=false) = %+v, want %+v", r4, want4)
@@ -85,8 +85,8 @@ func TestIPSRuleComputation(t *testing.T) {
 
 	r4, r6 = st.computeRules(devices, true)
 	want6 := []ipsRule{
-		{addr: d2v6, mode: policy.IPSDetect},
-		{addr: d5v6, mode: policy.IPSPrevent},
+		{addr: host(d2v6), mode: policy.IPSDetect},
+		{addr: host(d5v6), mode: policy.IPSPrevent},
 	}
 	if !reflect.DeepEqual(r4, want4) {
 		t.Fatalf("rules4 (ipv6=true) = %+v, want %+v", r4, want4)
@@ -139,18 +139,24 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 			"iptables -w 5 -t mangle -C FORWARD -j OPENSASE-IPS",
 			"iptables -w 5 -t mangle -I FORWARD 1 -j OPENSASE-IPS",
 			"iptables -w 5 -t mangle -F OPENSASE-IPS",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -N OPENSASE-IPS-A",
+			"iptables -w 5 -t mangle -F OPENSASE-IPS-A",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-A -s " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-A -d " + d2v4.String() + "/32 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-A -s " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-A -d " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS -j OPENSASE-IPS-A",
 			"ip6tables -w 5 -t mangle -N OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -C FORWARD -j OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -I FORWARD 1 -j OPENSASE-IPS",
 			"ip6tables -w 5 -t mangle -F OPENSASE-IPS",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"ip6tables -w 5 -t mangle -N OPENSASE-IPS-A",
+			"ip6tables -w 5 -t mangle -F OPENSASE-IPS-A",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-A -s " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-A -d " + d2v6.String() + "/128 -j NFQUEUE --queue-num 7 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-A -s " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-A -d " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -j OPENSASE-IPS-A",
 		}
 		if !slices.Equal(cmds, wantInit) {
 			t.Fatalf("initial commands:\n%s\nwant:\n%s", strings.Join(cmds, "\n"), strings.Join(wantInit, "\n"))
@@ -165,32 +171,40 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 			t.Fatalf("unchanged sync ran commands:\n%s", strings.Join(cmds, "\n"))
 		}
 
-		// Switch d-detect to off: chain is flushed and rebuilt without recreating the jump.
+		// Switch d-detect to off: the spare chain is filled and switched to.
 		addPeerWithIPS(t, fx, "acme", "d-detect", 2, policy.IPSOff)
 		if err := fx.e.syncPeers(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		wantUpdate := []string{
-			"iptables -w 5 -t mangle -F OPENSASE-IPS",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
-			"iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
-			"ip6tables -w 5 -t mangle -F OPENSASE-IPS",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -s " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
-			"ip6tables -w 5 -t mangle -A OPENSASE-IPS -d " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -N OPENSASE-IPS-B",
+			"iptables -w 5 -t mangle -F OPENSASE-IPS-B",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-B -s " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -A OPENSASE-IPS-B -d " + d3v4.String() + "/32 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"iptables -w 5 -t mangle -R OPENSASE-IPS 1 -j OPENSASE-IPS-B",
+			"ip6tables -w 5 -t mangle -N OPENSASE-IPS-B",
+			"ip6tables -w 5 -t mangle -F OPENSASE-IPS-B",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-B -s " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"ip6tables -w 5 -t mangle -A OPENSASE-IPS-B -d " + d3v6.String() + "/128 -j NFQUEUE --queue-num 3 --queue-bypass",
+			"ip6tables -w 5 -t mangle -R OPENSASE-IPS 1 -j OPENSASE-IPS-B",
 		}
 		if !slices.Equal(cmds, wantUpdate) {
 			t.Fatalf("update commands:\n%s\nwant:\n%s", strings.Join(cmds, "\n"), strings.Join(wantUpdate, "\n"))
 		}
 
-		// Turn the last tenant off: chain is flushed cleanly.
+		// Turn the last tenant off: an empty chain takes over.
 		cmds = nil
 		addPeerWithIPS(t, fx, "beta", "d-prevent", 3, policy.IPSOff)
 		if err := fx.e.syncPeers(context.Background()); err != nil {
 			t.Fatal(err)
 		}
 		wantClear := []string{
-			"iptables -w 5 -t mangle -F OPENSASE-IPS",
-			"ip6tables -w 5 -t mangle -F OPENSASE-IPS",
+			"iptables -w 5 -t mangle -N OPENSASE-IPS-A",
+			"iptables -w 5 -t mangle -F OPENSASE-IPS-A",
+			"iptables -w 5 -t mangle -R OPENSASE-IPS 1 -j OPENSASE-IPS-A",
+			"ip6tables -w 5 -t mangle -N OPENSASE-IPS-A",
+			"ip6tables -w 5 -t mangle -F OPENSASE-IPS-A",
+			"ip6tables -w 5 -t mangle -R OPENSASE-IPS 1 -j OPENSASE-IPS-A",
 		}
 		if !slices.Equal(cmds, wantClear) {
 			t.Fatalf("clear commands:\n%s\nwant:\n%s", strings.Join(cmds, "\n"), strings.Join(wantClear, "\n"))
@@ -214,8 +228,8 @@ func TestIPSReconcileOnlyOnChangeAndFailClosed(t *testing.T) {
 				t.Errorf("fail-closed command unexpectedly includes --queue-bypass: %s", c)
 			}
 		}
-		wantSrc := "iptables -w 5 -t mangle -A OPENSASE-IPS -s " + d2v4.String() + "/32 -j NFQUEUE --queue-num 2"
-		wantDst := "iptables -w 5 -t mangle -A OPENSASE-IPS -d " + d2v4.String() + "/32 -j NFQUEUE --queue-num 2"
+		wantSrc := "iptables -w 5 -t mangle -A OPENSASE-IPS-A -s " + d2v4.String() + "/32 -j NFQUEUE --queue-num 2"
+		wantDst := "iptables -w 5 -t mangle -A OPENSASE-IPS-A -d " + d2v4.String() + "/32 -j NFQUEUE --queue-num 2"
 		if !slices.Contains(cmds, wantSrc) || !slices.Contains(cmds, wantDst) {
 			t.Fatalf("missing fail-closed NFQUEUE rules:\n%s", strings.Join(cmds, "\n"))
 		}

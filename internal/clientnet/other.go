@@ -27,4 +27,8 @@ func configurePlatform(_ context.Context, _ tun.Device, _ Config, _ *slog.Logger
 	return func() {}, nil
 }
 
+func holdKillSwitchPlatform(context.Context, Config, *slog.Logger) (func(), error) {
+	return func() {}, nil
+}
+
 func cleanupKillSwitchPlatform(context.Context) error { return nil }

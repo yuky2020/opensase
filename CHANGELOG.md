@@ -42,6 +42,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   only a few password hashes are computed at once (ADR-0061).
 - The limit on failed sign-ins and enrolments also holds for parallel requests, and counts an
   IPv6 source as its /64.
+- Intrusion prevention and dedicated egress addresses now also cover the subnets routed behind
+  gateway and site devices; before, only the devices' own tunnel addresses. Rule updates on the
+  Edge no longer leave a moment without rules.
+- Browser isolation: a name that is an alias (CNAME) of a blocked name is blocked in a session
+  too, and an isolated category over plain HTTP opens the isolated browser also when no other web
+  rule is set.
+- Desktop and headless clients: the kill switch keeps blocking while new network settings are
+  applied. If they fail, the previous ones are put back; if that fails too, the desktop client
+  stays blocked until the user connects again or disconnects (ADR-0054).
+- An error about overlapping subnets no longer shows the device, site or subnet of another tenant.
 
 ## [1.1.0-rc.2] - 2026-12-21
 

@@ -517,6 +517,16 @@ func flushResolverCache() {
 	_, _, _ = proc.Call() // best-effort resolver cache flush
 }
 
+// holdKillSwitchPlatform repeats the installed filters in a session of their own. Windows
+// blocks what any sublayer blocks, so the first set can be replaced behind it.
+func holdKillSwitchPlatform(context.Context, Config, *slog.Logger) (func(), error) {
+	release, err := wfp.Hold()
+	if err != nil {
+		return nil, fmt.Errorf("hold kill switch: %w", err)
+	}
+	return release, nil
+}
+
 func cleanupKillSwitchPlatform(context.Context) error {
 	wfp.Disable()
 	// A DNS policy rule left by a daemon that did not stop cleanly would send

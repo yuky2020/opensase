@@ -13,7 +13,7 @@ hide:
 <p class="os-tagline">Secure access to the Internet, SaaS and internal apps. Open source, on your own servers.</p>
 
 <div class="os-pills">
-  <span>Stable 1.0.4</span>
+  <span>Stable 1.1.0</span>
   <span>Post-quantum</span>
   <span>Apache-2.0</span>
 </div>
@@ -114,16 +114,15 @@ company.
 | You want to | OpenSASE gives you |
 |---|---|
 | Give access to internal apps without a VPN into the whole network | [Private apps](admin/private-apps.md) by user and group, with no inbound port |
-| Protect people wherever they work | [DNS and web filtering](admin/dns.md), [firewall rules](admin/policy.md), [malware scanning](kb/scan-files-for-malware.md), [intrusion prevention](kb/turn-on-intrusion-prevention.md) (1.1) |
-| Open risky sites safely | An [isolated browser](kb/isolate-risky-sites.md) or [read-only access](kb/browse-risky-sites-read-only.md) (1.1) |
+| Protect people wherever they work | [DNS and web filtering](admin/dns.md), [firewall rules](admin/policy.md), [malware scanning](kb/scan-files-for-malware.md), [intrusion prevention](kb/turn-on-intrusion-prevention.md) |
+| Open risky sites safely | An [isolated browser](kb/isolate-risky-sites.md) or [read-only access](kb/browse-risky-sites-read-only.md) |
 | Keep company data inside | [Data loss prevention](kb/prevent-data-leaks-with-dlp.md) and [control of SaaS apps](kb/control-saas-apps.md) |
 | Connect offices and servers | [Branch Connector](kb/connect-a-branch-office.md) and [Workload Gateway](kb/connect-a-workload-subnet.md) |
 | Let only healthy devices in | [Device posture checks](admin/posture.md) |
-| Use your existing accounts | [OpenID Connect](kb/set-up-oidc-sign-in.md), [SAML](kb/set-up-saml-sign-in.md) (1.1), [SCIM](kb/sync-users-with-scim.md) |
-| Know what happened | [Activity and audit log](admin/activity.md), [export to a SIEM](kb/export-logs-to-a-siem.md) (1.1) |
+| Use your existing accounts | [OpenID Connect](kb/set-up-oidc-sign-in.md), [SAML](kb/set-up-saml-sign-in.md), [SCIM](kb/sync-users-with-scim.md) |
+| Know what happened | [Activity and audit log](admin/activity.md), [export to a SIEM](kb/export-logs-to-a-siem.md) |
 
-(1.1) marks features of the coming version, available in the release candidate. The
-[project map](project-map.md) lists every feature with its version.
+The [project map](project-map.md) lists every feature with its version.
 
 ## Why OpenSASE
 
@@ -169,6 +168,6 @@ company.
 
 ---
 
-Current stable release: **1.0.4** (2026-12-20). Only the latest release is supported: see the
+Current stable release: **1.1.0** (2026-12-23). Only the latest release is supported: see the
 [support policy](adr/0038-release-and-support-policy.md) and the
 [security policy](security-policy.md).

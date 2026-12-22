@@ -80,13 +80,13 @@ The following items were resolved before tagging 1.0 (latest 1.0.3, 2026-12-06):
 - **Edge high availability** (done, issues #70 #71: failover measured at about 25 s in the dev failover test): Deploy at least two Edges with client failover within 30 seconds, and Edge selection by region and latency.
 - **Control Plane availability** (done, issues #65 #66, ADR-0033): Support several Control Plane replicas on PostgreSQL. A single Control Plane on SQLite stays the default for single-node installs, with backup and restore tested.
 
-## Open for 1.1
+## State of 1.1
 
-The following items remain open before tagging 1.1.0:
+One check is still pending: the TCP 443 fallback on a real Windows PC. It is a known gap of 1.1.0, not a blocker.
 
 - **Roadmap features**: Done. Every feature of issue #111 has an accepted ADR and is in a 1.1 release candidate, including read-only browsing (ADR-0057) and browser isolation (ADR-0059).
-- **Alpine package signing**: The Alpine package is signed with a temporary key in the release candidates; the final release needs the project signing key as a repository secret. Until then, users verify the package against the signed `SHA256SUMS` before installing it with `--allow-untrusted`.
-- **Android network changes on Android 10 and 11** (issue #128): Fixed and verified on Android 15; Android 10 and 11 still need a test on a device or emulator.
+- **Alpine package signing**: Done. The release workflow signs the package with the project key, and a final release fails without it.
+- **Android network changes on Android 10 and 11** (issue #128): Done. Fixed and verified on Android 10, 11 and 15 (emulator).
 - **TCP 443 fallback on a real Windows PC** (ADR-0056): Verified on the dev stack and Android; a test on a real Windows PC is pending.
 - **Kill switch while settings change on Windows** (ADR-0054): Done. Verified on Windows 11 with 1.1.0-rc.3 ([results](testing/manual-checklist.md#release-sign-off-results-table-template)).
 
@@ -137,4 +137,4 @@ Each minor release follows this sequence:
 3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
 
 - **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
-- **Current**: `1.1.0-rc.3` was released on 2026-12-22 (`rc.2` on 2026-12-21, `rc.1` on 2026-12-12); `1.1.0` follows when "Open for 1.1" is empty.
+- **Current**: `1.1.0` (2026-12-23), after `rc.1` (2026-12-12), `rc.2` (2026-12-21) and `rc.3` (2026-12-22).

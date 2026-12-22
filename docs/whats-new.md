@@ -6,21 +6,21 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
+| [**1.1.0**](#110) | 2026-12-23 | Current stable release: branch offices, isolated browser, local users |
 | [1.1.0-rc.3](#110-rc3) | 2026-12-22 | Local users, encrypted secrets, safer sign-in |
 | [1.1.0-rc.2](#110-rc2) | 2026-12-21 | Isolated browser, choice of the exit, TCP 443 fallback |
 | [1.1.0-rc.1](#110-rc1) | 2026-12-12 | Branch offices, SAML, intrusion prevention, log export |
-| [**1.0.4**](#10x) | 2026-12-20 | Current stable release |
+| [1.0.4](#10x) | 2026-12-20 | Connector certificates, Go security updates |
 | [1.0.0](#100) | 2026-12-06 | First stable release |
 | [0.9.0](#090) and earlier | 2026-11-24 to 11-29 | Pre-releases |
 
-*rc* means release candidate: complete, but still being tested. Use the stable release in
-production.
+*rc* means release candidate: a test version published before the final one.
 
-## 1.1.0-rc.3 { #110-rc3 }
+## 1.1.0 { #110 }
 
-2026-12-22
+2026-12-23 · The first feature release after 1.0
 
-!!! warning "Before you upgrade: two things to check"
+!!! warning "Before you upgrade: three things to check"
 
     - **Internal DNS zones.** If the Edge forwards a zone to a private DNS server, update your
       Connectors first, then choose the Connector group that reaches it. Until then that zone does
@@ -28,6 +28,40 @@ production.
     - **Internal identity provider.** If OIDC sign-in uses a provider on a private address, start
       the Control Plane with `-oidc-allow-private`. Otherwise sign-in stops working.
       [Set up OpenID Connect](kb/set-up-oidc-sign-in.md)
+    - **Old backups.** A backup made before the upgrade still holds the sign-in and log export
+      secrets in plain text. Protect it or delete it.
+
+Update the Connectors first, then the Control Plane, the Edges and the clients.
+[How to upgrade](kb/upgrade-opensase.md)
+
+**The main news since 1.0**
+
+- **Branch offices.** Connect a whole office without installing anything on its computers.
+  [Guide](kb/connect-a-branch-office.md)
+- **Risky sites, safely.** Open them in an [isolated browser](kb/isolate-risky-sites.md) or
+  [read-only](kb/browse-risky-sites-read-only.md).
+- **More ways to sign in.** [SAML](kb/set-up-saml-sign-in.md), and
+  [local users](kb/create-local-users.md) for companies without an identity provider.
+- **Works where UDP is blocked,** over TCP 443.
+- **Choose where traffic leaves:** through a [Connector](kb/send-traffic-out-through-a-connector.md),
+  a [site](kb/send-traffic-out-through-a-site.md) or
+  [your own addresses](kb/use-dedicated-egress-addresses.md).
+- **More protection.** [Intrusion prevention](kb/turn-on-intrusion-prevention.md),
+  [rules by country](kb/block-countries-and-networks.md) and
+  [newly registered sites](kb/block-newly-registered-domains.md).
+- **Logs in your own system.** [Export to a SIEM or webhook](kb/export-logs-to-a-siem.md)
+- **Alpine Linux** package, signed by the project. [Guide](kb/install-the-linux-client.md)
+
+**Since 1.1.0-rc.3**
+
+- OIDC sign-in works with Keycloak's default settings.
+- The upgrade also removes the old plain-text secrets from the database files.
+
+## 1.1.0-rc.3 { #110-rc3 }
+
+2026-12-22
+
+See [1.1.0](#110) for what to check before you upgrade.
 
 **New**
 

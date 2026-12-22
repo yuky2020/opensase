@@ -31,20 +31,18 @@ Install the OpenSASE Linux package, enable the `opensased` systemd service, and 
         sudo pacman -U ./opensase-<version>-1-x86_64.pkg.tar.zst
         ```
 
-    - **Alpine Linux (`.apk`):** check the file against the release's `SHA256SUMS` first, then
-      install it:
+    - **Alpine Linux (`.apk`, from 1.1.0):** install the project's signing key once, then the
+      package:
 
         ```sh
-        sha256sum --ignore-missing -c SHA256SUMS
-        sudo apk add --allow-untrusted ./opensase-<version>-r0.apk
+        sudo wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.1.0/deploy/desktop/alpine/opensase-release.rsa.pub
+        sudo apk add ./opensase-<version>-r0.apk
         ```
 
         The Alpine package holds the daemon and the `opensase` CLI only: the desktop app is built
         for glibc and does not run on musl. The service uses OpenRC instead of systemd: start it
         with `sudo rc-service opensased start` and enable it at boot with
-        `sudo rc-update add opensased default`. The package is signed with a throwaway key, which
-        is why `apk` needs `--allow-untrusted`; the `SHA256SUMS` check (see
-        [How to verify a release download](verify-a-download.md)) is what tells you who built it.
+        `sudo rc-update add opensased default`.
         In the next steps, use `sudo addgroup "$USER" opensase` instead of `usermod`, and the
         OpenRC commands above instead of `systemctl`.
 

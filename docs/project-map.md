@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-22 · **Stable release:** 1.0.4 · **Release candidate:** 1.1.0-rc.3
+**Last update:** 2026-12-23 · **Stable release:** 1.1.0
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -19,7 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Release 1.1.0 | 🚧 In progress | Run the [manual checklist](testing/manual-checklist.md) on 1.1.0-rc.3, add the Alpine signing key (#116), then the final release |
+| Plan 1.2 | 📋 To do | Turn the lower-priority findings of the December review and the deferred rows below into issues |
 
 ## Network and tunnel
 

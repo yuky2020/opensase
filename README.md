@@ -97,7 +97,7 @@ docker run -d --name opensase --restart unless-stopped \
   -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
   -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
   -v opensase-data:/data \
-  ghcr.io/yuky2020/opensase-quickstart:1.0.4
+  ghcr.io/yuky2020/opensase-quickstart:1.1.0
 ```
 
 Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
@@ -120,8 +120,8 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 - **Private Edge** — single-tenant Edge on premises with signed offline cache and local flow log ([ADR-0014](docs/adr/0014-private-edge.md))
 - **Workload Gateway** — headless Linux gateway routing IPv4 and IPv6 subnets through the PQ tunnel ([ADR-0015](docs/adr/0015-workload-gateway-mvp.md))
 - **Device mesh** — device-to-device traffic via Edge relay or direct PQ WireGuard links ([ADR-0034](docs/adr/0034-device-mesh.md))
-- **Sites and Branch Connector** (1.1) — whole offices without clients, with a standby pair and two Internet lines ([ADR-0041](docs/adr/0041-branch-sites-ha-per-host-policy.md))
-- **Forwarding** (1.1) — chosen traffic leaves through a Connector or a site ([ADR-0060](docs/adr/0060-forwarding-control.md))
+- **Sites and Branch Connector** — whole offices without clients, with a standby pair and two Internet lines ([ADR-0041](docs/adr/0041-branch-sites-ha-per-host-policy.md))
+- **Forwarding** — chosen traffic leaves through a Connector or a site ([ADR-0060](docs/adr/0060-forwarding-control.md))
 
 </td>
 <td valign="top">
@@ -131,8 +131,8 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 - **Opt-in TLS inspection** — per-tenant CA, URL path and method rules, header injection and HTTP/2 ([ADR-0018](docs/adr/0018-tls-inspection.md), [ADR-0023](docs/adr/0023-http2-inspected-path.md))
 - **DLP** — uploads and downloads, Office/PDF/ZIP/OCR, exact data match and fingerprints ([ADR-0019](docs/adr/0019-dlp-request-bodies.md), [ADR-0021](docs/adr/0021-dlp-documents-downloads.md), [ADR-0024](docs/adr/0024-dlp-legacy-office-ocr.md), [ADR-0026](docs/adr/0026-pdf-structure-cid-images.md), [ADR-0029](docs/adr/0029-dlp-exact-data-match.md))
 - **Malware scanning** — ClamAV or ICAP on inspected uploads and file downloads ([ADR-0020](docs/adr/0020-malware-scanning.md))
-- **Intrusion prevention** (1.1) — Suricata at the Edge ([ADR-0046](docs/adr/0046-edge-ips.md))
-- **Isolated browser and read-only browsing** (1.1) — for risky sites ([ADR-0059](docs/adr/0059-pixel-streaming-browser-isolation.md), [ADR-0057](docs/adr/0057-remote-browser-isolation.md))
+- **Intrusion prevention** — Suricata at the Edge ([ADR-0046](docs/adr/0046-edge-ips.md))
+- **Isolated browser and read-only browsing** — for risky sites ([ADR-0059](docs/adr/0059-pixel-streaming-browser-isolation.md), [ADR-0057](docs/adr/0057-remote-browser-isolation.md))
 - **Device posture** — OS, disk encryption, screen lock and firewall checks ([ADR-0035](docs/adr/0035-device-posture.md))
 
 </td>
@@ -140,7 +140,7 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 
 - **Multi-tenant Control Plane** — per-tenant CA, tenant roles, SQLite or multi-replica PostgreSQL ([ADR-0016](docs/adr/0016-tenant-admin-tokens.md), [ADR-0027](docs/adr/0027-tenant-roles.md), [ADR-0033](docs/adr/0033-postgresql-and-replicas.md))
 - **Admin portal** — Flutter web UI bundled at `/admin/`
-- **OIDC, SAML (1.1) and SCIM** — SSO for the portal and device enrollment, SCIM 2.0 users and groups ([ADR-0031](docs/adr/0031-portal-oidc-sign-in.md))
+- **OIDC, SAML and SCIM** — SSO for the portal and device enrollment, SCIM 2.0 users and groups ([ADR-0031](docs/adr/0031-portal-oidc-sign-in.md))
 - **Audit log** — hash-chained, verifiable record of every admin write ([ADR-0028](docs/adr/0028-audit-hash-chain.md))
 - **Per-tenant data retention** — configurable flow and experience TTLs, user export and erasure ([ADR-0036](docs/adr/0036-user-data-export-and-erasure.md), [ADR-0039](docs/adr/0039-per-tenant-retention.md))
 - **Digital experience monitoring** — client RTT, packet loss and tunnel DNS latency probes
@@ -205,7 +205,7 @@ flowchart LR
 | **CLI** | Admin and diagnostics (`opensasectl`, including `pq-check`) | `cmd/opensasectl` |
 
 > [!NOTE]
-> **Stable release (`1.0.4`, 2026-12-20).**
+> **Stable release (`1.1.0`, 2026-12-23).**
 > Every release is tested against CI and the [manual release checklist](docs/testing/manual-checklist.md).
 > Only the latest release is supported with fixes and security updates ([ADR-0038](docs/adr/0038-release-and-support-policy.md), [`SECURITY.md`](SECURITY.md)).
 
@@ -357,7 +357,7 @@ Everything below is also published as a searchable site at
 
 ## Roadmap
 
-Version 1.0.4 is the stable release and 1.1.0 is in the release candidate phase. The
+Version 1.1.0 is the stable release. The
 [project map](docs/project-map.md) lists every feature and what comes next;
 [What's new](docs/whats-new.md) explains each version. Known issues are tracked as
 [GitHub issues](https://github.com/yuky2020/opensase/issues), for example:

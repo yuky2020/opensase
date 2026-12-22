@@ -9,8 +9,8 @@ Install the OpenSASE MSI package on 64-bit Windows, verify the `OpenSASE` Window
 - Have administrator privileges on the computer to run the installer and enroll the device.
 - Download `opensase-<version>-x64.msi` from the release page and verify its signature and checksum ([How to verify a release download](verify-a-download.md)).
 
-!!! warning "Upgrading from a 1.0.0-rc.N release candidate"
-    Uninstall any `1.0.0-rc.N` MSI before installing `1.0.0` or later.
+!!! warning "Upgrading from a release candidate"
+    Uninstall a release candidate (for example `1.1.0-rc.3`) before you install the final release.
 
 ## Steps
 

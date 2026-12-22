@@ -158,20 +158,20 @@ The Alpine package holds the daemon and the command-line client only: the Flutte
 built against glibc and does not run on musl. The service uses OpenRC.
 
 #### Installation
-Packages from CI and from release candidates built without the project key are signed with a
-throwaway key, so `apk` needs `--allow-untrusted` and does not check who built them. The release
-workflow signs with the project key when the repository has the `ALPINE_PRIVKEY_BASE64` secret, and
-a final release fails without it. Verify the file first against the release's `SHA256SUMS`, whose cosign
-signature [Verify a download](https://github.com/yuky2020/opensase/blob/main/docs/verify.md) checks:
+Release packages (from 1.1.0) are signed with the project key,
+[`opensase-release.rsa.pub`](alpine/opensase-release.rsa.pub). Install the key once, then the package:
 ```bash
-sha256sum --ignore-missing -c SHA256SUMS
-```
-Then install:
-```bash
-apk add --allow-untrusted ./opensase-<v>-r0.apk
+wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.1.0/deploy/desktop/alpine/opensase-release.rsa.pub
+apk add ./opensase-<v>-r0.apk
 rc-update add opensased default
 rc-service opensased start
 ```
+CI builds and the 1.1.0 release candidates are signed with a throwaway key: check the file against
+`SHA256SUMS` where there is one ([Verify a download](https://github.com/yuky2020/opensase/blob/main/docs/verify.md)),
+and install it with `apk add --allow-untrusted`.
+
+The release workflow takes the private key from the `ALPINE_PRIVKEY_BASE64` secret, and a final
+release fails without it.
 
 #### What is Installed
 - **Daemon Binary:** `/usr/bin/opensased` (0755, static).

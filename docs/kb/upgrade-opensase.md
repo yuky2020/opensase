@@ -60,7 +60,7 @@ Upgrade the Control Plane, Edges, Connectors, and clients in place to a new Open
 
 ### Clients
 
-- **Windows:** Run the new MSI installer as an administrator (or use [How to update the Windows client](update-the-windows-client.md)). If upgrading from a `1.0.0-rc.N` release candidate, uninstall the RC first.
+- **Windows:** Run the new MSI installer as an administrator (or use [How to update the Windows client](update-the-windows-client.md)). If a release candidate is installed (for example `1.1.0-rc.3`), uninstall it first.
 - **Linux:** Install the new package (`sudo apt install ./opensase_<version>_amd64.deb`, `dnf`, or `pacman`) and run `sudo systemctl restart opensased`.
 - **Android:** Install the release APK over the existing app (`adb install -r opensase-<version>-android.apk`). If switching from a debug-signed APK to a release APK, uninstall the debug app first and re-enroll.
 
@@ -85,7 +85,7 @@ Upgrade the Control Plane, Edges, Connectors, and clients in place to a new Open
 ## If something goes wrong
 
 - **Control Plane fails to start after upgrade:** Check container logs for migration errors. Because migrations are forward-only, restore the pre-upgrade database backup before rolling back to the previous image.
-- **Windows MSI refuses to upgrade from `1.0.0-rc.N`:** Uninstall the release candidate first; it shares the same Windows Installer version as `1.0.0`.
+- **Windows MSI refuses to upgrade from a release candidate:** Uninstall the release candidate first; it has the same Windows Installer version as the final release.
 - **Android refuses APK install over existing app:** You are switching between debug-signed and release-signed builds. Uninstall the old build and enroll again.
 
 ## Related

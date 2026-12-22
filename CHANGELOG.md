@@ -6,6 +6,34 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-23
+
+The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an
+isolated browser and read-only browsing, control of where traffic leaves, a tunnel that works where
+UDP is blocked, UDP private apps, and log export. The three release candidates below list every
+change; this section has only what changed after 1.1.0-rc.3.
+
+Upgrade the Connectors first, then the Control Plane, the Edges and the clients, all to this release.
+On Windows, uninstall a 1.1.0 release candidate before you install this version.
+
+### Action needed when you upgrade from 1.0
+
+- **Forwarded DNS zones with a private server:** choose the Connector group that reaches the server,
+  or the zone does not resolve (ADR-0063, details in 1.1.0-rc.3).
+- **OIDC with an identity provider on a private address:** start the Control Plane with
+  `-oidc-allow-private`, or sign-in stops working (ADR-0031, details in 1.1.0-rc.3).
+- **Backups made before the upgrade** still hold the OIDC, SAML and log export secrets in plain text.
+  Protect them or delete them.
+
+### Added
+
+- Alpine Linux: the package is signed with the project key
+  (`deploy/desktop/alpine/opensase-release.rsa.pub`), so `apk` checks who built it.
+
+### Known gap
+
+- The TCP 443 fallback (ADR-0056) is tested on Linux and Android, but not yet on a real Windows PC.
+
 ### Security
 
 - Upgrade with SQLite: when the Control Plane encrypts the stored secrets at the first start, it now
@@ -452,7 +480,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.3...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/yuky2020/opensase/compare/v1.0.4...v1.1.0
 [1.1.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.2...v1.1.0-rc.3
 [1.1.0-rc.2]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...v1.1.0-rc.2
 [1.1.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.0.3...v1.1.0-rc.1

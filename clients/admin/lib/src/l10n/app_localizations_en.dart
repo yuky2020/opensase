@@ -1161,6 +1161,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get dnsForwarderServers => 'Servers (comma-separated)';
 
   @override
+  String get dnsForwarderThrough => 'Through';
+
+  @override
+  String get dnsForwarderEdge => 'Edge (public servers only)';
+
+  @override
+  String get dnsForwarderGroupHelp => 'A connector of this group asks the servers from the company network.';
+
+  @override
   String get dnsAddForwarder => 'Add forwarder';
 
   @override
@@ -1228,6 +1237,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get dnsErrorInvalidServers => 'Each server must be an IP or IP:port';
+
+  @override
+  String get dnsErrorPrivateNeedsConnector =>
+      'These servers are not public: choose the connector group that reaches them';
 
   @override
   String get dnsErrorInvalidListId => 'ID must contain only lowercase letters, numbers, and hyphens';

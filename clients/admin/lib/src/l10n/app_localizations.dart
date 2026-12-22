@@ -2240,6 +2240,24 @@ abstract class AppLocalizations {
   /// **'Servers (comma-separated)'**
   String get dnsForwarderServers;
 
+  /// No description provided for @dnsForwarderThrough.
+  ///
+  /// In en, this message translates to:
+  /// **'Through'**
+  String get dnsForwarderThrough;
+
+  /// No description provided for @dnsForwarderEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge (public servers only)'**
+  String get dnsForwarderEdge;
+
+  /// No description provided for @dnsForwarderGroupHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A connector of this group asks the servers from the company network.'**
+  String get dnsForwarderGroupHelp;
+
   /// No description provided for @dnsAddForwarder.
   ///
   /// In en, this message translates to:
@@ -2377,6 +2395,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Each server must be an IP or IP:port'**
   String get dnsErrorInvalidServers;
+
+  /// No description provided for @dnsErrorPrivateNeedsConnector.
+  ///
+  /// In en, this message translates to:
+  /// **'These servers are not public: choose the connector group that reaches them'**
+  String get dnsErrorPrivateNeedsConnector;
 
   /// No description provided for @dnsErrorInvalidListId.
   ///

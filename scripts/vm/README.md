@@ -75,13 +75,14 @@ Common POSIX sh library sourced by the other scripts.
 Downloads official upstream base cloud images and verifies their integrity.
 - **Debian**: Downloads the official Debian stable generic cloud image (`qcow2`) from `cloud.debian.org/images/cloud/` and validates it against the published `SHA512SUMS`.
 - **Fedora**: Downloads the official Fedora Cloud Base image (`qcow2`) from `download.fedoraproject.org` and validates it against the published `CHECKSUM` file.
+- **Arch Linux**: Downloads the official cloud image (`qcow2`) from `geo.mirror.pkgbuild.com/images/latest/` and validates it against the published SHA256 file. The image also has a signature by the [arch-boxes key](https://gitlab.archlinux.org/archlinux/arch-boxes), which the script does not check.
 - **Maintainer Approval**: Prints the URLs, destination paths, and download sizes first. Requires `--yes` to proceed with downloading:
   ```bash
   scripts/vm/fetch-images.sh --yes
   ```
 - **Windows Notice**: Reminds maintainers that Windows images are not downloaded automatically and that an evaluation ISO path must be provided to `windows.sh`.
 
-### `up.sh <debian|fedora>`
+### `up.sh <debian|fedora|arch>`
 Spawns a headless Linux virtual machine.
 - Reuses or creates a copy-on-write qcow2 overlay over the base image.
 - Builds a cloud-init seed ISO (`seed.iso`) containing:
@@ -96,12 +97,12 @@ Spawns a headless Linux virtual machine.
 - Packages are transferred into the VM using `scp` (eliminating dependencies on 9p or virtiofs).
 - **Note**: A VM instance created before the dedicated key was introduced keeps its existing `seed.iso` and overlay. Run `scripts/vm/reset.sh <name>` first so the next `up.sh <name>` generates a fresh seed authorizing `$VM_DIR/id_ed25519.pub`.
 
-### `ssh.sh <debian|fedora> [command...]`
+### `ssh.sh <debian|fedora|arch> [command...]`
 Opens an SSH session (or runs an optional command) on a running Linux test VM.
 - Reads the allocated host port from `instances/<name>/port.txt`.
 - Connects as `tester@127.0.0.1` using the dedicated key at `$VM_DIR/id_ed25519`.
 
-### `copy.sh <debian|fedora> <file>...`
+### `copy.sh <debian|fedora|arch> <file>...`
 Copies one or more local files to `/tmp/` inside a running Linux test VM.
 - Reads the allocated host port from `instances/<name>/port.txt`.
 - Transfers files via `scp` using the dedicated key at `$VM_DIR/id_ed25519`.

@@ -13,16 +13,16 @@ init_vm_dirs
 check_kvm_access
 
 if [ $# -lt 1 ]; then
-    echo "Usage: $0 <debian|fedora>" >&2
+    echo "Usage: $0 <debian|fedora|arch>" >&2
     exit 1
 fi
 
 target="$1"
 case "$target" in
-    debian|fedora)
+    debian|fedora|arch)
         ;;
     *)
-        echo "Error: Unknown target '$target'. Supported targets are 'debian' or 'fedora'." >&2
+        echo "Error: Unknown target '$target'. Supported targets are 'debian', 'fedora' or 'arch'." >&2
         exit 1
         ;;
 esac
@@ -58,7 +58,12 @@ fi
 
 # 1. Overlay creation (or reuse)
 if [ ! -f "$overlay" ]; then
-    create_overlay "$base_image" "$overlay"
+    # The Arch image has a 2 GB disk, too small for an update plus the package.
+    # cloud-init grows the file system at the first boot.
+    case "$target" in
+        arch) create_overlay "$base_image" "$overlay" 12G ;;
+        *) create_overlay "$base_image" "$overlay" ;;
+    esac
 else
     echo "Reusing existing overlay: ${overlay}"
 fi
@@ -119,6 +124,7 @@ if [ -z "$ssh_port" ]; then
     case "$target" in
         debian) base_p=2222 ;;
         fedora) base_p=2223 ;;
+        arch) base_p=2225 ;;
         *) base_p=2224 ;;
     esac
     ssh_port="$(find_free_port "$base_p")"

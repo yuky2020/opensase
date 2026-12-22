@@ -24,7 +24,7 @@ ensure_vm_key() {
 }
 
 # Create a qcow2 overlay backed by a base image
-# Usage: create_overlay <base_image> <overlay_image>
+# Usage: create_overlay <base_image> <overlay_image> [size]
 create_overlay() {
     base_img="$1"
     overlay_img="$2"
@@ -38,7 +38,7 @@ create_overlay() {
     mkdir -p "$overlay_dir"
 
     echo "Creating qcow2 overlay: $overlay_img (base: $base_img)"
-    qemu-img create -f qcow2 -F qcow2 -b "$base_img" "$overlay_img"
+    qemu-img create -f qcow2 -F qcow2 -b "$base_img" "$overlay_img" ${3:+"$3"}
 }
 
 # Find an available TCP port on 127.0.0.1

@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/common.sh"
 
 if [ $# -lt 2 ]; then
-    echo "Usage: $0 <debian|fedora> <file>..." >&2
+    echo "Usage: $0 <debian|fedora|arch> <file>..." >&2
     exit 1
 fi
 
@@ -17,10 +17,10 @@ target="$1"
 shift
 
 case "$target" in
-    debian|fedora)
+    debian|fedora|arch)
         ;;
     *)
-        echo "Error: Unknown target '$target'. Supported targets are 'debian' or 'fedora'." >&2
+        echo "Error: Unknown target '$target'. Supported targets are 'debian', 'fedora' or 'arch'." >&2
         exit 1
         ;;
 esac

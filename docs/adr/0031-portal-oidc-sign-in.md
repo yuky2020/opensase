@@ -41,6 +41,7 @@ empty client secret preserves the stored secret. GET provides `redirectUrl` (`<C
    - The Control Plane loads the tenant's OIDC configuration (404 if not configured).
    - The provider metadata is retrieved from an in-memory cache on the server (10-minute TTL, keyed by issuer and client ID).
    - An authorization code URL is generated with PKCE (S256), a cryptographically random state parameter, and a mandatory nonce.
+   - The requested scopes are `openid email profile`, plus `groups` unless the provider publishes `scopes_supported` without it: Keycloak, for example, refuses a sign-in that asks for a scope it does not know.
    - Pending login state `{tenant, verifier, nonce, expiresAt}` is stored in memory, keyed by state, with a 10-minute expiry.
    - A tenant keeps at most 2,000 pending entries; beyond that its oldest are dropped. One source address can start 60 sign-ins per minute (429 beyond it).
    - The server responds with `302 Found` to the authorize URL with `Cache-Control: no-store`.

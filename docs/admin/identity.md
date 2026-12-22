@@ -85,9 +85,9 @@ Removing the configuration (**Delete**) stops sign-in through the identity provi
 one-hour sessions run out on their own.
 
 !!! warning "Post-quantum TLS"
-    The Control Plane accepts only TLS 1.3 with X25519MLKEM768, also for the identity
-    provider's calls during sign-in. Check that the provider's endpoints can be reached that
-    way before relying on SSO.
+    The Control Plane accepts only TLS 1.3 with X25519MLKEM768, also when the identity provider
+    sends the browser back to it. Check that your administrators' browsers support it before
+    relying on SSO. The identity provider itself needs only ordinary TLS.
 
 ## Admin tokens
 

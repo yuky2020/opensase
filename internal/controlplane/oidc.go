@@ -10,6 +10,7 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -60,7 +61,10 @@ func (s *Server) getOIDCProvider(ctx context.Context, tenantID string, cfg store
 		ClientID:     cfg.ClientID,
 		ClientSecret: cfg.ClientSecret,
 		RedirectURL:  redirectURL,
-		Scopes:       []string{"email", "profile", "groups"},
+		Scopes:       []string{"email", "profile"},
+		// Keycloak and Entra ID, for example, have no groups scope by default: there the
+		// groups claim comes from the client's own configuration.
+		OptionalScopes: []string{"groups"},
 	}
 
 	prov, err := oidc.Discover(ctx, s.oidcClient, oidcCfg)
@@ -88,6 +92,10 @@ func (s *Server) evictOIDCProvider(tenantID string) {
 	}
 	s.oidcMu.Unlock()
 }
+
+// oidcErrorCode matches the error codes of RFC 6749 and OpenID Connect; anything else in the
+// callback's error parameter is not repeated on the page.
+var oidcErrorCode = regexp.MustCompile(`^[a-z_]{1,40}$`)
 
 func writeOIDCErrorPage(w http.ResponseWriter, code int, title, message string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -304,6 +312,11 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if code == "" {
+		if idpErr := r.URL.Query().Get("error"); oidcErrorCode.MatchString(idpErr) {
+			s.log.WarnContext(r.Context(), "identity provider refused the sign-in", "tenant", pending.TenantID, "error", idpErr)
+			writeOIDCErrorPage(w, http.StatusBadRequest, "Sign-in Failed", "The identity provider refused the sign-in ("+idpErr+").")
+			return
+		}
 		writeOIDCErrorPage(w, http.StatusBadRequest, "Invalid Request", "Missing authorization code.")
 		return
 	}

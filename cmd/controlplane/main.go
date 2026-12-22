@@ -14,6 +14,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -41,7 +42,7 @@ func run() error {
 	maxConns := flag.Int("max-conns", controlplane.DefaultMaxConns, "maximum concurrent connections")
 	retention := flag.Duration("flow-retention", controlplane.DefaultFlowRetention, "delete flow records older than this")
 	flowRate := flag.Int("flow-rate", controlplane.DefaultFlowRate, "flow records accepted per device per minute")
-	adminAuthRate := flag.Int("admin-auth-rate", controlplane.DefaultAdminAuthRate, "refused admin credentials accepted per source IP per minute; beyond it every admin request from that IP gets 429 for the rest of the minute")
+	adminAuthRate := flag.Int("admin-auth-rate", 0, "refused admin credentials accepted per source IP per minute; beyond it every admin request from that IP gets 429 for the rest of the minute (default $OPENSASE_ADMIN_AUTH_RATE, else 20)")
 	catFile := flag.String("categories-file", "", "web category archive (UT1 blacklists.tar.gz) to load and cache downloads in (ADR-0022)")
 	nrdURL := flag.String("nrd-url", controlplane.DefaultNRDURL, "newly registered domain lists for the newly-registered category; {file} becomes base64(YYYY-MM-DD.zip); empty disables (you accept the source's terms)")
 	popularURL := flag.String("popular-url", controlplane.DefaultPopularURL, "popular-site list (CrUX CSV, gzip) for the unknown category; empty disables (you accept the source's terms)")
@@ -73,6 +74,15 @@ func run() error {
 	log := slog.New(slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: lvl}))
 	slog.SetDefault(log)
 
+	if *adminAuthRate == 0 {
+		if v := os.Getenv("OPENSASE_ADMIN_AUTH_RATE"); v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n <= 0 {
+				return fmt.Errorf("OPENSASE_ADMIN_AUTH_RATE=%q: want a positive number", v)
+			}
+			*adminAuthRate = n
+		}
+	}
 	token := os.Getenv("OPENSASE_ADMIN_TOKEN")
 	if token == "" {
 		return errors.New("OPENSASE_ADMIN_TOKEN must be set")

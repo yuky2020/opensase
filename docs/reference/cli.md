@@ -633,6 +633,7 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 - `OPENSASE_ADMIN_TOKEN`: Required. Secret super-admin token compared in constant time (minimum 16 characters).
 - `OPENSASE_DB`: Default database connection string when `-db` is not supplied.
 - `OPENSASE_PORTAL_DIR`: Default directory path for the static web admin portal.
+- `OPENSASE_ADMIN_AUTH_RATE`: Default for `-admin-auth-rate` (a positive number; anything else stops the start).
 
 ### Command-line flags
 
@@ -647,7 +648,7 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 | `-max-conns N` | `4096` | Maximum number of concurrent network connections. |
 | `-flow-retention DUR` | `168h0m0s` (7 days) | Retention window for flow records before automated cleanup. |
 | `-flow-rate N` | `1000` | Maximum flow records accepted per device per minute. |
-| `-admin-auth-rate N` | `20` | Maximum refused admin credentials (Bearer tokens) accepted per source IP per minute; beyond it every admin request from that IP gets `429` with `Retry-After: 60` for the rest of the minute ([ADR-0062](../adr/0062-sealed-secrets-and-admin-guessing-limit.md)). |
+| `-admin-auth-rate N` | `$OPENSASE_ADMIN_AUTH_RATE` or `20` | Maximum refused admin credentials (Bearer tokens) accepted per source IP per minute; beyond it every admin request from that IP gets `429` with `Retry-After: 60` for the rest of the minute ([ADR-0062](../adr/0062-sealed-secrets-and-admin-guessing-limit.md)). |
 | `-categories-file PATH` | | Cached UT1 category archive file (`blacklists.tar.gz`) ([ADR-0022](../adr/0022-web-categories-ut1.md)). |
 | `-categories-url URL` | | URL from which to download and refresh the UT1 category archive daily. |
 | `-nrd-url URL` | `https://www.whoisds.com//whois-database/newly-registered-domains/{file}/nrd` | Daily newly-registered-domains list (`{file}` is base64 of `YYYY-MM-DD.zip`); empty turns it off; downloaded by the leader only and stored as hashes in the database. |

@@ -73,7 +73,7 @@ Bearer tokens using the TCP peer address (`r.RemoteAddr`):
   minute ends, including requests with a valid token, so a guess cannot be confirmed by a
   different answer.
 - Requests without a Bearer credential do not count towards the limit.
-- Control Plane flag `-admin-auth-rate N` (default `20`, `DefaultAdminAuthRate` in
+- Control Plane flag `-admin-auth-rate N` or variable `OPENSASE_ADMIN_AUTH_RATE` (default `20`, `DefaultAdminAuthRate` in
   `internal/controlplane/server.go`) configures the limit. The dev stack sets `1000` so the
   security suite can take its timing samples; check `SEC-AUTH-006` in
   `test/security/go/zz_ratelimit_test.go` verifies the limit.

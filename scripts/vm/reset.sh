@@ -9,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "${SCRIPT_DIR}/common.sh"
 
 if [ $# -lt 1 ]; then
-    echo "Usage: $0 <debian|fedora|windows|name>" >&2
+    echo "Usage: $0 <debian|fedora|arch|windows|name>" >&2
     exit 1
 fi
 

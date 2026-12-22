@@ -28,6 +28,7 @@ type fakeIDP struct {
 	tamperNonce   bool
 	customGroups  []string
 	customEmail   string
+	scopes        []string // scopes_supported in the discovery document
 	authTime      *int64
 	lastAuthQuery url.Values
 }
@@ -61,11 +62,14 @@ func newFakeIDP(t *testing.T) *fakeIDP {
 }
 
 func (f *fakeIDP) handleDiscovery(w http.ResponseWriter, r *http.Request) {
-	doc := map[string]string{
+	doc := map[string]any{
 		"issuer":                 f.server.URL,
 		"authorization_endpoint": f.server.URL + "/auth",
 		"token_endpoint":         f.server.URL + "/token",
 		"jwks_uri":               f.server.URL + "/jwks",
+	}
+	if f.scopes != nil {
+		doc["scopes_supported"] = f.scopes
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(doc)
@@ -522,4 +526,58 @@ func (e *env) doAuth(tok, method, path string, body any, want int) []byte {
 		e.t.Fatalf("%s %s: status %d want %d: %s", method, path, resp.StatusCode, want, b)
 	}
 	return b
+}
+
+// Keycloak and Entra ID refuse a sign-in that asks for a scope they do not know, and neither
+// has a groups scope by default.
+func TestOIDCGroupsScope(t *testing.T) {
+	for name, tc := range map[string]struct {
+		supported []string
+		want      string
+	}{
+		"provider lists no scopes": {nil, "openid email profile groups"},
+		"groups listed":            {[]string{"openid", "groups"}, "openid email profile groups"},
+		"groups not listed":        {[]string{"openid", "email", "profile"}, "openid email profile"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			idp := newFakeIDP(t)
+			idp.scopes = tc.supported
+			e := newEnv(t)
+			e.setupTenant(1)
+			e.adminDo("PUT", "/v1/admin/tenants/acme/oidc", api.TenantOIDC{
+				Issuer: idp.server.URL, ClientID: "portal-app", GroupRoles: map[string]string{"a": "admin"},
+			}, 200)
+			resp, _ := e.do(noRedirectClient(e), "GET", "/v1/auth/oidc/acme/login", nil, nil)
+			u, err := url.Parse(resp.Header.Get("Location"))
+			if err != nil || resp.StatusCode != http.StatusFound {
+				t.Fatalf("login: status %d, location error %v", resp.StatusCode, err)
+			}
+			if got := u.Query().Get("scope"); got != tc.want {
+				t.Errorf("scope = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// The page names the provider's error code, and nothing that is not a code.
+func TestOIDCCallbackProviderError(t *testing.T) {
+	idp := newFakeIDP(t)
+	e := newEnv(t)
+	e.setupTenant(1)
+	e.adminDo("PUT", "/v1/admin/tenants/acme/oidc", api.TenantOIDC{
+		Issuer: idp.server.URL, ClientID: "portal-app", GroupRoles: map[string]string{"a": "admin"},
+	}, 200)
+	cli := noRedirectClient(e)
+	for idpErr, want := range map[string]string{
+		"invalid_scope":           "refused the sign-in (invalid_scope)",
+		"call us at 555, <b>now!": "Missing authorization code.",
+	} {
+		resp, _ := e.do(cli, "GET", "/v1/auth/oidc/acme/login", nil, nil)
+		u, _ := url.Parse(resp.Header.Get("Location"))
+		q := url.Values{"state": {u.Query().Get("state")}, "error": {idpErr}}
+		resp, body := e.do(cli, "GET", "/v1/auth/oidc/callback?"+q.Encode(), nil, nil)
+		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), want) || strings.Contains(string(body), "555") {
+			t.Errorf("error %q: status %d, body %s", idpErr, resp.StatusCode, body)
+		}
+	}
 }

@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -28,6 +29,9 @@ type Config struct {
 	ClientSecret string
 	RedirectURL  string
 	Scopes       []string
+	// OptionalScopes are requested unless the provider publishes its scopes and does not
+	// list them: several providers refuse the whole sign-in over one unknown scope.
+	OptionalScopes []string
 }
 
 type endpoints struct {
@@ -68,6 +72,8 @@ type discoveryDoc struct {
 	AuthorizationEndpoint string `json:"authorization_endpoint"`
 	TokenEndpoint         string `json:"token_endpoint"`
 	JwksURI               string `json:"jwks_uri"`
+
+	ScopesSupported []string `json:"scopes_supported"`
 }
 
 func isAllowedEndpoint(rawURL string) bool {
@@ -139,6 +145,14 @@ func Discover(ctx context.Context, hc *http.Client, cfg Config) (*Provider, erro
 	if !isAllowedEndpoint(doc.JwksURI) {
 		return nil, fmt.Errorf("unsupported or disallowed jwks_uri: %s", doc.JwksURI)
 	}
+
+	scopes := slices.Clone(cfg.Scopes)
+	for _, s := range cfg.OptionalScopes {
+		if len(doc.ScopesSupported) == 0 || slices.Contains(doc.ScopesSupported, s) {
+			scopes = append(scopes, s)
+		}
+	}
+	cfg.Scopes = scopes
 
 	return &Provider{
 		config: cfg,

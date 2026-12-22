@@ -2,7 +2,7 @@
 set -eu
 
 # OpenSASE VM test environment - image fetcher
-# Downloads official Debian stable and Fedora base images, verifies cryptographic
+# Downloads official Debian stable, Fedora and Arch Linux base images, verifies cryptographic
 # checksums, and installs them in VM_DIR/base.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -17,6 +17,10 @@ DEBIAN_TARGET="${BASE_DIR}/debian-base.qcow2"
 FEDORA_IMAGE_URL="https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2"
 FEDORA_CHECKSUM_URL="https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-45-1.4-x86_64-CHECKSUM"
 FEDORA_TARGET="${BASE_DIR}/fedora-base.qcow2"
+
+ARCH_IMAGE_URL="https://geo.mirror.pkgbuild.com/images/latest/Arch-Linux-x86_64-cloudimg.qcow2"
+ARCH_CHECKSUM_URL="${ARCH_IMAGE_URL}.SHA256"
+ARCH_TARGET="${BASE_DIR}/arch-base.qcow2"
 
 # Retrieve remote Content-Length header or return a fallback estimation
 get_remote_size() {
@@ -50,7 +54,13 @@ echo "   Size: $(get_remote_size "${FEDORA_IMAGE_URL}" "~450 MiB")"
 echo "   Hash: ${FEDORA_CHECKSUM_URL} (CHECKSUM)"
 echo "   Dest: ${FEDORA_TARGET}"
 echo ""
-echo "3. Windows Base Image:"
+echo "3. Arch Linux Cloud Image (qcow2):"
+echo "   URL:  ${ARCH_IMAGE_URL}"
+echo "   Size: $(get_remote_size "${ARCH_IMAGE_URL}" "~550 MiB")"
+echo "   Hash: ${ARCH_CHECKSUM_URL} (SHA256)"
+echo "   Dest: ${ARCH_TARGET}"
+echo ""
+echo "4. Windows Base Image:"
 echo "   Notice: Windows is not downloaded automatically. Maintainers must"
 echo "   supply an evaluation ISO path when setting up the Windows VM:"
 echo "     scripts/vm/windows.sh <path-to-evaluation-iso>"
@@ -140,6 +150,26 @@ fi
 echo "Fedora checksum verified: ${fedora_actual}"
 mv -f "${fedora_tmp_img}" "${FEDORA_TARGET}"
 echo "Fedora base image ready at: ${FEDORA_TARGET}"
+
+# Step 3: Arch Linux download and verification
+echo ""
+echo "----------------------------------------------------------------------"
+echo "Downloading Arch Linux cloud image and checksum..."
+echo "----------------------------------------------------------------------"
+arch_tmp_img="${BASE_DIR}/arch-cloudimg.qcow2.tmp"
+arch_expected="$(curl -fsSL "${ARCH_CHECKSUM_URL}" | awk '{print $1}')"
+curl -fL --progress-bar -o "${arch_tmp_img}" "${ARCH_IMAGE_URL}"
+arch_actual="$(sha256sum "${arch_tmp_img}" | awk '{print $1}')"
+if [ -z "$arch_expected" ] || [ "$arch_expected" != "$arch_actual" ]; then
+    echo "Error: Checksum mismatch for the Arch Linux image!" >&2
+    echo "  Expected: ${arch_expected}" >&2
+    echo "  Actual:   ${arch_actual}" >&2
+    rm -f "${arch_tmp_img}"
+    exit 1
+fi
+echo "Arch Linux checksum verified: ${arch_actual}"
+mv -f "${arch_tmp_img}" "${ARCH_TARGET}"
+echo "Arch Linux base image ready at: ${ARCH_TARGET}"
 
 echo ""
 echo "All base images downloaded and verified successfully."

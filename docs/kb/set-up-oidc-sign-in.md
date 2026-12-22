@@ -8,7 +8,7 @@ Connect your tenant to an OpenID Connect (OIDC) identity provider so portal admi
 - If SAML is already configured for this tenant, remove it first. A tenant uses either OIDC or SAML, not both.
 - Register a web application in your identity provider with the redirect URL `https://<controlplane>:9443/v1/auth/oidc/callback` and note its **Issuer URL**, **Client ID**, and **Client secret**.
 - If your identity provider is on a private address (for example `10.0.0.5`), ask the operator to start the Control Plane with `-oidc-allow-private` (or `OPENSASE_OIDC_ALLOW_PRIVATE=1`; Helm: `oidcAllowPrivate: true`). By default only public addresses are allowed.
-- Configure your identity provider to include a `groups` claim in the ID token (signed with `RS256` or `ES256`).
+- Configure your identity provider to include a `groups` claim in the ID token (signed with `RS256` or `ES256`). In Keycloak, add a **Group Membership** mapper to the client with the claim name `groups` and **Full group path** off.
 
 ## Steps
 
@@ -44,7 +44,7 @@ Connect your tenant to an OpenID Connect (OIDC) identity provider so portal admi
     ```
 
 !!! warning "Post-quantum TLS"
-    The Control Plane accepts only TLS 1.3 with `X25519MLKEM768`, including during OIDC callbacks. Verify that your identity provider and browsers support it before relying on SSO.
+    The Control Plane accepts only TLS 1.3 with `X25519MLKEM768`, also when the identity provider sends the browser back to it. Verify that your administrators' browsers support it before relying on SSO. The identity provider itself needs only ordinary TLS.
 
 ## Check that it works
 
@@ -57,6 +57,7 @@ Connect your tenant to an OpenID Connect (OIDC) identity provider so portal admi
 
 - **HTTP 409 ("Remove the SAML configuration first"):** Delete the tenant's SAML configuration before saving OIDC.
 - **Sign-in refused after IdP authentication:** The user's ID token `groups` claim did not match any mapped group. Check the **Audit** page for the refused sign-in and verify the exact group name.
+- **"The identity provider refused the sign-in (`invalid_scope`)":** The provider does not know a scope that OpenSASE asks for: `openid`, `email`, `profile`, and `groups` if the provider lists it. Allow them for the client. Release 1.0 always asks for `groups`: there, also create a `groups` client scope in Keycloak.
 - **Invalid signature or token rejected:** The Control Plane accepts only `RS256` and `ES256` ID token signatures and verifies issuer, audience, and nonce.
 - **"identity provider is not on a public address" when saving, or sign-in fails with a provider error after an upgrade to 1.1:** The provider is on a private address. The operator must turn on `-oidc-allow-private` and restart the Control Plane.
 - **HTTP 403 Forbidden:** Changing OIDC settings requires the tenant `admin` role or super-admin.

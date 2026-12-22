@@ -12,7 +12,7 @@ The manual release test environment covers five target platforms:
 |-----------------|----------------|-----------------------|-----------------------|
 | Debian          | `.deb`         | QEMU / KVM VM         | `10.0.2.2` (user net) |
 | Fedora          | `.rpm`         | QEMU / KVM VM         | `10.0.2.2` (user net) |
-| Arch Linux      | `.pkg.tar.zst` | Native host           | `127.0.0.1` / local   |
+| Arch Linux      | `.pkg.tar.zst` | QEMU VM or native host | `10.0.2.2` in the VM, `127.0.0.1` native |
 | Windows         | `.msi`         | QEMU / KVM VM         | `10.0.2.2` (user net) |
 | Android         | `.apk`         | Android emulator AVD  | `10.0.2.2` (emulator) |
 
@@ -290,9 +290,10 @@ scripts/vm/reset.sh fedora
 
 ---
 
-### Platform 3: Arch Linux Native (package)
+### Platform 3: Arch Linux (package)
 
-Executed natively on the maintainer Linux host.
+Run it in the Arch VM (`scripts/vm/up.sh arch`), or natively on the maintainer Linux host. In the
+VM, update the system and reboot first: `sudo pacman -Syu && sudo reboot`.
 
 #### Step 1: Install Package
 Install the package archive using `pacman`:
@@ -603,11 +604,11 @@ Copy and fill this template for each release candidate:
 |---|---|---|---|---|---|
 | Debian VM (`.deb`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Debian 13; X25519MLKEM768, policy blocks and flows, purge verified. Edge paused for 47 s while the excluded networks changed 8 times: every probe failed and no packet left outside the tunnel |
 | Fedora VM (`.rpm`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Fedora 45; same checks as Debian, remove verified |
-| Windows VM (`.msi`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Crash recovery (step 7.4) not run |
+| Windows VM (`.msi`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Service killed twice: running and connected again after 8.7 s and 5.3 s, with the policy enforced |
 | Android emulator (`.apk`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | AVD opensase (API 35); deep-link enrolment, X25519MLKEM768, DNS and port 25 blocks in the counters, no leak with the Edge paused, uninstall verified |
-| Arch Linux (`.pkg.tar.zst`) | `1.1.0-rc.3` | Pending | | | |
+| Arch Linux VM (`.pkg.tar.zst`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Arch cloud image, kernel 7.3.9; same checks as Debian, 6 setting changes with the Edge paused, remove verified; `/var/lib/opensase` kept by `pacman -R` |
 | Local users (quick start image) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Setup link works once, sign-in, a used code is refused, lockout after 5 failures. Through the API; device enrolment not run |
-| Upgrade from `1.0.4` (quick start image) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Token, CA, policy and OIDC settings kept, client secret sealed. Sign-in with a real provider not run |
+| Upgrade from `1.0.4` (quick start image) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Token, CA, policy and OIDC settings kept, client secret sealed. OIDC sign-in with Keycloak 26.8 on a private address works after the upgrade with `-oidc-allow-private` and is refused without it. Keycloak needed a `groups` client scope; fixed after rc.3 |
 | Debian VM (`.deb`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Debian 13; X25519MLKEM768, policy blocks and flows, kill switch held with the Edge paused, recovery in 5 s, purge verified |
 | Fedora VM (`.rpm`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Fedora 45; same checks as Debian, remove verified |
 | Windows VM (`.msi`) | `1.0.0-rc.5` | Pass | Maintainer | 2026-12-04 | Windows 11 container VM; version `v1.0.0-rc.5`, same checks, 10/10 connections timed out with the Edge paused, uninstall leaves no service, files or WFP filters |

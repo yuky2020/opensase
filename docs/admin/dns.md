@@ -30,8 +30,8 @@ The **Resolver** section configures how the Edge resolver handles and logs queri
 | Setting | Field | Description |
 |---|---|---|
 | **Block response** | `dns.blockResponse` | DNS response for blocked queries: `nxdomain` (default, returns `RCODE 3`) or `zero` (returns `0.0.0.0` for `A` queries and `::` for `AAAA` queries). |
-| **Redirect plain queries** | `dns.redirectQueries` | When enabled, plain UDP/TCP port 53 DNS queries addressed by client applications to external resolvers are redirected to the Edge resolver and evaluated against the tenant policy. |
-| **Log queries** | `dns.logQueries` | When enabled, allowed DNS queries are recorded as flow records (layer `dns`) and visible in flow logs. Blocked DNS queries are always recorded regardless of this setting. |
+| **Redirect DNS queries to the Edge resolver** | `dns.redirectQueries` | When enabled, plain UDP/TCP port 53 DNS queries addressed by client applications to external resolvers are redirected to the Edge resolver and evaluated against the tenant policy. |
+| **Log allowed queries** | `dns.logQueries` | When enabled, allowed DNS queries are recorded as flow records (layer `dns`) and visible in flow logs. Blocked DNS queries are always recorded regardless of this setting. |
 
 !!! note
     DNS over TLS (port 853), known DNS-over-HTTPS endpoints, and external IPv6 DNS queries remain
@@ -44,9 +44,9 @@ without consulting upstream resolvers:
 
 | Setting | Field | Description |
 |---|---|---|
-| **Internal zone** | `dns.zone` | Tenant internal domain suffix (for example `corp.internal`). Every enrolled device automatically gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) pointing to its tunnel IP addresses, which are static across all Edges. |
-| **Custom records** | `dns.records` | Static DNS records served by the Edge resolver: **Name** (FQDN, for example `nas.corp.internal`), **Type** (`A`, `AAAA`, `CNAME`, or `TXT`), **Value** (IP address, target hostname, or text string), and **TTL** (seconds; default `300`, maximum `86400`). |
-| **Conditional forwarders** | `dns.forwarders` | Delegates specific zones to upstream internal nameservers: **Zone** (domain prefix, for example `ad.example.com`), **Servers** (comma-separated nameserver IP addresses, for example `10.0.0.53, 10.0.0.54`) and **Through** (`connectorGroup`), the Connector group that asks them from the company network. Without a group the Edge asks them, and they must be public addresses ([ADR-0063](../adr/0063-dns-zones-through-a-connector.md)). When no Connector of the group is connected, names in the zone do not resolve. The most specific matching zone forwarder wins. |
+| **Internal zone name** | `dns.zone` | Tenant internal domain suffix (for example `corp.internal`). Every enrolled device automatically gets `<device>.<user>.<zone>` (for example `laptop.alice.corp.internal`) pointing to its tunnel IP addresses, which are static across all Edges. |
+| **Records** | `dns.records` | Static DNS records served by the Edge resolver: **Name** (FQDN, for example `nas.corp.internal`), **Type** (`A`, `AAAA`, `CNAME`, or `TXT`), **Value** (IP address, target hostname, or text string), and **TTL** (seconds; default `300`, maximum `86400`). |
+| **Forwarders** | `dns.forwarders` | Delegates specific zones to upstream internal nameservers: **Zone** (domain prefix, for example `ad.example.com`), **Servers** (comma-separated nameserver IP addresses, for example `10.0.0.53, 10.0.0.54`) and **Through** (`connectorGroup`), the Connector group that asks them from the company network. Without a group the Edge asks them, and they must be public addresses ([ADR-0063](../adr/0063-dns-zones-through-a-connector.md)). When no Connector of the group is connected, names in the zone do not resolve. The most specific matching zone forwarder wins. |
 
 Internal zone names, static records, and forwarders are evaluated before blocklists and are never sent
 to public upstream resolvers.
@@ -86,10 +86,10 @@ refresh fails, the last successfully downloaded copy remains in effect.
 
 The **Domain overrides** section allows explicit exclusions or manual blocks:
 
-- **Allow domains (`dns.allowDomains`):** Domains that are always permitted, bypassing built-in
+- **Allowed domains** (`dns.allowDomains`): Domains that are always permitted, bypassing built-in
   blocklists, custom blocklists, and SaaS blocks. Supports exact names (`service.example.com`) and
   wildcards (`*.example.com`).
-- **Block domains (`dns.blockDomains`):** Explicit domains blocked by the Edge resolver.
+- **Blocked domains** (`dns.blockDomains`): Explicit domains blocked by the Edge resolver.
 
 Click **Save** in the top action bar to write changes to `PUT /v1/admin/tenants/{t}/policy`.
 

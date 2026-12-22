@@ -84,7 +84,7 @@ The following items were resolved before tagging 1.0 (latest 1.0.3, 2026-12-06):
 
 The following items remain open before tagging 1.1.0:
 
-- **Roadmap features**: Every feature of issue #111 has an accepted ADR and ships in a 1.1 release. Read-only browsing (ADR-0057) is in progress. Read-only browsing is not browser isolation; remote browser isolation is a later feature.
+- **Roadmap features**: Done. Every feature of issue #111 has an accepted ADR and is in a 1.1 release candidate, including read-only browsing (ADR-0057) and browser isolation (ADR-0059).
 - **Alpine package signing**: The Alpine package is signed with a temporary key in the release candidates; the final release needs the project signing key as a repository secret. Until then, users verify the package against the signed `SHA256SUMS` before installing it with `--allow-untrusted`.
 - **Android network changes on Android 10 and 11** (issue #128): Fixed and verified on Android 15; Android 10 and 11 still need a test on a device or emulator.
 - **TCP 443 fallback on a real Windows PC** (ADR-0056): Verified on the dev stack and Android; a test on a real Windows PC is pending.

@@ -74,95 +74,20 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Getting started: getting-started.md
-  - Use cases: use-cases.md
-  - Project map: project-map.md
-  - Changelog: changelog.md
-  - Admin guide:
-      - Overview: admin/index.md
-      - Onboarding: admin/onboarding.md
-      - Policy: admin/policy.md
-      - DNS: admin/dns.md
-      - Users, sign-in and admin tokens: admin/identity.md
-      - Private apps: admin/private-apps.md
-      - Web and SaaS security: admin/web-security.md
-      - Device mesh: admin/mesh.md
-      - Device posture: admin/posture.md
-      - Activity, events and audit: admin/activity.md
-      - Status: admin/status.md
-  - Knowledge base:
-      - Overview: kb/index.md
-      - "Get started (operators)":
-          - "Create a tenant and its first admin": kb/create-a-tenant.md
-          - "Deploy OpenSASE with Docker Compose": kb/deploy-with-docker-compose.md
-          - "Deploy OpenSASE on Kubernetes": kb/deploy-on-kubernetes.md
-          - "Run the Control Plane on PostgreSQL with several replicas": kb/use-postgresql-and-replicas.md
-          - "Add an Edge": kb/add-an-edge.md
-          - "Run a Private Edge for one tenant": kb/run-a-private-edge.md
-          - "Load country and ASN data for geo rules": kb/load-country-and-asn-data.md
-          - "Verify a release download": kb/verify-a-download.md
-      - "Users, sign-in and devices":
-          - "Add users and groups": kb/add-users-and-groups.md
-          - "Set up OpenID Connect sign-in": kb/set-up-oidc-sign-in.md
-          - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
-          - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
-          - "Give someone admin access": kb/give-admin-access.md
-          - "Create and manage local users": kb/create-local-users.md
-          - "Create a provisioning key": kb/create-a-provisioning-key.md
-          - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
-          - "Revoke a lost or stolen device": kb/revoke-a-device.md
-          - "Remove a device and revoke it": kb/remove-a-device.md
-          - "Manage client updates": kb/manage-client-updates.md
-          - "Check device posture": kb/check-device-posture.md
-      - "Access policy":
-          - "Write firewall rules": kb/write-firewall-rules.md
-          - "Test a policy": kb/test-a-policy.md
-          - "Require a recent sign-in for sensitive apps": kb/require-a-recent-sign-in.md
-          - "Block or allow traffic by country or ASN": kb/block-countries-and-networks.md
-          - "Turn on intrusion prevention": kb/turn-on-intrusion-prevention.md
-          - "Control apps per network on Android": kb/control-apps-per-network.md
-          - "Let users add their own rules": kb/let-users-add-their-own-rules.md
-          - "Allow device-to-device traffic": kb/allow-device-to-device-traffic.md
-          - "Reach printers and file shares while connected": kb/reach-printers-and-shares-while-connected.md
-      - "DNS and web security":
-          - "Filter DNS and block web categories": kb/filter-dns-and-web-categories.md
-          - "Enforce SafeSearch and restricted video modes": kb/enforce-safesearch.md
-          - "Add custom or built-in blocklists": kb/add-custom-blocklists.md
-          - "Set up internal DNS": kb/set-up-internal-dns.md
-          - "Turn on TLS inspection": kb/turn-on-tls-inspection.md
-          - "Block URL paths and HTTP methods and inject headers": kb/block-urls-and-uploads.md
-          - "Let users read risky sites without sending data to them": kb/browse-risky-sites-read-only.md
-          - "Block or restrict newly registered and unknown domains": kb/block-newly-registered-domains.md
-          - "Open risky sites in an isolated browser": kb/isolate-risky-sites.md
-          - "Control SaaS apps and find shadow IT": kb/control-saas-apps.md
-      - "Data protection":
-          - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md
-          - "Protect specific records with exact data match": kb/protect-records-with-exact-data-match.md
-          - "Scan uploads and downloads for malware": kb/scan-files-for-malware.md
-      - "Private apps and networks":
-          - "Publish a private app through a Connector": kb/publish-a-private-app.md
-          - "Send traffic out through a Connector": kb/send-traffic-out-through-a-connector.md
-          - "Send traffic out through a site": kb/send-traffic-out-through-a-site.md
-          - "Publish a UDP app": kb/publish-a-udp-app.md
-          - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
-          - "Connect a branch office": kb/connect-a-branch-office.md
-          - "Connect sites with the same subnet": kb/connect-sites-with-the-same-subnet.md
-          - "Run a Branch Connector HA pair": kb/run-a-branch-ha-pair.md
-          - "Use two Internet lines at a branch": kb/use-two-internet-lines-at-a-branch.md
-          - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
-      - "Logs, privacy and monitoring":
-          - "Review activity, security events and the audit log": kb/review-activity-and-audit.md
-          - "Monitor user experience": kb/monitor-user-experience.md
-          - "Export flows and audit logs to a SIEM or webhook": kb/export-logs-to-a-siem.md
-          - "Set how long flows and experience data are kept": kb/set-data-retention.md
-          - "Export or erase a user's data": kb/export-or-erase-user-data.md
-          - "Monitor OpenSASE with Prometheus and Grafana": kb/monitor-with-prometheus.md
-      - "Run and maintain":
-          - "Upgrade OpenSASE": kb/upgrade-opensase.md
-          - "Back up and restore the Control Plane": kb/back-up-and-restore.md
-          - "Renew and rotate certificates": kb/renew-certificates.md
-          - "Rotate the installation key": kb/rotate-the-installation-key.md
-      - "For users":
+  - Start here:
+      - Get started: getting-started.md
+      - How it works: how-it-works.md
+      - Use cases: use-cases.md
+      - FAQ: faq.md
+      - Glossary: glossary.md
+      - Download:
+          - Releases: download.md
+          - Verify a download: verify.md
+  - Use the app:
+      - Android: user/android.md
+      - Windows: user/windows.md
+      - Linux: user/linux.md
+      - Step by step:
           - "Install and set up the Android app": kb/install-the-android-app.md
           - "Install the Windows client": kb/install-the-windows-client.md
           - "Install the Linux client": kb/install-the-linux-client.md
@@ -172,122 +97,205 @@ nav:
           - "Add your own rules and app settings": kb/add-your-own-rules.md
           - "What to do when the app asks you to sign in again": kb/sign-in-again-to-open-an-app.md
           - "Update the Windows client": kb/update-the-windows-client.md
-      - "Troubleshooting":
-          - "The client does not connect": kb/troubleshoot-cannot-connect.md
-          - "A website is blocked": kb/troubleshoot-website-blocked.md
-          - "A private app does not open": kb/troubleshoot-private-app-unreachable.md
-          - "Certificate errors in the browser with TLS inspection": kb/troubleshoot-certificate-errors.md
-  - User guide:
-      - Android: user/android.md
-      - Windows: user/windows.md
-      - Linux: user/linux.md
-  - FAQ: faq.md
-  - Download:
-      - Releases: download.md
-      - Run the container images: containers.md
-      - Install on Kubernetes: kubernetes.md
-      - Verify a download: verify.md
-  - Release quality bar: release-quality-bar.md
-  - Manual test checklist: testing/manual-checklist.md
-  - Operations:
-      - Sizing: operations/sizing.md
-      - Monitoring: operations/monitoring.md
-      - Upgrading: operations/upgrade.md
-      - Backup and restore: operations/backup.md
-      - Certificates and PKI: operations/certificates.md
-      - Troubleshooting: operations/troubleshooting.md
-      - DNS security: operations/dns-security.md
-      - Device mesh: operations/mesh.md
-      - Device posture: operations/posture.md
-      - Users and provisioning: operations/identity.md
-      - Isolation nodes: operations/isolation-nodes.md
+  - Manage:
+      - Admin guide:
+          - Overview: admin/index.md
+          - Onboarding: admin/onboarding.md
+          - Policy: admin/policy.md
+          - DNS: admin/dns.md
+          - Users, sign-in and admin tokens: admin/identity.md
+          - Private apps: admin/private-apps.md
+          - Web and SaaS security: admin/web-security.md
+          - Device mesh: admin/mesh.md
+          - Device posture: admin/posture.md
+          - Activity, events and audit: admin/activity.md
+          - Status: admin/status.md
+      - How-to articles:
+          - Overview: kb/index.md
+          - "Get started (operators)":
+              - "Create a tenant and its first admin": kb/create-a-tenant.md
+              - "Deploy OpenSASE with Docker Compose": kb/deploy-with-docker-compose.md
+              - "Deploy OpenSASE on Kubernetes": kb/deploy-on-kubernetes.md
+              - "Run the Control Plane on PostgreSQL with several replicas": kb/use-postgresql-and-replicas.md
+              - "Add an Edge": kb/add-an-edge.md
+              - "Run a Private Edge for one tenant": kb/run-a-private-edge.md
+              - "Load country and ASN data for geo rules": kb/load-country-and-asn-data.md
+              - "Verify a release download": kb/verify-a-download.md
+          - "Users, sign-in and devices":
+              - "Add users and groups": kb/add-users-and-groups.md
+              - "Set up OpenID Connect sign-in": kb/set-up-oidc-sign-in.md
+              - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
+              - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
+              - "Give someone admin access": kb/give-admin-access.md
+              - "Create and manage local users": kb/create-local-users.md
+              - "Create a provisioning key": kb/create-a-provisioning-key.md
+              - "Let users enroll devices with SSO": kb/enroll-devices-with-sso.md
+              - "Revoke a lost or stolen device": kb/revoke-a-device.md
+              - "Remove a device and revoke it": kb/remove-a-device.md
+              - "Manage client updates": kb/manage-client-updates.md
+              - "Check device posture": kb/check-device-posture.md
+          - "Access policy":
+              - "Write firewall rules": kb/write-firewall-rules.md
+              - "Test a policy": kb/test-a-policy.md
+              - "Require a recent sign-in for sensitive apps": kb/require-a-recent-sign-in.md
+              - "Block or allow traffic by country or ASN": kb/block-countries-and-networks.md
+              - "Turn on intrusion prevention": kb/turn-on-intrusion-prevention.md
+              - "Control apps per network on Android": kb/control-apps-per-network.md
+              - "Let users add their own rules": kb/let-users-add-their-own-rules.md
+              - "Allow device-to-device traffic": kb/allow-device-to-device-traffic.md
+              - "Reach printers and file shares while connected": kb/reach-printers-and-shares-while-connected.md
+          - "DNS and web security":
+              - "Filter DNS and block web categories": kb/filter-dns-and-web-categories.md
+              - "Enforce SafeSearch and restricted video modes": kb/enforce-safesearch.md
+              - "Add custom or built-in blocklists": kb/add-custom-blocklists.md
+              - "Set up internal DNS": kb/set-up-internal-dns.md
+              - "Turn on TLS inspection": kb/turn-on-tls-inspection.md
+              - "Block URL paths and HTTP methods and inject headers": kb/block-urls-and-uploads.md
+              - "Let users read risky sites without sending data to them": kb/browse-risky-sites-read-only.md
+              - "Block or restrict newly registered and unknown domains": kb/block-newly-registered-domains.md
+              - "Open risky sites in an isolated browser": kb/isolate-risky-sites.md
+              - "Control SaaS apps and find shadow IT": kb/control-saas-apps.md
+          - "Data protection":
+              - "Prevent data leaks with DLP": kb/prevent-data-leaks-with-dlp.md
+              - "Protect specific records with exact data match": kb/protect-records-with-exact-data-match.md
+              - "Scan uploads and downloads for malware": kb/scan-files-for-malware.md
+          - "Private apps and networks":
+              - "Publish a private app through a Connector": kb/publish-a-private-app.md
+              - "Send traffic out through a Connector": kb/send-traffic-out-through-a-connector.md
+              - "Send traffic out through a site": kb/send-traffic-out-through-a-site.md
+              - "Publish a UDP app": kb/publish-a-udp-app.md
+              - "Connect a server subnet with the Workload Gateway": kb/connect-a-workload-subnet.md
+              - "Connect a branch office": kb/connect-a-branch-office.md
+              - "Connect sites with the same subnet": kb/connect-sites-with-the-same-subnet.md
+              - "Run a Branch Connector HA pair": kb/run-a-branch-ha-pair.md
+              - "Use two Internet lines at a branch": kb/use-two-internet-lines-at-a-branch.md
+              - "Use dedicated egress addresses": kb/use-dedicated-egress-addresses.md
+          - "Logs, privacy and monitoring":
+              - "Review activity, security events and the audit log": kb/review-activity-and-audit.md
+              - "Monitor user experience": kb/monitor-user-experience.md
+              - "Export flows and audit logs to a SIEM or webhook": kb/export-logs-to-a-siem.md
+              - "Set how long flows and experience data are kept": kb/set-data-retention.md
+              - "Export or erase a user's data": kb/export-or-erase-user-data.md
+              - "Monitor OpenSASE with Prometheus and Grafana": kb/monitor-with-prometheus.md
+          - "Run and maintain":
+              - "Upgrade OpenSASE": kb/upgrade-opensase.md
+              - "Back up and restore the Control Plane": kb/back-up-and-restore.md
+              - "Renew and rotate certificates": kb/renew-certificates.md
+              - "Rotate the installation key": kb/rotate-the-installation-key.md
+          - "Troubleshooting":
+              - "The client does not connect": kb/troubleshoot-cannot-connect.md
+              - "A website is blocked": kb/troubleshoot-website-blocked.md
+              - "A private app does not open": kb/troubleshoot-private-app-unreachable.md
+              - "Certificate errors in the browser with TLS inspection": kb/troubleshoot-certificate-errors.md
+  - Install and run:
+      - Install:
+          - Container images: containers.md
+          - Kubernetes: kubernetes.md
+          - Sizing: operations/sizing.md
+      - Run:
+          - Monitoring: operations/monitoring.md
+          - Upgrading: operations/upgrade.md
+          - Backup and restore: operations/backup.md
+          - Certificates and PKI: operations/certificates.md
+          - Users and provisioning: operations/identity.md
+          - DNS security: operations/dns-security.md
+          - Device mesh: operations/mesh.md
+          - Device posture: operations/posture.md
+          - Isolation nodes: operations/isolation-nodes.md
+          - Troubleshooting: operations/troubleshooting.md
   - Reference:
+      - Architecture: architecture.md
       - CLI: reference/cli.md
       - Admin and device API: reference/admin-api.md
-      - Metrics: reference/metrics.md
       - Tenant policy: reference/policy.md
-  - Architecture:
-      - Overview: architecture.md
-      - Glossary: glossary.md
-      - Android client: mobile-client.md
-      - Effort estimate: effort-estimate.md
-  - Components:
-      - Control Plane: components/control-plane.md
-      - Edge: components/edge.md
-      - Client: components/client.md
-      - Connector: components/connector.md
-      - Workload Gateway: components/workload-gateway.md
-      - Branch Connector: components/branch-connector.md
-      - Admin portal: components/admin-portal.md
-      - Policy engine: components/policy-engine.md
-      - SWG: components/swg.md
-      - FWaaS: components/fwaas.md
-      - CASB: components/casb.md
-      - DLP: components/dlp.md
-      - Observability: components/observability.md
-  - Decisions (ADRs):
-      - adr/README.md
-      - "0002 PQ client tunnel": adr/0002-client-tunnel-wireguard-pq-psk.md
-      - "0005 Policy language": adr/0005-policy-language.md
-      - "0012 Android client first": adr/0012-android-client-first.md
-      - "0013 ZTNA Connector": adr/0013-ztna-connector.md
-      - "0014 Private Edge": adr/0014-private-edge.md
-      - "0015 Workload Gateway": adr/0015-workload-gateway-mvp.md
-      - "0016 Tenant admin tokens": adr/0016-tenant-admin-tokens.md
-      - "0017 Web and SaaS control": adr/0017-web-saas-control-sni.md
-      - "0018 TLS inspection": adr/0018-tls-inspection.md
-      - "0019 DLP on uploads": adr/0019-dlp-request-bodies.md
-      - "0020 Malware scanning": adr/0020-malware-scanning.md
-      - "0021 DLP in documents": adr/0021-dlp-documents-downloads.md
-      - "0022 Web categories (UT1)": adr/0022-web-categories-ut1.md
-      - "0023 HTTP/2 inspected path": adr/0023-http2-inspected-path.md
-      - "0024 DLP: legacy Office, OCR": adr/0024-dlp-legacy-office-ocr.md
-      - "0025 SafeSearch": adr/0025-safesearch.md
-      - "0026 PDF: CID fonts, images": adr/0026-pdf-structure-cid-images.md
-      - "0027 Tenant roles": adr/0027-tenant-roles.md
-      - "0028 Audit hash chain": adr/0028-audit-hash-chain.md
-      - "0029 DLP exact data match": adr/0029-dlp-exact-data-match.md
-      - "0030 ECH and HTTP/3": adr/0030-ech-and-http3.md
-      - "0031 Portal OIDC sign-in": adr/0031-portal-oidc-sign-in.md
-      - "0032 Windows client": adr/0032-windows-client.md
-      - "0033 PostgreSQL and replicas": adr/0033-postgresql-and-replicas.md
-      - "0034 Device mesh": adr/0034-device-mesh.md
-      - "0035 Device posture": adr/0035-device-posture.md
-      - "0036 User data export and erasure": adr/0036-user-data-export-and-erasure.md
-      - "0037 Performance targets": adr/0037-performance-targets.md
-      - "0038 Release and support policy": adr/0038-release-and-support-policy.md
-      - "0039 Per-tenant data retention": adr/0039-per-tenant-retention.md
-      - "0040 Branch Connector packaging": adr/0040-branch-connector-packaging.md
-      - "0041 Branch sites and HA (proposed)": adr/0041-branch-sites-ha-per-host-policy.md
-      - "0042 Log export to SIEM": adr/0042-log-export-siem.md
-      - "0043 Client updates": adr/0043-client-updates.md
-      - "0044 Country and ASN rules": adr/0044-geo-asn-criteria.md
-      - "0045 Dedicated egress IP per tenant": adr/0045-tenant-egress-ip.md
-      - "0046 Intrusion prevention on the Edge (proposed)": adr/0046-edge-ips.md
-      - "0047 SAML 2.0 sign-in (proposed)": adr/0047-saml.md
-      - "0048 Step-up authentication (proposed)": adr/0048-step-up-auth.md
-      - "0049 Connector UDP apps (proposed)": adr/0049-connector-udp.md
-      - "0050 Edge backbone": adr/0050-edge-backbone.md
-      - "0051 Site address mapping": adr/0051-site-address-mapping.md
-      - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
-      - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
-      - "0054 Local networks outside the tunnel": adr/0054-local-networks-outside-the-tunnel.md
-      - "0055 iOS client (proposed, deferred)": adr/0055-ios-client.md
-      - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
-      - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
-      - "0058 Local names while connected": adr/0058-local-names-while-connected.md
-      - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
-      - "0060 Forwarding control": adr/0060-forwarding-control.md
-      - "0061 Local users": adr/0061-local-users.md
-      - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
-      - "0063 DNS zones through a Connector": adr/0063-dns-zones-through-a-connector.md
-  - Security:
-      - Security policy: security-policy.md
-      - Threat model: security/threat-model.md
-      - Test suite: security/test-suite.md
-      - Security tester agent: security/security-tester-agent.md
-      - Test report 2026-11-20: security/sectest-2026-11-20.md
-      - Review 2026-11-19: security/review-2026-11-19.md
-  - Contributing:
+      - Metrics: reference/metrics.md
+      - Components:
+          - Control Plane: components/control-plane.md
+          - Edge: components/edge.md
+          - Client: components/client.md
+          - Connector: components/connector.md
+          - Workload Gateway: components/workload-gateway.md
+          - Branch Connector: components/branch-connector.md
+          - Admin portal: components/admin-portal.md
+          - Policy engine: components/policy-engine.md
+          - SWG: components/swg.md
+          - FWaaS: components/fwaas.md
+          - CASB: components/casb.md
+          - DLP: components/dlp.md
+          - Observability: components/observability.md
+          - Client core (mobile API): mobile-client.md
+      - Decisions (ADRs):
+          - adr/README.md
+          - "0002 PQ client tunnel": adr/0002-client-tunnel-wireguard-pq-psk.md
+          - "0005 Policy language": adr/0005-policy-language.md
+          - "0012 Android client first": adr/0012-android-client-first.md
+          - "0013 ZTNA Connector": adr/0013-ztna-connector.md
+          - "0014 Private Edge": adr/0014-private-edge.md
+          - "0015 Workload Gateway": adr/0015-workload-gateway-mvp.md
+          - "0016 Tenant admin tokens": adr/0016-tenant-admin-tokens.md
+          - "0017 Web and SaaS control": adr/0017-web-saas-control-sni.md
+          - "0018 TLS inspection": adr/0018-tls-inspection.md
+          - "0019 DLP on uploads": adr/0019-dlp-request-bodies.md
+          - "0020 Malware scanning": adr/0020-malware-scanning.md
+          - "0021 DLP in documents": adr/0021-dlp-documents-downloads.md
+          - "0022 Web categories (UT1)": adr/0022-web-categories-ut1.md
+          - "0023 HTTP/2 inspected path": adr/0023-http2-inspected-path.md
+          - "0024 DLP: legacy Office, OCR": adr/0024-dlp-legacy-office-ocr.md
+          - "0025 SafeSearch": adr/0025-safesearch.md
+          - "0026 PDF: CID fonts, images": adr/0026-pdf-structure-cid-images.md
+          - "0027 Tenant roles": adr/0027-tenant-roles.md
+          - "0028 Audit hash chain": adr/0028-audit-hash-chain.md
+          - "0029 DLP exact data match": adr/0029-dlp-exact-data-match.md
+          - "0030 ECH and HTTP/3": adr/0030-ech-and-http3.md
+          - "0031 Portal OIDC sign-in": adr/0031-portal-oidc-sign-in.md
+          - "0032 Windows client": adr/0032-windows-client.md
+          - "0033 PostgreSQL and replicas": adr/0033-postgresql-and-replicas.md
+          - "0034 Device mesh": adr/0034-device-mesh.md
+          - "0035 Device posture": adr/0035-device-posture.md
+          - "0036 User data export and erasure": adr/0036-user-data-export-and-erasure.md
+          - "0037 Performance targets": adr/0037-performance-targets.md
+          - "0038 Release and support policy": adr/0038-release-and-support-policy.md
+          - "0039 Per-tenant data retention": adr/0039-per-tenant-retention.md
+          - "0040 Branch Connector packaging": adr/0040-branch-connector-packaging.md
+          - "0041 Branch sites and HA": adr/0041-branch-sites-ha-per-host-policy.md
+          - "0042 Log export to SIEM": adr/0042-log-export-siem.md
+          - "0043 Client updates": adr/0043-client-updates.md
+          - "0044 Country and ASN rules": adr/0044-geo-asn-criteria.md
+          - "0045 Dedicated egress IP per tenant": adr/0045-tenant-egress-ip.md
+          - "0046 Intrusion prevention on the Edge": adr/0046-edge-ips.md
+          - "0047 SAML 2.0 sign-in": adr/0047-saml.md
+          - "0048 Step-up authentication": adr/0048-step-up-auth.md
+          - "0049 Connector UDP apps": adr/0049-connector-udp.md
+          - "0050 Edge backbone": adr/0050-edge-backbone.md
+          - "0051 Site address mapping": adr/0051-site-address-mapping.md
+          - "0052 Branch multi-WAN": adr/0052-branch-multi-wan.md
+          - "0053 Reach hosts in a site": adr/0053-reach-hosts-in-a-site.md
+          - "0054 Local networks outside the tunnel": adr/0054-local-networks-outside-the-tunnel.md
+          - "0055 iOS client (proposed, deferred)": adr/0055-ios-client.md
+          - "0056 WireGuard over TLS on TCP 443": adr/0056-wireguard-over-tls-443.md
+          - "0057 Remote browser isolation": adr/0057-remote-browser-isolation.md
+          - "0058 Local names while connected": adr/0058-local-names-while-connected.md
+          - "0059 Pixel-streaming browser isolation": adr/0059-pixel-streaming-browser-isolation.md
+          - "0060 Forwarding control": adr/0060-forwarding-control.md
+          - "0061 Local users": adr/0061-local-users.md
+          - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
+          - "0063 DNS zones through a Connector": adr/0063-dns-zones-through-a-connector.md
+  - What's new:
+      - Highlights: whats-new.md
+      - Full changelog: changelog.md
+      - Project map: project-map.md
+  - Project:
       - Contributing: contributing.md
+      - Development setup: development.md
       - Code of Conduct: code-of-conduct.md
+      - Security:
+          - Security policy: security-policy.md
+          - Threat model: security/threat-model.md
+          - Test suite: security/test-suite.md
+          - Security tester agent: security/security-tester-agent.md
+          - Test report 2026-11-20: security/sectest-2026-11-20.md
+          - Review 2026-11-19: security/review-2026-11-19.md
+      - Quality:
+          - Release quality bar: release-quality-bar.md
+          - Manual test checklist: testing/manual-checklist.md
+          - Effort estimate: effort-estimate.md

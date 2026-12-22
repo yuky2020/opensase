@@ -1,100 +1,53 @@
 # Observability
 
-## Purpose
-The OpenSASE Observability component provides end-to-end telemetry collection, persistent storage, and analytical query capabilities across the Control Plane and Data Plane. It ingests high-volume structured logs, metrics, distributed traces, and security events from Edges, Connectors, and administrative services. Built around OpenTelemetry and ClickHouse, it enables real-time threat investigation, compliance auditing, operational monitoring, and streaming export to external enterprise SIEM systems.
+OpenSASE collects flow records, security detections, digital experience probes, tamper-evident admin audit logs, and Prometheus metrics across the [Control Plane](control-plane.md), [Edges](edge.md), and [Clients](client.md). Events are stored in the Control Plane database (SQLite or PostgreSQL), inspected in the [Admin Portal](admin-portal.md), and optionally streamed to external SIEMs and webhooks.
 
-## Responsibilities
-- Ingest and normalize structured logs: connection sessions, SWG web transactions, FWaaS drops, DLP incidents, posture updates, and Control Plane audit trails.
-- Store multi-tenant event streams in ClickHouse with automated partition management and per-tenant retention policies.
-- Collect and aggregate operational metrics from all components using Prometheus exposition formats and OpenTelemetry collectors.
-- Trace end-to-end request latency across Control Plane services, Edge proxies, and Connector microtunnels via OpenTelemetry distributed tracing.
-- Stream normalized security and audit events to external third-party SIEM and data lakes (Syslog over TLS, AWS S3 / Cloud Storage, Splunk HTTP Event Collector).
-- Provide performant, filtered query APIs for the Admin Portal log explorer, analytics dashboards, and compliance reporting tools.
-- Monitor data plane health, tunnel connectivity, and policy synchronization latency across all distributed PoPs.
-- Ensure cryptographic integrity, non-repudiation, and tamper detection of administrative audit logs.
-- Provide data lifecycle management to expire and drop tenant log partitions based on configured compliance limits.
-- Expose system health and SLO alerting feeds for infrastructure operators and enterprise tenant administrators.
+## Telemetry streams
+
+- **Flow records (`POST /v1/flows`):** Clients and Edges report connection and DNS decisions (`api.FlowRecord`), including firewall, DNS, web category, SaaS, DLP, malware, TLS inspection, IPS alert (`alert`), forwarding exit (`egress`, `forwardRule`), and browser isolation (`where: "isolation"`) records. The Control Plane derives SaaS app IDs, web categories (up to 3), and destination country (`country`) server-side, sanitizes timestamps and byte counts, and stores records per tenant.
+- **Digital experience telemetry:** Clients report periodic RTT, packet loss, and tunnel DNS latency samples (`api.ExperienceSample`) alongside flow uploads. The Control Plane aggregates p50/p95 RTT, average loss, and p50 DNS latency per device and Edge (`GET /v1/admin/tenants/{t}/experience`) for the Admin Portal **Experience** screen.
+- **Admin audit log:** Every non-GET/HEAD request to `/v1/admin` is recorded with actor, tenant, method, path, and HTTP status in a SHA-256 hash-chained table. The leader replica verifies the chain every 10 minutes and logs the chain head; super-admins can verify the chain (and pin a previously recorded entry hash) via `GET /v1/admin/audit/verify` or the **Audit** screen.
+- **Local Edge flow log:** Starting the Edge with `-flow-log PATH` writes a local JSONL copy of every Edge flow record, rotated to `PATH.1` at 64 MiB.
+- **Prometheus metrics and health probes:** Both `controlplane` and `edge` accept `-ops-listen ADDR` to serve `/metrics` (Prometheus text format), `/healthz`, and `/readyz` over plain HTTP for operator monitoring. See [Monitoring](../operations/monitoring.md) and [Metrics reference](../reference/metrics.md).
+- **Deployment status:** `GET /v1/admin/status` (shown on the super-admin **Status** page) reports leader state, Edges reporting within the last 5 minutes, live sessions, Edge **IPS** state (`up`/`down`), online Connectors, certificate expiry, category and geo database ages, and audit chain status.
 
 ## Interfaces
 | Peer | Protocol | Direction | Purpose |
 |---|---|---|---|
-| Edge / Connectors | OTLP (gRPC / Protobuf) | Inbound to OTel Collector | Stream raw event logs, connection records, and runtime metrics |
-| Control Plane Services | OTLP (gRPC / HTTP) | Inbound to OTel Collector | Ingest administrative audit trails, policy compilation events, and tracing spans |
-| ClickHouse Cluster | Native TCP / ClickHouse HTTP | Outbound from OTel Collector | Write structured columnar logs and read analytical queries from Control Plane |
-| Prometheus / Grafana | HTTP Pull (/metrics) | Outbound from Collectors | Scrape aggregated infrastructure and operational metrics |
-| External SIEM / Storage | Syslog TLS, S3 API, Splunk HEC | Outbound from Exporter | Forward filtered real-time security events to customer security tools |
-| Admin Portal (via Public API) | HTTPS / gRPC | Outbound to Admin Portal | Deliver paginated query results, aggregations, and log search filters |
+| Client / Edge | HTTPS (PQ mTLS) `POST /v1/flows` | Inbound to Control Plane | Upload flow records and digital experience probes |
+| Edge | HTTPS (PQ mTLS) `POST /v1/edge/sessions` | Inbound to Control Plane | Report live sessions, Connectors, Edge IPS state, and isolation nodes |
+| Monitoring (Prometheus) | HTTP `GET /metrics`, `/healthz`, `/readyz` | Inbound to `-ops-listen` | Scrape Control Plane and Edge operational metrics and health |
+| Admin Portal / `opensasectl` | HTTPS `/v1/admin/...` | Inbound to Control Plane | Query flows, security events, experience, audit logs, and status |
+| External SIEM / Webhook | Syslog over TLS / HTTPS NDJSON | Outbound from Control Plane leader | Stream flow and audit events continuously to external systems |
 
-## Key design decisions
-- **Proposed:** OpenTelemetry (OTel) Collector agent deployed alongside ClickHouse as the core ingestion pipeline, using ClickHouse's native columnar storage engine for high-compression log analytics.
-  *Alternative:* Elastic/OpenSearch stack, which provides rich full-text search but demands significantly higher RAM, disk storage, and indexing overhead for high-volume network flow logs.
-- **Proposed:** Unified schema with fixed top-level fields (timestamp, tenant_id, component, user_id, action, rule_id) and typed nested attributes per log category (web, firewall, dlp, audit).
-  *Alternative:* Raw JSON schema-less string storage, which offers ingestion flexibility but severely degrades query speed and compression efficiency in ClickHouse.
-- **Proposed:** Decentralized streaming buffer on Edge nodes with local disk-backed ring buffers to absorb transient network partitions between Edge and the central OTel Collector.
-  *Alternative:* Synchronous remote RPC logging directly from the packet path, which risks blocking or dropping user traffic during telemetry collector outages.
-- **Proposed:** Event export router built as an asynchronous worker pipeline in the Control Plane reading from ClickHouse or Kafka/NATS streams to push to customer SIEMs.
-  *Alternative:* Configuring each Edge to connect directly to every customer's SIEM endpoint, which creates complex egress firewall rules and unreliable delivery guarantees.
-- **Proposed:** Materialized views in ClickHouse to compute hourly and daily rollups for dashboard metric widgets and bandwidth usage counters.
-  *Alternative:* Querying raw flow event tables on-demand for dashboards, which causes unacceptable query latencies and CPU spikes over multi-day ranges.
+## Retention and privacy
+- **Per-tenant retention:** Flow records and experience samples default to the Control Plane `-flow-retention` setting (7 days). Tenant admins can override both independently from 1 to 365 days (`0` uses the server default) via **Settings > Data retention**, `GET`/`PUT /v1/admin/tenants/{t}/retention`, or `opensasectl retention`. The leader replica deletes expired rows every 10 minutes.
+- **Audit retention:** Admin audit entries are kept for 365 days by default (`DefaultAuditRetention`).
+- **No payload storage:** DLP and malware flow records record the matched rule or detector metadata, never the inspected file contents or matched text.
+- **Rate limits and bounds:** The Control Plane accepts up to `-flow-rate` flow records per device per minute (default `1000`, max `2000` per batch), clamps timestamps to `[now-24h, now+5m]`, and caps strings and byte counters. On the Edge, unsent flow records are buffered in memory up to `20000` records and flushed in batches of `1000`.
 
 ## Security considerations
-- Enforce strict tenant isolation in ClickHouse using tenant ID query partitioning and Row-Level Security (RLS) or tenant-specific views.
-- Redact or mask sensitive user data (passwords in URLs, PII in query strings, match snippets in DLP) at the collection layer before persistent storage.
-- Encrypt all telemetry data in transit via mTLS and at rest using storage encryption.
-- Maintain immutable, append-only tables for administrative audit trails to guarantee audit integrity and tamper resistance.
-- Restrict SIEM export configurations with scoped permissions so tenant administrators can only export their own tenant's data.
-- Enforce rate limits and query timeouts on analytics APIs to prevent denial-of-service through resource-heavy regex or wildcard queries.
+- Flow and experience queries are strictly scoped to the caller's tenant.
+- Sensitive credentials for log export (`authorization`, `signingSecret`) are write-only, never returned by the API or logged, and stored encrypted with the installation key (`ca-kek.key`).
+- Keep `-ops-listen` bound to a private interface or localhost so only operator monitoring can reach `/metrics`, `/healthz`, and `/readyz`.
 
 ## Failure modes & HA
-- **ClickHouse node failure:** ClickHouse deployed as a replicated cluster (ClickHouse Keeper / ZooKeeper); ingestion queries automatically fail over to healthy replica nodes.
-- **OTel Collector crash or saturation:** Edge local queues buffer up to a configured storage limit; if collectors are unreachable long-term, oldest logs are dropped according to a FIFO drop policy while metrics track dropped counts.
-- **External SIEM outage:** Outbound export workers retry with exponential backoff and dead-letter queues, preserving events in ClickHouse without impeding internal analytics.
-- **High ingestion spikes:** OTel Collector applies batching, memory limiter processors, and backpressure signaling to throttle collector ingestion gracefully.
-- **Disk saturation:** ClickHouse disk monitors trigger automatic eviction of oldest partitions once storage thresholds are crossed, preserving recent operational data.
-- **Network partition between PoP and Central Collector:** Local Edge telemetry buffers persist logs until WAN links recover, avoiding telemetry holes.
-
-## MVP scope vs later
-### MVP
-- OpenTelemetry Collector pipeline routing to single/replicated ClickHouse instance.
-- Structured schemas for session logs, SWG web access logs, FWaaS drops, DLP incidents, and audit logs.
-- Configurable per-tenant retention period (e.g., 7, 30, 90 days) via ClickHouse TTL policies.
-- Prometheus metrics endpoint on all OpenSASE components.
-- SIEM export support for Syslog (RFC 5424 over TLS) and AWS S3 / MinIO JSON streaming.
-- Basic API query interface for the Admin Portal log explorer.
-
-### Later
-- Splunk HTTP Event Collector (HEC) and Azure Sentinel native integration.
-- Distributed tracing across Client, Edge, and Connector microtunnels.
-- Digital Experience Monitoring (DEM) with synthetic probes, path tracing (hop-by-hop latency), and DNS resolution timing from Clients.
-- Real-time streaming anomaly detection and threshold-based alerting engine.
-- Pre-built Grafana and Admin Portal executive dashboards for bandwidth, threat trends, and posture compliance.
-- Cold tier storage archiving to cloud object stores for multi-year regulatory compliance.
-
-## Open questions
-- What is the most cost-effective ClickHouse partitioning key (e.g., `(tenant_id, toYYYYMMDD(timestamp))`) for balancing multi-tenant query speed and disk merging overhead?
-- Should SIEM streaming happen directly out of the ingestion pipeline (OTel Collector / Kafka) or via Change Data Capture (CDC) / scheduled batches from ClickHouse?
-- How much local disk buffer must be allocated on resource-constrained Private Edge appliances to survive prolonged WAN disconnects?
-- How frequently should posture telemetry be pushed by Clients to balance diagnostic fidelity against battery and bandwidth consumption?
-
-## Effort drivers
-- Designing an optimized ClickHouse columnar schema that supports high-speed aggregation over billions of daily network flows while minimizing disk consumption.
-- Implementing robust, resilient SIEM export pipelines that handle downstream rate limits, network outages, and varied external schema specifications.
-- Managing backpressure and buffer memory in the Edge data plane so telemetry collection never impairs network packet forwarding performance.
-- Achieving fine-grained, performant multi-tenant query isolation in shared ClickHouse clusters without maintenance overhead for thousands of tenants.
-- Handling out-of-order log arrival and clock drift across globally distributed edge nodes and client endpoints.
+- **Control Plane outage:** Edges keep buffering up to `20000` flow records in memory (and keep writing to `-flow-log` if enabled) until the Control Plane returns; once the buffer is full, newer records are dropped while `opensase_edge_flow_backlog` tracks queued records.
+- **Multi-replica Control Plane (PostgreSQL):** Only the leader replica runs retention pruning, periodic audit chain verification, and log export shipping; another replica takes over within about 15 seconds if the leader stops.
+- **External SIEM outage:** Export shipping backs off exponentially per destination from 5 seconds up to 5 minutes without blocking other destinations or internal storage.
 
 ## Log export
 
-Each tenant can stream its security and administrative events continuously from the Control Plane to external SIEMs and webhooks (ADR-0042). Destinations are managed through the Admin API (`/v1/admin/tenants/{t}/exports`), the Admin Portal, and `opensasectl export list|add|rm|test`. Reading destinations is open to all tenant roles; creating, updating, deleting and testing destinations require the tenant `admin` role and are recorded in the admin audit log.
+Each tenant can stream its security and administrative events continuously from the Control Plane to external SIEMs and webhooks (ADR-0042). Destinations are managed through the Admin API (`/v1/admin/tenants/{t}/exports`), the Admin Portal (**Settings > Log export**), and `opensasectl export list|add|rm|test`. Reading destinations is open to all tenant roles; creating, updating, deleting and testing destinations require the tenant `admin` role and are recorded in the admin audit log.
 
 ### What is sent
 
 A destination subscribes to one or both streams:
 
-- `flows`: stored `api.FlowRecord` entries for the tenant (including firewall, DNS, web category, SaaS, DLP and malware decisions).
+- `flows`: stored `api.FlowRecord` entries for the tenant (including firewall, DNS, web category, SaaS, DLP, malware, IPS, forwarding, and isolation decisions).
 - `audit`: stored `api.AuditEntry` entries for the tenant (actor, method, path, HTTP status).
 
-A background shipper runs on the leader Control Plane replica every 5 seconds, reads unsent rows in ascending ID order per destination and stream (up to 500 per batch), and advances the database cursor only after a batch is accepted. A newly created destination (or a newly enabled stream on an existing destination) starts at the current end of the table with no backfill.
+A background shipper runs on the leader Control Plane replica every 5 seconds, reads unsent rows in ascending ID order per destination and stream (up to 500 per batch, up to 20 batches per stream per tick), and advances the database cursor only after a batch is accepted. A newly created destination (or a newly enabled stream on an existing destination) starts at the current end of the table with no backfill.
 
 ### Destination kinds
 
@@ -102,7 +55,7 @@ A background shipper runs on the leader Control Plane replica every 5 seconds, r
   - Facility is `local0` (16); severity is `warning` (4, PRI `<132>`) for blocked flows (`decision.action == "block"`) and failed audit requests (`status >= 400`), and `informational` (6, PRI `<134>`) otherwise.
   - `APP-NAME` is `opensase`, `MSGID` is `flow`, `audit`, or `test`, `TIMESTAMP` is RFC 3339 UTC with milliseconds, and `MSG` is the JSON `ExportEvent`.
 - **`webhook`**: HTTPS `POST` of NDJSON batches (`Content-Type: application/x-ndjson`, `User-Agent: OpenSASE-Export/1`), one JSON `ExportEvent` per line terminated by `\n`. Redirects are not followed (any non-2xx response counts as a delivery failure).
-  - Optional write-only `Authorization` header (for example `Bearer <token>` or `Splunk <hec-token>`).
+  - Optional write-only `Authorization` header (for example `Bearer <token>`).
   - Every request includes `X-OpenSASE-Timestamp` (Unix seconds) and, when a write-only `signingSecret` is configured, `X-OpenSASE-Signature: sha256=<hex>`.
 
 ### Event format
@@ -139,12 +92,12 @@ When delivery fails, the cursor does not move, a short sanitised error message (
 
 Because the Control Plane dials tenant-configured addresses, every resolved IP is checked at connect time (after DNS resolution) and no HTTP proxy is used:
 
-- Loopback (`127.0.0.0/8`, `::1`), link-local (including `169.254.169.254` and `fe80::/10`), AWS IPv6 IMDS (`fd00:ec2::254`), unspecified and multicast addresses are **always refused**.
+- Loopback (`127.0.0.0/8`, `::1`), link-local (including `169.254.169.254` and `fe80::/10`), IPv6 cloud metadata (`fd00:ec2::254`), unspecified and multicast addresses are **always refused**.
 - Private ranges (RFC 1918, RFC 4193 ULA and CGNAT `100.64.0.0/10`) are refused by default. Self-hosted deployments exporting to an internal SIEM can start `controlplane` with `-export-allow-private` to permit private and CGNAT destinations while still blocking loopback, link-local, multicast and cloud metadata addresses.
 
 ### Limits and metrics
 
 - At most **4** export destinations per tenant.
 - Up to **500** events per delivery batch, **15 seconds** timeout per batch/test send, **5 seconds** shipping interval.
-- Field bounds: `name` 1–64 characters; `url` `https://` without credentials, max 2048 characters; `caPem` max 65536 bytes; `authorization` max 4096 bytes (no CR/LF); `signingSecret` 16–256 bytes. Secrets are write-only and never returned by the API or logged; `opensasectl export add` reads them only from mode `0600` files.
+- Field bounds: `name` 1–64 characters; `url` `https://` without credentials, max 2048 characters; `caPem` max 65536 bytes; `authorization` max 4096 bytes (no CR/LF); `signingSecret` 16–256 bytes. Secrets are write-only, stored encrypted with the installation key, and never returned by the API or logged; `opensasectl export add` reads them only from mode `0600` files.
 - Prometheus metrics on `-ops-listen`: `opensase_cp_export_events_total{kind,result}` (`sent`, `failed`, `dropped`) and `opensase_cp_export_lag` (largest unsent row count across all enabled destinations).

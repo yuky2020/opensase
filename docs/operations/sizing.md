@@ -35,7 +35,7 @@ Full results and method: [manual checklist, load test](../testing/manual-checkli
 
 ## Scaling out
 
-- **Add more Edges:** When one Edge is not enough, or when you want failover, run a second Edge and list both in `edges.json` (with an optional `"priority"`). Clients pick the Edge with the lowest connect time and fail over automatically if an Edge stops answering. See [Control Plane — Failure modes & HA](../components/control-plane.md#failure-modes-ha).
+- **Add more Edges:** When one Edge is not enough, or when you want failover, run a second Edge and list both in `edges.json` (with an optional `"priority"`). Clients pick the Edge with the lowest connect time and fail over automatically if an Edge stops answering. See [Control Plane — Failure modes & HA](../components/control-plane.md#database-replicas-and-failures).
 - **Control Plane:** The Control Plane does not forward user traffic. It handles enrolment, policy snapshots, and flow ingestion, so a small VM is enough for most installs.
 - **PostgreSQL for larger installs:** SQLite is the default for a single Control Plane node. For higher availability or larger installs with several Control Plane replicas, use PostgreSQL ([ADR-0033](../adr/0033-postgresql-and-replicas.md)). You can migrate an existing SQLite database with `opensasectl store migrate` (see [Backup and restore](backup.md#migrating-sqlite-to-postgresql-opensasectl-store-migrate)).
 

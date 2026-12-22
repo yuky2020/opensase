@@ -11,6 +11,10 @@ Use these terms exactly in code, docs and UI. One term per concept.
 - **Connector** — customer-run component that makes private applications reachable through outbound tunnels.
 - **Forwarding rule** — a policy rule that sends allowed traffic to public destinations out through an App Connector (or back to the Edge as an exception) instead of leaving from the Edge.
 - **Connector Group** — set of Connectors serving the same apps; unit of load balancing and HA.
+- **Site** — a branch office with its subnets, connected by one or two Branch Connectors.
+- **Branch Connector** — the ready-made image of the client in gateway mode that connects a site. Not the same as a Connector.
+- **Isolation node** — operator-run host with the disposable browsers for isolated sites.
+- **Kill switch** — the block that keeps desktop traffic from leaving outside the tunnel while connected.
 - **Workload Gateway** — customer-run component that forwards workload (non-user) traffic from a VPC/VNet into the fabric.
 - **Application Segment** — a private application defined by FQDN/IP patterns plus ports, served by one or more Connector Groups.
 - **Policy** — an ordered set of **Rules**. Kinds: Access (ZTNA), Internet (SWG), Firewall, CASB, DLP, Forwarding.

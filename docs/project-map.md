@@ -19,7 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Release 1.1.0 | 🚧 In progress | [Manual checklist](testing/manual-checklist.md) on 1.1.0-rc.2, then the final release |
+| Release 1.1.0 | 🚧 In progress | Publish 1.1.0-rc.3 with the changes after rc.2, run the [manual checklist](testing/manual-checklist.md), then the final release |
 
 ## Network and tunnel
 

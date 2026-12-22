@@ -5,6 +5,9 @@ Every release is built by CI from a tag and published on
 all downloads. Container images go to the GitHub Container Registry. Checksums and images are
 signed: see [Verify a download](verify.md).
 
+To install a client step by step, see [Android](kb/install-the-android-app.md),
+[Windows](kb/install-the-windows-client.md) or [Linux](kb/install-the-linux-client.md).
+
 !!! note "Supported release"
     Every release passes the [manual checklist](testing/manual-checklist.md) before it is
     published. Only the latest release is supported
@@ -18,7 +21,7 @@ signed: see [Verify a download](verify.md).
 
 [Release notes and files](https://github.com/yuky2020/opensase/releases/tag/v1.0.4){ .md-button .md-button--primary }
 [All releases](https://github.com/yuky2020/opensase/releases){ .md-button }
-[Changelog](changelog.md){ .md-button }
+[What's new](whats-new.md){ .md-button }
 
 ### Clients
 
@@ -30,8 +33,8 @@ signed: see [Verify a download](verify.md).
 | Arch Linux (x86_64) | [`opensase-1.0.4-1-x86_64.pkg.tar.zst`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-1-x86_64.pkg.tar.zst) | Same contents as the `.deb`. `sudo pacman -U ./opensase-1.0.4-1-x86_64.pkg.tar.zst` |
 | Android | [`opensase-1.0.4-android.apk`](https://github.com/yuky2020/opensase/releases/download/v1.0.4/opensase-1.0.4-android.apk) | Signed with the project's release key. |
 
-From the next release, an Alpine Linux package (`opensase-<version>-r0.apk`, x86_64) carries the
-daemon with an OpenRC service and the `opensase` CLI, without the desktop app:
+The 1.1 release candidates also have an Alpine Linux package (`opensase-<version>-r0.apk`,
+x86_64) with the daemon as an OpenRC service and the `opensase` CLI, without the desktop app:
 `apk add --allow-untrusted ./opensase-<version>-r0.apk`. The package is not signed with a trusted
 key yet, so check it against `SHA256SUMS` first (below). See
 [Desktop packages](https://github.com/yuky2020/opensase/blob/main/deploy/desktop/README.md#alpine-linux).
@@ -39,11 +42,9 @@ key yet, so check it against `SHA256SUMS` first (below). See
 Android cannot update an older debug-signed build with a release-signed
 one: uninstall the debug build first (this removes its enrolment; enrol again afterwards).
 
-See [Client](components/client.md) for enrolment and how the desktop daemon works.
-
 ### Server components (container images)
 
-Images for `linux/amd64` (the Branch Connector also for `linux/arm64`), tagged with the version and `latest`:
+Images for `linux/amd64` (the Branch Connector also for `linux/arm64`), tagged with the version:
 
 ```bash
 docker pull ghcr.io/yuky2020/opensase-quickstart:1.0.4     # all in one: Control Plane + Edge, trials only
@@ -76,5 +77,5 @@ sha256sum --ignore-missing -c SHA256SUMS
 
 ## Build from source
 
-See [Getting started](getting-started.md) for the dev stack, and the repository `Makefile` for
+See [Development setup](development.md) for the dev stack, and the repository `Makefile` for
 the client and portal builds.

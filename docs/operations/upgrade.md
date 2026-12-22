@@ -20,7 +20,8 @@ OpenSASE commits to semantic versioning starting at v1.0 ([Release quality bar](
 
 ## Release notes and changelog
 
-Before upgrading, review the [changelog](../changelog.md). Every release lists its changes and upgrade notes there.
+Before upgrading, read [What's new](../whats-new.md): it says first what you must check or change. The
+[changelog](../changelog.md) has every detail.
 
 ---
 

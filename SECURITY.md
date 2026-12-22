@@ -19,5 +19,6 @@ GitHub Security Advisories in this repository and listed in `CHANGELOG.md` under
 
 ## Scope
 
-All code in this repository. The project is **pre-alpha**: do not use it to protect production
-traffic yet. Past internal reviews are in `docs/security/`.
+All code in this repository and the published packages and container images. Release candidates
+(`-rc.N`) are for testing. The project has had internal security reviews, which are in
+`docs/security/`, but no independent audit yet.

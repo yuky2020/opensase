@@ -1,38 +1,37 @@
-# OpenSASE — Architecture Overview (draft v0.1)
+# Architecture
 
-Working name: **OpenSASE**. Status: pre-alpha. The first slices run end to end (see "What works today" on the [home page](index.md)); the sections below are the target design.
+This page describes how the parts of OpenSASE fit together, for engineers and operators. For a
+short introduction, read [How it works](how-it-works.md).
 
-## Goal
+## Components
 
-An open-source SASE platform that can be self-hosted or run as a multi-tenant SaaS,
-covering the same building blocks as commercial offerings (ZTNA, SWG, CASB, FWaaS, DLP)
-with these deployable entities:
-
-| Entity | Runs where | Role |
+| Component | Runs where | Role |
 |---|---|---|
-| **Client** | User endpoint (Win/macOS/Linux/iOS/Android) | Steers user traffic to the nearest Edge; posture checks; user identity |
-| **Connector** | Customer DC / VPC, next to private apps | Dials *outbound* to Edges; exposes private apps without inbound ports |
-| **Workload Gateway** | Customer VPC/VNet (workloads, not users) | Forwards workload-to-internet / workload-to-workload traffic into the fabric |
-| **Edge (public)** | Provider PoPs | Multi-tenant data plane: ZTNA broker, SWG, FWaaS, inline CASB/DLP |
-| **Private Edge** | Customer premises | Same Edge binary, single-tenant mode, local breakout, works if cloud is unreachable (cached policy) |
-| **Control Plane** | Provider cloud (or self-hosted) | Tenants, identity, policy authoring/compilation, config distribution, enrollment PKI, logs, API/UI |
+| [**Client**](components/client.md) | Android, Windows and Linux devices | Sends the device's traffic to an Edge, applies the on-device firewall, reports device posture |
+| [**Edge**](components/edge.md) | Servers of the operator | Ends the tunnels and applies the policy: firewall, DNS, web security, DLP, private apps, egress |
+| **Private Edge** | A tenant's own premises | The same Edge program bound to one tenant. It can start without the Control Plane from a signed cache ([ADR-0014](adr/0014-private-edge.md)) |
+| [**Control Plane**](components/control-plane.md) | One server, or several with PostgreSQL | Tenants, identity, certificates, policy, logs, API and [admin portal](components/admin-portal.md) |
+| [**Connector**](components/connector.md) | Next to private apps | Connects out to the Edges and opens connections to the published apps and internal DNS servers |
+| [**Branch Connector**](components/branch-connector.md) | An office | Gateway of a site: routed or NAT, optional standby pair, one or two Internet lines |
+| [**Workload Gateway**](components/workload-gateway.md) | A server subnet or cloud network | Sends the traffic of servers through the Edge, without a client on each |
+| [**Isolation node**](operations/isolation-nodes.md) | A Linux host of the operator | Runs disposable browsers for isolated sites |
 
-## Core design principles
+## Principles
 
-1. **Zero trust, deny by default.** Every flow is authorized per user/device/app/context.
-2. **Outbound-only connectors.** App/Workload Gateways never accept inbound connections.
-3. **One Edge binary, many roles.** Public Edge, Private Edge and ZTNA broker are the same
-   software with different config; reduces effort and drift.
-4. **Control plane / data plane split.** Data plane keeps working on the last good policy
-   snapshot when the control plane is unreachable.
-5. **Policy compiled centrally, evaluated locally.** Policies are authored once, compiled into
-   versioned, signed snapshots, pushed to Edges/Connectors, evaluated in-process (no RPC per flow).
-6. **Strong workload identity.** Every component enrolls with a one-time token and gets a
-   short-lived mTLS certificate (SPIFFE-style IDs) from the tenant CA.
-7. **Multi-tenancy from day one.** Tenant ID in every object, cert, log line and policy snapshot.
-8. **Quantum safe by default.** All key exchanges are hybrid (X25519 + ML-KEM-768). There is no classic-only downgrade (ADR-0002).
-9. **Standards over invention.** WireGuard / MASQUE (HTTP/3 CONNECT-IP/UDP), OIDC/SAML, SCIM,
-   OpenTelemetry, ICAP.
+1. **Every flow is checked** against the user, the device, the destination and the context.
+2. **Connectors only connect out.** Private networks need no inbound port.
+3. **The Edge is not assumed to be in the company network.** Whoever needs to reach internal
+   systems installs a Connector.
+4. **Control and traffic are separate.** The Control Plane never carries user traffic, and Edges and
+   clients keep working with the last policy when it is unreachable.
+5. **Policy is compiled centrally and evaluated locally.** The Control Plane signs a policy snapshot
+   for each device; client and Edge evaluate it without a request per flow. Only `ask` rules need a
+   decision from the Control Plane.
+6. **Short-lived identities.** Every component enrols with a one-time key and gets a certificate
+   from its tenant's CA.
+7. **Tenants are separate** in every object, certificate, log line and policy.
+8. **Post-quantum only.** Every key exchange is hybrid (`X25519MLKEM768`), with no classic fallback
+   ([ADR-0002](adr/0002-client-tunnel-wireguard-pq-psk.md)).
 
 ## Traffic flows
 
@@ -117,31 +116,17 @@ flowchart LR
     D -. "signed Windows update" .-> Rel
 ```
 
-## Proposed technology baseline (to be confirmed via ADRs)
+## Technology
 
-| Area | Proposal | Alternatives |
-|---|---|---|
-| Language (control plane, edge, connectors) | Go | Rust for data-plane hot path later |
-| Client tunnel | WireGuard (wireguard-go + gVisor netstack) with post-quantum hybrid PSK (ADR-0002) | MASQUE over QUIC (Phase 2 fallback) |
-| Connector ↔ Edge | Outbound mTLS over HTTP/2 or QUIC, multiplexed streams | WireGuard |
-| SWG proxy | Custom Go proxy (forward + transparent, TLS MITM) | Envoy + ext_authz |
-| Policy language | OPA/Rego for authoring, compiled to Go decision tables | Cedar |
-| Config distribution | gRPC streaming (xDS-like), NATS JetStream internally | etcd watch |
-| Primary DB | PostgreSQL | — |
-| Logs/analytics | ClickHouse via OpenTelemetry collector | OpenSearch |
-| Identity | External IdP via OIDC/SAML + SCIM; Keycloak bundled for self-host | — |
-| UI | React + TypeScript admin portal | — |
-| Deployment | Kubernetes (Helm) for control plane & public edge; single binary/VM image for connectors & private edge | — |
+| Area | Choice |
+|---|---|
+| Control Plane, Edge, Connectors, client core | Go, one repository |
+| Client tunnel | WireGuard with a post-quantum pre-shared key; over TLS when UDP is blocked ([ADR-0056](adr/0056-wireguard-over-tls-443.md)) |
+| Connector to Edge | Post-quantum mutual TLS with HTTP/2, opened by the Connector ([ADR-0013](adr/0013-ztna-connector.md)) |
+| Policy | JSON rules, compiled and signed by the Control Plane ([ADR-0005](adr/0005-policy-language.md), [reference](reference/policy.md)) |
+| Database | SQLite for one server, PostgreSQL for several ([ADR-0033](adr/0033-postgresql-and-replicas.md)) |
+| Admin portal and client apps | Flutter |
+| Deployment | Container images, Helm charts, Linux packages, Windows installer, Android APK |
 
-## Repository layout (planned monorepo)
-
-```
-cmd/            edge, connector, workload-gateway, controlplane, client (CLI/daemon)
-pkg/            tunnel, policy, pki, enroll, proxy, dns, telemetry, configbus
-clients/        desktop (Go daemon + per-OS UI), mobile (Swift/Kotlin wrappers)
-web/            admin portal
-deploy/         helm, terraform (AWS/Azure/GCP), packer images
-docs/           architecture, components, adr
-```
-
-See `docs/components/` for per-component specs and `docs/effort-estimate.md` for sizing.
+The [decisions (ADRs)](adr/README.md) explain why each choice was made. The repository layout is in
+[Development setup](development.md#repository-layout).

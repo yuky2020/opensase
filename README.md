@@ -4,7 +4,7 @@
 
 [![Release](https://img.shields.io/github/v/release/yuky2020/opensase?include_prereleases&label=release)](https://github.com/yuky2020/opensase/releases) [![CI](https://github.com/yuky2020/opensase/actions/workflows/ci.yml/badge.svg)](https://github.com/yuky2020/opensase/actions/workflows/ci.yml) [![Docs](https://github.com/yuky2020/opensase/actions/workflows/docs.yml/badge.svg)](https://yuky2020.github.io/opensase/) [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-blue.svg)](LICENSE) ![PQ](https://img.shields.io/badge/TLS%201.3-X25519MLKEM768%20only-6f42c1.svg)
 
-**[Documentation](https://yuky2020.github.io/opensase/) · [Download](https://yuky2020.github.io/opensase/download/) · [Quick start](#try-it-in-two-minutes) · [Architecture](#architecture) · [Changelog](CHANGELOG.md)**
+**[Documentation](https://yuky2020.github.io/opensase/) · [Download](https://yuky2020.github.io/opensase/download/) · [Quick start](#try-it-in-two-minutes) · [Architecture](#architecture) · [What's new](https://yuky2020.github.io/opensase/whats-new/)**
 
 </div>
 
@@ -120,6 +120,8 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 - **Private Edge** — single-tenant Edge on premises with signed offline cache and local flow log ([ADR-0014](docs/adr/0014-private-edge.md))
 - **Workload Gateway** — headless Linux gateway routing IPv4 and IPv6 subnets through the PQ tunnel ([ADR-0015](docs/adr/0015-workload-gateway-mvp.md))
 - **Device mesh** — device-to-device traffic via Edge relay or direct PQ WireGuard links ([ADR-0034](docs/adr/0034-device-mesh.md))
+- **Sites and Branch Connector** (1.1) — whole offices without clients, with a standby pair and two Internet lines ([ADR-0041](docs/adr/0041-branch-sites-ha-per-host-policy.md))
+- **Forwarding** (1.1) — chosen traffic leaves through a Connector or a site ([ADR-0060](docs/adr/0060-forwarding-control.md))
 
 </td>
 <td valign="top">
@@ -129,6 +131,8 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 - **Opt-in TLS inspection** — per-tenant CA, URL path and method rules, header injection and HTTP/2 ([ADR-0018](docs/adr/0018-tls-inspection.md), [ADR-0023](docs/adr/0023-http2-inspected-path.md))
 - **DLP** — uploads and downloads, Office/PDF/ZIP/OCR, exact data match and fingerprints ([ADR-0019](docs/adr/0019-dlp-request-bodies.md), [ADR-0021](docs/adr/0021-dlp-documents-downloads.md), [ADR-0024](docs/adr/0024-dlp-legacy-office-ocr.md), [ADR-0026](docs/adr/0026-pdf-structure-cid-images.md), [ADR-0029](docs/adr/0029-dlp-exact-data-match.md))
 - **Malware scanning** — ClamAV or ICAP on inspected uploads and file downloads ([ADR-0020](docs/adr/0020-malware-scanning.md))
+- **Intrusion prevention** (1.1) — Suricata at the Edge ([ADR-0046](docs/adr/0046-edge-ips.md))
+- **Isolated browser and read-only browsing** (1.1) — for risky sites ([ADR-0059](docs/adr/0059-pixel-streaming-browser-isolation.md), [ADR-0057](docs/adr/0057-remote-browser-isolation.md))
 - **Device posture** — OS, disk encryption, screen lock and firewall checks ([ADR-0035](docs/adr/0035-device-posture.md))
 
 </td>
@@ -136,7 +140,7 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 
 - **Multi-tenant Control Plane** — per-tenant CA, tenant roles, SQLite or multi-replica PostgreSQL ([ADR-0016](docs/adr/0016-tenant-admin-tokens.md), [ADR-0027](docs/adr/0027-tenant-roles.md), [ADR-0033](docs/adr/0033-postgresql-and-replicas.md))
 - **Admin portal** — Flutter web UI bundled at `/admin/`
-- **OIDC sign-in and SCIM** — SSO for the portal and device enrollment, SCIM 2.0 users and groups ([ADR-0031](docs/adr/0031-portal-oidc-sign-in.md))
+- **OIDC, SAML (1.1) and SCIM** — SSO for the portal and device enrollment, SCIM 2.0 users and groups ([ADR-0031](docs/adr/0031-portal-oidc-sign-in.md))
 - **Audit log** — hash-chained, verifiable record of every admin write ([ADR-0028](docs/adr/0028-audit-hash-chain.md))
 - **Per-tenant data retention** — configurable flow and experience TTLs, user export and erasure ([ADR-0036](docs/adr/0036-user-data-export-and-erasure.md), [ADR-0039](docs/adr/0039-per-tenant-retention.md))
 - **Digital experience monitoring** — client RTT, packet loss and tunnel DNS latency probes
@@ -153,7 +157,7 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 | **Android** | Release-signed APK (Flutter app + Go core) | Available ([guide](docs/user/android.md)) |
 | **Windows** | MSI installer (desktop app + `OpenSASE` service) | Available ([guide](docs/user/windows.md)) |
 | **Linux** | `.deb`, `.rpm`, Arch `.pkg.tar.zst` (desktop app + `opensased` service) and headless Workload Gateway | Available ([guide](docs/user/linux.md)) |
-| **iOS** | — | Planned ([#30](https://github.com/yuky2020/opensase/issues/30)) |
+| **iOS** | — | Deferred ([#30](https://github.com/yuky2020/opensase/issues/30)) |
 
 ## Architecture
 
@@ -161,7 +165,7 @@ Read the generated enrollment details and admin token from `/data/quickstart.env
 flowchart LR
     subgraph Users
       A[📱 Android client]
-      L[🐧 Linux client]
+      L[💻 Windows and Linux client]
     end
     subgraph Site["Workload subnet"]
       W[Workloads] --> G[🖥️ Workload Gateway]
@@ -346,19 +350,18 @@ Everything below is also published as a searchable site at
 `.github/workflows/docs.yml`; preview locally with `make docs-serve`).
 
 - [`CONTEXT.md`](CONTEXT.md): domain glossary. Use these terms in code and docs.
-- [`docs/architecture.md`](docs/architecture.md): goals, principles, traffic flows and the technology baseline.
-- [`docs/components/`](docs/components): one spec per component (Edge, Control Plane, Connector, Workload Gateway, SWG, CASB, DLP, …).
-- [`docs/adr/`](docs/adr/README.md): architecture decisions. Accepted so far: 0002, 0005, 0010 and 0012–0039.
+- [`docs/architecture.md`](docs/architecture.md): components, principles, traffic flows and technology.
+- [`docs/components/`](docs/components): one page per component (Edge, Control Plane, Connector, Workload Gateway, SWG, CASB, DLP, …).
+- [`docs/adr/`](docs/adr/README.md): architecture decisions. The index shows the state of each.
 - [`docs/security/`](docs/security): security review and security test reports.
-- [`docs/effort-estimate.md`](docs/effort-estimate.md): sizing and phases.
 
 ## Roadmap
 
-Version 1.0.4 is released. The v1.0 plan is closed: see [Wayfinder: roadmap to OpenSASE v1.0 (#36)](https://github.com/yuky2020/opensase/issues/36)
-for the decisions behind it. Planned work and known issues are tracked as
-[GitHub issues](https://github.com/yuky2020/opensase/issues). Open items:
+Version 1.0.4 is the stable release and 1.1.0 is in the release candidate phase. The
+[project map](docs/project-map.md) lists every feature and what comes next;
+[What's new](docs/whats-new.md) explains each version. Known issues are tracked as
+[GitHub issues](https://github.com/yuky2020/opensase/issues), for example:
 
-- iOS client ([#30](https://github.com/yuky2020/opensase/issues/30)).
 - Linux desktop app on the NVIDIA EGL driver: the launcher uses Mesa EGL as a workaround; upstream report pending ([#32](https://github.com/yuky2020/opensase/issues/32)).
 
 ## Contributing and security

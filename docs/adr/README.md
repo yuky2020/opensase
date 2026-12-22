@@ -2,6 +2,9 @@
 
 Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-title.md` once discussed.
 
+The early rows without a file are first ideas from before the code. Some were built differently:
+the [architecture](../architecture.md#technology) shows what is used today.
+
 | ADR | Decision | Status | Proposal |
 |---|---|---|---|
 | 0001 | Primary language for control plane, edge and connectors | Proposed | Go |
@@ -56,7 +59,7 @@ Status values: Proposed, Accepted, Superseded. Each ADR gets its own file `NNNN-
 | 0054 | Local networks outside the tunnel | **Accepted** (2026-12-09) | `excludedNetworks` and `enforceFullTunnel`; snapshot `tunnelNetworks`; kill switch permits local networks; Android routes from the core |
 | 0055 | iOS client | **Proposed**, deferred (2026-12-08) | Packet tunnel extension running the gomobile core; Flutter UI reused through the same channel; no per-app rules on iOS; organization developer account, TestFlight then App Store; deferred until the project has an Apple Developer account |
 | 0056 | WireGuard over TLS on TCP 443 | **Accepted** (2026-12-13) | ALPN `opensase-wg/1` on the Edge session port; length-prefixed WireGuard packets in PQ TLS; automatic fallback when UDP is blocked, UDP probes with back-off; "Always use TCP 443" setting |
-| 0057 | Remote browser isolation | Proposed (2026-12-15) | No isolation in v1.1; read-only browsing proposed as follow-up; pixel streaming on a separate node if revisited |
+| 0057 | Remote browser isolation | Proposed (2026-12-15) | Research and options. Read-only browsing was built as described here; the isolated browser follows [ADR-0059](0059-pixel-streaming-browser-isolation.md) |
 | 0058 | Local names while connected | **Accepted** (2026-12-21) | `localDomains` resolve through the LAN resolver (NRPT / resolved routing domains, port 53 only for the OS resolver); optional mDNS; Android unsupported |
 | 0059 | Pixel-streaming browser isolation | **Accepted** (2026-12-16) | `isolate` outcome; operator-run isolation node dialling out to the Edge; one network-less Chromium container per session; VP8 over WebRTC relayed by the Edge; viewer page with a single-use ticket and `Clear-Site-Data` |
 | 0060 | Forwarding control | **Accepted** (2026-12-21), steps 1-5 implemented | Edge-only forwarding rules (match + users/groups/posture) choose the exit: Edge, an App Connector group (inspected-path dialer and synthetic-address steering, Connector allowlist kept) or a site's Branch Connector (packets wrapped in GENEVE, `Site.Egress`); fallback set per rule (`block` by default, or `edge`); `FlowRecord.Egress` |

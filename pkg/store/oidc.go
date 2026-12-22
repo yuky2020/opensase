@@ -28,11 +28,15 @@ func (s *Store) PutTenantOIDC(ctx context.Context, o TenantOIDC) error {
 	if err != nil {
 		return fmt.Errorf("store: marshal group roles: %w", err)
 	}
+	secret, err := sealText(s.sealer, aadOIDCSecret(o.TenantID), o.ClientSecret)
+	if err != nil {
+		return err
+	}
 	res, err := s.db.ExecContext(ctx, `INSERT INTO tenant_oidc(tenant_id, issuer, client_id, client_secret, group_roles, updated_at)
 		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
 		ON CONFLICT(tenant_id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
 		client_secret = excluded.client_secret, group_roles = excluded.group_roles, updated_at = excluded.updated_at`,
-		o.TenantID, o.Issuer, o.ClientID, o.ClientSecret, string(raw), o.UpdatedAt.Unix(), o.TenantID)
+		o.TenantID, o.Issuer, o.ClientID, secret, string(raw), o.UpdatedAt.Unix(), o.TenantID)
 	return affected(res, err)
 }
 
@@ -46,6 +50,10 @@ func (s *Store) GetTenantOIDC(ctx context.Context, tenantID string) (TenantOIDC,
 		Scan(&o.Issuer, &o.ClientID, &o.ClientSecret, &rawRoles, &at)
 	if err != nil {
 		return TenantOIDC{}, mapErr(err)
+	}
+	o.ClientSecret, err = openText(s.sealer, aadOIDCSecret(tenantID), o.ClientSecret)
+	if err != nil {
+		return TenantOIDC{}, err
 	}
 	if err := json.Unmarshal([]byte(rawRoles), &o.GroupRoles); err != nil {
 		return TenantOIDC{}, fmt.Errorf("store: unmarshal group roles: %w", err)

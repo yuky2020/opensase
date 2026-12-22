@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -220,6 +221,9 @@ func New(cfg Config) (*Server, error) {
 	}
 	s.reauthLimit = newRateLimiter(reauthRateLimit, reauthRateWindow, cfg.Now)
 	s.pool.Store(cfg.Authority.ClientCAPool())
+	// Secrets in the database (OIDC and SAML, log export) are sealed with the installation
+	// key, like CA keys and TOTP seeds (ADR-0062).
+	cfg.Store.UseSealer(cfg.Authority)
 	s.auditOK.Store(-1)
 	s.lists = newListState()
 	s.risk = newRiskState()
@@ -446,6 +450,13 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 		IdleTimeout: 120 * time.Second,
 		BaseContext: func(net.Listener) context.Context { return ctx },
 		ErrorLog:    slog.NewLogLogger(s.log.Handler(), slog.LevelDebug),
+	}
+	n, err := s.cfg.Store.SealLegacySecrets(ctx)
+	if err != nil {
+		return fmt.Errorf("seal stored secrets: %w", err)
+	}
+	if n > 0 {
+		s.log.Info("sealed stored secrets that were in plain text", "count", n)
 	}
 	go s.maintain(ctx)
 	go s.refreshCAs(ctx)

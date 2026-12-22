@@ -215,7 +215,16 @@ void main() {
 
     testWidgets('available: rule and category are saved; old clients and sessions are shown', (t) async {
       Object? put;
-      final c = cp(available: true, inspect: true, oldClients: 4);
+      final c = cp(available: true, inspect: true, oldClients: 4)
+        ..json(
+          'GET /v1/admin/tenants/acme/policy',
+          {
+            'defaultAction': 'allow',
+            'decideDefault': 'allow',
+            'web': {'inspect': true},
+          },
+          headers: {'etag': '"v1"'},
+        );
       c.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
         put = jsonDecode(r.body);
         return http204();

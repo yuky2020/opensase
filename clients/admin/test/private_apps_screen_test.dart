@@ -60,34 +60,38 @@ void main() {
   testWidgets('PrivateAppsScreen renders udpPorts column and saves udpPorts in PUT policy', (t) async {
     Map<String, dynamic>? savedPolicy;
     final cp = FakeControlPlane()
-      ..json('GET /v1/admin/tenants/acme/policy', {
-        'defaultAction': 'allow',
-        'decideDefault': 'allow',
-        'privateApps': [
-          {
-            'id': 'intranet',
-            'name': 'Intranet',
-            'domains': ['intranet.acme.internal'],
-            'ports': [
-              {'from': 80, 'to': 0},
-            ],
-            'udpPorts': [
-              {'from': 53, 'to': 0},
-              {'from': 5060, 'to': 5061},
-            ],
-            'connectorGroup': 'default',
-          },
-          {
-            'id': 'tcp-only',
-            'name': 'Web',
-            'domains': ['web.acme.internal'],
-            'ports': [
-              {'from': 443, 'to': 0},
-            ],
-            'connectorGroup': 'default',
-          },
-        ],
-      });
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {
+          'defaultAction': 'allow',
+          'decideDefault': 'allow',
+          'privateApps': [
+            {
+              'id': 'intranet',
+              'name': 'Intranet',
+              'domains': ['intranet.acme.internal'],
+              'ports': [
+                {'from': 80, 'to': 0},
+              ],
+              'udpPorts': [
+                {'from': 53, 'to': 0},
+                {'from': 5060, 'to': 5061},
+              ],
+              'connectorGroup': 'default',
+            },
+            {
+              'id': 'tcp-only',
+              'name': 'Web',
+              'domains': ['web.acme.internal'],
+              'ports': [
+                {'from': 443, 'to': 0},
+              ],
+              'connectorGroup': 'default',
+            },
+          ],
+        },
+        headers: {'etag': '"v1"'},
+      );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       savedPolicy = jsonDecode(r.body) as Map<String, dynamic>;
       return http204();

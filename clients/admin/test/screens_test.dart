@@ -235,7 +235,11 @@ void main() {
     Object? put;
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/policy', {'defaultAction': 'allow', 'decideDefault': 'allow'})
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {'defaultAction': 'allow', 'decideDefault': 'allow'},
+        headers: {'etag': '"v1"'},
+      )
       ..json('GET /v1/admin/saas/catalog', [
         {
           'id': 'chatgpt',
@@ -314,7 +318,11 @@ void main() {
     };
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/policy', {'defaultAction': 'allow', 'decideDefault': 'allow', 'web': web});
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {'defaultAction': 'allow', 'decideDefault': 'allow', 'web': web},
+        headers: {'etag': '"v1"'},
+      );
     cp.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
       put = jsonDecode(r.body);
       return http204();
@@ -347,11 +355,15 @@ void main() {
     Object? put;
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/policy', {
-        'defaultAction': 'allow',
-        'decideDefault': 'allow',
-        'categories': ['adult'],
-      })
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {
+          'defaultAction': 'allow',
+          'decideDefault': 'allow',
+          'categories': ['adult'],
+        },
+        headers: {'etag': '"v1"'},
+      )
       ..json('GET /v1/admin/categories', {
         'source': 'UT1 blacklists, Université Toulouse Capitole',
         'licence': 'CC BY-SA 4.0',
@@ -399,7 +411,11 @@ void main() {
     Object? put;
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/policy', {'defaultAction': 'allow', 'decideDefault': 'allow'})
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {'defaultAction': 'allow', 'decideDefault': 'allow'},
+        headers: {'etag': '"v1"'},
+      )
       ..json('GET /v1/admin/categories', {
         'source': 'UT1 blacklists, Université Toulouse Capitole',
         'licence': 'CC BY-SA 4.0',

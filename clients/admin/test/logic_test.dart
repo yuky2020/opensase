@@ -182,13 +182,29 @@ void main() {
         ),
       );
       try {
-        await api.putPolicy('t', TenantPolicy());
+        await api.putPolicy('t', TenantPolicy()..etag = '"v1"');
         fail('expected ApiException');
       } on ApiException catch (e) {
         expect(e.status, 400);
         expect(e.field, 'rules[0].id');
         expect(e.message, 'policy: invalid rules[0].id: empty');
       }
+    });
+    test('refuses to PUT a policy without an ETag', () async {
+      var called = false;
+      final api = AdminApi(
+        token: 't',
+        base: Uri.parse('https://cp/admin/'),
+        client: MockClient((_) async {
+          called = true;
+          return http.Response('', 204);
+        }),
+      );
+      await expectLater(
+        () => api.putPolicy('t', TenantPolicy()),
+        throwsA(isA<StateError>().having((e) => e.message, 'message', 'policy was not loaded from the server')),
+      );
+      expect(called, isFalse);
     });
     test('204 without body', () async {
       final api = AdminApi(

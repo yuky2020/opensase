@@ -60,6 +60,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Edge: a UDP flow whose exit socket had closed kept one CPU core busy until it expired.
+- Admin portal: saving the DNS page after **Reload** no longer writes back the older version of
+  the other policy settings, and first setup no longer replaces a policy that failed to load. The
+  portal refuses to save a policy that it did not read from the server.
+- Container images: `latest` is the highest stable version. Before, a release candidate also
+  took it.
 
 ## [1.1.0-rc.2] - 2026-12-21
 

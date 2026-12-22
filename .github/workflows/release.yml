@@ -21,11 +21,25 @@ jobs:
     permissions:
       actions: read
       contents: read
+    outputs:
+      latest: ${{ steps.latest.outputs.latest }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
         with:
           ref: ${{ inputs.tag || github.ref }}
+
+      # The images get the tag "latest" only for the highest stable version: not for a release
+      # candidate, nor for a fix of an older minor version.
+      - name: Decide whether this version is the latest
+        id: latest
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          HIGHEST=$({ git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||'; echo "$TAG"; } | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -V | tail -1)
+          if [ "$TAG" = "$HIGHEST" ]; then LATEST=true; else LATEST=false; fi
+          echo "$TAG: highest stable is ${HIGHEST:-none}, latest=$LATEST"
+          echo "latest=$LATEST" >> "$GITHUB_OUTPUT"
 
       - name: Wait for CI and E2E workflows
         env:
@@ -143,7 +157,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/opensase-${{ matrix.name }}:${{ env.VERSION }}
-            ${{ env.IMAGE_PREFIX }}/opensase-${{ matrix.name }}:latest
+            ${{ needs.gate.outputs.latest == 'true' && format('{0}/opensase-{1}:latest', env.IMAGE_PREFIX, matrix.name) || '' }}
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3
@@ -214,7 +228,7 @@ jobs:
           push: true
           tags: |
             ${{ env.IMAGE_PREFIX }}/opensase-quickstart:${{ env.VERSION }}
-            ${{ env.IMAGE_PREFIX }}/opensase-quickstart:latest
+            ${{ needs.gate.outputs.latest == 'true' && format('{0}/opensase-quickstart:latest', env.IMAGE_PREFIX) || '' }}
 
       - name: Install cosign
         uses: sigstore/cosign-installer@v3

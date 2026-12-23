@@ -307,20 +307,25 @@ func (s *Server) auditAdmin(next http.Handler) http.Handler {
 			return
 		}
 		sw := &statusWriter{ResponseWriter: w}
+		// Deferred: a handler that cuts the connection halfway (a user export) is recorded too.
+		defer s.recordAdmin(r, sw)
 		next.ServeHTTP(sw, r)
-		code := sw.code
-		if code == 0 {
-			code = http.StatusOK
-		}
-		tenant := ""
-		if rc := chi.RouteContext(r.Context()); rc != nil {
-			tenant = rc.URLParam("t")
-		}
-		e := store.AuditEntry{At: s.now(), Actor: adminFrom(r).actor(), TenantID: tenant, Method: r.Method, Path: r.URL.Path, Status: code}
-		if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), e); err != nil {
-			s.log.ErrorContext(r.Context(), "admin audit write failed", "err", err, "method", e.Method, "path", e.Path, "actor", e.Actor)
-		}
 	})
+}
+
+func (s *Server) recordAdmin(r *http.Request, sw *statusWriter) {
+	code := sw.code
+	if code == 0 {
+		code = http.StatusOK
+	}
+	tenant := ""
+	if rc := chi.RouteContext(r.Context()); rc != nil {
+		tenant = rc.URLParam("t")
+	}
+	e := store.AuditEntry{At: s.now(), Actor: adminFrom(r).actor(), TenantID: tenant, Method: r.Method, Path: r.URL.Path, Status: code}
+	if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), e); err != nil {
+		s.log.ErrorContext(r.Context(), "admin audit write failed", "err", err, "method", e.Method, "path", e.Path, "actor", e.Actor)
+	}
 }
 
 // handleListAudit serves /v1/admin/tenants/{t}/audit (that tenant) and /v1/admin/audit

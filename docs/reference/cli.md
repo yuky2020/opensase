@@ -152,7 +152,10 @@ opensasectl user export [-tenant ID] -user ID [-out FILE]
 |---|---|---|
 | `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
 | `-user ID` | | User identifier. |
-| `-out FILE` | *(stdout)* | Write to this file with mode `0600`. |
+| `-out FILE` | *(stdout)* | Write to this file with mode `0600`. If the export fails, the file is not created or changed. |
+
+The command waits up to 30 minutes, or `-timeout` if that is longer. Flow records and experience
+samples are written one per line.
 
 #### `user erase`
 

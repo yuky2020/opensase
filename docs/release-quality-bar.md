@@ -82,7 +82,7 @@ The following items were resolved before tagging 1.0 (latest 1.0.3, 2026-12-06):
 
 ## State of 1.1
 
-One check is still pending: the TCP 443 fallback on a real Windows PC. It is a known gap of 1.1.0, not a blocker.
+One check is still pending: the TCP 443 fallback on a real Windows PC. It is a known gap since 1.1.0, not a blocker.
 
 - **Roadmap features**: Done. Every feature of issue #111 has an accepted ADR and is in a 1.1 release candidate, including read-only browsing (ADR-0057) and browser isolation (ADR-0059).
 - **Alpine package signing**: Done. The release workflow signs the package with the project key, and a final release fails without it.
@@ -137,4 +137,4 @@ Each minor release follows this sequence:
 3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
 
 - **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
-- **Current**: `1.1.0` (2026-12-23), after `rc.1` (2026-12-12), `rc.2` (2026-12-21) and `rc.3` (2026-12-22).
+- **Current**: `1.2.0` (2026-12-23), a small release without its own release candidate. Before it, `1.1.0` (2026-12-23), after `rc.1` (2026-12-12), `rc.2` (2026-12-21) and `rc.3` (2026-12-22).

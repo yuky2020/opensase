@@ -4,13 +4,13 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-23 · **Stable release:** 1.1.0
+**Last update:** 2026-12-23 · **Stable release:** 1.2.0
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
 | State | Meaning |
 |---|---|
-| ✅ Done | Merged into `main`. The *Since* column gives the first release that has it; *next 1.1* means that it is merged but not yet in a published build. |
+| ✅ Done | Merged into `main`. The *Since* column gives the first release that has it; *next* means that it is merged but not yet in a published build. |
 | 🚧 In progress | Someone is working on it now, on a branch or in an open pull request. |
 | 📋 To do | Decided and wanted, not started. |
 | 💤 Deferred | Not planned now. Not counted in the progress. |
@@ -19,7 +19,7 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Plan 1.2 | 📋 To do | Turn the lower-priority findings of the December review and the deferred rows below into issues |
+| Plan 1.3 | 📋 To do | Turn the lower-priority findings of the December review and the deferred rows below into issues |
 
 ## Network and tunnel
 
@@ -119,7 +119,7 @@ changes a state ([how to update](#how-to-update)).
 - Change the row in the **same pull request** that starts, finishes or drops the work, and set
   *Last update*. The page is published when the pull request is merged.
 - A row is *Done* only when the code is in `main`. Fill *Since* with the release that ships it, and
-  change *next 1.1* when that build is published.
+  change *next* when that build is published.
 - At each release, update the release line at the top and the **Now** table.
 - The progress bars are counted from the rows: do not write numbers by hand.
 - Live lists: [open pull requests](https://github.com/yuky2020/opensase/pulls),

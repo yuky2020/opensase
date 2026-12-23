@@ -77,6 +77,22 @@ FAIL=0
 ok() { PASS=$((PASS + 1)); printf '\033[1;32mPASS\033[0m %s\n' "$*"; }
 ko() { FAIL=$((FAIL + 1)); printf '\033[1;31mFAIL\033[0m %s\n' "$*"; }
 
+# site_code RUNNER [curl option...]: prints the HTTP status of a public site, fetched with cexec or
+# wexec. True for 2xx and 3xx. There are two sites because one alone sometimes refuses the
+# addresses of CI runners (403), which says nothing about the tunnel.
+site_code() {
+  runner="$1"
+  shift
+  for site in https://example.com https://www.debian.org; do
+    status="$("$runner" curl -sS -m 15 -o /dev/null -w '%{http_code}' "$@" "$site" 2>&1 || true)"
+    case "$status" in
+      2??|3??) printf '%s' "$status"; return 0 ;;
+    esac
+  done
+  printf '%s' "$status"
+  return 1
+}
+
 log "building and starting a fresh client (new enrollment)"
 docker compose --profile e2e build client
 docker compose --profile e2e rm -sf client >/dev/null 2>&1 || true
@@ -105,12 +121,12 @@ if cexec ip route get 1.1.1.1 | grep -q "dev $TUN"; then ok "internet routes via
 # 1. HTTPS through the Edge. Retry: the first SYN of a new flow can race the first handshake.
 code=""
 for _ in 1 2 3 4 5; do
-  code="$(cexec curl -sS -m 20 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  code="$(site_code cexec)" && break
   sleep 2
 done
 case "$code" in
-  2??|3??) ok "curl https://example.com -> HTTP $code" ;;
-  *) ko "curl https://example.com: $code" ;;
+  2??|3??) ok "HTTPS to a public site -> HTTP $code" ;;
+  *) ko "HTTPS to a public site: $code" ;;
 esac
 
 # 2. DNS policy: blocklisted names fail, other names resolve (Edge resolver and system resolver).
@@ -214,14 +230,14 @@ else
 fi
 code6=""
 for _ in 1 2 3; do
-  code6="$(cexec curl -6 -sS -m 15 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  code6="$(site_code cexec -6)" && break
   sleep 2
 done
 case "$code6" in
-  2??|3??) ok "curl -6 https://example.com -> HTTP $code6" ;;
+  2??|3??) ok "HTTPS over IPv6 to a public site -> HTTP $code6" ;;
   *)
     if [ -n "$ex6" ] && docker compose exec -T edge nc -z -w 4 "$ex6" 443 >/dev/null 2>&1; then
-      ko "curl -6 https://example.com failed despite Edge IPv6 WAN: $code6"
+      ko "HTTPS over IPv6 to a public site failed despite Edge IPv6 WAN: $code6"
     else
       echo "info: skipping curl -6 HTTPS assertion (Edge host has no IPv6 WAN to ${ex6:-example.com})"
     fi ;;
@@ -269,15 +285,12 @@ wexec sh -c 'ip route replace default via 10.30.0.2 && echo "nameserver 1.1.1.1"
 code=""
 i=0
 while [ "$i" -lt 30 ]; do
-  code="$(wexec curl -sS -m 15 -o /dev/null -w '%{http_code}' https://example.com 2>/dev/null || true)"
-  case "$code" in
-    2??|3??) break ;;
-  esac
+  code="$(site_code wexec)" && break
   i=$((i + 1))
   sleep 2
 done
 case "$code" in
-  2??|3??) ok "workload: curl https://example.com -> HTTP $code through the gateway" ;;
+  2??|3??) ok "workload: HTTPS to a public site -> HTTP $code through the gateway" ;;
   *) ko "workload: HTTPS through the gateway failed: $code" ;;
 esac
 # DNS to 1.1.1.1 is diverted to the Edge resolver: DNS policy applies to the workload.
@@ -1209,12 +1222,12 @@ done
 if [ "$i" -lt 200 ]; then ok "client switched to TCP after ${i}s with UDP blocked"; else ko "client did not switch to TCP within 200s"; fi
 code=""
 for _ in 1 2 3 4 5; do
-  code="$(cexec curl -sS -m 20 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  code="$(site_code cexec)" && break
   sleep 3
 done
 case "$code" in
-  2??|3??) ok "TCP fallback: curl https://example.com -> HTTP $code" ;;
-  *) ko "TCP fallback: curl https://example.com: $code" ;;
+  2??|3??) ok "TCP fallback: HTTPS to a public site -> HTTP $code" ;;
+  *) ko "TCP fallback: HTTPS to a public site: $code" ;;
 esac
 if docker compose logs --since "$since" edge 2>/dev/null | grep -q 'TCP tunnel open'; then
   ok "edge accepted the TCP tunnel"
@@ -1255,11 +1268,11 @@ done
 cexec sh -c 'grep -q "^nameserver 100.64.0.1" /etc/resolv.conf || echo "nameserver 100.64.0.1" >/etc/resolv.conf' || true
 code=""
 for _ in 1 2 3 4 5 6; do
-  code="$(cexec curl -sS -m 15 -o /dev/null -w '%{http_code}' https://example.com 2>/dev/null)" && break
+  code="$(site_code cexec)" && break
   sleep 3
 done
 case "$code" in
-  2??|3??) ok "offline: curl https://example.com -> HTTP $code via the cached edge" ;;
+  2??|3??) ok "offline: HTTPS to a public site -> HTTP $code via the cached edge" ;;
   *) ko "offline: HTTPS through the edge failed: $code"; docker compose --profile e2e logs --tail 30 client edge >&2 ;;
 esac
 if cexec nc -z -w 5 smtp.gmail.com 25 >/dev/null 2>&1; then ko "offline: TCP 25 connected (policy lost)"; else ok "offline: TCP 25 still blocked"; fi

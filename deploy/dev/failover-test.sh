@@ -96,9 +96,11 @@ get_tunnel_ip() {
 test_traffic() {
   local target_desc="$1"
   local code=""
-  local j
-  for j in 1 2 3 4 5; do
-    code="$(cexec curl -sS -m 20 -o /dev/null -w '%{http_code}' https://example.com 2>&1)" && break
+  local site
+  # Two sites: one alone sometimes refuses the addresses of CI runners (403).
+  for site in https://example.com https://www.debian.org https://example.com https://www.debian.org; do
+    code="$(cexec curl -sS -m 15 -o /dev/null -w '%{http_code}' "$site" 2>&1 || true)"
+    case "$code" in 2??|3??) break ;; esac
     sleep 2
   done
   case "$code" in

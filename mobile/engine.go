@@ -394,6 +394,22 @@ func (e *Engine) SetNetworkType(networkType string) {
 	}
 }
 
+// NetworkChanged tells a running tunnel that the machine moved to another network: the sockets
+// are opened again without the old source address, and UDP is tried first. Go-only (not
+// exported by gomobile): the Android app uses SetNetworkType.
+func (e *Engine) NetworkChanged(ctx context.Context) {
+	rs := e.running.Load()
+	if rs == nil {
+		return
+	}
+	if err := rs.dev.BindUpdate(); err != nil {
+		e.log.WarnContext(ctx, "reopen the tunnel sockets", "err", err)
+	}
+	rs.id.cp.CloseIdleConnections()
+	rs.notifyTransport()
+	rs.dev.SendKeepalivesToPeersWithCurrentKeypair()
+}
+
 func parseNetwork(s string) policy.NetworkType {
 	switch nt := policy.NetworkType(strings.ToLower(s)); nt {
 	case policy.NetworkWiFi, policy.NetworkCellular, policy.NetworkRoaming, policy.NetworkEthernet:
@@ -750,7 +766,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		Verbosef: device.DiscardLogf,
 		Errorf:   func(format string, args ...any) { wgLog.Warn(fmt.Sprintf(format, args...)) },
 	})
-	cfg := uapiFull(sess)
+	cfg := uapiFull(sess, e.socketMark.Load())
 	err = rs.dev.IpcSetOperation(bytes.NewReader(cfg))
 	clear(cfg)
 	if err == nil {

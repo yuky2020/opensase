@@ -593,6 +593,10 @@ Run these once for each 1.1 release candidate, besides the platform steps above.
    stop resolving and must not be asked to a public resolver.
 4. **Upgrade.** Upgrade a 1.0.4 installation and sign in again with OIDC or SAML, to confirm that the
    secrets encrypted at the first start still work.
+5. **Change of network (Windows and Linux).** Connect the client, then move the computer to another
+   network: from Wi-Fi to cable, or to another Wi-Fi with a different gateway. Traffic must work
+   again within about 15 seconds, without a manual reconnect, and nothing may leave outside the
+   tunnel meanwhile. Move back and repeat. Do the same with sleep and wake-up on a laptop.
 
 ---
 

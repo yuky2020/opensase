@@ -48,6 +48,7 @@ type Engine interface {
 	LocalNames() (suffixes []string, mdns bool)
 	SetPosture(postureJSON string) error
 	SetSocketMark(mark uint32)
+	NetworkChanged(ctx context.Context)
 	StartReauth(returnTo string) (string, error)
 	Transport() string
 	SetTransport(mode string) error
@@ -58,6 +59,9 @@ type NetworkManager interface {
 	CreateTUN(name string, mtu int) (tun.Device, error)
 	Configure(ctx context.Context, dev tun.Device, c clientnet.Config, log *slog.Logger) (undo func(), err error)
 	HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (release func(), err error)
+	ResolveBypass(ctx context.Context, hosts []string) []netip.Addr
+	Gateways(ctx context.Context, tunName string) clientnet.Gateways
+	WatchNetwork(ctx context.Context, changed func()) error
 }
 
 type defaultNetworkManager struct{}
@@ -72,6 +76,18 @@ func (defaultNetworkManager) Configure(ctx context.Context, dev tun.Device, c cl
 
 func (defaultNetworkManager) HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (func(), error) {
 	return clientnet.HoldKillSwitch(ctx, c, log)
+}
+
+func (defaultNetworkManager) ResolveBypass(ctx context.Context, hosts []string) []netip.Addr {
+	return clientnet.ResolveBypass(ctx, hosts)
+}
+
+func (defaultNetworkManager) Gateways(ctx context.Context, tunName string) clientnet.Gateways {
+	return clientnet.PhysicalGateways(ctx, tunName)
+}
+
+func (defaultNetworkManager) WatchNetwork(ctx context.Context, changed func()) error {
+	return clientnet.WatchNetwork(ctx, changed)
 }
 
 // Config defines daemon parameters.
@@ -106,7 +122,11 @@ type Daemon struct {
 	connected bool
 	undo      func()
 	dev       tun.Device
-	netCfg    clientnet.Config // applied with undo; re-applied when the snapshot changes it
+	netCfg    clientnet.Config   // applied with undo; re-applied when the snapshot changes it
+	gateways  clientnet.Gateways // physical network that netCfg was installed for
+	netBroken bool               // connected, but netCfg is not installed: see reinstall
+
+	netSettle, netRetry time.Duration
 
 	events *ringBuffer
 
@@ -151,7 +171,7 @@ func (p daemonPlatform) OnEvent(kind, payload string) {
 func (d *Daemon) reapplyNetwork() {
 	d.connMu.Lock()
 	defer d.connMu.Unlock()
-	if !d.connected || d.undo == nil {
+	if !d.connected || d.undo == nil || d.netBroken {
 		return
 	}
 	cfg := d.netCfg
@@ -218,6 +238,8 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 		nowFn:          cfg.Now,
 		events:         newRingBuffer(eventRingCap),
 		subscribers:    make(map[chan Event]struct{}),
+		netSettle:      netSettle,
+		netRetry:       netRetry,
 	}
 
 	if cfg.Engine != nil {
@@ -342,7 +364,6 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		IPv4:       tc.IPv4,
 		IPv6:       tc.IPv6,
 		MTU:        tc.MTU,
-		Bypass:     d.eng.BypassHosts(),
 		DNS:        tc.DNS,
 		KillSwitch: d.eng.KillSwitch(),
 		MeshMark:   meshMark,
@@ -350,6 +371,13 @@ func (d *Daemon) Connect(ctx context.Context) error {
 		LocalNetworks: d.eng.LocalNetworks(),
 	}
 	netCfg.LocalDomains, netCfg.LocalMDNS = d.eng.LocalNames() // ADR-0058
+
+	// Addresses, not names: when the settings are installed again, the tunnel's resolver may not
+	// answer and the kill switch blocks the others.
+	for _, a := range d.netMgr.ResolveBypass(ctx, d.eng.BypassHosts()) {
+		netCfg.Bypass = append(netCfg.Bypass, a.String())
+	}
+	gateways := d.netMgr.Gateways(ctx, devName)
 
 	undo, err := d.netMgr.Configure(ctx, dev, netCfg, d.log)
 	if err != nil {
@@ -360,6 +388,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 	d.undo = undo
 	d.dev = dev
 	d.netCfg = netCfg
+	d.gateways, d.netBroken = gateways, false
 	d.connected = true
 	d.log.Info("tunnel connected", "dev", devName)
 	return nil
@@ -747,6 +776,8 @@ func (d *Daemon) Serve(ctx context.Context, ln net.Listener) error {
 			}
 		}
 	}()
+
+	go d.watchNetwork(ctx)
 
 	if d.updater != nil {
 		go d.autoUpdateLoop(ctx)

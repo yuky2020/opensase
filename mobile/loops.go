@@ -625,7 +625,7 @@ func (e *Engine) resetSession(rs *runState, avoid string) error {
 
 // install replaces the running session with next (a new epoch-0 session).
 func (e *Engine) install(rs *runState, next *session) error {
-	cfg := uapiFull(next)
+	cfg := uapiFull(next, e.socketMark.Load())
 	err := rs.dev.IpcSetOperation(bytes.NewReader(cfg))
 	clear(cfg)
 	if err != nil {

@@ -60,6 +60,13 @@ type fakeEngine struct {
 	reauthURL    string
 	reauthErr    error
 	transport    string
+	netChanges   int
+}
+
+func (f *fakeEngine) NetworkChanged(context.Context) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.netChanges++
 }
 
 func (f *fakeEngine) Transport() string {
@@ -198,6 +205,30 @@ type fakeNetManager struct {
 	holdCalls   int
 	lastCfg     clientnet.Config
 	onUndo      func()
+	gateways    clientnet.Gateways
+	changed     func() // set by WatchNetwork
+}
+
+func (m *fakeNetManager) ResolveBypass(_ context.Context, hosts []string) []netip.Addr {
+	out := make([]netip.Addr, len(hosts))
+	for i := range hosts {
+		out[i] = netip.AddrFrom4([4]byte{192, 0, 2, byte(i + 1)})
+	}
+	return out
+}
+
+func (m *fakeNetManager) Gateways(context.Context, string) clientnet.Gateways {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.gateways
+}
+
+func (m *fakeNetManager) WatchNetwork(ctx context.Context, changed func()) error {
+	m.mu.Lock()
+	m.changed = changed
+	m.mu.Unlock()
+	<-ctx.Done()
+	return nil
 }
 
 func (m *fakeNetManager) CreateTUN(name string, mtu int) (tun.Device, error) {

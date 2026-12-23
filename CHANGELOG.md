@@ -23,6 +23,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Windows and Linux clients follow a change of network, for example from Wi-Fi to cable or to another
+  Wi-Fi. Before, the routes to the Edge stayed on the old gateway and the tunnel did not come back
+  until the user disconnected. The kill switch blocks during the move.
+- Linux client: the packets to the Edge carry the mark that the kill switch and the routes expect.
+- Windows client: a DNS resolver on the PC itself, such as a developer tool's, works while connected.
 - Log export: destinations are served in parallel, so a slow or unreachable one no longer delays
   the exports of other tenants.
 - A revoked or erased gateway frees its routed subnets, and a user who is deprovisioned by SCIM or

@@ -85,6 +85,33 @@ func (s *Store) GetTenantSAML(ctx context.Context, tenantID string) (TenantSAML,
 	return cfg, nil
 }
 
+// SAMLMetadataTenants lists the tenants whose identity provider metadata comes from a URL.
+func (s *Store) SAMLMetadataTenants(ctx context.Context) ([]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT tenant_id FROM tenant_saml WHERE idp_metadata_url <> '' ORDER BY tenant_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
+// RefreshSAMLMetadata replaces old, the metadata that was stored when the refresh began, with
+// metadata fetched from metadataURL. ErrNotFound if an admin saved the configuration meanwhile.
+func (s *Store) RefreshSAMLMetadata(ctx context.Context, tenantID, metadataURL, old, metadata string, now time.Time) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE tenant_saml SET idp_metadata = ?, updated_at = ?
+		WHERE tenant_id = ? AND idp_metadata_url = ? AND idp_metadata = ?`,
+		metadata, now.Unix(), tenantID, metadataURL, old)
+	return affected(res, err)
+}
+
 // DeleteTenantSAML removes the SAML configuration of a tenant. ErrNotFound if it does not exist.
 func (s *Store) DeleteTenantSAML(ctx context.Context, tenantID string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_saml WHERE tenant_id = ?`, tenantID)

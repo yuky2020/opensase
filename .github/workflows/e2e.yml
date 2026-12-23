@@ -23,9 +23,15 @@ permissions:
 
 jobs:
   e2e:
-    name: Dev stack, e2e and sectest
+    # Two stacks side by side: the suites do not depend on each other, and a rerun after a
+    # failure repeats only one of them.
+    name: Dev stack, ${{ matrix.suite }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [e2e, sectest]
+    timeout-minutes: 45
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
@@ -61,25 +67,50 @@ jobs:
 
       - name: Bootstrap the stack
         # ISOLATION=1: also an isolation node (ADR-0059) and its Chromium session image, so
-        # e2e.sh section 17 opens an isolated page over the tunnel.
+        # e2e.sh section 17 opens an isolated page over the tunnel. Not for sectest: the node
+        # mounts the Docker socket, which SEC-DEP-001 forbids for the core stack.
         env:
-          ISOLATION: "1"
+          ISOLATION: ${{ matrix.suite == 'e2e' && '1' || '0' }}
         run: deploy/dev/bootstrap.sh
 
       - name: End-to-end tests
+        if: ${{ matrix.suite == 'e2e' }}
         run: deploy/dev/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; exit "${PIPESTATUS[0]}"
         shell: bash
 
-      - name: Security suite
-        if: ${{ !cancelled() }}
-        # The isolation node mounts the Docker socket to start session containers (ADR-0059), which
-        # SEC-DEP-001 forbids for the core stack. It is an opt-in profile: stop it first.
+      - name: Start the client, the malware scanner and OCR
+        if: ${{ matrix.suite == 'sectest' }}
+        # The data plane checks attack through the real client and test the scanners; e2e.sh starts
+        # its own.
+        working-directory: deploy/dev
         run: |
-          (cd deploy/dev && docker compose --profile isolation rm -sf isolation)
-          deploy/dev/bootstrap.sh
+          docker compose --profile av up -d --wait --wait-timeout 300 clamav ocr
+          docker compose --profile e2e up -d client
+          for _ in $(seq 60); do
+            if docker compose --profile e2e exec -T client ip -4 addr show osase0 2>/dev/null | grep -q 'inet 100\.'; then
+              docker compose --profile e2e exec -T client sh -c 'echo "nameserver 100.64.0.1" >/etc/resolv.conf'
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose --profile e2e logs --tail 80 client edge
+          echo "::error::the client tunnel did not come up within 60 s"
+          exit 1
+
+      - name: Security suite
+        if: ${{ matrix.suite == 'sectest' }}
+        # A check whose precondition is missing is skipped, not failed. Two are always skipped
+        # here (they need SECTEST_SLOW and SECTEST_DESTRUCTIVE); more means a broken stack.
+        run: |
           sleep 30
           SECTEST_RESULTS="$RUNNER_TEMP/sectest.txt" make sectest 2>&1 | tee "$RUNNER_TEMP/sectest.log"
-          exit "${PIPESTATUS[0]}"
+          rc="${PIPESTATUS[0]}"
+          skipped="$(grep -c '^SKIP' "$RUNNER_TEMP/sectest.txt" || true)"
+          if [ "$skipped" -gt 2 ]; then
+            echo "::error::$skipped security checks were skipped, expected 2"
+            exit 1
+          fi
+          exit "$rc"
         shell: bash
 
       - name: Collect logs
@@ -93,7 +124,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v7
         with:
-          name: e2e-sectest-results
+          name: ${{ matrix.suite }}-results
           path: |
             ${{ runner.temp }}/e2e.log
             ${{ runner.temp }}/sectest.txt*

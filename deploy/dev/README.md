@@ -33,8 +33,8 @@ echo 'CATEGORIES_URL=' >>deploy/dev/.env  # keep the fixture
 
 The fixture holds only the names the suites test (`0-casino.info` in `gambling`, and a URL
 entry). The workflow `.github/workflows/e2e.yml` does this, builds every image, runs
-`e2e.sh` and `make sectest` on each push to main, nightly and on demand, and uploads the
-results and the compose logs as the artefact `e2e-sectest-results`.
+`e2e.sh` and `make sectest`, each on its own stack, on each push to main, nightly and on demand,
+and uploads the results and the compose logs as the artefacts `e2e-results` and `sectest-results`.
 
 The stack also runs a local HTTPS `origin` service (`test/tools/e2e-origin`) at
 `198.51.100.10:443` on the internal `testnet` network so the SNI, TLS inspection, URL rule,

@@ -21,6 +21,8 @@ PASS|FAIL|KNOWN-FAIL|SKIP <ID> <description> [-- detail]
 
 ```sh
 deploy/dev/bootstrap.sh          # once: the stack must be up (e2e.sh is fine too)
+# else the data plane checks are skipped:
+(cd deploy/dev && docker compose --profile e2e --profile av up -d client clamav ocr)
 make sectest                     # shell areas + Go checks against the stack
 make sectest-unit                # Go checks that need no stack (CI)
 
@@ -33,7 +35,7 @@ OPENSASE_SECTEST=1 go test -v -run TestDataPlane ./test/security/go/
 
 Requirements: docker, Go, curl and openssl with X25519MLKEM768 (OpenSSL >= 3.5).
 
-In CI, `.github/workflows/e2e.yml` runs the suite after `e2e.sh` against a stack built from
+In CI, `.github/workflows/e2e.yml` runs the suite next to `e2e.sh`, on its own stack built from
 the commit (see `deploy/dev/README.md`, "Offline and CI runs").
 
 The results go to `$SECTEST_RESULTS` (a temp file by default). The Go log is next to it, at

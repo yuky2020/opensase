@@ -70,6 +70,11 @@ const (
 	// edgeSessionTTL is how long an edge's report of a live device session stays valid. The
 	// edge reports every peer refresh (10s) and right after each session setup.
 	edgeSessionTTL = 2 * time.Minute
+
+	// edgeFlowGrace is how long after the last such report an edge may still deliver flow
+	// records of the device. A flow is recorded when it ends, and the connections of a device
+	// that left end only when they time out on the edge (up to 5 minutes).
+	edgeFlowGrace = 15 * time.Minute
 )
 
 // Config configures a Server.

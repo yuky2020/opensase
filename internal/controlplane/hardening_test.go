@@ -181,6 +181,32 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 	if len(got) != before+1 || got[0].DeviceID != d1.DeviceID || got[0].Where != "edge" {
 		t.Fatalf("edge flows %+v", got[:len(got)-before])
 	}
+	// A device that left: records of its last connections are still stored for a while, but
+	// the edge no longer decides for it.
+	report := func(age time.Duration) {
+		t.Helper()
+		if err := e.s.cfg.Store.ReportEdgeSessions(t.Context(), "edge-1", []string{d1.DeviceID}, time.Now().Add(-age), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		age  time.Duration
+		want int
+	}{{edgeFlowGrace - time.Minute, 1}, {edgeFlowGrace + time.Minute, 0}} {
+		report(tc.age)
+		before := len(e.flows())
+		if resp, _ := e.do(e1, "POST", "/v1/flows", api.FlowBatch{Records: recs[:1]}, nil); resp.StatusCode != 202 {
+			t.Fatal(resp.StatusCode)
+		}
+		if n := len(e.flows()) - before; n != tc.want {
+			t.Errorf("session %v ago: %d records stored, want %d", tc.age, n, tc.want)
+		}
+		if resp, _ := e.do(e1, "POST", "/v1/decide?device="+d1.DeviceID, ask, nil); resp.StatusCode != 403 {
+			t.Errorf("session %v ago: decide %d, want 403", tc.age, resp.StatusCode)
+		}
+	}
+	report(0)
+
 	// An edge records the remote browser's requests as "isolation" (ADR-0059); any other
 	// claim, such as "device" or "cloud", is stored as "edge".
 	for _, tc := range []struct{ sent, want string }{{"isolation", "isolation"}, {"device", "edge"}, {"cloud", "edge"}, {"", "edge"}} {

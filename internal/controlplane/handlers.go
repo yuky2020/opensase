@@ -313,7 +313,7 @@ func (s *Server) handleDecide(w http.ResponseWriter, r *http.Request) {
 	}
 	dev, edgeMode := p.device, false
 	if p.id.Kind == pki.PeerEdge {
-		d, live, err := s.edgeDevice(r, p.id.EdgeID, r.URL.Query().Get("device"))
+		d, live, err := s.edgeDevice(r, p.id.EdgeID, r.URL.Query().Get("device"), edgeSessionTTL)
 		if err != nil {
 			s.internalErr(w, r, "edge device", err)
 			return
@@ -412,12 +412,12 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 		}
 		byDevice[p.device.ID] = len(b.Records) + len(validProbes)
 	} else {
-		// An edge may only report flows of devices with a live session on it.
+		// An edge may only report flows of devices that have, or just had, a session on it.
 		tenants := map[string]string{} // device -> tenant, "" if not allowed
 		for _, rec := range b.Records {
 			t, ok := tenants[rec.DeviceID]
 			if !ok {
-				d, live, err := s.edgeDevice(r, p.id.EdgeID, rec.DeviceID)
+				d, live, err := s.edgeDevice(r, p.id.EdgeID, rec.DeviceID, edgeFlowGrace)
 				if err != nil {
 					s.internalErr(w, r, "edge device", err)
 					return

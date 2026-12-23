@@ -86,6 +86,9 @@ class MethodChannelEngine implements Engine {
   Future<void> openVpnSettings() => _call<void>('openVpnSettings');
 
   @override
+  Future<void> openNetworkSettings() => _call<void>('openNetworkSettings');
+
+  @override
   Future<void> openBrowser(String url) => _call<void>('openBrowser', {'url': url});
 
   @override

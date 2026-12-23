@@ -18,6 +18,9 @@ class NativeGraph(context: Context) {
     val engine: CoreEngine = EngineFactory.create(File(context.filesDir, "opensase").apply { mkdirs() }, bridge)
     val engineName: String = EngineFactory.NAME
     val vpnState = MutableStateFlow<VpnState>(VpnState.Idle)
+
+    /** Server name of Android Private DNS in strict mode while the VPN service runs, or "". */
+    val privateDns = MutableStateFlow("")
     val prefs = NativePrefs(context.getSharedPreferences("native", Context.MODE_PRIVATE))
 }
 

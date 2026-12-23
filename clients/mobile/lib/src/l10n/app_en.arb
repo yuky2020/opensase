@@ -69,6 +69,19 @@
   "homeTransportUdp": "UDP",
   "homeTransportTcp": "TCP 443",
   "homeSnapshotVersion": "Policy version",
+  "privateDnsTitle": "Private DNS stops websites from opening",
+  "@privateDnsTitle": {
+    "description": "Title of the Home card shown when Android Private DNS is set to a server name"
+  },
+  "privateDnsBody": "Your phone sends its DNS requests to {host}, and OpenSASE blocks other DNS servers. In the network settings, set Private DNS to Automatic. Your requests stay protected by the tunnel.",
+  "@privateDnsBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "privateDnsOpen": "Open network settings",
   "homeStale": "The policy is out of date. It is still enforced, but it could not be refreshed.",
   "homeQuantumSafe": "Quantum-safe: {kex}",
   "@homeQuantumSafe": {

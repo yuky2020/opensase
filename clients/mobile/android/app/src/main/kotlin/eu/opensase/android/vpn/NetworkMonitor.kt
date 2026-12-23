@@ -54,6 +54,14 @@ class NetworkMonitor(private val cm: ConnectivityManager) {
     private val _current = MutableStateFlow(Current(null, NetworkType.UNKNOWN))
     val current: StateFlow<Current> = _current.asStateFlow()
 
+    /**
+     * Server name that the user set as Android Private DNS (strict mode), or "". Android then
+     * sends every name lookup to that server over TLS (port 853), which the Edge blocks, and
+     * never falls back to the tunnel's DNS. In automatic mode the name is null and it does.
+     */
+    private val _privateDns = MutableStateFlow("")
+    val privateDns: StateFlow<String> = _privateDns.asStateFlow()
+
     private var registered = false
 
     private val callback = object : ConnectivityManager.NetworkCallback() {
@@ -66,6 +74,7 @@ class NetworkMonitor(private val cm: ConnectivityManager) {
             val caps = cm.getNetworkCapabilities(network) ?: return
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return
             val addrs = filterLocalAddrs(linkProperties.linkAddresses.map { it.address })
+            _privateDns.value = linkProperties.privateDnsServerName.orEmpty()
             _current.value = Current(network, caps.toNetworkType(), addrs)
         }
 
@@ -85,6 +94,7 @@ class NetworkMonitor(private val cm: ConnectivityManager) {
         val caps = active?.let { cm.getNetworkCapabilities(it) }
         if (active != null && caps != null && !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
             _current.value = Current(active, caps.toNetworkType(), localAddrsFor(active))
+            _privateDns.value = cm.getLinkProperties(active)?.privateDnsServerName.orEmpty()
         }
         // INTERNET and NOT_VPN: the same capabilities as the system default request, without VPNs.
         val request = NetworkRequest.Builder()
@@ -108,5 +118,6 @@ class NetworkMonitor(private val cm: ConnectivityManager) {
         } catch (_: IllegalArgumentException) {
         }
         registered = false
+        _privateDns.value = ""
     }
 }

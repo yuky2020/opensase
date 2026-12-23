@@ -180,6 +180,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeSnapshotVersion => 'Policy version';
 
   @override
+  String get privateDnsTitle => 'Private DNS stops websites from opening';
+
+  @override
+  String privateDnsBody(String host) {
+    return 'Your phone sends its DNS requests to $host, and OpenSASE blocks other DNS servers. In the network settings, set Private DNS to Automatic. Your requests stay protected by the tunnel.';
+  }
+
+  @override
+  String get privateDnsOpen => 'Open network settings';
+
+  @override
   String get homeStale => 'The policy is out of date. It is still enforced, but it could not be refreshed.';
 
   @override

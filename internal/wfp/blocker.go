@@ -202,7 +202,9 @@ func install(o Options, ids baseObjects) (uintptr, error) {
 			}
 		}
 
-		err = permitLoopback(session, baseObjects, 13)
+		// Above blockDNS: a resolver on this machine is not outside the tunnel, and what it sends
+		// to the network is still blocked. Linux allows loopback first too.
+		err = permitLoopback(session, baseObjects, 15)
 		if err != nil {
 			return wrapErr(err)
 		}

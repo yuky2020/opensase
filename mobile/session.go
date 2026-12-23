@@ -231,14 +231,18 @@ func addrFromNetAddr(a net.Addr) (netip.Addr, bool) {
 	return netip.Addr{}, false
 }
 
-// uapiFull is the complete wireguard-go configuration for s. The caller must clear it.
-func uapiFull(s *session) []byte {
+// uapiFull is the complete wireguard-go configuration for s, with the firewall mark of its UDP
+// socket (0 = none). The caller must clear it.
+func uapiFull(s *session, mark uint32) []byte {
 	var b bytes.Buffer
 	b.Grow(512) // no reallocation: every byte of secret material lives in one buffer
 	priv := s.key.priv.Bytes()
 	b.WriteString("private_key=")
 	writeHex(&b, priv)
 	clear(priv)
+	if mark != 0 {
+		fmt.Fprintf(&b, "\nfwmark=%d", mark)
+	}
 	b.WriteString("\nreplace_peers=true\npublic_key=")
 	b.WriteString(hex.EncodeToString(s.edgePub))
 	b.WriteString("\npreshared_key=")

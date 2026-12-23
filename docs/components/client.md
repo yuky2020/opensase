@@ -46,6 +46,9 @@ guides for [Android](../user/android.md), [Windows](../user/windows.md) and
   returns to the first one after 5 minutes of stable service there.
 - **The Control Plane does not answer:** the client keeps the last signed policy. Device
   certificates last 24 hours, so a longer outage stops new sessions.
+- **The device changes network** on Windows or Linux: the client moves its routes to the new gateway
+  and reconnects, usually within a few seconds. The kill switch blocks meanwhile. If the new network
+  is not ready, the client tries again every 10 seconds.
 - **New network settings fail** on Windows or Linux: the kill switch keeps blocking and the
   previous settings are put back.
 - **The service crashes** on Linux: the kill switch stays on

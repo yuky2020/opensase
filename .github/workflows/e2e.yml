@@ -78,6 +78,23 @@ jobs:
         run: deploy/dev/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; exit "${PIPESTATUS[0]}"
         shell: bash
 
+      - name: Start the client
+        if: ${{ matrix.suite == 'sectest' }}
+        # The data plane checks attack through the real client; e2e.sh starts its own.
+        working-directory: deploy/dev
+        run: |
+          docker compose --profile e2e up -d client
+          for _ in $(seq 60); do
+            if docker compose --profile e2e exec -T client ip -4 addr show osase0 2>/dev/null | grep -q 'inet 100\.'; then
+              docker compose --profile e2e exec -T client sh -c 'echo "nameserver 100.64.0.1" >/etc/resolv.conf'
+              exit 0
+            fi
+            sleep 1
+          done
+          docker compose --profile e2e logs --tail 80 client edge
+          echo "::error::the client tunnel did not come up within 60 s"
+          exit 1
+
       - name: Security suite
         if: ${{ matrix.suite == 'sectest' }}
         # A check whose precondition is missing is skipped, not failed. Two are always skipped

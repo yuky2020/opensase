@@ -21,6 +21,7 @@ PASS|FAIL|KNOWN-FAIL|SKIP <ID> <description> [-- detail]
 
 ```sh
 deploy/dev/bootstrap.sh          # once: the stack must be up (e2e.sh is fine too)
+(cd deploy/dev && docker compose --profile e2e up -d client)  # else the data plane checks are skipped
 make sectest                     # shell areas + Go checks against the stack
 make sectest-unit                # Go checks that need no stack (CI)
 

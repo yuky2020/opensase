@@ -23,7 +23,7 @@ sealed class EnrollmentResult {
   }
 }
 
-/// Parses what the user pastes (or, later, scans) on the enrollment screen.
+/// Parses what the user pastes or scans on the enrollment screen.
 ///
 /// Accepted forms:
 ///  * `opensase://enroll?control=<url-encoded control URL>&key=<provisioning key>[&name=<device>]`

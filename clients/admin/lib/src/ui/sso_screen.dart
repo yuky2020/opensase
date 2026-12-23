@@ -400,6 +400,65 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
     });
   }
 
+  /// Reads the provider's metadata and shows what it says, without saving.
+  Future<void> _test() async {
+    final l = context.l10n;
+    setState(() {
+      _errorBanner = null;
+      _busy = true;
+    });
+    try {
+      final r = await ref
+          .read(apiProvider)
+          .testTenantSaml(
+            widget.tenant,
+            metadataUrl: _source == 'url' ? _metadataUrl.text.trim() : '',
+            metadataXml: _source == 'xml' ? _metadataXml.text.trim() : '',
+          );
+      if (!mounted) return;
+      setState(() => _busy = false);
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l.samlTestOk),
+          content: SelectionArea(
+            child: Column(
+              key: const Key('saml_test_result'),
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${l.samlIdpEntityId}: ${r.entityId}'),
+                Text('${l.samlTestSsoUrl}: ${r.ssoUrl}'),
+                for (final c in r.certificates)
+                  Text(
+                    c.expired
+                        ? l.samlTestCertExpired(c.subject, _day(c.notAfter))
+                        : l.samlTestCert(c.subject, _day(c.notAfter)),
+                    style: c.expired ? TextStyle(color: Theme.of(ctx).colorScheme.error) : null,
+                  ),
+                const SizedBox(height: 12),
+                Text(l.samlTestNote),
+              ],
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(l.actionClose))],
+        ),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      if (e is ApiException && e.status == 401) {
+        showSnack(context, l.msgSessionExpired);
+        ref.read(sessionProvider.notifier).logout();
+        return;
+      }
+      setState(() => _errorBanner = errorText(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  static String _day(DateTime? t) => t == null ? '—' : t.toIso8601String().substring(0, 10);
+
   Future<void> _save() async {
     final l = context.l10n;
     setState(() => _errorBanner = null);
@@ -737,6 +796,11 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
                           child: _busy
                               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
                               : Text(l.actionSave),
+                        ),
+                        OutlinedButton(
+                          key: const Key('saml_test'),
+                          onPressed: _busy ? null : _test,
+                          child: Text(l.samlTest),
                         ),
                         if (widget.existing != null)
                           OutlinedButton.icon(

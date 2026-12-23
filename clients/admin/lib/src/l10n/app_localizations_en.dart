@@ -2099,6 +2099,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get samlErrorGroupAttribute => 'Group attribute is required';
 
   @override
+  String get samlTest => 'Test';
+
+  @override
+  String get samlTestOk => 'The metadata is valid';
+
+  @override
+  String get samlTestSsoUrl => 'Sign-in address';
+
+  @override
+  String samlTestCert(String subject, String date) {
+    return 'Certificate $subject, valid until $date';
+  }
+
+  @override
+  String samlTestCertExpired(String subject, String date) {
+    return 'Certificate $subject expired on $date';
+  }
+
+  @override
+  String get samlTestNote => 'Nothing was saved. To check the whole sign-in, save and sign in from a private window.';
+
+  @override
   String get samlSaved => 'SAML configuration saved';
 
   @override
@@ -2706,6 +2728,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get localUserEnable => 'Enable';
+
+  @override
+  String get localUserSignOut => 'Sign out everywhere';
+
+  @override
+  String localUserSignOutTitle(String email) {
+    return 'Sign $email out everywhere?';
+  }
+
+  @override
+  String get localUserSignOutBody =>
+      'This ends all portal sessions of the user. Their password, authenticator and enrolled devices stay.';
+
+  @override
+  String localUserSignedOut(String email) {
+    return '$email is signed out of the portal.';
+  }
 
   @override
   String get localUserReset => 'Reset';

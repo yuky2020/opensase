@@ -3980,6 +3980,42 @@ abstract class AppLocalizations {
   /// **'Group attribute is required'**
   String get samlErrorGroupAttribute;
 
+  /// No description provided for @samlTest.
+  ///
+  /// In en, this message translates to:
+  /// **'Test'**
+  String get samlTest;
+
+  /// No description provided for @samlTestOk.
+  ///
+  /// In en, this message translates to:
+  /// **'The metadata is valid'**
+  String get samlTestOk;
+
+  /// No description provided for @samlTestSsoUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in address'**
+  String get samlTestSsoUrl;
+
+  /// No description provided for @samlTestCert.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate {subject}, valid until {date}'**
+  String samlTestCert(String subject, String date);
+
+  /// No description provided for @samlTestCertExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Certificate {subject} expired on {date}'**
+  String samlTestCertExpired(String subject, String date);
+
+  /// No description provided for @samlTestNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was saved. To check the whole sign-in, save and sign in from a private window.'**
+  String get samlTestNote;
+
   /// Snackbar message shown after saving SAML configuration
   ///
   /// In en, this message translates to:
@@ -5113,6 +5149,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Enable'**
   String get localUserEnable;
+
+  /// No description provided for @localUserSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out everywhere'**
+  String get localUserSignOut;
+
+  /// No description provided for @localUserSignOutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign {email} out everywhere?'**
+  String localUserSignOutTitle(String email);
+
+  /// No description provided for @localUserSignOutBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This ends all portal sessions of the user. Their password, authenticator and enrolled devices stay.'**
+  String get localUserSignOutBody;
+
+  /// No description provided for @localUserSignedOut.
+  ///
+  /// In en, this message translates to:
+  /// **'{email} is signed out of the portal.'**
+  String localUserSignedOut(String email);
 
   /// No description provided for @localUserReset.
   ///

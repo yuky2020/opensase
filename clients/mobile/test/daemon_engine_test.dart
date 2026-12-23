@@ -135,6 +135,17 @@ void main() {
       expect(transport.calls.last.path, '/v1/flows?limit=25');
     });
 
+    test('snapshot returns the policy, and nothing when there is none or the service is older', () async {
+      final transport = FakeTransport();
+      final engine = DaemonEngine(transport);
+      transport.responses['GET /v1/snapshot'] = const DaemonResponse(200, '{"version":3}');
+      expect(await engine.snapshot(), '{"version":3}');
+      for (final code in [204, 404]) {
+        transport.responses['GET /v1/snapshot'] = DaemonResponse(code, 'x');
+        expect(await engine.snapshot(), '');
+      }
+    });
+
     test('desktop no-op methods behave as expected', () async {
       final transport = FakeTransport();
       final engine = DaemonEngine(transport);
@@ -145,7 +156,6 @@ void main() {
       expect(await engine.installedApps(), isEmpty);
       expect(await engine.appStats(), '[]');
       expect(await engine.takeEnrollLink(), isNull);
-      expect(await engine.snapshot(), '');
       expect(() => engine.setAppPolicy('pkg', 'wifi', 'cellular', 'roaming'), throwsUnsupportedError);
       expect(() => engine.setUserRules('{}'), throwsA(isA<EngineException>()));
     });

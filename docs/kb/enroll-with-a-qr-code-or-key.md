@@ -12,12 +12,9 @@ Enroll your Android, Windows, or Linux device using an enrollment QR code, an `o
 
 ### Option 1: Use an enrollment QR code or link (Android)
 
-1. Scan the QR code with your Android camera app (or tap the `opensase://enroll?...` link sent by your administrator).
+1. In the OpenSASE app, tap the QR button in the **Enrollment code** field and point the camera at the code. The app asks for the camera only then. You can also scan the code with your Android camera app, or tap the `opensase://enroll?...` link sent by your administrator, or paste it into the **Enrollment code** field.
 2. Android opens the **OpenSASE** app and fills in the **Control Plane URL** and **Provisioning key** automatically.
 3. Check the **Device name** and tap **Enroll**.
-
-!!! note "In-app QR button"
-    If you already copied an `opensase://enroll?...` code to your clipboard, paste it directly into the **Enrollment code** field on the **Enroll this device** screen. The app shows **Code applied: check the details below and tap Enroll**.
 
 ### Option 2: Enter the details in the app (Android, Windows, Linux)
 

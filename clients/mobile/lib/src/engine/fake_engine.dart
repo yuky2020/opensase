@@ -201,6 +201,15 @@ class FakeEngine implements Engine {
     openedUrls.add(url);
   }
 
+  /// What the next scan returns.
+  String? scanResult;
+
+  @override
+  Future<String?> scanQr() async {
+    calls.add('scanQr');
+    return scanResult;
+  }
+
   @override
   Future<bool> saveFile(String fileName, String content) async {
     calls.add('saveFile:$fileName');

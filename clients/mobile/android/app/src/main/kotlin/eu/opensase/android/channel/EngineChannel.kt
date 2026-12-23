@@ -134,6 +134,7 @@ class EngineChannel(
                 null
             }
             "saveFile" -> activity.saveFile(call.arg("fileName")!!, call.arg("content")!!)
+            "scanQr" -> activity.scanQr()
             "takeEnrollLink" -> activity.takeEnrollLink()
             "startReauth" -> io { e.startReauth(call.arg<String>("returnTo")!!) }
             "takeReauthLink" -> activity.takeReauthLink()

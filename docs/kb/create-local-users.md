@@ -67,6 +67,10 @@ Changes to portal role, allowed networks, allowed countries, disabling, and rese
 !!! note "Disabling a user does not revoke their devices"
     Disabling a local user signs out their portal sessions and blocks new sign-ins, including new device enrolments. Already enrolled devices keep working until you revoke them on the **Devices** page ([How to revoke a lost or stolen device](revoke-a-device.md)).
 
+### Sign a user out everywhere
+
+In **Users > Local accounts**, click **Sign out everywhere** next to the user and confirm. All their portal sessions end at once. The password, the authenticator and the enrolled devices stay. To cut off a device, revoke it in **Devices**.
+
 ### Reset a lost authenticator or forgotten password
 
 Resetting clears the user's password and TOTP seed, signs out all of their open portal sessions, and creates a new 72-hour one-time setup link. The super-admin can reset a local user in any tenant.

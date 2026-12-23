@@ -2117,6 +2117,29 @@ class AppLocalizationsIt extends AppLocalizations {
   String get samlErrorGroupAttribute => 'L\'attributo gruppi è obbligatorio';
 
   @override
+  String get samlTest => 'Prova';
+
+  @override
+  String get samlTestOk => 'I metadati sono validi';
+
+  @override
+  String get samlTestSsoUrl => 'Indirizzo di accesso';
+
+  @override
+  String samlTestCert(String subject, String date) {
+    return 'Certificato $subject, valido fino al $date';
+  }
+
+  @override
+  String samlTestCertExpired(String subject, String date) {
+    return 'Certificato $subject scaduto il $date';
+  }
+
+  @override
+  String get samlTestNote =>
+      'Non è stato salvato nulla. Per verificare tutto l\'accesso, salva e accedi da una finestra privata.';
+
+  @override
   String get samlSaved => 'Configurazione SAML salvata';
 
   @override
@@ -2730,6 +2753,23 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get localUserEnable => 'Abilita';
+
+  @override
+  String get localUserSignOut => 'Disconnetti ovunque';
+
+  @override
+  String localUserSignOutTitle(String email) {
+    return 'Disconnettere $email ovunque?';
+  }
+
+  @override
+  String get localUserSignOutBody =>
+      'Questa operazione chiude tutte le sessioni dell\'utente nel portale. Password, autenticatore e dispositivi registrati restano.';
+
+  @override
+  String localUserSignedOut(String email) {
+    return '$email è stato disconnesso dal portale.';
+  }
 
   @override
   String get localUserReset => 'Reimposta';

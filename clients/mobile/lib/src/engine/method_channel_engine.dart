@@ -93,6 +93,9 @@ class MethodChannelEngine implements Engine {
       _call<bool>('saveFile', {'fileName': fileName, 'content': content});
 
   @override
+  Future<String?> scanQr() => _call<String?>('scanQr');
+
+  @override
   Future<String?> takeEnrollLink() => _call<String?>('takeEnrollLink');
 
   @override

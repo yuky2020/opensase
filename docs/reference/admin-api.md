@@ -175,6 +175,7 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | None -> `LocalUser` | No | Returns one local account. |
 | `PUT` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | `LocalUserRequest` -> `LocalUser` | Yes | Changes portal role, device enrolment, allowed networks and countries, or disables the account; the email is kept. Open portal sessions use the new values on their next request. |
 | `DELETE` | `/v1/admin/tenants/{t}/local-users/{id}` | `admin` | None -> `204 No Content` | Yes | Deletes the local account and signs out its portal sessions; the directory user and its devices stay. |
+| `POST` | `/v1/admin/tenants/{t}/local-users/{id}/sign-out` | `admin` | None -> `204` | Yes | Ends every portal session of the user. The password, the authenticator and the enrolled devices stay. |
 | `POST` | `/v1/admin/tenants/{t}/local-users/{id}/reset` | `admin` | None -> `LocalUserSetup` | Yes | Clears the password and authenticator seed, signs out the user's portal sessions, and returns a new one-time setup link. |
 | `POST` | `/v1/admin/tenants/{t}/provisioning-keys` | `admin` | `ProvisioningKeyRequest` -> `201 Created`, `ProvisioningKey` | Yes | Generates a single- or multi-use device provisioning key (`osk_`) for a user. |
 | `POST` | `/v1/admin/tenants/{t}/scim-token` | `admin` | None -> `201 Created`, `{"token", "baseUrl"}` | Yes | Creates or replaces the tenant's SCIM 2.0 bearer token (`osscim_`), shown once alongside the tenant SCIM base URL. |
@@ -202,6 +203,10 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | None -> `TenantOIDC` | No | Retrieves the tenant OIDC identity provider configuration and group-to-role mappings, omitting `clientSecret` ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | `TenantOIDC` -> `TenantOIDC` | Yes | Configures or updates the tenant OIDC identity provider and group-to-role mappings. |
 | `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant OIDC identity provider configuration. |
+| `GET` | `/v1/admin/tenants/{t}/saml` | `viewer` | None -> `TenantSAML` | No | Retrieves the SAML identity provider configuration and the values to register at the provider. |
+| `PUT` | `/v1/admin/tenants/{t}/saml` | `admin` | `TenantSAML` -> `TenantSAML` | Yes | Configures the SAML identity provider from a metadata URL or XML. |
+| `POST` | `/v1/admin/tenants/{t}/saml/test` | `admin` | `{"idpMetadataUrl"}` or `{"idpMetadataXml"}` -> `{"entityId", "ssoUrl", "certificates"}` | Yes | Reads and checks identity provider metadata. Nothing is saved. |
+| `DELETE` | `/v1/admin/tenants/{t}/saml` | `admin` | None -> `204 No Content` | Yes | Deletes the SAML identity provider configuration. |
 | `GET` | `/v1/admin/tenants/{t}/sites` | `viewer` | None -> `[]Site` | No | Lists branch sites configured for the tenant ([ADR-0041](../adr/0041-branch-sites-ha-per-host-policy.md)). |
 | `POST` | `/v1/admin/tenants/{t}/sites` | `admin` | `Site` -> `201 Created`, `Site` | Yes | Creates a branch site (`name`, `subnets`, `mode`, optional `connectors`, `mappings`, and `egress`). |
 | `GET` | `/v1/admin/tenants/{t}/sites/{id}` | `viewer` | None -> `Site` | No | Retrieves a single branch site and the live status of its connectors. |

@@ -101,6 +101,15 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     super.dispose();
   }
 
+  Future<void> _scan() async {
+    try {
+      final text = await ref.read(engineProvider).scanQr();
+      if (text != null && mounted) _applyCode(text);
+    } on EngineException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
   void _applyCode(String text) {
     if (text.trim().isEmpty) {
       setState(() => _codeInvalid = false);
@@ -245,12 +254,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                 helperMaxLines: 2,
                 errorText: _codeInvalid ? l.onboardingCodeInvalid : null,
                 border: const OutlineInputBorder(),
-                suffixIcon: IconButton(
-                  icon: const Icon(Icons.qr_code_scanner),
-                  tooltip: l.onboardingScan,
-                  onPressed: () =>
-                      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.onboardingScanSoon))),
-                ),
+                suffixIcon: isDesktop
+                    ? null
+                    : IconButton(
+                        key: const ValueKey('enroll_scan'),
+                        icon: const Icon(Icons.qr_code_scanner),
+                        tooltip: l.onboardingScan,
+                        onPressed: _busy ? null : _scan,
+                      ),
               ),
             ),
             const SizedBox(height: 16),

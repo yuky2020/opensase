@@ -628,9 +628,6 @@ class AppLocalizationsIt extends AppLocalizations {
   String get onboardingScan => 'Scansiona codice QR';
 
   @override
-  String get onboardingScanSoon => 'La scansione QR arriverà presto. Incolla il codice.';
-
-  @override
   String get onboardingOr => 'oppure inserisci i dati';
 
   @override

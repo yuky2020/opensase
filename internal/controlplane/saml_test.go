@@ -418,6 +418,23 @@ func TestSAMLAdminConfigAndMutualExclusion(t *testing.T) {
 		})
 	}
 
+	// The test endpoint describes the metadata and stores nothing.
+	var tested samlTestResult
+	b := e.adminDo(http.MethodPost, "/v1/admin/tenants/acme/saml/test", samlTestRequest{IDPMetadataURL: metaSrv.URL + "/metadata.xml"}, http.StatusOK)
+	if err := json.Unmarshal(b, &tested); err != nil {
+		t.Fatal(err)
+	}
+	if tested.EntityID == "" || tested.SSOURL == "" || len(tested.Certificates) != 1 || tested.Certificates[0].Expired {
+		t.Fatalf("saml test: %+v", tested)
+	}
+	e.adminDo(http.MethodPost, "/v1/admin/tenants/acme/saml/test", samlTestRequest{IDPMetadataXML: metaXML}, http.StatusOK)
+	e.adminDo(http.MethodPost, "/v1/admin/tenants/acme/saml/test", samlTestRequest{}, http.StatusBadRequest)
+	e.adminDo(http.MethodPost, "/v1/admin/tenants/acme/saml/test", samlTestRequest{IDPMetadataURL: metaSrv.URL + "/none"}, http.StatusBadRequest)
+	e.adminDo(http.MethodGet, "/v1/admin/tenants/acme/saml", nil, http.StatusNotFound)
+	if resp, _ := e.do(e.admin, http.MethodPost, "/v1/admin/tenants/acme/saml/test", samlTestRequest{IDPMetadataXML: metaXML}, map[string]string{"Authorization": "Bearer " + editorCred.Token}); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("saml test as policy-editor: %d", resp.StatusCode)
+	}
+
 	// PUT validation table.
 	noRedirectMeta := `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com"><IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="https://idp.example.com/sso"/></IDPSSODescriptor></EntityDescriptor>`
 	noCertMeta := `<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example.com"><IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol"><SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="https://idp.example.com/sso"/></IDPSSODescriptor></EntityDescriptor>`

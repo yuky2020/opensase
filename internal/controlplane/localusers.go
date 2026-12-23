@@ -336,6 +336,30 @@ func (s *Server) handleDeleteLocalUser(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// handleSignOutLocalUser ends every portal session of a local user. The password, the
+// authenticator and the enrolled devices stay.
+func (s *Server) handleSignOutLocalUser(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.tenantParam(w, r)
+	if !ok {
+		return
+	}
+	a, err := s.cfg.Store.GetLocalAccount(r.Context(), t, chi.URLParam(r, "id"))
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusNotFound, "unknown local user")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, "get local account", err)
+		return
+	}
+	if err := s.cfg.Store.RevokeLocalSessions(r.Context(), a.UserID); err != nil {
+		s.internalErr(w, r, "revoke local sessions", err)
+		return
+	}
+	s.log.InfoContext(r.Context(), "local user signed out", "tenant", t, "user", a.UserID, "by", adminFrom(r).actor())
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleResetLocalUser(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.tenantParam(w, r)
 	if !ok {

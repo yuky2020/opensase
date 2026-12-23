@@ -269,12 +269,23 @@ class DaemonEngine implements Engine {
   }
 
   @override
-  Future<String> snapshot() async => '';
+  Future<String> snapshot() async {
+    final resp = await transport.request('GET', '/v1/snapshot');
+    // 204: not enrolled yet. 404: a service older than the app.
+    if (resp.statusCode == 204 || resp.statusCode == 404) return '';
+    if (resp.statusCode != 200) {
+      throw EngineException('Failed to get the policy snapshot (HTTP ${resp.statusCode})');
+    }
+    return resp.body;
+  }
 
   @override
   Future<void> setUserRules(String json) async {
     throw const EngineException('Not available on desktop yet');
   }
+
+  @override
+  Future<String?> scanQr() async => null; // the button is hidden on the desktop
 
   @override
   Future<bool> saveFile(String fileName, String content) async {

@@ -1253,12 +1253,6 @@ abstract class AppLocalizations {
   /// **'Scan QR code'**
   String get onboardingScan;
 
-  /// No description provided for @onboardingScanSoon.
-  ///
-  /// In en, this message translates to:
-  /// **'QR scanning is coming soon. Paste the code instead.'**
-  String get onboardingScanSoon;
-
   /// No description provided for @onboardingOr.
   ///
   /// In en, this message translates to:

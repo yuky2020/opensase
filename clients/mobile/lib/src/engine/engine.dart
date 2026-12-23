@@ -54,6 +54,9 @@ abstract class Engine {
   /// Lets the user save [content] as a file named [fileName]. Returns false if cancelled.
   Future<bool> saveFile(String fileName, String content);
 
+  /// Scans one QR code with the camera (Android); null when the user gives up.
+  Future<String?> scanQr();
+
   /// Takes the pending `opensase://enroll?...` deep link that opened the app, if any.
   /// Links received while running arrive as [EngineEvent.enrollLink] events.
   Future<String?> takeEnrollLink();

@@ -137,7 +137,7 @@ func (e *Edge) syncGeo(ctx context.Context, now time.Time) error {
 	if same {
 		etag = cur.etag
 	}
-	fctx, cancel := context.WithTimeout(ctx, time.Minute)
+	fctx, cancel := context.WithTimeout(ctx, bulkTimeout)
 	defer cancel()
 	body, newTag, notModified, err := gc.Geo(fctx, countries, asns, etag)
 	if err != nil {

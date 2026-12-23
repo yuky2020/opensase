@@ -119,7 +119,11 @@ func (s *Store) RevokeUserDevices(ctx context.Context, tenantID, userID string) 
 			}
 			ids = append(ids, id)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		_ = rows.Close()
+		return releaseDevicesTx(ctx, tx, ids)
 	})
 	return ids, err
 }

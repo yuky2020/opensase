@@ -6,6 +6,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Helm: `inspect` and `extraEnv` on the Edge chart turn on TLS inspection and what builds on it.
+  `geo`, `exportAllowPrivate` and `extraArgs` on the Control Plane chart turn on country and ASN
+  rules and log export to private addresses. Before, neither was possible with the charts.
+- Portal: search and pages of 50 rows on Devices, Users, Local accounts and Audit. The Devices page
+  asks for the posture of the visible devices only, not of every device at once.
+- Portal: a question before a local account is disabled and before Reload discards unsaved changes in
+  Policy and DNS.
+
+### Changed
+
+- Clients reconnect sooner after an Edge restart: for the first three minutes they try again at
+  most 12 seconds after a failed attempt. Before, the wait could grow to two minutes.
+
+### Fixed
+
+- Log export: destinations are served in parallel, so a slow or unreachable one no longer delays
+  the exports of other tenants.
+- A revoked or erased gateway frees its routed subnets, and a user who is deprovisioned by SCIM or
+  erased also leaves the branch site. Before, a replacement was refused with a conflict.
+- Enrolment no longer blocks the Control Plane for 15 seconds, with SQLite, when a tenant has no CA
+  yet (for example after a tenant creation that was interrupted).
+- The audit check reads one snapshot of the database, so retention that runs at the same time no
+  longer looks like tampering.
+- The Experience page no longer loads up to 30 days of samples into memory. Percentiles are exact
+  up to 4,096 samples per device and Edge, and an even sample of the series above that.
+- Large DLP dataset uploads and export tests get the longer time limit they were meant to have.
+- Admin tokens, such as those of portal sessions, are deleted seven days after they expire.
+- The TCP 443 tunnel recovers within about 45 seconds after sleep, or when a router silently dropped
+  the connection. Before, it could stay dead for three minutes.
+- Helm: installing from a checkout without `image.tag` used the 0.3.0 images, which do not start with
+  these charts.
+- Guides: correct Kubernetes deployment names, `opensasectl` path in the Control Plane container,
+  Windows command line name and `geoDataAgeSeconds` field.
+- Portal: typing in the device filter of Experience no longer reloads the page and loses the text.
+- Portal: a failed deletion of the OIDC configuration is shown as an error, not as a success.
+- Portal: an expired session leads to the sign-in page from every screen.
+- Portal: DNS shows several records with the same name correctly, and the posture versions in Policy
+  follow Reload and the JSON tab.
+- Android app: "Reconnect after restart" shows the saved choice. It always showed on, even when it was
+  off.
+- Windows and Linux app: Rules, Apps and DNS no longer offer personal rules, which could not be saved
+  there, and say so.
+- Portal: the help for a new Connector names the right option, `-key-file`.
+
+### Security
+
+- Two devices that registered the same mesh key at the same moment could both keep it. The check
+  and the write are now one transaction.
+
 ## [1.1.0] - 2026-12-23
 
 The first feature release after 1.0. It adds branch offices, SAML and local users, intrusion prevention, an

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../api/admin_api.dart';
 import '../api/admin_models.dart';
 import '../data/parsers.dart';
 import '../data/providers.dart';
@@ -135,67 +136,92 @@ class ConnectorsScreen extends ConsumerWidget {
 class DevicesScreen extends ConsumerWidget {
   const DevicesScreen({super.key});
 
-  Future<void> _revoke(BuildContext context, WidgetRef ref, String tenant, AdminDevice d) async {
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TenantScoped(
+    builder: (tenant) => _DevicesView(key: ValueKey('devices-$tenant'), tenant: tenant),
+  );
+}
+
+class _DevicesView extends ConsumerStatefulWidget {
+  const _DevicesView({super.key, required this.tenant});
+
+  final String tenant;
+
+  @override
+  ConsumerState<_DevicesView> createState() => _DevicesViewState();
+}
+
+class _DevicesViewState extends ConsumerState<_DevicesView> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<void> _revoke(BuildContext context, AdminDevice d) async {
     final l = context.l10n;
     if (!await confirmRevoke(context, name: d.name.isEmpty ? d.id : d.name, body: l.revokeConfirmDevice)) return;
     if (!context.mounted) return;
-    await runAction(context, ref, () => ref.read(apiProvider).revokeDevice(tenant, d.id));
-    ref.invalidate(devicesProvider(tenant));
+    await runAction(context, ref, () => ref.read(apiProvider).revokeDevice(widget.tenant, d.id));
+    ref.invalidate(devicesProvider(widget.tenant));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = context.l10n;
-    return TenantScoped(
-      builder: (tenant) => PageFrame(
-        title: l.navDevices,
-        actions: [
-          IconButton(
-            tooltip: l.actionRefresh,
-            onPressed: () => ref.invalidate(devicesProvider(tenant)),
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-        child: AsyncBody(
-          value: ref.watch(devicesProvider(tenant)),
-          onRetry: () => ref.invalidate(devicesProvider(tenant)),
-          builder: (list) => list.isEmpty
-              ? EmptyState(text: l.emptyNothingHere, icon: Icons.phone_android)
-              : ScrollTable(
-                  columns: [
-                    DataColumn(label: Text(l.fieldName)),
-                    DataColumn(label: Text(l.fieldUser)),
-                    DataColumn(label: Text(l.fieldPlatform)),
-                    DataColumn(label: Text(l.fieldCreated)),
-                    DataColumn(label: Text(l.fieldPosture)),
-                    DataColumn(label: Text(l.fieldStatus)),
-                    DataColumn(label: Text(l.fieldId)),
-                    const DataColumn(label: SizedBox.shrink()),
-                  ],
-                  rows: [
-                    for (final d in list)
-                      DataRow(
-                        cells: [
-                          DataCell(Text(d.name)),
-                          DataCell(Text(d.userId)),
-                          DataCell(Text(d.platform)),
-                          DataCell(Text(formatTime(context, d.createdAt))),
-                          DataCell(_DevicePostureChip(tenant: tenant, device: d)),
-                          DataCell(revokedChip(context, d.revoked)),
-                          DataCell(SelectableText(d.id)),
-                          DataCell(
-                            d.revoked
-                                ? const SizedBox.shrink()
-                                : TextButton(
-                                    onPressed: () => _revoke(context, ref, tenant, d),
-                                    child: Text(l.actionRevoke),
-                                  ),
-                          ),
-                        ],
-                      ),
+    final tenant = widget.tenant;
+    return PageFrame(
+      title: l.navDevices,
+      actions: [
+        IconButton(
+          tooltip: l.actionRefresh,
+          onPressed: () => ref.invalidate(devicesProvider(tenant)),
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+      child: AsyncBody(
+        value: ref.watch(devicesProvider(tenant)),
+        onRetry: () => ref.invalidate(devicesProvider(tenant)),
+        builder: (list) => list.isEmpty
+            ? EmptyState(text: l.emptyNothingHere, icon: Icons.phone_android)
+            : PagedTable<AdminDevice>(
+                keyPrefix: 'devices',
+                searchController: _search,
+                items: list,
+                matches: (d, q) =>
+                    d.name.toLowerCase().contains(q) ||
+                    d.userId.toLowerCase().contains(q) ||
+                    d.platform.toLowerCase().contains(q) ||
+                    d.id.toLowerCase().contains(q),
+                columns: [
+                  DataColumn(label: Text(l.fieldName)),
+                  DataColumn(label: Text(l.fieldUser)),
+                  DataColumn(label: Text(l.fieldPlatform)),
+                  DataColumn(label: Text(l.fieldCreated)),
+                  DataColumn(label: Text(l.fieldPosture)),
+                  DataColumn(label: Text(l.fieldStatus)),
+                  DataColumn(label: Text(l.fieldId)),
+                  const DataColumn(label: SizedBox.shrink()),
+                ],
+                buildRow: (d) => DataRow(
+                  cells: [
+                    DataCell(Text(d.name)),
+                    DataCell(Text(d.userId)),
+                    DataCell(Text(d.platform)),
+                    DataCell(Text(formatTime(context, d.createdAt))),
+                    DataCell(_DevicePostureChip(tenant: tenant, device: d)),
+                    DataCell(revokedChip(context, d.revoked)),
+                    DataCell(SelectableText(d.id)),
+                    DataCell(
+                      d.revoked
+                          ? const SizedBox.shrink()
+                          : TextButton(onPressed: () => _revoke(context, d), child: Text(l.actionRevoke)),
+                    ),
                   ],
                 ),
-        ),
+              ),
       ),
     );
   }
@@ -273,7 +299,12 @@ class _DevicePostureChip extends ConsumerWidget {
     final async = ref.watch(devicePostureProvider((tenant, device.id)));
     return async.when(
       loading: () => const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
-      error: (_, _) => const Icon(Icons.error_outline, size: 16),
+      error: (e, _) {
+        if (e is ApiException && e.status == 401) {
+          WidgetsBinding.instance.addPostFrameCallback((_) => ref.read(sessionProvider.notifier).logout());
+        }
+        return Tooltip(message: l.msgError(errorText(e)), child: const Icon(Icons.error_outline, size: 16));
+      },
       data: (posture) {
         if (posture == null) {
           return StatusChip(

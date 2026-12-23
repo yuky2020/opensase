@@ -953,7 +953,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectorsKeyHelp.
   ///
   /// In en, this message translates to:
-  /// **'Single-use key, valid 24 hours. Pass it to opensase-connector -key at its first start.'**
+  /// **'Single-use key, valid 24 hours. Save it in a file and pass the file with opensase-connector -key-file at the first start.'**
   String get connectorsKeyHelp;
 
   /// No description provided for @connectorsGroupHint.
@@ -5155,6 +5155,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Send this link to the user. It works once and expires in 72 hours.'**
   String get localUserSetupLinkHelp;
+
+  /// No description provided for @actionSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get actionSearch;
+
+  /// No description provided for @actionClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get actionClear;
+
+  /// No description provided for @actionShowSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Show'**
+  String get actionShowSecret;
+
+  /// No description provided for @actionHideSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get actionHideSecret;
+
+  /// No description provided for @tablePageRange.
+  ///
+  /// In en, this message translates to:
+  /// **'{from}-{to} of {total}'**
+  String tablePageRange(int from, int to, int total);
+
+  /// No description provided for @tablePrevPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous page'**
+  String get tablePrevPage;
+
+  /// No description provided for @tableNextPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Next page'**
+  String get tableNextPage;
+
+  /// No description provided for @emptyNoMatches.
+  ///
+  /// In en, this message translates to:
+  /// **'No matching items'**
+  String get emptyNoMatches;
+
+  /// No description provided for @localUserDisableTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable {email}?'**
+  String localUserDisableTitle(String email);
+
+  /// No description provided for @localUserDisableBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This signs the user out of all sessions and blocks sign-ins and device enrolments until the account is enabled again.'**
+  String get localUserDisableBody;
+
+  /// No description provided for @discardChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard unsaved changes?'**
+  String get discardChangesTitle;
+
+  /// No description provided for @discardChangesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Reloading from the server will discard your unsaved edits.'**
+  String get discardChangesBody;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -69,8 +69,8 @@ Install the OpenSASE Control Plane and Edge on Kubernetes 1.33 or later with the
 1. Wait for both deployments to become ready:
 
     ```sh
-    kubectl rollout status deployment/cp-opensase-controlplane -n opensase
-    kubectl rollout status deployment/edge1-opensase-edge -n opensase-edge
+    kubectl rollout status deployment/cp-controlplane -n opensase
+    kubectl rollout status deployment/edge1-edge -n opensase-edge
     ```
 
 2. Verify the post-quantum TLS handshake:

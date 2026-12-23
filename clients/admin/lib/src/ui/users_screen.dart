@@ -20,6 +20,30 @@ final localUsersProvider = FutureProvider.family<List<LocalUser>, String>(
 class UsersScreen extends ConsumerWidget {
   const UsersScreen({super.key});
 
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => TenantScoped(
+    builder: (tenant) => _UsersView(key: ValueKey('users-$tenant'), tenant: tenant),
+  );
+}
+
+class _UsersView extends ConsumerStatefulWidget {
+  const _UsersView({super.key, required this.tenant});
+
+  final String tenant;
+
+  @override
+  ConsumerState<_UsersView> createState() => _UsersViewState();
+}
+
+class _UsersViewState extends ConsumerState<_UsersView> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   static String _exportFileName(String userId, DateTime now) {
     final y = now.year.toString().padLeft(4, '0');
     final m = now.month.toString().padLeft(2, '0');
@@ -27,7 +51,7 @@ class UsersScreen extends ConsumerWidget {
     return 'opensase-user-$userId-$y$m$d.json';
   }
 
-  Future<void> _create(BuildContext context, WidgetRef ref, String tenant) async {
+  Future<void> _create(BuildContext context) async {
     final l = context.l10n;
     final v = await showFieldsDialog(
       context,
@@ -41,21 +65,21 @@ class UsersScreen extends ConsumerWidget {
     final u = await runAction(
       context,
       ref,
-      () => ref.read(apiProvider).createUser(tenant, AdminUser(email: v['email']!, name: v['name']!)),
+      () => ref.read(apiProvider).createUser(widget.tenant, AdminUser(email: v['email']!, name: v['name']!)),
     );
-    if (u != null) ref.invalidate(usersProvider(tenant));
+    if (u != null) ref.invalidate(usersProvider(widget.tenant));
   }
 
-  Future<void> _export(BuildContext context, WidgetRef ref, String tenant, AdminUser u) async {
+  Future<void> _export(BuildContext context, AdminUser u) async {
     final l = context.l10n;
-    final json = await runAction(context, ref, () => ref.read(apiProvider).exportUser(tenant, u.id));
+    final json = await runAction(context, ref, () => ref.read(apiProvider).exportUser(widget.tenant, u.id));
     if (json == null || !context.mounted) return;
     final name = _exportFileName(u.id, ref.read(clockProvider)());
     ref.read(browserDownloadProvider)(name, json);
     showSnack(context, l.usersExportSuccess(name));
   }
 
-  Future<void> _erase(BuildContext context, WidgetRef ref, String tenant, AdminUser u) async {
+  Future<void> _erase(BuildContext context, AdminUser u) async {
     final l = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -63,114 +87,129 @@ class UsersScreen extends ConsumerWidget {
       builder: (_) => _EraseUserDialog(user: u),
     );
     if (confirmed != true || !context.mounted) return;
-    final erased = await runAction(context, ref, () => ref.read(apiProvider).eraseUser(tenant, u.id));
+    final erased = await runAction(context, ref, () => ref.read(apiProvider).eraseUser(widget.tenant, u.id));
     if (erased == null || !context.mounted) return;
     final label = u.email.isEmpty ? u.id : u.email;
     showSnack(context, l.usersEraseSuccess(label, erased.devices.length, erased.flows, erased.experience));
-    ref.invalidate(usersProvider(tenant));
+    ref.invalidate(usersProvider(widget.tenant));
+    ref.invalidate(localUsersProvider(widget.tenant));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = context.l10n;
+    final tenant = widget.tenant;
     final identity = ref.watch(identityProvider).value;
     final isAdmin = identity != null && (identity.isSuper || identity.tenantRole == 'admin');
-    return TenantScoped(
-      builder: (tenant) {
-        final users = ref.watch(usersProvider(tenant));
-        final usersBody = AsyncBody(
-          value: users,
-          onRetry: () => ref.invalidate(usersProvider(tenant)),
-          builder: (list) => list.isEmpty
-              ? EmptyState(text: l.emptyNothingHere)
-              : ScrollTable(
-                  columns: [
-                    DataColumn(label: Text(l.fieldId)),
-                    DataColumn(label: Text(l.fieldEmail)),
-                    DataColumn(label: Text(l.fieldName)),
-                    const DataColumn(label: SizedBox.shrink()),
-                  ],
-                  rows: [
-                    for (final u in list)
-                      DataRow(
-                        cells: [
-                          DataCell(SelectableText(u.id)),
-                          DataCell(Text(u.email)),
-                          DataCell(Text(u.name)),
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                TextButton.icon(
-                                  key: Key('provision_${u.id}'),
-                                  onPressed: () => showDialog<void>(
-                                    context: context,
-                                    barrierDismissible: false,
-                                    builder: (_) => ProvisioningKeyDialog(tenant: tenant, user: u),
-                                  ),
-                                  icon: const Icon(Icons.qr_code_2),
-                                  label: Text(l.usersProvisioningKey),
-                                ),
-                                IconButton(
-                                  key: Key('export_${u.id}'),
-                                  tooltip: l.usersExportData,
-                                  onPressed: () => _export(context, ref, tenant, u),
-                                  icon: const Icon(Icons.download),
-                                ),
-                                IconButton(
-                                  key: Key('erase_${u.id}'),
-                                  tooltip: l.usersEraseData,
-                                  onPressed: () => _erase(context, ref, tenant, u),
-                                  icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
-                                ),
-                              ],
-                            ),
+    final users = ref.watch(usersProvider(tenant));
+    final usersBody = AsyncBody(
+      value: users,
+      onRetry: () => ref.invalidate(usersProvider(tenant)),
+      builder: (list) => list.isEmpty
+          ? EmptyState(text: l.emptyNothingHere)
+          : PagedTable<AdminUser>(
+              keyPrefix: 'users',
+              searchController: _search,
+              items: list,
+              matches: (u, q) =>
+                  u.id.toLowerCase().contains(q) ||
+                  u.email.toLowerCase().contains(q) ||
+                  u.name.toLowerCase().contains(q),
+              columns: [
+                DataColumn(label: Text(l.fieldId)),
+                DataColumn(label: Text(l.fieldEmail)),
+                DataColumn(label: Text(l.fieldName)),
+                const DataColumn(label: SizedBox.shrink()),
+              ],
+              buildRow: (u) => DataRow(
+                cells: [
+                  DataCell(SelectableText(u.id)),
+                  DataCell(Text(u.email)),
+                  DataCell(Text(u.name)),
+                  DataCell(
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          key: Key('provision_${u.id}'),
+                          onPressed: () => showDialog<void>(
+                            context: context,
+                            barrierDismissible: false,
+                            builder: (_) => ProvisioningKeyDialog(tenant: tenant, user: u),
                           ),
-                        ],
-                      ),
-                  ],
-                ),
-        );
-        return PageFrame(
-          title: l.navUsers,
-          actions: [
-            IconButton(
-              tooltip: l.actionRefresh,
-              onPressed: () {
-                ref.invalidate(usersProvider(tenant));
-                if (isAdmin) ref.invalidate(localUsersProvider(tenant));
-              },
-              icon: const Icon(Icons.refresh),
-            ),
-            FilledButton.icon(
-              onPressed: () => _create(context, ref, tenant),
-              icon: const Icon(Icons.person_add),
-              label: Text(l.usersCreate),
-            ),
-          ],
-          child: isAdmin
-              ? SingleChildScrollView(
-                  padding: const EdgeInsets.only(bottom: 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      usersBody,
-                      const SizedBox(height: 24),
-                      _LocalAccountsSection(tenant: tenant),
-                    ],
+                          icon: const Icon(Icons.qr_code_2),
+                          label: Text(l.usersProvisioningKey),
+                        ),
+                        IconButton(
+                          key: Key('export_${u.id}'),
+                          tooltip: l.usersExportData,
+                          onPressed: () => _export(context, u),
+                          icon: const Icon(Icons.download),
+                        ),
+                        IconButton(
+                          key: Key('erase_${u.id}'),
+                          tooltip: l.usersEraseData,
+                          onPressed: () => _erase(context, u),
+                          icon: Icon(Icons.delete_outline, color: Theme.of(context).colorScheme.error),
+                        ),
+                      ],
+                    ),
                   ),
-                )
-              : usersBody,
-        );
-      },
+                ],
+              ),
+            ),
+    );
+    return PageFrame(
+      title: l.navUsers,
+      actions: [
+        IconButton(
+          tooltip: l.actionRefresh,
+          onPressed: () {
+            ref.invalidate(usersProvider(tenant));
+            if (isAdmin) ref.invalidate(localUsersProvider(tenant));
+          },
+          icon: const Icon(Icons.refresh),
+        ),
+        FilledButton.icon(
+          onPressed: () => _create(context),
+          icon: const Icon(Icons.person_add),
+          label: Text(l.usersCreate),
+        ),
+      ],
+      child: isAdmin
+          ? SingleChildScrollView(
+              padding: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  usersBody,
+                  const SizedBox(height: 24),
+                  _LocalAccountsSection(tenant: tenant),
+                ],
+              ),
+            )
+          : usersBody,
     );
   }
 }
 
-class _LocalAccountsSection extends ConsumerWidget {
+class _LocalAccountsSection extends ConsumerStatefulWidget {
   const _LocalAccountsSection({required this.tenant});
 
   final String tenant;
+
+  @override
+  ConsumerState<_LocalAccountsSection> createState() => _LocalAccountsSectionState();
+}
+
+class _LocalAccountsSectionState extends ConsumerState<_LocalAccountsSection> {
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   static String _portalRoleLabel(AppLocalizations l, String role) => switch (role) {
     'viewer' => l.localUserRoleViewer,
@@ -204,7 +243,7 @@ class _LocalAccountsSection extends ConsumerWidget {
     };
   }
 
-  Future<void> _showSetupLinkDialog(BuildContext context, WidgetRef ref, LocalUserSetup setup) async {
+  Future<void> _showSetupLinkDialog(BuildContext context, LocalUserSetup setup) async {
     final l = context.l10n;
     final base = ref.read(apiBaseProvider) ?? Uri.base;
     final fullUrl = setup.setupUrl.isEmpty ? '' : base.resolve(setup.setupUrl).toString();
@@ -237,29 +276,52 @@ class _LocalAccountsSection extends ConsumerWidget {
     );
   }
 
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
+  Future<void> _add(BuildContext context) async {
     final setup = await showDialog<LocalUserSetup>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _LocalUserDialog(tenant: tenant),
+      builder: (_) => _LocalUserDialog(tenant: widget.tenant),
     );
     if (setup == null || !context.mounted) return;
-    ref.invalidate(localUsersProvider(tenant));
-    ref.invalidate(usersProvider(tenant));
-    await _showSetupLinkDialog(context, ref, setup);
+    ref.invalidate(localUsersProvider(widget.tenant));
+    ref.invalidate(usersProvider(widget.tenant));
+    await _showSetupLinkDialog(context, setup);
   }
 
-  Future<void> _edit(BuildContext context, WidgetRef ref, LocalUser u) async {
+  Future<void> _edit(BuildContext context, LocalUser u) async {
     final updated = await showDialog<LocalUser>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => _LocalUserDialog(tenant: tenant, existing: u),
+      builder: (_) => _LocalUserDialog(tenant: widget.tenant, existing: u),
     );
     if (updated == null || !context.mounted) return;
-    ref.invalidate(localUsersProvider(tenant));
+    ref.invalidate(localUsersProvider(widget.tenant));
   }
 
-  Future<void> _toggleDisabled(BuildContext context, WidgetRef ref, LocalUser u) async {
+  Future<void> _toggleDisabled(BuildContext context, LocalUser u) async {
+    if (!u.disabled) {
+      final l = context.l10n;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(l.localUserDisableTitle(u.email)),
+          content: Text(l.localUserDisableBody),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.actionCancel)),
+            FilledButton(
+              key: const Key('confirm_disable_local_user'),
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(ctx).colorScheme.error,
+                foregroundColor: Theme.of(ctx).colorScheme.onError,
+              ),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(l.localUserDisable),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !context.mounted) return;
+    }
     final req = LocalUserRequest(
       portalRole: u.portalRole,
       devices: u.devices,
@@ -267,11 +329,15 @@ class _LocalAccountsSection extends ConsumerWidget {
       allowedCountries: u.allowedCountries,
       disabled: !u.disabled,
     );
-    final updated = await runAction(context, ref, () => ref.read(apiProvider).updateLocalUser(tenant, u.id, req));
-    if (updated != null) ref.invalidate(localUsersProvider(tenant));
+    final updated = await runAction(
+      context,
+      ref,
+      () => ref.read(apiProvider).updateLocalUser(widget.tenant, u.id, req),
+    );
+    if (updated != null) ref.invalidate(localUsersProvider(widget.tenant));
   }
 
-  Future<void> _reset(BuildContext context, WidgetRef ref, LocalUser u) async {
+  Future<void> _reset(BuildContext context, LocalUser u) async {
     final l = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -289,13 +355,13 @@ class _LocalAccountsSection extends ConsumerWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    final setup = await runAction(context, ref, () => ref.read(apiProvider).resetLocalUser(tenant, u.id));
+    final setup = await runAction(context, ref, () => ref.read(apiProvider).resetLocalUser(widget.tenant, u.id));
     if (setup == null || !context.mounted) return;
-    ref.invalidate(localUsersProvider(tenant));
-    await _showSetupLinkDialog(context, ref, setup);
+    ref.invalidate(localUsersProvider(widget.tenant));
+    await _showSetupLinkDialog(context, setup);
   }
 
-  Future<void> _delete(BuildContext context, WidgetRef ref, LocalUser u) async {
+  Future<void> _delete(BuildContext context, LocalUser u) async {
     final l = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -318,23 +384,24 @@ class _LocalAccountsSection extends ConsumerWidget {
     );
     if (confirmed != true || !context.mounted) return;
     final ok = await runAction<bool>(context, ref, () async {
-      await ref.read(apiProvider).deleteLocalUser(tenant, u.id);
+      await ref.read(apiProvider).deleteLocalUser(widget.tenant, u.id);
       return true;
     });
-    if (ok == true) ref.invalidate(localUsersProvider(tenant));
+    if (ok == true) ref.invalidate(localUsersProvider(widget.tenant));
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final tenant = widget.tenant;
     final localUsers = ref.watch(localUsersProvider(tenant));
     return SectionCard(
       key: const Key('local_accounts_section'),
       title: l.localAccountsTitle,
       trailing: FilledButton.icon(
         key: const Key('local_user_add'),
-        onPressed: () => _add(context, ref),
+        onPressed: () => _add(context),
         icon: const Icon(Icons.add),
         label: Text(l.localUserAdd),
       ),
@@ -344,7 +411,16 @@ class _LocalAccountsSection extends ConsumerWidget {
           onRetry: () => ref.invalidate(localUsersProvider(tenant)),
           builder: (list) => list.isEmpty
               ? EmptyState(text: l.localAccountsEmpty, icon: Icons.person_outline)
-              : ScrollTable(
+              : PagedTable<LocalUser>(
+                  keyPrefix: 'local_users',
+                  searchController: _search,
+                  items: list,
+                  matches: (u, q) =>
+                      u.email.toLowerCase().contains(q) ||
+                      u.name.toLowerCase().contains(q) ||
+                      u.portalRole.toLowerCase().contains(q) ||
+                      u.state.toLowerCase().contains(q) ||
+                      u.id.toLowerCase().contains(q),
                   columns: [
                     DataColumn(label: Text(l.fieldEmail)),
                     DataColumn(label: Text(l.fieldName)),
@@ -355,66 +431,63 @@ class _LocalAccountsSection extends ConsumerWidget {
                     DataColumn(label: Text(l.localUserColCountries)),
                     const DataColumn(label: SizedBox.shrink()),
                   ],
-                  rows: [
-                    for (final u in list)
-                      DataRow(
-                        cells: [
-                          DataCell(SelectableText(u.email)),
-                          DataCell(Text(u.name.isEmpty ? '—' : u.name)),
-                          DataCell(Text(_portalRoleLabel(l, u.portalRole))),
-                          DataCell(
-                            u.devices
-                                ? StatusChip(
-                                    key: Key('local_user_devices_${u.id}'),
-                                    label: l.localUserDevicesChip,
-                                    color: scheme.primary,
-                                  )
-                                : const Text('—'),
-                          ),
-                          DataCell(_stateChip(context, u)),
-                          DataCell(
-                            u.allowedCidrs.isEmpty
-                                ? Text(l.localUserAny)
-                                : SelectableText(
-                                    u.allowedCidrs.join(', '),
-                                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                                  ),
-                          ),
-                          DataCell(Text(u.allowedCountries.isEmpty ? l.localUserAny : u.allowedCountries.join(', '))),
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  key: Key('local_user_edit_${u.id}'),
-                                  tooltip: l.actionEdit,
-                                  onPressed: () => _edit(context, ref, u),
-                                  icon: const Icon(Icons.edit),
-                                ),
-                                IconButton(
-                                  key: Key('local_user_toggle_${u.id}'),
-                                  tooltip: u.disabled ? l.localUserEnable : l.localUserDisable,
-                                  onPressed: () => _toggleDisabled(context, ref, u),
-                                  icon: Icon(u.disabled ? Icons.play_circle_outline : Icons.block),
-                                ),
-                                IconButton(
-                                  key: Key('local_user_reset_${u.id}'),
-                                  tooltip: l.localUserReset,
-                                  onPressed: () => _reset(context, ref, u),
-                                  icon: const Icon(Icons.lock_reset),
-                                ),
-                                IconButton(
-                                  key: Key('local_user_delete_${u.id}'),
-                                  tooltip: l.actionDelete,
-                                  onPressed: () => _delete(context, ref, u),
-                                  icon: Icon(Icons.delete_outline, color: scheme.error),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
+                  buildRow: (u) => DataRow(
+                    cells: [
+                      DataCell(SelectableText(u.email)),
+                      DataCell(Text(u.name.isEmpty ? '—' : u.name)),
+                      DataCell(Text(_portalRoleLabel(l, u.portalRole))),
+                      DataCell(
+                        u.devices
+                            ? StatusChip(
+                                key: Key('local_user_devices_${u.id}'),
+                                label: l.localUserDevicesChip,
+                                color: scheme.primary,
+                              )
+                            : const Text('—'),
                       ),
-                  ],
+                      DataCell(_stateChip(context, u)),
+                      DataCell(
+                        u.allowedCidrs.isEmpty
+                            ? Text(l.localUserAny)
+                            : SelectableText(
+                                u.allowedCidrs.join(', '),
+                                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                              ),
+                      ),
+                      DataCell(Text(u.allowedCountries.isEmpty ? l.localUserAny : u.allowedCountries.join(', '))),
+                      DataCell(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              key: Key('local_user_edit_${u.id}'),
+                              tooltip: l.actionEdit,
+                              onPressed: () => _edit(context, u),
+                              icon: const Icon(Icons.edit),
+                            ),
+                            IconButton(
+                              key: Key('local_user_toggle_${u.id}'),
+                              tooltip: u.disabled ? l.localUserEnable : l.localUserDisable,
+                              onPressed: () => _toggleDisabled(context, u),
+                              icon: Icon(u.disabled ? Icons.play_circle_outline : Icons.block),
+                            ),
+                            IconButton(
+                              key: Key('local_user_reset_${u.id}'),
+                              tooltip: l.localUserReset,
+                              onPressed: () => _reset(context, u),
+                              icon: const Icon(Icons.lock_reset),
+                            ),
+                            IconButton(
+                              key: Key('local_user_delete_${u.id}'),
+                              tooltip: l.actionDelete,
+                              onPressed: () => _delete(context, u),
+                              icon: Icon(Icons.delete_outline, color: scheme.error),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
         ),
       ],

@@ -135,6 +135,16 @@ void main() {
       expect(p.tenantApps.keys, ['t']);
       expect(p.userLayerEditable, isFalse);
     });
+
+    test('user rules unsupported: not editable even with allowUser or null snapshot', () {
+      final withSnap = PolicyState.derive(snap(allowUser: true), null, userRulesSupported: false);
+      expect(withSnap.userRulesSupported, isFalse);
+      expect(withSnap.userLayerEditable, isFalse);
+
+      final withoutSnap = PolicyState.derive(null, null, userRulesSupported: false);
+      expect(withoutSnap.userRulesSupported, isFalse);
+      expect(withoutSnap.userLayerEditable, isFalse);
+    });
   });
 
   group('EnrollmentCode', () {

@@ -329,27 +329,27 @@ func (s *Server) auditAdmin(next http.Handler) http.Handler {
 // With ?id=N&hash=H it also checks that entry N still has the hash H published earlier, which
 // detects a history rewritten end to end.
 func (s *Server) handleVerifyAudit(w http.ResponseWriter, r *http.Request) {
-	v, err := s.cfg.Store.VerifyAudit(r.Context())
+	idStr, want := r.URL.Query().Get("id"), r.URL.Query().Get("hash")
+	var id int64
+	if idStr != "" && want != "" {
+		var err error
+		if id, err = strconv.ParseInt(idStr, 10, 64); err != nil || id <= 0 {
+			writeErr(w, http.StatusBadRequest, "id must be a positive integer")
+			return
+		}
+	}
+	v, h, err := s.cfg.Store.VerifyAuditAt(r.Context(), id)
 	if err != nil {
 		s.internalErr(w, r, "verify audit", err)
 		return
 	}
 	out := api.AuditVerification{Entries: v.Entries, HeadID: v.HeadID, Head: hex.EncodeToString(v.Head), AnchorID: v.AnchorID, BadID: v.BadID, Reason: v.Reason}
-	if idStr, want := r.URL.Query().Get("id"), r.URL.Query().Get("hash"); idStr != "" && want != "" {
-		id, err := strconv.ParseInt(idStr, 10, 64)
-		if err != nil || id <= 0 {
-			writeErr(w, http.StatusBadRequest, "id must be a positive integer")
-			return
-		}
-		h, err := s.cfg.Store.AuditHashAt(r.Context(), id)
+	if id > 0 {
 		switch {
-		case errors.Is(err, store.ErrNotFound) && id <= v.AnchorID:
+		case h == nil && id <= v.AnchorID:
 			out.Pinned = "removed by retention"
-		case errors.Is(err, store.ErrNotFound):
+		case h == nil:
 			out.Pinned = "missing"
-		case err != nil:
-			s.internalErr(w, r, "audit hash", err)
-			return
 		case hex.EncodeToString(h) == strings.ToLower(want):
 			out.Pinned = "match"
 		default:

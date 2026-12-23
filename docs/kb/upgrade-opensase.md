@@ -54,8 +54,8 @@ Upgrade the Control Plane, Edges, Connectors, and clients in place to a new Open
 3. Wait for the rollouts to finish:
 
     ```sh
-    kubectl rollout status deployment/cp-opensase-controlplane -n opensase
-    kubectl rollout status deployment/edge1-opensase-edge -n opensase-edge
+    kubectl rollout status deployment/cp-controlplane -n opensase
+    kubectl rollout status deployment/edge1-edge -n opensase-edge
     ```
 
 ### Clients

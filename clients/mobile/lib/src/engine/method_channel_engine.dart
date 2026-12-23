@@ -21,6 +21,9 @@ class MethodChannelEngine implements Engine {
   @override
   String get name => 'native';
 
+  @override
+  bool get supportsUserRules => true;
+
   Future<T> _call<T>(String method, [Map<String, Object?>? args]) async {
     try {
       return (await _m.invokeMethod<T>(method, args)) as T;
@@ -97,6 +100,9 @@ class MethodChannelEngine implements Engine {
 
   @override
   Future<String?> takeReauthLink() => _call<String?>('takeReauthLink');
+
+  @override
+  Future<bool> connectOnBoot() async => await _call<bool?>('connectOnBoot') ?? true;
 
   @override
   Future<void> setConnectOnBoot(bool enabled) => _call<void>('setConnectOnBoot', {'enabled': enabled});

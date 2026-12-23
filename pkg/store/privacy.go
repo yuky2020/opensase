@@ -158,6 +158,9 @@ func (s *Store) EraseUser(ctx context.Context, tenantID, userID string) (Erased,
 		if e.Experience, err = execCount(ctx, tx, `DELETE FROM experience_samples WHERE tenant_id = ? AND device_id IN (`+userDevices+`)`, tenantID, tenantID, userID); err != nil {
 			return err
 		}
+		if err := releaseDevicesTx(ctx, tx, e.Devices); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `DELETE FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID)
 		return err
 	})

@@ -167,17 +167,47 @@ type AuditVerification struct {
 
 // VerifyAudit recomputes the chain from the retention anchor to the newest entry.
 func (s *Store) VerifyAudit(ctx context.Context) (AuditVerification, error) {
+	v, _, err := s.VerifyAuditAt(ctx, 0)
+	return v, err
+}
+
+// VerifyAuditAt is VerifyAudit that also returns the stored hash of entry id, nil when there is
+// no such entry. Everything is read from one snapshot of the database: retention that removes
+// old entries at the same time must not look like tampering.
+func (s *Store) VerifyAuditAt(ctx context.Context, id int64) (AuditVerification, []byte, error) {
+	var opts *sql.TxOptions
+	if s.db.pg {
+		opts = &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}
+	}
+	raw, err := s.db.DB.BeginTx(ctx, opts) // no write lock: a long check must not stop writes
+	if err != nil {
+		return AuditVerification{}, nil, err
+	}
+	defer func() { _ = raw.Rollback() }()
+	tx := &txh{Tx: raw, pg: s.db.pg}
+	var h []byte
+	if id > 0 {
+		err := tx.QueryRowContext(ctx, `SELECT hash FROM admin_audit WHERE id = ?`, id).Scan(&h)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return AuditVerification{}, nil, err
+		}
+	}
+	v, err := verifyAuditTx(ctx, tx)
+	return v, h, err
+}
+
+func verifyAuditTx(ctx context.Context, tx *txh) (AuditVerification, error) {
 	var v AuditVerification
 	prev := zeroHash
 	var anchorHash []byte
-	err := s.db.QueryRowContext(ctx, `SELECT last_id, hash FROM audit_anchor WHERE id = 1`).Scan(&v.AnchorID, &anchorHash)
+	err := tx.QueryRowContext(ctx, `SELECT last_id, hash FROM audit_anchor WHERE id = 1`).Scan(&v.AnchorID, &anchorHash)
 	switch {
 	case err == nil:
 		prev = anchorHash
 	case !errors.Is(err, sql.ErrNoRows):
 		return v, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT id, at, actor, tenant_id, method, path, status, prev_hash, hash FROM admin_audit ORDER BY id`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, at, actor, tenant_id, method, path, status, prev_hash, hash FROM admin_audit ORDER BY id`)
 	if err != nil {
 		return v, err
 	}

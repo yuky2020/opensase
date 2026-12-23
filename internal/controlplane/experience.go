@@ -34,13 +34,12 @@ func (s *Server) handleExperience(w http.ResponseWriter, r *http.Request) {
 		since = minSince
 	}
 	deviceID := r.URL.Query().Get("device")
-	rows, err := s.cfg.Store.ExperienceSince(r.Context(), t, since, deviceID)
-	if err != nil {
+	groups := expGroups{}
+	if err := s.cfg.Store.EachExperience(r.Context(), t, since, deviceID, groups.add); err != nil {
 		s.internalErr(w, r, "load experience", err)
 		return
 	}
-	summaries := aggregateExperience(rows)
-	writeJSON(w, http.StatusOK, summaries)
+	writeJSON(w, http.StatusOK, groups.summaries())
 }
 
 func (s *Server) validateProbe(ctx context.Context, pr api.ExperienceSample, now time.Time) bool {
@@ -99,36 +98,68 @@ type expGroupKey struct {
 	edgeID   string
 }
 
-func aggregateExperience(rows []store.ExperienceRow) []api.ExperienceSummary {
-	if len(rows) == 0 {
-		return []api.ExperienceSummary{}
-	}
-	groups := map[expGroupKey][]store.ExperienceRow{}
-	for _, r := range rows {
-		k := expGroupKey{deviceID: r.DeviceID, edgeID: r.EdgeID}
-		groups[k] = append(groups[k], r)
-	}
-	summaries := make([]api.ExperienceSummary, 0, len(groups))
-	for k, group := range groups {
-		var lossSum float64
-		var last time.Time
-		var rtts []float64
-		var dnss []float64
-		for _, smp := range group {
-			if smp.At.After(last) {
-				last = smp.At
+// expMaxValues bounds the measurements kept per device and Edge for the percentiles.
+const expMaxValues = 4096
+
+// expValues keeps evenly spaced values of a series: when it is full it drops every second one
+// and from then on takes half as many. Percentiles are exact up to expMaxValues values.
+type expValues struct {
+	v    []float64
+	skip int // values to skip between two kept ones
+	seen int
+}
+
+func (e *expValues) add(x float64) {
+	if e.seen%(e.skip+1) == 0 {
+		if len(e.v) == expMaxValues {
+			for i := range expMaxValues / 2 {
+				e.v[i] = e.v[2*i]
 			}
-			lossSum += smp.LossPct
-			if smp.RTTms > 0 {
-				rtts = append(rtts, smp.RTTms)
-			}
-			if smp.DNSms > 0 {
-				dnss = append(dnss, smp.DNSms)
-			}
+			e.v = e.v[:expMaxValues/2]
+			e.skip = 2*e.skip + 1
 		}
+		e.v = append(e.v, x)
+	}
+	e.seen++
+}
+
+type expGroup struct {
+	count   int
+	lossSum float64
+	last    time.Time
+	rtt     expValues
+	dns     expValues
+}
+
+// expGroups collects samples per device and Edge in bounded memory.
+type expGroups map[expGroupKey]*expGroup
+
+func (g expGroups) add(r store.ExperienceRow) {
+	k := expGroupKey{deviceID: r.DeviceID, edgeID: r.EdgeID}
+	e := g[k]
+	if e == nil {
+		e = &expGroup{}
+		g[k] = e
+	}
+	e.count++
+	e.lossSum += r.LossPct
+	if r.At.After(e.last) {
+		e.last = r.At
+	}
+	if r.RTTms > 0 {
+		e.rtt.add(r.RTTms)
+	}
+	if r.DNSms > 0 {
+		e.dns.add(r.DNSms)
+	}
+}
+
+func (g expGroups) summaries() []api.ExperienceSummary {
+	summaries := make([]api.ExperienceSummary, 0, len(g))
+	for k, group := range g {
+		rtts, dnss := group.rtt.v, group.dns.v
 		slices.Sort(rtts)
 		slices.Sort(dnss)
-		count := len(group)
 		var rttP50, rttP95, dnsP50 float64
 		if len(rtts) > 0 {
 			rttP50 = nearestRankPercentile(rtts, 50)
@@ -140,12 +171,12 @@ func aggregateExperience(rows []store.ExperienceRow) []api.ExperienceSummary {
 		summaries = append(summaries, api.ExperienceSummary{
 			DeviceID: k.deviceID,
 			EdgeID:   k.edgeID,
-			Samples:  count,
+			Samples:  group.count,
 			RTTp50:   rttP50,
 			RTTp95:   rttP95,
-			LossPct:  lossSum / float64(count),
+			LossPct:  group.lossSum / float64(group.count),
 			DNSp50:   dnsP50,
-			Last:     last,
+			Last:     group.last,
 		})
 	}
 	slices.SortFunc(summaries, func(a, b api.ExperienceSummary) int {

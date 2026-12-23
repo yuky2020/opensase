@@ -143,7 +143,7 @@
   "privateAppEveryone": "tutti",
   "connectorsCreate": "Nuovo connettore",
   "connectorsCreated": "Connettore {name} creato",
-  "connectorsKeyHelp": "Chiave monouso, valida 24 ore. Passala a opensase-connector -key al primo avvio.",
+  "connectorsKeyHelp": "Chiave monouso, valida 24 ore. Salvala in un file e passa il file con opensase-connector -key-file al primo avvio.",
   "connectorsGroupHint": "default",
   "revokeConfirmTitle": "Revocare {name}?",
   "revokeConfirmConnector": "Il certificato del connector smette di funzionare alla prossima sincronizzazione degli Edge (circa 10 secondi). Operazione irreversibile.",
@@ -843,5 +843,17 @@
   "localUserDeleteTitle": "Eliminare l'account locale {email}?",
   "localUserDeleteBody": "Questa operazione rimuove l'account locale e disconnette l'utente. La voce utente nella directory rimane.",
   "localUserSetupLinkTitle": "Link di configurazione per {email}",
-  "localUserSetupLinkHelp": "Invia questo link all'utente. Funziona una sola volta e scade tra 72 ore."
+  "localUserSetupLinkHelp": "Invia questo link all'utente. Funziona una sola volta e scade tra 72 ore.",
+  "actionSearch": "Cerca",
+  "actionClear": "Svuota",
+  "actionShowSecret": "Mostra",
+  "actionHideSecret": "Nascondi",
+  "tablePageRange": "{from}-{to} di {total}",
+  "tablePrevPage": "Pagina precedente",
+  "tableNextPage": "Pagina successiva",
+  "emptyNoMatches": "Nessun elemento corrispondente",
+  "localUserDisableTitle": "Disabilitare {email}?",
+  "localUserDisableBody": "Questa operazione disconnette l'utente da tutte le sessioni e blocca gli accessi e la registrazione dei dispositivi finché l'account non viene riabilitato.",
+  "discardChangesTitle": "Annullare le modifiche non salvate?",
+  "discardChangesBody": "Il ricaricamento dal server annullerà le modifiche non salvate."
 }

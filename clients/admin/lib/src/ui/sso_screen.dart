@@ -63,8 +63,11 @@ class _SsoScreenState extends ConsumerState<SsoScreen> with SingleTickerProvider
       ),
     );
     if (confirmed != true || !context.mounted) return;
-    await runAction(context, ref, () => ref.read(apiProvider).deleteTenantOidc(tenant));
-    if (context.mounted) {
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).deleteTenantOidc(tenant);
+      return true;
+    });
+    if (ok == true && context.mounted) {
       showSnack(context, l.ssoDeleted);
       ref.invalidate(tenantOidcProvider(tenant));
     }
@@ -858,7 +861,11 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
         Navigator.pop(context);
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      if (!mounted) return;
+      if (e.status == 401) {
+        showSnack(context, l.msgSessionExpired);
+        ref.read(sessionProvider.notifier).logout();
+      } else {
         showSnack(context, e.status == 409 ? l.ssoConflictRemoveSaml : errorText(e));
       }
     } on Object catch (e) {
@@ -919,6 +926,7 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
                     helperMaxLines: 2,
                     border: const OutlineInputBorder(),
                     suffixIcon: IconButton(
+                      tooltip: _obscureSecret ? l.actionShowSecret : l.actionHideSecret,
                       icon: Icon(_obscureSecret ? Icons.visibility : Icons.visibility_off),
                       onPressed: () => setState(() => _obscureSecret = !_obscureSecret),
                     ),

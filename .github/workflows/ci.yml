@@ -533,7 +533,8 @@ jobs:
           helm install edge1 deploy/helm/opensase-edge -n opensase-edge \
             --set image.repository=opensase-edge --set image.tag=ci --set image.pullPolicy=Never \
             --set controlURL=https://cp-controlplane.opensase.svc:9443 \
-            --set wgEndpoint=edge1-edge.opensase-edge.svc:51820 --set service.type=NodePort
+            --set wgEndpoint=edge1-edge.opensase-edge.svc:51820 --set service.type=NodePort \
+            --set inspect.enabled=true
           kubectl -n opensase-edge rollout status deploy/edge1-edge --timeout=180s
 
       - name: Dump state on failure

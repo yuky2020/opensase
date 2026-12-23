@@ -201,8 +201,6 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
         u.id: (u.name.isNotEmpty ? u.name : (u.email.isNotEmpty ? u.email : u.id)),
     };
 
-    final devices = devicesAsync.value ?? const <AdminDevice>[];
-
     return PageFrame(
       title: l.navPolicyTest,
       subtitle: l.policyTestSubtitle,
@@ -225,47 +223,48 @@ class _PolicyTestViewState extends ConsumerState<_PolicyTestView> {
             SectionCard(
               title: l.navPolicyTest,
               children: [
-                if (devicesAsync.isLoading)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Center(child: CircularProgressIndicator()),
-                  )
-                else if (devices.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Text(l.policyTestNoDevices, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-                  )
-                else
-                  DropdownButtonFormField<String>(
-                    isExpanded: true,
-                    key: const ValueKey('device_picker'),
-                    initialValue: devices.any((d) => d.id == _selectedDeviceId) ? _selectedDeviceId : null,
-                    decoration: InputDecoration(
-                      labelText: l.policyTestDevice,
-                      hintText: l.policyTestSelectDevice,
-                      errorText: _deviceError,
-                      border: const OutlineInputBorder(),
-                    ),
-                    items: [
-                      for (final d in devices)
-                        DropdownMenuItem(
-                          value: d.id,
+                AsyncBody(
+                  value: devicesAsync,
+                  onRetry: () => ref.invalidate(devicesProvider(widget.tenant)),
+                  builder: (devices) => devices.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
                           child: Text(
-                            d.name.isNotEmpty
-                                ? (userMap[d.userId] != null
-                                      ? '${d.name} (${userMap[d.userId]})'
-                                      : (d.userId.isNotEmpty ? '${d.name} (${d.userId})' : d.name))
-                                : (userMap[d.userId] != null
-                                      ? '${d.id} (${userMap[d.userId]})'
-                                      : (d.userId.isNotEmpty ? '${d.id} (${d.userId})' : d.id)),
+                            l.policyTestNoDevices,
+                            style: TextStyle(color: Theme.of(context).colorScheme.error),
                           ),
+                        )
+                      : DropdownButtonFormField<String>(
+                          isExpanded: true,
+                          key: const ValueKey('device_picker'),
+                          initialValue: devices.any((d) => d.id == _selectedDeviceId) ? _selectedDeviceId : null,
+                          decoration: InputDecoration(
+                            labelText: l.policyTestDevice,
+                            hintText: l.policyTestSelectDevice,
+                            errorText: _deviceError,
+                            border: const OutlineInputBorder(),
+                          ),
+                          items: [
+                            for (final d in devices)
+                              DropdownMenuItem(
+                                value: d.id,
+                                child: Text(
+                                  d.name.isNotEmpty
+                                      ? (userMap[d.userId] != null
+                                            ? '${d.name} (${userMap[d.userId]})'
+                                            : (d.userId.isNotEmpty ? '${d.name} (${d.userId})' : d.name))
+                                      : (userMap[d.userId] != null
+                                            ? '${d.id} (${userMap[d.userId]})'
+                                            : (d.userId.isNotEmpty ? '${d.id} (${d.userId})' : d.id)),
+                                ),
+                              ),
+                          ],
+                          onChanged: (v) => setState(() {
+                            _selectedDeviceId = v;
+                            _deviceError = null;
+                          }),
                         ),
-                    ],
-                    onChanged: (v) => setState(() {
-                      _selectedDeviceId = v;
-                      _deviceError = null;
-                    }),
-                  ),
+                ),
                 const SizedBox(height: 16),
                 Wrap(
                   spacing: 16,

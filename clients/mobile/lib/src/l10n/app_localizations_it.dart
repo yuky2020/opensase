@@ -997,4 +997,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get insightsBlockedTotalLabel => 'bloccate';
+
+  @override
+  String get userRulesNotOnDesktop => 'Le regole personali non sono ancora disponibili su Windows e Linux.';
 }

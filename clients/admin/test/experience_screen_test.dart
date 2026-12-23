@@ -238,4 +238,55 @@ void main() {
     final afterCount = cp.requests.where((r) => r.url.path == '/v1/admin/tenants/acme/experience').length;
     expect(afterCount, greaterThan(initialCount));
   });
+
+  testWidgets('the filter keeps focus and text and sends no new request while typing', (t) async {
+    var now = DateTime.utc(2026, 11, 20, 10);
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/tenants', [
+        {'id': 'acme', 'name': 'Acme'},
+      ])
+      ..json('GET /v1/admin/tenants/acme/devices', sampleDevices)
+      ..json('GET /v1/admin/tenants/acme/experience', sampleExperience);
+
+    desktopView(t);
+    await t.pumpWidget(
+      ProviderScope(
+        retry: (_, _) => null,
+        overrides: [
+          ...overridesFor(cp),
+          sessionProvider.overrideWith(_SignedIn.new),
+          clockProvider.overrideWithValue(() => now),
+          experienceRefreshPeriodProvider.overrideWithValue(null),
+        ],
+        child: testApp(const ExperienceScreen()),
+      ),
+    );
+    await t.pumpAndSettle();
+
+    final initialCount = cp.requests.where((r) => r.url.path == '/v1/admin/tenants/acme/experience').length;
+    expect(initialCount, 1);
+
+    final filterField = find.byKey(const ValueKey('device_filter'));
+    await t.showKeyboard(filterField);
+    await t.pump();
+
+    now = now.add(const Duration(seconds: 5));
+    t.testTextInput.enterText('Ali');
+    await t.pump();
+
+    final editable1 = t.widget<EditableText>(find.descendant(of: filterField, matching: find.byType(EditableText)));
+    expect(editable1.focusNode.hasFocus, isTrue);
+    expect(editable1.controller.text, 'Ali');
+
+    now = now.add(const Duration(seconds: 5));
+    t.testTextInput.enterText('Alice');
+    await t.pumpAndSettle();
+
+    final editable2 = t.widget<EditableText>(find.descendant(of: filterField, matching: find.byType(EditableText)));
+    expect(editable2.focusNode.hasFocus, isTrue);
+    expect(editable2.controller.text, 'Alice');
+    expect(cp.requests.where((r) => r.url.path == '/v1/admin/tenants/acme/experience').length, initialCount);
+    expect(find.text('Alice Laptop'), findsWidgets);
+    expect(find.text('dev-unnamed'), findsNothing);
+  });
 }

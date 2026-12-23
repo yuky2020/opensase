@@ -139,6 +139,8 @@ void main() {
       final transport = FakeTransport();
       final engine = DaemonEngine(transport);
 
+      expect(engine.supportsUserRules, isFalse);
+      expect(await engine.connectOnBoot(), isTrue);
       expect(await engine.prepareVpn(), isTrue);
       expect(await engine.installedApps(), isEmpty);
       expect(await engine.appStats(), '[]');

@@ -418,7 +418,7 @@ func TestExportShipperCursorBackoffAndMetrics(t *testing.T) {
 
 	// 1st attempt fails: cursor does not advance, backoff is 5s.
 	fail.Store(true)
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if hits.Load() != 1 {
 		t.Fatalf("hits = %d want 1", hits.Load())
 	}
@@ -432,21 +432,21 @@ func TestExportShipperCursorBackoffAndMetrics(t *testing.T) {
 
 	// +4s: still in 5s backoff -> skipped.
 	offset.Store(int64(4 * time.Second))
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if hits.Load() != 1 {
 		t.Fatalf("hits during 5s backoff = %d want 1", hits.Load())
 	}
 
 	// +5s: retries and fails again -> backoff doubles to 10s (until +15s).
 	offset.Store(int64(5 * time.Second))
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if hits.Load() != 2 {
 		t.Fatalf("hits at +5s = %d want 2", hits.Load())
 	}
 
 	// +14s: still in 10s backoff -> skipped.
 	offset.Store(int64(14 * time.Second))
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if hits.Load() != 2 {
 		t.Fatalf("hits during 10s backoff = %d want 2", hits.Load())
 	}
@@ -454,7 +454,7 @@ func TestExportShipperCursorBackoffAndMetrics(t *testing.T) {
 	// +15s: server recovers -> ships both streams, advances cursors, clears error, resets backoff.
 	fail.Store(false)
 	offset.Store(int64(15 * time.Second))
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 
 	if lag, err := e.s.cfg.Store.ExportLag(ctx, "acme", dest.ID); err != nil || lag != 0 {
 		t.Fatalf("lag after recovery = %d, %v, want 0", lag, err)
@@ -476,7 +476,7 @@ func TestExportShipperCursorBackoffAndMetrics(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if st, err := e.s.cfg.Store.ExportStatus(ctx, dest.ID); err != nil || st.Sent != 4 {
 		t.Fatalf("status after 4th event = %+v, %v", st, err)
 	}
@@ -584,11 +584,18 @@ func TestExportShipperDrainsFullBatches(t *testing.T) {
 	if err := e.s.cfg.Store.InsertFlows(ctx, "acme", recs); err != nil {
 		t.Fatal(err)
 	}
-	e.s.shipAll(ctx)
+	e.shipAndWait(ctx)
 	if hits.Load() != 3 || lines.Load() != total {
 		t.Fatalf("hits = %d, lines = %d; want 3 batches with %d events", hits.Load(), lines.Load(), total)
 	}
 	if lag, err := e.s.cfg.Store.ExportLag(ctx, "acme", "exp_drain"); err != nil || lag != 0 {
 		t.Fatalf("lag = %d, %v; want 0", lag, err)
 	}
+}
+
+// shipAndWait runs one export tick and waits for every destination.
+func (e *env) shipAndWait(ctx context.Context) {
+	var wg sync.WaitGroup
+	e.s.shipAll(ctx, &wg)
+	wg.Wait()
 }

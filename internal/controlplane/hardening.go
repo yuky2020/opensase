@@ -362,6 +362,10 @@ func (w *statusWriter) WriteHeader(code int) {
 	w.ResponseWriter.WriteHeader(code)
 }
 
+// Unwrap lets http.ResponseController reach the connection, so that setDeadline works on
+// audited routes.
+func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 // rateLimiter is a fixed-window counter per key (device ID).
 type rateLimiter struct {
 	limit  int

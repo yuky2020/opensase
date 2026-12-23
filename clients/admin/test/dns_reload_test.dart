@@ -154,4 +154,48 @@ void main() {
     expect((puts[1].$2['dns'] as Map<String, dynamic>)['redirectQueries'], isTrue);
     expect((puts[1].$2['dns'] as Map<String, dynamic>)['logQueries'], isTrue);
   });
+
+  testWidgets('Reload with unsaved edits asks first and Cancel discards nothing', (t) async {
+    var gets = 0;
+    final versionA = _policyVersion(ruleId: 'rule-a', domain: 'old.example', zone: 'a.internal');
+    final versionB = _policyVersion(ruleId: 'rule-b', domain: 'new.example', zone: 'b.internal');
+
+    final cp = FakeControlPlane()
+      ..json('GET /v1/admin/blocklists', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/connectors', const <Object>[]);
+
+    cp.routes['GET /v1/admin/tenants/acme/policy'] = (_) {
+      gets++;
+      final body = gets == 1 ? versionA : versionB;
+      return http.Response(jsonEncode(body), 200, headers: {'content-type': 'application/json', 'etag': '"$gets"'});
+    };
+
+    await _pump(t, cp, const DnsScreen());
+    expect(gets, 1);
+
+    await t.tap(find.byKey(const ValueKey('dns_redirect_queries')));
+    await t.pumpAndSettle();
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dns_redirect_queries'))).value, isTrue);
+
+    await t.tap(find.byKey(const ValueKey('dns_reload')));
+    await t.pumpAndSettle();
+
+    expect(find.text('Discard unsaved changes?'), findsOneWidget);
+    expect(find.byKey(const Key('confirm_discard')), findsOneWidget);
+
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+
+    expect(gets, 1);
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dns_redirect_queries'))).value, isTrue);
+
+    await t.tap(find.byKey(const ValueKey('dns_reload')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('confirm_discard')));
+    await t.pumpAndSettle();
+
+    expect(gets, 2);
+    expect(t.widget<TextFormField>(find.byKey(const ValueKey('dns_zone'))).controller!.text, 'b.internal');
+    expect(t.widget<SwitchListTile>(find.byKey(const ValueKey('dns_redirect_queries'))).value, isFalse);
+  });
 }

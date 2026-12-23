@@ -1894,6 +1894,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'blocked'**
   String get insightsBlockedTotalLabel;
+
+  /// Banner shown on Rules, Apps, and DNS screens when the desktop daemon does not support personal rules
+  ///
+  /// In en, this message translates to:
+  /// **'Personal rules are not available on Windows and Linux yet.'**
+  String get userRulesNotOnDesktop;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

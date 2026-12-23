@@ -59,6 +59,13 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	}
 	hash := sha256.Sum256([]byte(req.ProvisioningKey))
 	var certPEM, tenantCAPEM []byte
+	// The tenant CA may have to be read from (or created in) the store. SQLite has one
+	// connection, so inside the enrolment transaction that would wait for itself.
+	keyTenant, ca, err := s.keyTenantCA(r.Context(), hash[:], s.cfg.Store.ProvisioningKeyTenant)
+	if err != nil {
+		s.internalErr(w, r, "enroll", err)
+		return
+	}
 	dev, err := s.cfg.Store.Enroll(r.Context(), hash[:], s.now(), func(e store.Enrollment) (store.Device, error) { //nolint:contextcheck // runs synchronously inside the store transaction and uses r.Context()
 		if req.Posture != nil {
 			tp := api.TenantPolicy{Posture: e.Posture} // read in the enrolment transaction
@@ -77,9 +84,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
-		ca, err := s.cfg.Authority.TenantCA(r.Context(), e.TenantID)
-		if err != nil {
-			return store.Device{}, err
+		if ca == nil || e.TenantID != keyTenant {
+			return store.Device{}, errKeyTenantChanged
 		}
 		id := uuid.NewString()
 		pemChain, leaf, err := ca.SignDeviceCSR([]byte(req.CSRPEM), e.TenantID, id, pki.DeviceValidity)

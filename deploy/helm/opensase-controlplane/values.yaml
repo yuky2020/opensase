@@ -35,6 +35,20 @@ replicas: 2
 # Web categories (ADR-0022): downloaded into the data volume; "" turns them off.
 categoriesURL: https://dsi.ut-capitole.fr/blacklists/download/blacklists.tar.gz
 
+# Country and ASN data (ADR-0044), refreshed weekly; "" turns them off. Country rules and the
+# allowed countries of local users need the country data. For example
+# https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz and
+# https://download.db-ip.com/free/dbip-asn-lite-{month}.csv.gz
+geo:
+  countryURL: ""
+  asnURL: ""
+
+# Set to true when a log export destination is on a private address (ADR-0042).
+exportAllowPrivate: false
+
+# Extra flags for the controlplane binary.
+extraArgs: []
+
 # Set to true when a tenant's OIDC identity provider is on a private address (ADR-0031).
 oidcAllowPrivate: false
 

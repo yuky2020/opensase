@@ -26,8 +26,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     super.initState();
     if (isDesktop) {
       _loadAutostart();
+    } else {
+      _loadConnectOnBoot();
     }
     _loadTransport();
+  }
+
+  Future<void> _loadConnectOnBoot() async {
+    try {
+      final enabled = await ref.read(engineProvider).connectOnBoot();
+      if (mounted) setState(() => _connectOnBoot = enabled);
+    } on EngineException {
+      // Keep the default when the preference cannot be read.
+    }
   }
 
   Future<void> _loadTransport() async {
@@ -190,6 +201,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             ),
           ),
           SwitchListTile(
+            key: const Key('settings_connect_on_boot'),
             title: Text(l.settingsConnectOnBoot),
             subtitle: Text(l.settingsConnectOnBootDesc),
             value: _connectOnBoot,

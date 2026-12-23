@@ -24,6 +24,10 @@ type MeshEntry struct {
 // UpsertMeshCandidates stores or replaces a device's direct-link registration. It rejects
 // an empty WGPublicKey or more than api.MaxMeshCandidates candidates, and returns
 // ErrNotFound when the device does not exist in TenantID or is revoked.
+//
+// A mesh WireGuard key belongs to one device: a device that registered a peer's key would make
+// a third device rewrite its WireGuard peer for that key (review of #61). ErrConflict when
+// another live device of the tenant holds the key; the check and the write are one transaction.
 func (s *Store) UpsertMeshCandidates(ctx context.Context, e MeshEntry) error {
 	if e.WGPublicKey == "" {
 		return errors.New("store: empty mesh WireGuard public key")
@@ -50,10 +54,21 @@ func (s *Store) UpsertMeshCandidates(ctx context.Context, e MeshEntry) error {
 			candidates = excluded.candidates,
 			updated_at = excluded.updated_at,
 			expires_at = excluded.expires_at`
-	res, err := s.db.ExecContext(ctx, q,
-		e.WGPublicKey, int64(e.MeshPort), string(candJSON), e.UpdatedAt.Unix(), e.ExpiresAt.Unix(),
-		e.DeviceID, e.TenantID)
-	return affected(res, err)
+	return s.tx(ctx, func(tx *txh) error {
+		var taken int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM mesh_candidates m JOIN devices d ON d.id = m.device_id
+			WHERE m.tenant_id = ? AND m.wg_pub = ? AND m.device_id != ? AND m.expires_at > ? AND d.revoked = 0`,
+			e.TenantID, e.WGPublicKey, e.DeviceID, e.UpdatedAt.Unix()).Scan(&taken); err != nil {
+			return err
+		}
+		if taken > 0 {
+			return ErrConflict
+		}
+		res, err := tx.ExecContext(ctx, q,
+			e.WGPublicKey, int64(e.MeshPort), string(candJSON), e.UpdatedAt.Unix(), e.ExpiresAt.Unix(),
+			e.DeviceID, e.TenantID)
+		return affected(res, err)
+	})
 }
 
 // ListMeshCandidates returns the unexpired direct-link registrations of non-revoked

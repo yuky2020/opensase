@@ -36,23 +36,33 @@ func (s *Store) InsertExperience(ctx context.Context, tenantID, deviceID string,
 // ExperienceSince returns experience samples recorded for tenantID since time since.
 // If deviceID is non-empty, only samples for that device are returned.
 func (s *Store) ExperienceSince(ctx context.Context, tenantID string, since time.Time, deviceID string) ([]ExperienceRow, error) {
-	q := `SELECT device_id, edge_id, at, rtt_ms, loss_pct, dns_ms, network FROM experience_samples WHERE tenant_id = ? AND at >= ? AND (? = '' OR device_id = ?) ORDER BY at, id`
-	rows, err := s.db.QueryContext(ctx, q, tenantID, since.Unix(), deviceID, deviceID)
+	out := []ExperienceRow{}
+	err := s.EachExperience(ctx, tenantID, since, deviceID, func(r ExperienceRow) { out = append(out, r) })
 	if err != nil {
 		return nil, err
 	}
+	return out, nil
+}
+
+// EachExperience calls fn for every sample ExperienceSince would return, oldest first, without
+// keeping them in memory. fn must not use the store.
+func (s *Store) EachExperience(ctx context.Context, tenantID string, since time.Time, deviceID string, fn func(ExperienceRow)) error {
+	q := `SELECT device_id, edge_id, at, rtt_ms, loss_pct, dns_ms, network FROM experience_samples WHERE tenant_id = ? AND at >= ? AND (? = '' OR device_id = ?) ORDER BY at, id`
+	rows, err := s.db.QueryContext(ctx, q, tenantID, since.Unix(), deviceID, deviceID)
+	if err != nil {
+		return err
+	}
 	defer rows.Close()
-	out := []ExperienceRow{}
 	for rows.Next() {
 		var r ExperienceRow
 		var at int64
 		if err := rows.Scan(&r.DeviceID, &r.EdgeID, &at, &r.RTTms, &r.LossPct, &r.DNSms, &r.Network); err != nil {
-			return nil, err
+			return err
 		}
 		r.At = time.Unix(at, 0).UTC()
-		out = append(out, r)
+		fn(r)
 	}
-	return out, rows.Err()
+	return rows.Err()
 }
 
 // DeleteExperienceBefore deletes experience samples recorded before t and returns how many.

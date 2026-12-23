@@ -78,6 +78,10 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
   }
 
   Future<void> _reload() async {
+    if (_editor.dirty) {
+      if (!await confirmDiscardChanges(context)) return;
+      if (!mounted) return;
+    }
     final p = await runAction(context, ref, () => ref.read(apiProvider).getPolicy(widget.tenant));
     if (p == null) return;
     _editor.reset(p);
@@ -106,7 +110,12 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
           title: l.navPolicy,
           actions: [
             if (_editor.dirty) Chip(label: Text(l.policyUnsaved), avatar: const Icon(Icons.edit_note, size: 18)),
-            OutlinedButton.icon(onPressed: _reload, icon: const Icon(Icons.restore), label: Text(l.actionReload)),
+            OutlinedButton.icon(
+              key: const Key('policy_reload'),
+              onPressed: _reload,
+              icon: const Icon(Icons.restore),
+              label: Text(l.actionReload),
+            ),
             FilledButton.icon(
               key: const Key('policy_save'),
               onPressed: _saving ? null : _save,
@@ -767,11 +776,11 @@ class PolicyForm extends StatelessWidget {
             for (final os in osList)
               SizedBox(
                 width: 160,
-                child: TextFormField(
-                  key: ValueKey('posture_min_os_$os'),
-                  initialValue: p.posture.minOsVersion[os] ?? '',
+                child: _SyncedTextField(
+                  fieldKey: ValueKey('posture_min_os_$os'),
+                  label: os,
+                  value: p.posture.minOsVersion[os] ?? '',
                   enabled: on,
-                  decoration: InputDecoration(labelText: os, border: const OutlineInputBorder()),
                   onChanged: (v) => _set(() {
                     final trimmed = v.trim();
                     if (trimmed.isEmpty) {
@@ -785,11 +794,11 @@ class PolicyForm extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 16),
-        TextFormField(
-          key: const ValueKey('posture_min_client_version'),
-          initialValue: p.posture.minClientVersion,
+        _SyncedTextField(
+          fieldKey: const ValueKey('posture_min_client_version'),
+          label: l.postureMinClientVersion,
+          value: p.posture.minClientVersion,
           enabled: on,
-          decoration: InputDecoration(labelText: l.postureMinClientVersion, border: const OutlineInputBorder()),
           onChanged: (v) => _set(() => p.posture.minClientVersion = v.trim()),
         ),
         const SizedBox(height: 16),
@@ -1202,4 +1211,50 @@ class _ActionSelect extends StatelessWidget {
       },
     );
   }
+}
+
+/// A single-line text field that follows external changes of [value] (for example from the
+/// JSON tab or Reload) without resetting the cursor while typing.
+class _SyncedTextField extends StatefulWidget {
+  const _SyncedTextField({
+    this.fieldKey,
+    required this.label,
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final Key? fieldKey;
+  final String label;
+  final String value;
+  final ValueChanged<String> onChanged;
+  final bool enabled;
+
+  @override
+  State<_SyncedTextField> createState() => _SyncedTextFieldState();
+}
+
+class _SyncedTextFieldState extends State<_SyncedTextField> {
+  late final TextEditingController _c = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(_SyncedTextField old) {
+    super.didUpdateWidget(old);
+    if (_c.text.trim() != widget.value) _c.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    key: widget.fieldKey,
+    controller: _c,
+    enabled: widget.enabled,
+    decoration: InputDecoration(labelText: widget.label, border: const OutlineInputBorder()),
+    onChanged: widget.onChanged,
+  );
 }

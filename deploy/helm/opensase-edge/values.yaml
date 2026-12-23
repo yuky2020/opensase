@@ -18,6 +18,16 @@ pki:
 # Private Edge: serve only this tenant (must match `opensasectl edge add -tenant`).
 tenant: ""
 
+# TLS inspection (ADR-0018): the listener that web rules, DLP, malware scanning, read-only
+# browsing and browser isolation need. Tenants still turn inspection on in their policy.
+inspect:
+  enabled: false
+  port: 15002
+  ipv6: false   # only when the Edge has working IPv6 Internet access
+
+# Extra environment variables for the Edge entrypoint, e.g. {EDGE_CLAMD: "clamav:3310"}.
+extraEnv: {}
+
 # Extra flags for the edge binary (e.g. ["-upstream-dns=[2001:db8::53]:53"] on IPv6-only clusters).
 extraArgs: []
 

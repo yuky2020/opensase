@@ -211,6 +211,41 @@ func TestCPClientChecksServerIdentity(t *testing.T) {
 	}
 }
 
+// The large lists may take longer than the timeout of the other requests.
+func TestCPClientSlowLists(t *testing.T) {
+	fx := newFixture(t)
+	cert, err := tls.LoadX509KeyPair(filepath.Join(fx.dir, pki.CPCertFile), filepath.Join(fx.dir, pki.CPKeyFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(fx.auth.Root.Cert)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.(http.Flusher).Flush()
+		time.Sleep(300 * time.Millisecond)
+		_, _ = w.Write([]byte("{}"))
+	}))
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	c, err := newCPClient(strings.Replace(srv.URL, "127.0.0.1", "localhost", 1), pool, cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.hc.Timeout = 100 * time.Millisecond
+	ctx := context.Background()
+	if _, err := c.PKIBundle(ctx); err == nil {
+		t.Fatal("control: a normal request must time out")
+	}
+	if b, _, _, err := c.Categories(ctx, []string{"x"}, ""); err != nil || string(b) != "{}" {
+		t.Fatalf("categories: %q, %v", b, err)
+	}
+	if b, _, _, err := c.Geo(ctx, []string{"IT"}, nil, ""); err != nil || string(b) != "{}" {
+		t.Fatalf("geo: %q, %v", b, err)
+	}
+}
+
 // Sessions end with the certificate that set them up, unless a renewed certificate rotated
 // the session (security review #4).
 func TestSessionExpiresWithCertificate(t *testing.T) {

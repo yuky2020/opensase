@@ -184,6 +184,14 @@ func TestResolverInternalDNS(t *testing.T) {
 	if got := a(ask("d2.alice.corp.internal.", dns.TypeA)); got != "100.64.0.3" {
 		t.Fatalf("device name: %q", got)
 	}
+	// d2 moves to another Edge: only its Control Plane offset is known here.
+	r.mu.Lock()
+	d2.offset, d2.cpOffset = 0, 7
+	r.mu.Unlock()
+	want, _ := addrAt(7)
+	if got := a(ask("d2.alice.corp.internal.", dns.TypeA)); got != want.String() {
+		t.Fatalf("name of a device on another Edge: %q, want %s", got, want)
+	}
 	if resp := ask("nobody.alice.corp.internal.", dns.TypeA); resp.Rcode != dns.RcodeNameError {
 		t.Fatalf("unknown device name: %s", dns.RcodeToString[resp.Rcode])
 	}

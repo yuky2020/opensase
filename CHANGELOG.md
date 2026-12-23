@@ -15,6 +15,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Portal:** **Sign out everywhere** ends all portal sessions of a local user.
 - **Portal:** **Test** on the SAML tab reads the provider's metadata and shows its certificates,
   without saving.
+- **SAML:** the Control Plane reads the metadata URL of the identity provider again every 6 hours, so
+  sign-in keeps working when the provider changes its signing certificate. Metadata that is not
+  valid, or that names another entity ID, is not accepted: the current one stays and a warning is
+  logged.
+
+### Fixed
+
+- **Edge:** on a slow line to the Control Plane, the web categories and the country data were cut off
+  after 15 seconds and their rules did not match. The Edge now waits up to 10 minutes.
+- **Edge:** the internal DNS name of a device connected to another Edge now resolves.
+- **CLI:** `opensasectl app set` no longer overwrites a policy that somebody else saved at the same
+  moment. It stops and asks you to run it again.
 
 ## [1.2.0] - 2026-12-23
 

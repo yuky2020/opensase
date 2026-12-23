@@ -41,10 +41,15 @@ type geoClient interface {
 	Geo(ctx context.Context, countries []string, asns []uint32, etag string) (body []byte, newETag string, notModified bool, err error)
 }
 
+// bulkTimeout bounds one download of the web categories or of the geo data. The lists are large
+// and the line to the Control Plane may be slow; without them their rules do not match.
+const bulkTimeout = 10 * time.Minute
+
 // cpClient talks to the Control Plane over PQ TLS with the edge certificate.
 type cpClient struct {
 	base string
 	hc   *http.Client
+	bulk *http.Client // the large lists: no timeout of its own, the caller's context sets it
 }
 
 func newCPClient(baseURL string, root *x509.CertPool, cert tls.Certificate) (*cpClient, error) {
@@ -57,12 +62,11 @@ func newCPClient(baseURL string, root *x509.CertPool, cert tls.Certificate) (*cp
 	// (its SPIFFE URI, not just a DNS name that an edge cert may share) over PQ TLS
 	// (security review #1, #12).
 	cfg.VerifyConnection = pki.ExpectServer(pki.ServerControlPlane, "")
+	tr := &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 4}
 	return &cpClient{
 		base: u.String(),
-		hc: &http.Client{
-			Timeout:   15 * time.Second,
-			Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true, MaxIdleConnsPerHost: 4},
-		},
+		hc:   &http.Client{Timeout: 15 * time.Second, Transport: tr},
+		bulk: &http.Client{Transport: tr},
 	}, nil
 }
 
@@ -145,7 +149,7 @@ func (c *cpClient) Categories(ctx context.Context, names []string, etag string) 
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := c.bulk.Do(req)
 	if err != nil {
 		return nil, "", false, err
 	}
@@ -182,7 +186,7 @@ func (c *cpClient) Geo(ctx context.Context, countries []string, asns []uint32, e
 	if etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}
-	resp, err := c.hc.Do(req)
+	resp, err := c.bulk.Do(req)
 	if err != nil {
 		return nil, "", false, err
 	}

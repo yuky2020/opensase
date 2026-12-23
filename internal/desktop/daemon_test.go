@@ -44,6 +44,7 @@ type fakeEngine struct {
 	enrolled     bool
 	statusJSON   string
 	flowsJSON    string
+	snapJSON     string
 	tcJSON       string
 	enrollCalls  int
 	lastURL      string
@@ -62,6 +63,8 @@ type fakeEngine struct {
 	transport    string
 	netChanges   int
 }
+
+func (f *fakeEngine) Snapshot() string { return f.snapJSON }
 
 func (f *fakeEngine) NetworkChanged(context.Context) {
 	f.mu.Lock()
@@ -669,6 +672,23 @@ func TestFlows(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "example.org") {
 		t.Errorf("expected flow record in response, got %s", w.Body.String())
+	}
+}
+
+func TestSnapshot(t *testing.T) {
+	eng := &fakeEngine{}
+	h := setupTestDaemon(t, eng, nil).Handler()
+	get := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "http://localhost/v1/snapshot", nil))
+		return w
+	}
+	if w := get(); w.Code != http.StatusNoContent || w.Body.Len() != 0 {
+		t.Fatalf("no snapshot: %d %q", w.Code, w.Body)
+	}
+	eng.snapJSON = `{"version":3}`
+	if w := get(); w.Code != http.StatusOK || w.Body.String() != eng.snapJSON {
+		t.Fatalf("snapshot: %d %q", w.Code, w.Body)
 	}
 }
 

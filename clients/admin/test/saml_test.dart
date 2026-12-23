@@ -151,4 +151,27 @@ void main() {
     await t.pumpAndSettle();
     expect(cp.requests.any((r) => r.method == 'DELETE' && r.url.path == '/v1/admin/tenants/acme/saml'), isTrue);
   });
+
+  testWidgets('Test shows what the metadata says and saves nothing', (t) async {
+    final cp = FakeControlPlane();
+    cp.routes['GET /v1/admin/tenants/acme/saml'] = (_) => http.Response(jsonEncode({'error': 'not found'}), 404);
+    cp.routes['POST /v1/admin/tenants/acme/saml/test'] = (_) => http.Response(
+      jsonEncode({
+        'entityId': 'https://idp.example.com',
+        'ssoUrl': 'https://idp.example.com/sso',
+        'certificates': [
+          {'subject': 'CN=old', 'notAfter': '2026-01-02T00:00:00Z', 'expired': true},
+        ],
+      }),
+      200,
+    );
+    await _pumpSsoOnSamlTab(t, cp);
+    await t.enterText(find.byKey(const Key('saml_field_metadata_url')), 'https://idp.example.com/metadata.xml');
+    await t.ensureVisible(find.byKey(const Key('saml_test')));
+    await t.tap(find.byKey(const Key('saml_test')));
+    await t.pumpAndSettle();
+    expect(find.text('The metadata is valid'), findsOneWidget);
+    expect(find.text('Certificate CN=old expired on 2026-01-02'), findsOneWidget);
+    expect(cp.requests.where((r) => r.method == 'PUT'), isEmpty);
+  });
 }

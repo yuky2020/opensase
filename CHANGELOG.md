@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Android:** scan the enrolment QR code from inside the app. The app asks for the camera only when
+  you open the scanner, and the code is read on the device.
+- **Desktop app:** it now shows the company's rules, apps and DNS settings. They were empty before.
+  Update the service together with the app.
+- **Portal:** **Sign out everywhere** ends all portal sessions of a local user.
+- **Portal:** **Test** on the SAML tab reads the provider's metadata and shows its certificates,
+  without saving.
+
 ## [1.2.0] - 2026-12-23
 
 A small feature release: clients that follow a change of network, search in the portal, more options

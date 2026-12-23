@@ -194,7 +194,6 @@
   "onboardingCodeInvalid": "Codice di registrazione non valido",
   "onboardingPinned": "Certificato del server fissato (sha256)",
   "onboardingScan": "Scansiona codice QR",
-  "onboardingScanSoon": "La scansione QR arriverà presto. Incolla il codice.",
   "onboardingOr": "oppure inserisci i dati",
   "settingsEngine": "Motore",
   "homeLastHandshake": "Ultimo handshake",

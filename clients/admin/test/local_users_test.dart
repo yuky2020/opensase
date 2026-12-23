@@ -414,4 +414,48 @@ void main() {
     final put = cp.requests.singleWhere((r) => r.method == 'PUT');
     expect((jsonDecode(put.body) as Map<String, dynamic>)['disabled'], isTrue);
   });
+
+  testWidgets('signing a local user out everywhere asks first', (t) async {
+    final tab = MemoryStore()..write(tokenKey, 'good-token');
+    final cp = _FakeLocalCp()
+      ..json('GET /v1/admin/whoami', {'role': 'tenant', 'tenantId': 'acme', 'tenantRole': 'admin'})
+      ..json('GET /v1/admin/tenants', [
+        {'id': 'acme', 'name': 'Acme'},
+      ])
+      ..json('GET /v1/admin/edges', [])
+      ..json('GET /v1/admin/tenants/acme/devices', [])
+      ..json('GET /v1/admin/tenants/acme/connectors', [])
+      ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/users', [])
+      ..json('GET /v1/admin/tenants/acme/local-users', [
+        {
+          'id': 'lu1',
+          'email': 'admin@example.com',
+          'name': 'Alice Admin',
+          'portalRole': 'admin',
+          'devices': true,
+          'allowedCidrs': <String>[],
+          'allowedCountries': <String>[],
+          'disabled': false,
+          'state': 'active',
+          'createdAt': '2026-12-21T10:00:00Z',
+        },
+      ])
+      ..routes['POST /v1/admin/tenants/acme/local-users/lu1/sign-out'] = (_) => http.Response('', 204);
+
+    await _pumpApp(t, cp, tab: tab);
+
+    final container = ProviderScope.containerOf(t.element(find.byType(AdminApp)));
+    container.read(routerProvider).go('/users');
+    await t.pumpAndSettle();
+
+    await t.ensureVisible(find.byKey(const Key('local_user_sign_out_lu1')));
+    await t.tap(find.byKey(const Key('local_user_sign_out_lu1')));
+    await t.pumpAndSettle();
+    expect(cp.requests.where((r) => r.method == 'POST'), isEmpty);
+    await t.tap(find.byKey(const Key('confirm_sign_out_local_user')));
+    await t.pumpAndSettle();
+    expect(cp.requests.where((r) => r.method == 'POST'), hasLength(1));
+    expect(find.text('admin@example.com is signed out of the portal.'), findsOneWidget);
+  });
 }

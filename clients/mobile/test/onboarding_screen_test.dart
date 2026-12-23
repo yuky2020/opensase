@@ -5,6 +5,7 @@ import 'package:opensase/src/data/core_state.dart';
 import 'package:opensase/src/data/user_layer_store.dart';
 import 'package:opensase/src/engine/fake_engine.dart';
 import 'package:opensase/src/l10n/app_localizations.dart';
+import 'package:opensase/src/platform_info.dart';
 import 'package:opensase/src/ui/onboarding_screen.dart';
 
 Widget host(FakeEngine e) => ProviderScope(
@@ -62,6 +63,25 @@ void main() {
     await t.enterText(find.byKey(const ValueKey('enroll_code')), 'http://nope');
     await t.pumpAndSettle();
     expect(find.text('Not a valid enrollment code'), findsOneWidget);
+  });
+
+  testWidgets('scanning a QR code fills the form; giving up changes nothing', (t) async {
+    isDesktopOverride = false;
+    addTearDown(() => isDesktopOverride = null);
+    final e = FakeEngine(liveTraffic: false);
+    await t.pumpWidget(host(e));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('enroll_scan')));
+    await t.pumpAndSettle();
+    expect(e.calls, contains('scanQr'));
+    expect(textOf(t, 'enroll_key'), '');
+    expect(find.text('Not a valid enrollment code'), findsNothing);
+    e.scanResult = link;
+    await t.tap(find.byKey(const ValueKey('enroll_scan')));
+    await t.pumpAndSettle();
+    expect(textOf(t, 'enroll_url'), 'https://10.0.2.2:9443#sha256=abcd');
+    expect(textOf(t, 'enroll_key'), 'osk_TEST');
+    expect(e.calls, isNot(contains('enroll')), reason: 'the user still confirms');
   });
 
   testWidgets('enrollment failure is shown', (t) async {

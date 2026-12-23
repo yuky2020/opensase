@@ -355,6 +355,16 @@ class AdminApi {
     return TenantSaml.fromJson(obj(v, 'saml'));
   }
 
+  /// Reads and checks identity provider metadata; nothing is saved.
+  Future<SamlTestResult> testTenantSaml(String tenant, {String metadataUrl = '', String metadataXml = ''}) async {
+    final v = await _send(
+      'POST',
+      '/v1/admin/tenants/${_seg(tenant)}/saml/test',
+      body: {'idpMetadataUrl': metadataUrl, 'idpMetadataXml': metadataXml},
+    );
+    return SamlTestResult.fromJson(obj(v, 'samlTest'));
+  }
+
   Future<void> deleteTenantSaml(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/saml');
 
   // --- Retention (ADR-0039) ---
@@ -455,6 +465,9 @@ class AdminApi {
 
   Future<void> deleteLocalUser(String tenant, String id) async =>
       _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}');
+
+  Future<void> signOutLocalUser(String tenant, String id) =>
+      _send('POST', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}/sign-out');
 
   Future<LocalUserSetup> resetLocalUser(String tenant, String id) async => LocalUserSetup.fromJson(
     obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/local-users/${_seg(id)}/reset'), 'localUserSetup'),

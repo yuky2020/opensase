@@ -314,7 +314,6 @@
   "onboardingCodeInvalid": "Not a valid enrollment code",
   "onboardingPinned": "Server certificate pinned (sha256)",
   "onboardingScan": "Scan QR code",
-  "onboardingScanSoon": "QR scanning is coming soon. Paste the code instead.",
   "onboardingOr": "or enter the details",
   "settingsEngine": "Engine",
   "homeLastHandshake": "Last handshake",

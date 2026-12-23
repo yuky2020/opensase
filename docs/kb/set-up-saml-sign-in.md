@@ -28,7 +28,8 @@ Configure your identity provider to sign the SAML `Response` or `Assertion` with
     2. Enter the **IdP metadata URL** (must start with `https://`) or paste the **IdP metadata XML**.
     3. Enter the **Group attribute** name (default `groups`).
     4. Under **Group to role mapping**, map at least one **Identity provider group** to a **Tenant role** (`admin`, `policy-editor`, or `viewer`).
-    5. Click **Save**.
+    5. Click **Test** to see what the metadata says: entity ID, sign-in address and certificates with their expiry date. Nothing is saved.
+    6. Click **Save**.
 
 === "CLI"
 

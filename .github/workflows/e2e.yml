@@ -78,11 +78,13 @@ jobs:
         run: deploy/dev/e2e.sh 2>&1 | tee "$RUNNER_TEMP/e2e.log"; exit "${PIPESTATUS[0]}"
         shell: bash
 
-      - name: Start the client
+      - name: Start the client, the malware scanner and OCR
         if: ${{ matrix.suite == 'sectest' }}
-        # The data plane checks attack through the real client; e2e.sh starts its own.
+        # The data plane checks attack through the real client and test the scanners; e2e.sh starts
+        # its own.
         working-directory: deploy/dev
         run: |
+          docker compose --profile av up -d --wait --wait-timeout 300 clamav ocr
           docker compose --profile e2e up -d client
           for _ in $(seq 60); do
             if docker compose --profile e2e exec -T client ip -4 addr show osase0 2>/dev/null | grep -q 'inet 100\.'; then

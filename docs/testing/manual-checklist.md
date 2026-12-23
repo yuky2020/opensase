@@ -629,6 +629,9 @@ Copy and fill this template for each release candidate:
 | Arch Linux native (`.pkg.tar.zst`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | Native install, X25519MLKEM768 verified, pacman -R verified |
 | Windows VM (`.msi`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | IDE+e1000 emulation, X25519MLKEM768 verified, clean uninstall |
 | Android emulator (`.apk`) | `1.0.0` | Pass | Maintainer | 2026-11-25 | AVD opensase, X25519MLKEM768 verified, uninstall verified |
+| Debian 13, Fedora 45, Arch VMs | CI build of `1727d33` for `1.2.0` | Pass | Maintainer (scripted) | 2026-12-23 | install, enrol, X25519MLKEM768, HTTPS through the tunnel, DNS and port 25 rules, network off and on twice (tunnel back in 2 to 3 s), disconnect, uninstall; no kill switch table left. Server: quick start 1.1.0 |
+| Windows 11 VM (`.msi`) | CI build of `1727d33` for `1.2.0` | Pass | Maintainer (scripted) | 2026-12-23 | install, enrol, X25519MLKEM768, HTTPS through the tunnel, DNS and port 25 rules, network off and on twice (tunnel back in 1 s), disconnect, uninstall; a resolver on the PC answers, LAN DNS blocked, no filter left. Not tested: a physical PC, sleep. Server: quick start 1.1.0 |
+| Android 15 emulator (`.apk`) | CI build of `1727d33` for `1.2.0` | Pass | Maintainer (scripted) | 2026-12-23 | Enrol, connect, DNS and port 25 rules, Wi-Fi to cellular and back; after a reboot the client reconnects with "Reconnect after restart" on and stays off with it off. Server: quick start 1.1.0 |
 
 ---
 

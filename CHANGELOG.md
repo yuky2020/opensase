@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+A small feature release: clients that follow a change of network, search in the portal, more options
+in the Helm charts, and many fixes. Upgrade the Connectors first,
+then the Control Plane, the Edges and the clients, all to this release. From 1.0, read the actions
+listed under 1.1.0 first.
+
 ### Added
 
 - Helm: `inspect` and `extraEnv` on the Edge chart turn on TLS inspection and what builds on it.
@@ -538,7 +545,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/yuky2020/opensase/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/yuky2020/opensase/compare/v1.0.4...v1.1.0
 [1.1.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.2...v1.1.0-rc.3
 [1.1.0-rc.2]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.1...v1.1.0-rc.2

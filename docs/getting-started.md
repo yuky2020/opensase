@@ -25,7 +25,7 @@ docker run -d --name opensase --restart unless-stopped \
   -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
   -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
   -v opensase-data:/data \
-  ghcr.io/yuky2020/opensase-quickstart:1.1.0
+  ghcr.io/yuky2020/opensase-quickstart:1.2.0
 ```
 
 At the first start it creates its certificates, a tenant named `demo`, a user, and a key to add

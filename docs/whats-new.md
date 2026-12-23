@@ -6,7 +6,8 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
-| [**1.1.0**](#110) | 2026-12-23 | Current stable release: branch offices, isolated browser, local users |
+| [**1.2.0**](#120) | 2026-12-23 | Current stable release: clients follow a change of network, portal search, many fixes |
+| [1.1.0](#110) | 2026-12-23 | Branch offices, isolated browser, local users |
 | [1.1.0-rc.3](#110-rc3) | 2026-12-22 | Local users, encrypted secrets, safer sign-in |
 | [1.1.0-rc.2](#110-rc2) | 2026-12-21 | Isolated browser, choice of the exit, TCP 443 fallback |
 | [1.1.0-rc.1](#110-rc1) | 2026-12-12 | Branch offices, SAML, intrusion prevention, log export |
@@ -15,6 +16,28 @@ comes next.
 | [0.9.0](#090) and earlier | 2026-11-24 to 11-29 | Pre-releases |
 
 *rc* means release candidate: a test version published before the final one.
+
+## 1.2.0 { #120 }
+
+2026-12-23 · Small improvements and many fixes. Nothing to change before you upgrade from 1.1.0. If you come from 1.0,
+read [what to check for 1.1.0](#110) first.
+
+**Clients**
+
+- **Windows and Linux follow a change of network,** for example from Wi-Fi to cable. Before, you had
+  to disconnect and connect again.
+- They reconnect sooner after an Edge restart, and over TCP 443 after sleep.
+- On Windows, a DNS resolver that runs on the PC itself works while connected.
+- Android: "Reconnect after restart" shows the choice you saved.
+
+**Administration**
+
+- The portal has search and pages in long tables, and shows errors that it used to hide.
+- A slow log export destination no longer delays the exports of other tenants.
+- [Exporting a user's data](kb/export-or-erase-user-data.md) works whatever its size.
+- On Kubernetes, the Helm charts can turn on TLS inspection and rules by country.
+
+Not tested yet on a physical Windows PC: reconnection after sleep and the TCP 443 fallback.
 
 ## 1.1.0 { #110 }
 

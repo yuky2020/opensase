@@ -362,36 +362,44 @@ func readSecretFile(path string) (string, error) {
 }
 
 func (g *globals) do(ctx context.Context, method, path string, in, out any) error {
+	_, err := g.doIfMatch(ctx, method, path, "", in, out)
+	return err
+}
+
+// doIfMatch is do with an If-Match header (when match is not empty). It returns the ETag of
+// the answer.
+func (g *globals) doIfMatch(ctx context.Context, method, path, match string, in, out any) (string, error) {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
 		if err != nil {
-			return err
+			return "", err
 		}
 		body = bytes.NewReader(b)
 	}
-	resp, err := g.send(ctx, method, path, body)
+	resp, err := g.send(ctx, method, path, match, body)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer resp.Body.Close()
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
-		return err
+		return "", err
 	}
+	tag := resp.Header.Get("ETag")
 	if b, ok := out.(*[]byte); ok { // non-JSON body (PEM download)
 		*b = raw
-		return nil
+		return tag, nil
 	}
 	if out != nil && len(raw) > 0 {
-		return json.Unmarshal(raw, out)
+		return tag, json.Unmarshal(raw, out)
 	}
-	return nil
+	return tag, nil
 }
 
 // download copies the response body to w, whatever its size.
 func (g *globals) download(ctx context.Context, method, path string, w io.Writer) error {
-	resp, err := g.send(ctx, method, path, nil)
+	resp, err := g.send(ctx, method, path, "", nil)
 	if err != nil {
 		return err
 	}
@@ -403,8 +411,8 @@ func (g *globals) download(ctx context.Context, method, path string, w io.Writer
 }
 
 // send makes a request, with the admin token on admin routes. A status other than 2xx is
-// returned as an *apiError. body is JSON, or nil.
-func (g *globals) send(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+// returned as an *apiError. body is JSON, or nil; match is the If-Match header, or empty.
+func (g *globals) send(ctx context.Context, method, path, match string, body io.Reader) (*http.Response, error) {
 	cfg, err := g.tlsConfig()
 	if err != nil {
 		return nil, err
@@ -415,6 +423,9 @@ func (g *globals) send(ctx context.Context, method, path string, body io.Reader)
 	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+	if match != "" {
+		req.Header.Set("If-Match", match)
 	}
 	if strings.HasPrefix(path, "/v1/admin/") {
 		if g.token == "" {
@@ -1111,11 +1122,18 @@ func appSet(ctx context.Context, g *globals, args []string) error {
 		return fmt.Errorf("parse %s: %w", *file, err)
 	}
 	var tp api.TenantPolicy
-	if err := g.do(ctx, http.MethodGet, policyPath(*tenant), nil, &tp); err != nil {
+	tag, err := g.doIfMatch(ctx, http.MethodGet, policyPath(*tenant), "", nil, &tp)
+	if err != nil {
 		return err
 	}
 	tp.PrivateApps = apps
-	if err := g.do(ctx, http.MethodPut, policyPath(*tenant), tp, nil); err != nil {
+	// Only on top of the policy just read: another admin may be saving at the same time.
+	_, err = g.doIfMatch(ctx, http.MethodPut, policyPath(*tenant), tag, tp, nil)
+	var ae *apiError
+	if errors.As(err, &ae) && ae.status == http.StatusPreconditionFailed {
+		return errors.New("the policy changed in the meantime: run the command again")
+	}
+	if err != nil {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "%d private apps set for tenant %s; device snapshots and connector configs updated\n", len(apps), *tenant)

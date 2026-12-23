@@ -365,6 +365,8 @@ opensasectl connector revoke [-tenant ID] -id ID
 
 Replaces the tenant's private application definitions (ZTNA) from a JSON file.
 
+If somebody else saves the policy at the same moment, the command changes nothing and asks you to run it again.
+
 ```bash
 opensasectl app set [-tenant ID] -file FILE
 ```

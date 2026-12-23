@@ -247,7 +247,7 @@ func (rs *resolver) answerInternal(w dns.ResponseWriter, req *dns.Msg, c *policy
 			return true
 		}
 		rs.e.reg.mu.Lock()
-		ip4, ip6, has := target.ip4, target.ip6, target.offset != 0
+		ip4, ip6, has := target.tunnelAddrs() // also a device connected to another Edge
 		rs.e.reg.mu.Unlock()
 		if has && q.Qclass == dns.ClassINET {
 			hdr := dns.RR_Header{Name: q.Name, Class: dns.ClassINET, Ttl: 60}

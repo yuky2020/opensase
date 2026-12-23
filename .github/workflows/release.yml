@@ -285,8 +285,18 @@ jobs:
           echo "$REGISTRY_TOKEN" | cosign login ghcr.io -u "$REGISTRY_USER" --password-stdin
           for chart in opensase-controlplane opensase-edge; do
             helm package "deploy/helm/$chart" --version "$VERSION" --app-version "$VERSION" -d dist
-            if ! out=$(helm push "dist/$chart-$VERSION.tgz" "oci://$CHART_REPO" 2>&1); then
+            # The registry can take some seconds to show a new manifest, and helm then fails to tag
+            # it ("not found"). Pushing the same file again finds the manifest.
+            pushed=""
+            for wait in 10 20 40 60 0; do
+              if out=$(helm push "dist/$chart-$VERSION.tgz" "oci://$CHART_REPO" 2>&1); then
+                pushed=yes
+                break
+              fi
               echo "$out"
+              sleep "$wait"
+            done
+            if [ -z "$pushed" ]; then
               echo "::error::helm push $chart failed"
               exit 1
             fi

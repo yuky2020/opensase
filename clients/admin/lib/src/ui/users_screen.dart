@@ -337,6 +337,33 @@ class _LocalAccountsSectionState extends ConsumerState<_LocalAccountsSection> {
     if (updated != null) ref.invalidate(localUsersProvider(widget.tenant));
   }
 
+  Future<void> _signOut(BuildContext context, LocalUser u) async {
+    final l = context.l10n;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(l.localUserSignOutTitle(u.email)),
+        content: Text(l.localUserSignOutBody),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.actionCancel)),
+          FilledButton(
+            key: const Key('confirm_sign_out_local_user'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(l.localUserSignOut),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).signOutLocalUser(widget.tenant, u.id);
+      return true;
+    });
+    if (ok == true && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l.localUserSignedOut(u.email))));
+    }
+  }
+
   Future<void> _reset(BuildContext context, LocalUser u) async {
     final l = context.l10n;
     final confirmed = await showDialog<bool>(
@@ -470,6 +497,12 @@ class _LocalAccountsSectionState extends ConsumerState<_LocalAccountsSection> {
                               tooltip: u.disabled ? l.localUserEnable : l.localUserDisable,
                               onPressed: () => _toggleDisabled(context, u),
                               icon: Icon(u.disabled ? Icons.play_circle_outline : Icons.block),
+                            ),
+                            IconButton(
+                              key: Key('local_user_sign_out_${u.id}'),
+                              tooltip: l.localUserSignOut,
+                              onPressed: () => _signOut(context, u),
+                              icon: const Icon(Icons.logout),
                             ),
                             IconButton(
                               key: Key('local_user_reset_${u.id}'),

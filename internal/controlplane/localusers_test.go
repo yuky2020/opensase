@@ -289,6 +289,18 @@ func TestLocalUserResetRevokesSessions(t *testing.T) {
 		t.Fatalf("whoami after re-enable: %d", code)
 	}
 
+	// Signing out everywhere ends the sessions and keeps the account usable.
+	c.add(30 * time.Second)
+	st, sess, body := localLogin(t, e, "ana@acme.example", localTestPassword, codeNow(e, seed3))
+	if st != http.StatusOK {
+		t.Fatalf("login before sign-out: %d %s", st, body)
+	}
+	e.adminDo("POST", "/v1/admin/tenants/acme/local-users/"+id+"/sign-out", nil, http.StatusNoContent)
+	if code, _ := whoami(t, e, sess.Token); code != http.StatusUnauthorized {
+		t.Fatalf("whoami after sign-out: %d", code)
+	}
+	e.adminDo("POST", "/v1/admin/tenants/acme/local-users/nobody/sign-out", nil, http.StatusNotFound)
+
 	// Deleting revokes existing sessions.
 	c.add(30 * time.Second)
 	st, sess3, body := localLogin(t, e, "ana@acme.example", localTestPassword, codeNow(e, seed3))

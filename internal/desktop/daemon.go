@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -42,6 +43,7 @@ type Engine interface {
 	Stop()
 	Status() string
 	RecentFlows(limit int) string
+	Snapshot() string
 	BypassHosts() []string
 	KillSwitch() bool
 	LocalNetworks() []netip.Prefix
@@ -462,6 +464,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/unenroll", d.handleUnenroll)
 	mux.HandleFunc("POST /v1/reauth", d.handleReauth)
 	mux.HandleFunc("GET /v1/flows", d.handleFlows)
+	mux.HandleFunc("GET /v1/snapshot", d.handleSnapshot)
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
 	mux.HandleFunc("GET /v1/update", d.handleUpdateStatus)
 	mux.HandleFunc("POST /v1/update/install", d.handleUpdateInstall)
@@ -665,6 +668,18 @@ func (d *Daemon) handleReauth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": u})
+}
+
+// handleSnapshot returns the device's policy snapshot, so that the app can show the company
+// rules; 204 when there is none yet.
+func (d *Daemon) handleSnapshot(w http.ResponseWriter, _ *http.Request) {
+	snap := d.eng.Snapshot()
+	if snap == "" {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, snap)
 }
 
 func (d *Daemon) handleFlows(w http.ResponseWriter, r *http.Request) {

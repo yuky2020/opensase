@@ -1275,6 +1275,32 @@
   "@samlErrorGroupAttribute": {
     "description": "Validation error when SAML group attribute is empty"
   },
+  "samlTest": "Test",
+  "samlTestOk": "The metadata is valid",
+  "samlTestSsoUrl": "Sign-in address",
+  "samlTestCert": "Certificate {subject}, valid until {date}",
+  "@samlTestCert": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "samlTestCertExpired": "Certificate {subject} expired on {date}",
+  "@samlTestCertExpired": {
+    "placeholders": {
+      "subject": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "samlTestNote": "Nothing was saved. To check the whole sign-in, save and sign in from a private window.",
   "samlSaved": "SAML configuration saved",
   "@samlSaved": {
     "description": "Snackbar message shown after saving SAML configuration"
@@ -1763,6 +1789,24 @@
   "localUserCountriesGeoWarning": "Country limits need geolocation data on the Control Plane; without it this user cannot sign in to the portal.",
   "localUserDisable": "Disable",
   "localUserEnable": "Enable",
+  "localUserSignOut": "Sign out everywhere",
+  "localUserSignOutTitle": "Sign {email} out everywhere?",
+  "@localUserSignOutTitle": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
+  "localUserSignOutBody": "This ends all portal sessions of the user. Their password, authenticator and enrolled devices stay.",
+  "localUserSignedOut": "{email} is signed out of the portal.",
+  "@localUserSignedOut": {
+    "placeholders": {
+      "email": {
+        "type": "String"
+      }
+    }
+  },
   "localUserReset": "Reset",
   "localUserResetTitle": "Reset {email}?",
   "@localUserResetTitle": {

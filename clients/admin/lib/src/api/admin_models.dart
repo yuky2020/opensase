@@ -2274,3 +2274,25 @@ class LocalLoginResponse {
   factory LocalLoginResponse.fromJson(Json j) =>
       LocalLoginResponse(token: str(j, 'token'), expiresAt: time(j, 'expiresAt'), role: str(j, 'role'));
 }
+
+/// What identity provider metadata says (`POST .../saml/test`).
+class SamlTestResult {
+  const SamlTestResult({required this.entityId, required this.ssoUrl, required this.certificates});
+
+  factory SamlTestResult.fromJson(Map<String, dynamic> j) => SamlTestResult(
+    entityId: j['entityId'] as String? ?? '',
+    ssoUrl: j['ssoUrl'] as String? ?? '',
+    certificates: [
+      for (final c in (j['certificates'] as List<dynamic>? ?? const []).cast<Map<String, dynamic>>())
+        (
+          subject: c['subject'] as String? ?? '',
+          notAfter: DateTime.tryParse(c['notAfter'] as String? ?? ''),
+          expired: c['expired'] as bool? ?? false,
+        ),
+    ],
+  );
+
+  final String entityId;
+  final String ssoUrl;
+  final List<({String subject, DateTime? notAfter, bool expired})> certificates;
+}

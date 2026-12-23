@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Edge:** on a slow line to the Control Plane, the web categories and the country data were cut off
   after 15 seconds and their rules did not match. The Edge now waits up to 10 minutes.
 - **Edge:** the internal DNS name of a device connected to another Edge now resolves.
+- **Control Plane:** the last connections of a device that disconnects are now in the traffic log.
+  Records that the Edge sent more than two minutes after the device left were dropped.
 - **CLI:** `opensasectl app set` no longer overwrites a policy that somebody else saved at the same
   moment. It stops and asks you to run it again.
 

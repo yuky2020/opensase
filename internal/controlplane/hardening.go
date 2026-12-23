@@ -91,7 +91,7 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge", err)
 		return
 	}
-	if err := s.cfg.Store.ReportEdgeSessions(r.Context(), p.id.EdgeID, b.DeviceIDs, s.now(), edgeSessionTTL); err != nil {
+	if err := s.cfg.Store.ReportEdgeSessions(r.Context(), p.id.EdgeID, b.DeviceIDs, s.now(), edgeFlowGrace); err != nil {
 		s.internalErr(w, r, "edge sessions", err)
 		return
 	}
@@ -185,8 +185,8 @@ func filterEdgeEndpoints(deviceIDs []string, endpoints map[string]string) map[st
 
 // edgeDevice returns the device an edge acts for, only if it is not revoked, belongs to the
 // edge's tenant when the edge is a Private Edge, and the edge reported a live session for it
-// recently.
-func (s *Server) edgeDevice(r *http.Request, edgeID, deviceID string) (store.Device, bool, error) {
+// at most maxAge ago.
+func (s *Server) edgeDevice(r *http.Request, edgeID, deviceID string, maxAge time.Duration) (store.Device, bool, error) {
 	d, err := s.cfg.Store.GetDevice(r.Context(), deviceID)
 	if errors.Is(err, store.ErrNotFound) {
 		return d, false, nil
@@ -205,7 +205,7 @@ func (s *Server) edgeDevice(r *http.Request, edgeID, deviceID string) (store.Dev
 	if e.TenantID != "" && e.TenantID != d.TenantID {
 		return d, false, nil
 	}
-	ok, err := s.cfg.Store.EdgeHasSession(r.Context(), edgeID, deviceID, s.now().Add(-edgeSessionTTL))
+	ok, err := s.cfg.Store.EdgeHasSession(r.Context(), edgeID, deviceID, s.now().Add(-maxAge))
 	return d, ok, err
 }
 

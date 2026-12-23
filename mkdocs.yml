@@ -280,6 +280,7 @@ nav:
           - "0061 Local users": adr/0061-local-users.md
           - "0062 Sealed secrets and admin guessing limit": adr/0062-sealed-secrets-and-admin-guessing-limit.md
           - "0063 DNS zones through a Connector": adr/0063-dns-zones-through-a-connector.md
+          - "0064 Terraform provider": adr/0064-terraform-provider.md
   - What's new:
       - Highlights: whats-new.md
       - Full changelog: changelog.md

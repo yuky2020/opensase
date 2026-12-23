@@ -1,6 +1,6 @@
 # ADR-0064: Terraform provider
 
-Status: Proposed (2026-12-23). No code before the lead accepts it.
+Status: Accepted (2026-12-23) by the lead.
 
 ## Context
 
@@ -88,9 +88,3 @@ stores it as a CI secret, like the Alpine key.
 - A second repository, with its own releases, to keep working with each Control Plane version.
 - Portal and Terraform can be used together, but whoever uses Terraform for the policy should not
   edit it in the portal: the next plan proposes to undo the change.
-
-## Questions for the lead
-
-1. Create the public repository `terraform-provider-opensase`?
-2. Is a policy in JSON right for the first version?
-3. Is it right that destroy leaves the policy in force?

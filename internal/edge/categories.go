@@ -140,7 +140,7 @@ func (e *Edge) syncCategories(ctx context.Context, now time.Time) error {
 	if same {
 		etag = cur.etag
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	ctx, cancel := context.WithTimeout(ctx, bulkTimeout)
 	defer cancel()
 	body, newTag, notModified, err := e.cp.Categories(ctx, want, etag)
 	if err != nil {

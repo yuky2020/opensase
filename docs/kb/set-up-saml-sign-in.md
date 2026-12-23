@@ -25,7 +25,7 @@ Configure your identity provider to sign the SAML `Response` or `Assertion` with
 === "Portal"
 
     1. On the **SAML** tab under **Identity Provider**, select **Metadata URL** or **Paste metadata XML**.
-    2. Enter the **IdP metadata URL** (must start with `https://`) or paste the **IdP metadata XML**.
+    2. Enter the **IdP metadata URL** (must start with `https://`) or paste the **IdP metadata XML**. Prefer the URL: the Control Plane reads it again every 6 hours and follows a change of signing certificate. Pasted XML must be replaced by hand.
     3. Enter the **Group attribute** name (default `groups`).
     4. Under **Group to role mapping**, map at least one **Identity provider group** to a **Tenant role** (`admin`, `policy-editor`, or `viewer`).
     5. Click **Save**.

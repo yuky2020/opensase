@@ -212,7 +212,13 @@ components, with symptoms, log messages from the codebase, diagnostic checks, an
     }
     ```
 
-4. **Check blocklists and categories:**
+4. **Android only, check Private DNS:**
+   When **Private DNS** is set to a server name, Android sends every lookup to that server on port
+   853 and does not fall back when the Edge blocks it: the tunnel is connected, but websites do not
+   open. Set **Settings → Network & internet → Private DNS** to **Automatic**. The app shows a
+   notice on Home from version 1.3.0.
+
+5. **Check blocklists and categories:**
    Inspect tenant policy blocklists and web category settings:
 
     ```bash

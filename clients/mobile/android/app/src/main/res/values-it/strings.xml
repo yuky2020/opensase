@@ -10,6 +10,7 @@
     <string name="vpn_notif_connected">Protetto · %1$s</string>
     <string name="vpn_notif_failed">Connessione non riuscita</string>
     <string name="vpn_notif_pq">Resistente ai quantum %1$s</string>
+    <string name="vpn_notif_private_dns">Il DNS privato impedisce di aprire i siti. Tocca per aiuto.</string>
     <string name="vpn_notif_blocked">%1$d bloccate</string>
     <string name="vpn_action_disconnect">Disconnetti</string>
     <string name="vpn_action_retry">Riprova</string>

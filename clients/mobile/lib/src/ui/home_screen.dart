@@ -43,6 +43,10 @@ class HomeScreen extends ConsumerWidget {
           _ConnectToggle(state: s),
           const SizedBox(height: 16),
           _StatusCard(state: s),
+          if (s.vpn.isOn && s.vpn.privateDns.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            _PrivateDnsCard(host: s.vpn.privateDns),
+          ],
           if (s.status.postureFailing.isNotEmpty) ...[
             const SizedBox(height: 12),
             _PostureAttentionCard(failing: s.status.postureFailing),
@@ -228,6 +232,47 @@ class _CountersCard extends StatelessWidget {
                 counter(c.dnsBlocked, l.homeDnsBlocked, v.ask),
               ],
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Private DNS set to a server name: the Edge blocks it and Android does not fall back.
+class _PrivateDnsCard extends ConsumerWidget {
+  const _PrivateDnsCard({required this.host});
+  final String host;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Card(
+      key: const ValueKey('private_dns_card'),
+      color: scheme.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: scheme.onErrorContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.privateDnsTitle,
+                    style: Theme.of(context).textTheme.titleMedium
+                        ?.copyWith(color: scheme.onErrorContainer, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Text(l.privateDnsBody(host), style: TextStyle(color: scheme.onErrorContainer)),
+            const SizedBox(height: 12),
+            FilledButton(onPressed: ref.read(engineProvider).openNetworkSettings, child: Text(l.privateDnsOpen)),
           ],
         ),
       ),

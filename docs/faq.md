@@ -62,7 +62,8 @@ sent to external resolvers (port 53, DoT on port 853, and known DoH endpoints) b
 resolution directly with `dig @100.64.0.1 example.com`, confirm the Edge can reach `-upstream-dns`
 (default `1.1.1.1:53`), and check tenant blocklists and web categories with
 `opensasectl policy get`. If local applications use a hard-coded plain DNS resolver, enable
-`dns.redirectQueries: true` in the tenant policy.
+`dns.redirectQueries: true` in the tenant policy. On Android, set **Private DNS** to **Automatic**: with
+a server name set there, no name resolves while the tunnel is connected.
 
 See [Troubleshooting — DNS not resolving](operations/troubleshooting.md#4-dns-not-resolving),
 [DNS management](admin/dns.md), and [DNS security](operations/dns-security.md).

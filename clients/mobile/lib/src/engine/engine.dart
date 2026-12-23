@@ -48,6 +48,9 @@ abstract class Engine {
   /// Opens the system VPN settings (always-on / lockdown live there).
   Future<void> openVpnSettings();
 
+  /// Opens the system network settings (Android Private DNS lives there).
+  Future<void> openNetworkSettings();
+
   /// Opens [url] in the system browser.
   Future<void> openBrowser(String url);
 
@@ -224,6 +227,7 @@ class VpnStatus {
     this.message = '',
     this.alwaysOn = false,
     this.lockdown = false,
+    this.privateDns = '',
     this.update,
   });
 
@@ -233,6 +237,10 @@ class VpnStatus {
   /// Last value of VpnService.isAlwaysOn / isLockdownEnabled seen by the service.
   final bool alwaysOn;
   final bool lockdown;
+
+  /// Server name set as Android Private DNS while the VPN runs, or empty. The Edge blocks
+  /// that traffic, so names do not resolve until the user changes the setting.
+  final String privateDns;
 
   /// Client release recommended by the Control Plane, or null when none (ADR-0043).
   final ClientUpdate? update;
@@ -249,6 +257,7 @@ class VpnStatus {
       message: (j['message'] as String?) ?? '',
       alwaysOn: (j['alwaysOn'] as bool?) ?? false,
       lockdown: (j['lockdown'] as bool?) ?? false,
+      privateDns: (j['privateDns'] as String?) ?? '',
       update: update,
     );
   }
@@ -258,6 +267,7 @@ class VpnStatus {
     'message': message,
     'alwaysOn': alwaysOn,
     'lockdown': lockdown,
+    if (privateDns.isNotEmpty) 'privateDns': privateDns,
     if (update != null) 'update': update!.toJson(),
   };
 }

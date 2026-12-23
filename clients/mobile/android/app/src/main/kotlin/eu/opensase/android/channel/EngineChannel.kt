@@ -26,6 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -116,9 +117,14 @@ class EngineChannel(
             "recentFlows" -> io { e.recentFlows(call.argument<Int>("limit") ?: 200) }
             "appStats" -> io { e.appStats() }
             "installedApps" -> io { installedApps(activity) }
-            "vpnStatus" -> vpnJson(graph.vpnState.value)
+            "vpnStatus" -> vpnJson(graph.vpnState.value, graph.privateDns.value)
             "openVpnSettings" -> {
                 activity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                null
+            }
+            "openNetworkSettings" -> {
+                // Android has no public action for the Private DNS dialog itself.
+                activity.startActivity(Intent(Settings.ACTION_WIRELESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 null
             }
             "openBrowser" -> {
@@ -169,7 +175,9 @@ class EngineChannel(
                 activity.reauthLinks.collect { link -> sink.success(mapOf("kind" to "reauthLink", "payload" to link)) }
             },
             scope.launch {
-                graph.vpnState.collect { st -> sink.success(mapOf("kind" to "vpn", "payload" to vpnJson(st))) }
+                graph.vpnState.combine(graph.privateDns, ::vpnJson).collect { json ->
+                    sink.success(mapOf("kind" to "vpn", "payload" to json))
+                }
             },
         )
     }
@@ -179,7 +187,7 @@ class EngineChannel(
         eventJobs = emptyList()
     }
 
-    private fun vpnJson(st: VpnState): String = JSONObject()
+    private fun vpnJson(st: VpnState, privateDns: String): String = JSONObject()
         .put("phase", when (st) {
             VpnState.Idle -> "idle"
             VpnState.Connecting -> "connecting"
@@ -189,6 +197,7 @@ class EngineChannel(
         .put("message", (st as? VpnState.Failed)?.message ?: "")
         .put("alwaysOn", graph.prefs.alwaysOnSeen)
         .put("lockdown", graph.prefs.lockdownSeen)
+        .put("privateDns", privateDns)
         .toString()
 
     companion object {

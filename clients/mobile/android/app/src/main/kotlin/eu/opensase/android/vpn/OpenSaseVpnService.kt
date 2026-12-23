@@ -153,6 +153,7 @@ class OpenSaseVpnService : VpnService() {
         monitor = NetworkMonitor(graph.connectivity)
         graph.bridge.vpnService = this
         createChannel(this)
+        scope.launch { monitor.privateDns.collect { graph.privateDns.value = it } }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -180,6 +181,7 @@ class OpenSaseVpnService : VpnService() {
             running = false
         }
         monitor.stop()
+        graph.privateDns.value = ""
         graph.bridge.vpnService = null
         if (graph.vpnState.value !is VpnState.Failed) graph.vpnState.value = VpnState.Idle
         scope.cancel()
@@ -283,7 +285,11 @@ class OpenSaseVpnService : VpnService() {
                 } else {
                     null
                 }
-                val text = listOfNotNull(pq, getString(R.string.vpn_notif_blocked, blocked)).joinToString(" · ")
+                val text = if (g.privateDns.value.isNotEmpty()) {
+                    getString(R.string.vpn_notif_private_dns)
+                } else {
+                    listOfNotNull(pq, getString(R.string.vpn_notif_blocked, blocked)).joinToString(" · ")
+                }
                 if (title + text != last) {
                     updateNotification(buildNotification(title, text))
                     last = title + text

@@ -419,6 +419,24 @@ abstract class AppLocalizations {
   /// **'Policy version'**
   String get homeSnapshotVersion;
 
+  /// Title of the Home card shown when Android Private DNS is set to a server name
+  ///
+  /// In en, this message translates to:
+  /// **'Private DNS stops websites from opening'**
+  String get privateDnsTitle;
+
+  /// No description provided for @privateDnsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone sends its DNS requests to {host}, and OpenSASE blocks other DNS servers. In the network settings, set Private DNS to Automatic. Your requests stay protected by the tunnel.'**
+  String privateDnsBody(String host);
+
+  /// No description provided for @privateDnsOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open network settings'**
+  String get privateDnsOpen;
+
   /// No description provided for @homeStale.
   ///
   /// In en, this message translates to:

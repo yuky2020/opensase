@@ -35,6 +35,7 @@ On the **Home** tab, verify that:
 
 - **Cannot install a release APK over an older debug build:** Android blocks replacing a debug-signed APK with a release-signed APK. Uninstall the old app first, install the new APK, and enroll again.
 - **`VPN permission was denied`:** Tap the power button again and select **OK** in the Android VPN dialog.
+- **Connected, but websites do not open:** Android **Private DNS** is probably set to a server name, which OpenSASE blocks. Set **Settings → Network & internet → Private DNS** to **Automatic** (the names vary by phone). Your DNS requests stay protected by the tunnel.
 - **`Device needs attention` card appears on Home:** Your device does not meet your organization's security checks (for example screen lock, device encryption, or OS version). Follow the hints on the card to fix each item.
 
 ## Related

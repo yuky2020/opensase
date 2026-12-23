@@ -174,6 +174,9 @@ class DaemonEngine implements Engine {
   Future<void> openVpnSettings() async {}
 
   @override
+  Future<void> openNetworkSettings() async {}
+
+  @override
   Future<void> openBrowser(String url) async {
     final ProcessResult result;
     if (Platform.isLinux) {

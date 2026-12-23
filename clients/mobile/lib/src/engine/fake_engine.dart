@@ -191,6 +191,9 @@ class FakeEngine implements Engine {
   @override
   Future<void> openVpnSettings() async => calls.add('openVpnSettings');
 
+  @override
+  Future<void> openNetworkSettings() async => calls.add('openNetworkSettings');
+
   String? lastOpenedUrl;
   final List<String> openedUrls = [];
 
@@ -313,6 +316,9 @@ class FakeEngine implements Engine {
   void _emit(String kind, String payload) {
     if (!_events.isClosed) _events.add(EngineEvent(kind, payload));
   }
+
+  /// Test hook: what the native side reports when Private DNS is set to [host].
+  void setPrivateDns(String host) => _setVpn(VpnStatus(phase: _vpn.phase, privateDns: host));
 
   void _setVpn(VpnStatus s) {
     _vpn = s;

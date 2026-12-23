@@ -12,6 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   you open the scanner, and the code is read on the device.
 - **Desktop app:** it now shows the company's rules, apps and DNS settings. They were empty before.
   Update the service together with the app.
+- **Android:** the app tells you when Private DNS is set to a server name, the reason why websites do
+  not open while connected, and opens the network settings.
 - **Portal:** **Sign out everywhere** ends all portal sessions of a local user.
 - **Portal:** **Test** on the SAML tab reads the provider's metadata and shows its certificates,
   without saving.

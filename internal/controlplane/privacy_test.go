@@ -1,8 +1,12 @@
 package controlplane
 
 import (
+	"database/sql"
 	"encoding/json"
+	"io"
 	"net/http"
+	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -58,5 +62,60 @@ func TestUserExportAndErase(t *testing.T) {
 		if !seen[want] {
 			t.Errorf("audit misses %q", want)
 		}
+	}
+}
+
+// TestUserExportStream checks the streamed export: valid JSON over several pages, and a cut
+// connection with an audit entry, not a short document, when a record cannot be read.
+func TestUserExportStream(t *testing.T) {
+	e := newEnv(t)
+	er, _ := e.enroll(e.setupTenant(1))
+	const n = 1203
+	if err := e.s.cfg.Store.InsertFlows(t.Context(), "acme", slices.Repeat([]api.FlowRecord{{Start: time.Now(), DeviceID: er.DeviceID}}, n)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.s.cfg.Store.InsertExperience(t.Context(), "acme", er.DeviceID, slices.Repeat([]api.ExperienceSample{{At: time.Now(), EdgeID: "e1", RTTms: 2}}, n)); err != nil {
+		t.Fatal(err)
+	}
+	const path = "/v1/admin/tenants/acme/users/u1/export"
+	var x api.UserExport
+	if err := json.Unmarshal(e.adminDo("POST", path, nil, 200), &x); err != nil {
+		t.Fatal(err)
+	}
+	if len(x.Flows) != n || len(x.Experience) != n || x.Experience[0].DeviceID != er.DeviceID || x.Experience[0].RTTms != 2 {
+		t.Fatalf("%d flows, %d samples", len(x.Flows), len(x.Experience))
+	}
+
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(e.dir, "cp.db")+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.ExecContext(t.Context(), `UPDATE flows SET record = '{' WHERE id = (SELECT max(id) FROM flows)`); err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), "POST", e.srv.URL+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+testToken)
+	resp, err := e.admin.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if b, err := io.ReadAll(resp.Body); err == nil {
+		t.Fatalf("a cut export reads as complete: status %d, %d bytes", resp.StatusCode, len(b))
+	}
+	var audit []api.AuditEntry
+	_ = json.Unmarshal(e.adminDo("GET", "/v1/admin/tenants/acme/audit", nil, 200), &audit)
+	count := 0
+	for _, a := range audit {
+		if a.Path == path {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Fatalf("%d export audit entries, want 2", count)
 	}
 }

@@ -6,29 +6,28 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
 )
 
-// UserData is everything the Control Plane stores about one user (ADR-0036): the user row,
-// groups, devices with their posture, the personal rule layer, and the flow records and
-// experience samples of the user's devices. Admin audit entries are not part of it: they
+// UserData is what the Control Plane stores about one user (ADR-0036): the user row, groups,
+// devices with their posture and the personal rule layer. The flow records and experience
+// samples of the user's devices can be many; UserFlows and UserExperience read them. Admin audit entries are not part of it: they
 // record what admins did, and the hash chain cannot drop entries.
 type UserData struct {
-	User       User
-	Groups     []string
-	Devices    []Device
-	Posture    map[string]api.DevicePosture // by device ID; devices without a report are absent
-	Rules      *api.UserRules               // nil if the user never set personal rules
-	Flows      []api.FlowRecord             // oldest first
-	Experience []ExperienceRow              // oldest first
+	User    User
+	Groups  []string
+	Devices []Device
+	Posture map[string]api.DevicePosture // by device ID; devices without a report are absent
+	Rules   *api.UserRules               // nil if the user never set personal rules
 }
 
 // userDevices selects the IDs of a user's devices, revoked ones included.
 const userDevices = `SELECT id FROM devices WHERE tenant_id = ? AND user_id = ?`
 
-// ExportUser returns all stored data of a user. ErrNotFound if the user does not exist.
+// ExportUser returns the stored data of a user, without flows and samples. ErrNotFound if the user does not exist.
 func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserData, error) {
 	var d UserData
 	var err error
@@ -58,61 +57,104 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 	case !errors.Is(err, ErrNotFound):
 		return d, err
 	}
-	if d.Flows, err = s.userFlows(ctx, tenantID, userID); err != nil {
-		return d, err
-	}
-	d.Experience, err = s.userExperience(ctx, tenantID, userID)
-	return d, err
+	return d, nil
 }
 
-func (s *Store) userFlows(ctx context.Context, tenantID, userID string) ([]api.FlowRecord, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT record, alert FROM flows WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY id`,
-		tenantID, tenantID, userID)
+// exportPage is how many records UserFlows and UserExperience read at a time.
+const exportPage = 500
+
+// UserFlows calls yield with the flow records of a user's devices, oldest first, in pages.
+// No query is open while yield runs: SQLite has one connection, and a slow reader of the
+// export must not hold it. Records removed or added meanwhile are left out or included.
+// It stops at the first error of yield and returns it.
+func (s *Store) UserFlows(ctx context.Context, tenantID, userID string, yield func([]api.FlowRecord) error) error {
+	var last int64
+	for {
+		page, next, err := s.userFlowsPage(ctx, tenantID, userID, last)
+		if err != nil {
+			return err
+		}
+		if len(page) > 0 {
+			if err := yield(page); err != nil {
+				return err
+			}
+		}
+		if len(page) < exportPage {
+			return nil
+		}
+		last = next
+	}
+}
+
+func (s *Store) userFlowsPage(ctx context.Context, tenantID, userID string, after int64) ([]api.FlowRecord, int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, record, alert FROM flows
+		WHERE tenant_id = ? AND id > ? AND device_id IN (`+userDevices+`) ORDER BY id LIMIT ?`,
+		tenantID, after, tenantID, userID, exportPage)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := []api.FlowRecord{}
+	var out []api.FlowRecord
 	for rows.Next() {
 		var raw string
 		var alertCol sql.NullString
-		if err := rows.Scan(&raw, &alertCol); err != nil {
-			return nil, err
+		if err := rows.Scan(&after, &raw, &alertCol); err != nil {
+			return nil, 0, err
 		}
 		var f api.FlowRecord
 		if err := json.Unmarshal([]byte(raw), &f); err != nil {
-			return nil, fmt.Errorf("store: decode flow record: %w", err)
+			return nil, 0, fmt.Errorf("store: decode flow record: %w", err)
 		}
 		if f.Alert == nil && alertCol.Valid && alertCol.String != "" {
 			var a api.FlowAlert
 			if err := json.Unmarshal([]byte(alertCol.String), &a); err != nil {
-				return nil, fmt.Errorf("store: decode flow alert: %w", err)
+				return nil, 0, fmt.Errorf("store: decode flow alert: %w", err)
 			}
 			f.Alert = &a
 		}
 		out = append(out, f)
 	}
-	return out, rows.Err()
+	return out, after, rows.Err()
 }
 
-func (s *Store) userExperience(ctx context.Context, tenantID, userID string) ([]ExperienceRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT device_id, edge_id, at, rtt_ms, loss_pct, dns_ms, network FROM experience_samples
-		WHERE tenant_id = ? AND device_id IN (`+userDevices+`) ORDER BY at, id`, tenantID, tenantID, userID)
+// UserExperience is UserFlows for the experience samples of a user's devices.
+func (s *Store) UserExperience(ctx context.Context, tenantID, userID string, yield func([]ExperienceRow) error) error {
+	at, id := int64(math.MinInt64), int64(0)
+	for {
+		page, nextAt, nextID, err := s.userExperiencePage(ctx, tenantID, userID, at, id)
+		if err != nil {
+			return err
+		}
+		if len(page) > 0 {
+			if err := yield(page); err != nil {
+				return err
+			}
+		}
+		if len(page) < exportPage {
+			return nil
+		}
+		at, id = nextAt, nextID
+	}
+}
+
+func (s *Store) userExperiencePage(ctx context.Context, tenantID, userID string, at, id int64) ([]ExperienceRow, int64, int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, device_id, edge_id, at, rtt_ms, loss_pct, dns_ms, network FROM experience_samples
+		WHERE tenant_id = ? AND at >= ? AND (at > ? OR id > ?) AND device_id IN (`+userDevices+`) ORDER BY at, id LIMIT ?`,
+		tenantID, at, at, id, tenantID, userID, exportPage)
 	if err != nil {
-		return nil, err
+		return nil, 0, 0, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := []ExperienceRow{}
+	var out []ExperienceRow
 	for rows.Next() {
 		var r ExperienceRow
-		var at int64
-		if err := rows.Scan(&r.DeviceID, &r.EdgeID, &at, &r.RTTms, &r.LossPct, &r.DNSms, &r.Network); err != nil {
-			return nil, err
+		if err := rows.Scan(&id, &r.DeviceID, &r.EdgeID, &at, &r.RTTms, &r.LossPct, &r.DNSms, &r.Network); err != nil {
+			return nil, 0, 0, err
 		}
 		r.At = time.Unix(at, 0).UTC()
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	return out, at, id, rows.Err()
 }
 
 // Erased counts what EraseUser deleted.

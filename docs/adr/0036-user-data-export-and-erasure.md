@@ -21,6 +21,9 @@ specified. Retention already exists: flow records and experience samples are del
   experience samples of the user's devices. It is a POST, not a GET, so that the admin audit
   records who exported whose data and only the admin role may call it (viewers and policy
   editors read flows in aggregate but cannot bulk-export one person's data).
+- The export is written in pages while it is read from the database, so its size does not matter
+  for the memory of the Control Plane. If reading fails halfway, the connection is cut: a client
+  must treat a download that did not end normally as failed. The audit records it either way.
 - `DELETE /v1/admin/tenants/{t}/users/{u}` erases the user in one transaction: flow records
   and experience samples of their devices first, then the user row, which cascades to
   devices, posture, routes, mesh candidates, provisioning keys, groups and personal rules.

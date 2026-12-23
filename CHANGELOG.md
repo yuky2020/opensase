@@ -33,6 +33,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   longer looks like tampering.
 - The Experience page no longer loads up to 30 days of samples into memory. Percentiles are exact
   up to 4,096 samples per device and Edge, and an even sample of the series above that.
+- Exporting a user's data no longer builds the whole export in memory. An export that fails halfway
+  is reported as an error, `opensasectl` never leaves a partial file, and exports above 32 MB work.
 - Large DLP dataset uploads and export tests get the longer time limit they were meant to have.
 - Admin tokens, such as those of portal sessions, are deleted seven days after they expire.
 - The TCP 443 tunnel recovers within about 45 seconds after sleep, or when a router silently dropped

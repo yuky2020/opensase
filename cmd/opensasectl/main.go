@@ -362,10 +362,6 @@ func readSecretFile(path string) (string, error) {
 }
 
 func (g *globals) do(ctx context.Context, method, path string, in, out any) error {
-	cfg, err := g.tlsConfig()
-	if err != nil {
-		return err
-	}
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -374,21 +370,7 @@ func (g *globals) do(ctx context.Context, method, path string, in, out any) erro
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(g.url, "/")+path, body)
-	if err != nil {
-		return err
-	}
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	if strings.HasPrefix(path, "/v1/admin/") {
-		if g.token == "" {
-			return errors.New("admin token required (-token or $OPENSASE_ADMIN_TOKEN)")
-		}
-		req.Header.Set("Authorization", "Bearer "+g.token)
-	}
-	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}}
-	resp, err := hc.Do(req)
+	resp, err := g.send(ctx, method, path, body)
 	if err != nil {
 		return err
 	}
@@ -396,16 +378,6 @@ func (g *globals) do(ctx context.Context, method, path string, in, out any) erro
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
 		return err
-	}
-	if resp.StatusCode/100 != 2 {
-		var e struct {
-			Error string `json:"error"`
-		}
-		msg := strings.TrimSpace(string(raw))
-		if json.Unmarshal(raw, &e) == nil && e.Error != "" {
-			msg = e.Error
-		}
-		return &apiError{resp.StatusCode, msg}
 	}
 	if b, ok := out.(*[]byte); ok { // non-JSON body (PEM download)
 		*b = raw
@@ -415,6 +387,62 @@ func (g *globals) do(ctx context.Context, method, path string, in, out any) erro
 		return json.Unmarshal(raw, out)
 	}
 	return nil
+}
+
+// download copies the response body to w, whatever its size.
+func (g *globals) download(ctx context.Context, method, path string, w io.Writer) error {
+	resp, err := g.send(ctx, method, path, nil)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if _, err := io.Copy(w, resp.Body); err != nil {
+		return fmt.Errorf("incomplete download: %w", err)
+	}
+	return nil
+}
+
+// send makes a request, with the admin token on admin routes. A status other than 2xx is
+// returned as an *apiError. body is JSON, or nil.
+func (g *globals) send(ctx context.Context, method, path string, body io.Reader) (*http.Response, error) {
+	cfg, err := g.tlsConfig()
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(g.url, "/")+path, body)
+	if err != nil {
+		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if strings.HasPrefix(path, "/v1/admin/") {
+		if g.token == "" {
+			return nil, errors.New("admin token required (-token or $OPENSASE_ADMIN_TOKEN)")
+		}
+		req.Header.Set("Authorization", "Bearer "+g.token)
+	}
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: cfg, ForceAttemptHTTP2: true}}
+	resp, err := hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if resp.StatusCode/100 == 2 {
+		return resp, nil
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, err
+	}
+	var e struct {
+		Error string `json:"error"`
+	}
+	msg := strings.TrimSpace(string(raw))
+	if json.Unmarshal(raw, &e) == nil && e.Error != "" {
+		msg = e.Error
+	}
+	return nil, &apiError{resp.StatusCode, msg}
 }
 
 // rootPin returns the hex SHA-256 of the first certificate (the provider root) in the CA file.
@@ -666,23 +694,41 @@ func userExport(ctx context.Context, g *globals, args []string) error {
 	if *user == "" {
 		return errors.New("-user is required")
 	}
-	var exp api.UserExport
-	if err := g.do(ctx, http.MethodPost, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/users/"+url.PathEscape(*user)+"/export", nil, &exp); err != nil {
+	// A long history takes longer than a normal request.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), max(g.timeout, exportTimeout))
+	defer cancel()
+	get := func(w io.Writer) error {
+		return g.download(ctx, http.MethodPost, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/users/"+url.PathEscape(*user)+"/export", w)
+	}
+	if *out == "" {
+		return get(os.Stdout)
+	}
+	if err := writeFileAtomic(*out, get); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(exp, "", "  ")
+	fmt.Fprintf(os.Stderr, "exported user %s to %s\n", *user, *out)
+	return nil
+}
+
+const exportTimeout = 30 * time.Minute
+
+// writeFileAtomic creates path (mode 0600) with what write produces. If write fails, path is
+// left as it was: a partial file must not pass for a complete one.
+func writeFileAtomic(path string, write func(io.Writer) error) error {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*") // mode 0600
 	if err != nil {
 		return err
 	}
-	b = append(b, '\n')
-	if *out != "" {
-		if err := os.WriteFile(*out, b, 0o600); err != nil {
-			return err
-		}
-		fmt.Fprintf(os.Stderr, "exported user %s to %s\n", *user, *out)
-		return nil
+	err = write(f)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
-	_, err = os.Stdout.Write(b)
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+	}
 	return err
 }
 

@@ -62,10 +62,14 @@ func TestExportAndEraseUser(t *testing.T) {
 			t.Fatal(err)
 		}
 		if got.User.Email != "a@acme" || len(got.Groups) != 1 || len(got.Devices) != 1 || got.Rules == nil ||
-			len(got.Posture) != 1 || len(got.Flows) != 2 || len(got.Experience) != 1 {
+			len(got.Posture) != 1 {
 			t.Fatalf("export: %+v", got)
 		}
-		for _, f := range got.Flows {
+		flows, samples := exportLists(t, s, "acme", "u1")
+		if len(flows) != 2 || len(samples) != 1 {
+			t.Fatalf("export: %d flows, %d samples", len(flows), len(samples))
+		}
+		for _, f := range flows {
 			if f.DeviceID != "d1" {
 				t.Fatalf("export leaked another user's flow: %+v", f)
 			}
@@ -73,6 +77,9 @@ func TestExportAndEraseUser(t *testing.T) {
 		// Another tenant's admin cannot reach the user.
 		if _, err := s.ExportUser(ctx, "other", "u1"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("export other tenant: %v", err)
+		}
+		if f, x := exportLists(t, s, "other", "u1"); len(f)+len(x) != 0 {
+			t.Fatalf("export other tenant: %d flows, %d samples", len(f), len(x))
 		}
 		if _, err := s.EraseUser(ctx, "other", "u1"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("erase other tenant: %v", err)
@@ -103,6 +110,80 @@ func TestExportAndEraseUser(t *testing.T) {
 		}
 		if _, err := s.EraseUser(ctx, "acme", "u1"); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("second erase: %v", err)
+		}
+	})
+}
+
+// exportLists collects the pages of UserFlows and UserExperience. Each page also runs a query,
+// which would wait forever with SQLite if the page's own query were still open.
+func exportLists(t *testing.T, s *Store, tenant, user string) (flows []api.FlowRecord, samples []ExperienceRow) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	ping := func() error { _, err := s.ListUsers(ctx, tenant); return err }
+	if err := s.UserFlows(ctx, tenant, user, func(p []api.FlowRecord) error {
+		flows = append(flows, p...)
+		return ping()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.UserExperience(ctx, tenant, user, func(p []ExperienceRow) error {
+		samples = append(samples, p...)
+		return ping()
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return flows, samples
+}
+
+// TestExportPages checks that paging neither skips nor repeats a record, also when many
+// samples share one second and another user's records lie between.
+func TestExportPages(t *testing.T) {
+	runOnBothEngines(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		now := time.Now().UTC().Truncate(time.Second)
+		seed(t, s)
+		if err := s.CreateUser(ctx, User{ID: "u2", TenantID: "acme", Email: "b@acme", Name: "B"}); err != nil {
+			t.Fatal(err)
+		}
+		enrollFor(t, s, "u1", "d1", now)
+		enrollFor(t, s, "u2", "d2", now)
+		const n = 2*exportPage + 7
+		var flows []api.FlowRecord
+		var smp []api.ExperienceSample
+		for i := range n {
+			flows = append(flows, api.FlowRecord{Start: now, DeviceID: "d1", BytesOut: uint64(i)}, api.FlowRecord{Start: now, DeviceID: "d2"})
+			// 700 samples per second, newest first: insertion order is not time order.
+			smp = append(smp, api.ExperienceSample{At: now.Add(-time.Duration(i/700) * time.Second), EdgeID: "e1", RTTms: float64(i)})
+		}
+		if err := s.InsertFlows(ctx, "acme", flows); err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range []string{"d1", "d2"} {
+			if err := s.InsertExperience(ctx, "acme", d, smp); err != nil {
+				t.Fatal(err)
+			}
+		}
+		gotF, gotX := exportLists(t, s, "acme", "u1")
+		if len(gotF) != n || len(gotX) != n {
+			t.Fatalf("got %d flows and %d samples, want %d", len(gotF), len(gotX), n)
+		}
+		for i, f := range gotF {
+			if f.DeviceID != "d1" || f.BytesOut != uint64(i) {
+				t.Fatalf("flow %d: %+v", i, f)
+			}
+		}
+		seen := map[float64]bool{}
+		for i, x := range gotX {
+			if x.DeviceID != "d1" || seen[x.RTTms] || i > 0 && x.At.Before(gotX[i-1].At) {
+				t.Fatalf("sample %d: %+v", i, x)
+			}
+			seen[x.RTTms] = true
+		}
+		stop := errors.New("stop")
+		calls := 0
+		if err := s.UserFlows(ctx, "acme", "u1", func([]api.FlowRecord) error { calls++; return stop }); !errors.Is(err, stop) || calls != 1 {
+			t.Fatalf("after an error: %v, %d calls", err, calls)
 		}
 	})
 }

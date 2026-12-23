@@ -1,6 +1,7 @@
 package controlplane
 
 import (
+	"bytes"
 	"context"
 	"crypto"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -474,13 +476,17 @@ func portalHandler(dir string) http.Handler {
 // --- data protection (ADR-0036) ---
 
 // handleExportUser returns everything stored about one user. It is a POST so that the
-// admin audit records who exported whose data, and only the admin role may call it.
+// admin audit records who exported whose data, and only the admin role may call it. Flows
+// and samples are written page by page, one record per line, so that a user with a lot of
+// history does not fill the memory. An error after the first page cuts the connection: the
+// client sees a failed download, never a short export that looks complete.
 func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 	t, ok := s.tenantParam(w, r)
 	if !ok {
 		return
 	}
-	d, err := s.cfg.Store.ExportUser(r.Context(), t, chi.URLParam(r, "u"))
+	ctx, u := r.Context(), chi.URLParam(r, "u")
+	d, err := s.cfg.Store.ExportUser(ctx, t, u)
 	if errors.Is(err, store.ErrNotFound) {
 		writeErr(w, http.StatusNotFound, "unknown user")
 		return
@@ -495,8 +501,8 @@ func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 		Groups:     append([]string{}, d.Groups...),
 		Devices:    make([]api.ExportedDevice, 0, len(d.Devices)),
 		Rules:      d.Rules,
-		Flows:      d.Flows,
-		Experience: make([]api.ExportedExperience, 0, len(d.Experience)),
+		Flows:      []api.FlowRecord{},
+		Experience: []api.ExportedExperience{},
 	}
 	for _, dev := range d.Devices {
 		e := api.ExportedDevice{ID: dev.ID, Name: dev.Name, Platform: dev.Platform, CertSerial: dev.CertSerial, Revoked: dev.Revoked, CreatedAt: dev.CreatedAt.UTC()}
@@ -505,11 +511,67 @@ func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Devices = append(out.Devices, e)
 	}
-	for _, x := range d.Experience {
-		out.Experience = append(out.Experience, api.ExportedExperience{DeviceID: x.DeviceID, ExperienceSample: x.ExperienceSample})
+	// The two long lists are the last fields: everything before them is sent as it is.
+	head, err := json.Marshal(out)
+	const lists = `[],"experience":[]}`
+	if err == nil && !bytes.HasSuffix(head, []byte(`"flows":`+lists)) {
+		err = errors.New("flows and experience are not the last fields of UserExport")
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusOK, out)
+	if err != nil {
+		s.internalErr(w, r, "export user", err)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", "application/json")
+	h.Set("Cache-Control", "no-store")
+	err = func() error {
+		if _, err := w.Write(append(bytes.TrimSuffix(head, []byte(lists)), '[')); err != nil {
+			return err
+		}
+		sep := "\n"
+		if err := s.cfg.Store.UserFlows(ctx, t, u, func(page []api.FlowRecord) error {
+			return writeRecords(w, &sep, page)
+		}); err != nil {
+			return err
+		}
+		if _, err := io.WriteString(w, `],"experience":[`); err != nil {
+			return err
+		}
+		sep = "\n"
+		if err := s.cfg.Store.UserExperience(ctx, t, u, func(rows []store.ExperienceRow) error {
+			page := make([]api.ExportedExperience, len(rows))
+			for i, x := range rows {
+				page[i] = api.ExportedExperience{DeviceID: x.DeviceID, ExperienceSample: x.ExperienceSample}
+			}
+			return writeRecords(w, &sep, page)
+		}); err != nil {
+			return err
+		}
+		_, err := io.WriteString(w, "]}\n")
+		return err
+	}()
+	if err != nil {
+		s.log.ErrorContext(ctx, "user export cut short", "tenant", t, "err", err)
+		panic(http.ErrAbortHandler)
+	}
+}
+
+// writeRecords writes the elements of a JSON array, one per line, and gives the request more
+// time for the next page. sep is what goes before the next element.
+func writeRecords[T any](w http.ResponseWriter, sep *string, page []T) error {
+	var b bytes.Buffer
+	for _, v := range page {
+		j, err := json.Marshal(v)
+		if err != nil {
+			return err
+		}
+		b.WriteString(*sep)
+		b.Write(j)
+		*sep = ",\n"
+	}
+	setDeadline(w, routeTimeout)
+	_, err := w.Write(b.Bytes())
+	return err
 }
 
 // handleEraseUser deletes a user with their devices, flow records, experience samples and

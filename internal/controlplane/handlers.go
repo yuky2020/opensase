@@ -937,7 +937,7 @@ func (s *Server) handleAdminInfo(w http.ResponseWriter, _ *http.Request) {
 	if s.categoryState() != nil {
 		info.Features = append(info.Features, "categories")
 	}
-	info.Features = append(info.Features, "tenant-roles", "policy-etag")
+	info.Features = append(info.Features, "tenant-roles", "policy-etag", "signin-etag")
 	writeJSON(w, http.StatusOK, info)
 }
 

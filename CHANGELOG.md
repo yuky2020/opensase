@@ -31,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Records that the Edge sent more than two minutes after the device left were dropped.
 - **CLI:** `opensasectl app set` no longer overwrites a policy that somebody else saved at the same
   moment. It stops and asks you to run it again.
+- **Single sign-on:** when two admins change the OIDC or SAML settings at the same time, the portal
+  no longer lets the second one overwrite the first without notice. The API has an `ETag` for these
+  settings and accepts `If-Match` and `If-None-Match`.
 
 ## [1.2.0] - 2026-12-23
 

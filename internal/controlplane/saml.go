@@ -273,6 +273,7 @@ func (s *Server) handleGetTenantSAML(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "get tenant saml", err)
 		return
 	}
+	w.Header().Set("ETag", revisionETag(stored.Revision))
 	writeJSON(w, http.StatusOK, s.tenantSAMLResponse(r, t, stored))
 }
 
@@ -362,17 +363,31 @@ func (s *Server) handlePutTenantSAML(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	row := store.TenantSAML{
-		TenantID:       t,
-		IDPMetadata:    string(metadataBytes),
-		IDPMetadataURL: req.IDPMetadataURL,
-		GroupAttribute: req.GroupAttribute,
-		GroupRoles:     req.GroupRoles,
-		SPKey:          spKey,
-		SPCert:         spCert,
-		UpdatedAt:      s.now().UTC(),
-	}
-	if err := s.cfg.Store.PutTenantSAML(r.Context(), row); err != nil {
+	row, err := s.cfg.Store.UpdateTenantSAML(r.Context(), t, func(cur *store.TenantSAML) (store.TenantSAML, error) {
+		revision, key, cert := "", spKey, spCert
+		if cur != nil {
+			revision = cur.Revision
+			if len(cur.SPKey) > 0 && len(cur.SPCert) > 0 { // saved since it was read above
+				key, cert = cur.SPKey, cur.SPCert
+			}
+		}
+		if err := checkSignInPreconditions(r, revision); err != nil {
+			return store.TenantSAML{}, err
+		}
+		return store.TenantSAML{
+			IDPMetadata:    string(metadataBytes),
+			IDPMetadataURL: req.IDPMetadataURL,
+			GroupAttribute: req.GroupAttribute,
+			GroupRoles:     req.GroupRoles,
+			SPKey:          key,
+			SPCert:         cert,
+			UpdatedAt:      s.now().UTC(),
+		}, nil
+	})
+	if err != nil {
+		if writeSignInChanged(w, err) {
+			return
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "tenant not found")
 			return
@@ -380,6 +395,7 @@ func (s *Server) handlePutTenantSAML(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "store tenant saml", err)
 		return
 	}
+	w.Header().Set("ETag", revisionETag(row.Revision))
 	writeJSON(w, http.StatusOK, s.tenantSAMLResponse(r, t, row))
 }
 
@@ -388,8 +404,17 @@ func (s *Server) handleDeleteTenantSAML(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	err := s.cfg.Store.DeleteTenantSAML(r.Context(), t)
+	err := deleteSignIn(r,
+		func(ctx context.Context) (string, error) {
+			cur, err := s.cfg.Store.GetTenantSAML(ctx, t)
+			return cur.Revision, err
+		},
+		func(ctx context.Context, revision string) error {
+			return s.cfg.Store.DeleteTenantSAMLRevision(ctx, t, revision)
+		},
+		func(ctx context.Context) error { return s.cfg.Store.DeleteTenantSAML(ctx, t) })
 	switch {
+	case writeSignInChanged(w, err):
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "SAML is not configured for this tenant")
 	case err != nil:

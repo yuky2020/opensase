@@ -126,6 +126,7 @@ func (s *Server) handleGetTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		GroupRoles:  stored.GroupRoles,
 		RedirectURL: s.oidcCallbackURL(r),
 	}
+	w.Header().Set("ETag", revisionETag(stored.Revision))
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -181,22 +182,29 @@ func (s *Server) handlePutTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	clientSecret := req.ClientSecret
-	if clientSecret == "" {
-		if existing, err := s.cfg.Store.GetTenantOIDC(r.Context(), t); err == nil {
-			clientSecret = existing.ClientSecret
+	row, err := s.cfg.Store.UpdateTenantOIDC(r.Context(), t, func(cur *store.TenantOIDC) (store.TenantOIDC, error) {
+		revision, secret := "", req.ClientSecret
+		if cur != nil {
+			revision = cur.Revision
+			if secret == "" {
+				secret = cur.ClientSecret
+			}
 		}
-	}
-
-	row := store.TenantOIDC{
-		TenantID:     t,
-		Issuer:       req.Issuer,
-		ClientID:     req.ClientID,
-		ClientSecret: clientSecret,
-		GroupRoles:   req.GroupRoles,
-		UpdatedAt:    s.now().UTC(),
-	}
-	if err := s.cfg.Store.PutTenantOIDC(r.Context(), row); err != nil {
+		if err := checkSignInPreconditions(r, revision); err != nil {
+			return store.TenantOIDC{}, err
+		}
+		return store.TenantOIDC{
+			Issuer:       req.Issuer,
+			ClientID:     req.ClientID,
+			ClientSecret: secret,
+			GroupRoles:   req.GroupRoles,
+			UpdatedAt:    s.now().UTC(),
+		}, nil
+	})
+	if err != nil {
+		if writeSignInChanged(w, err) {
+			return
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			writeErr(w, http.StatusNotFound, "tenant not found")
 			return
@@ -214,6 +222,7 @@ func (s *Server) handlePutTenantOIDC(w http.ResponseWriter, r *http.Request) {
 		GroupRoles:  row.GroupRoles,
 		RedirectURL: s.oidcCallbackURL(r),
 	}
+	w.Header().Set("ETag", revisionETag(row.Revision))
 	writeJSON(w, http.StatusOK, resp)
 }
 
@@ -222,8 +231,17 @@ func (s *Server) handleDeleteTenantOIDC(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	err := s.cfg.Store.DeleteTenantOIDC(r.Context(), t)
+	err := deleteSignIn(r,
+		func(ctx context.Context) (string, error) {
+			cur, err := s.cfg.Store.GetTenantOIDC(ctx, t)
+			return cur.Revision, err
+		},
+		func(ctx context.Context, revision string) error {
+			return s.cfg.Store.DeleteTenantOIDCRevision(ctx, t, revision)
+		},
+		func(ctx context.Context) error { return s.cfg.Store.DeleteTenantOIDC(ctx, t) })
 	switch {
+	case writeSignInChanged(w, err):
 	case errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusNotFound, "OIDC is not configured for this tenant")
 	case err != nil:

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -25,11 +26,44 @@ type TenantSAML struct {
 	SPKey          []byte
 	SPCert         []byte
 	UpdatedAt      time.Time
+	// Revision is a new random value for every save by an admin; a metadata refresh keeps it.
+	// The store sets it; a caller's value is ignored.
+	Revision string
 }
 
 // PutTenantSAML creates or updates the tenant's SAML configuration. ErrNotFound if the
 // tenant does not exist.
 func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
+	_, err := s.UpdateTenantSAML(ctx, cfg.TenantID, func(*TenantSAML) (TenantSAML, error) { return cfg, nil })
+	return err
+}
+
+// UpdateTenantSAML is UpdateTenantOIDC for the SAML configuration.
+func (s *Store) UpdateTenantSAML(ctx context.Context, tenantID string, update func(cur *TenantSAML) (TenantSAML, error)) (TenantSAML, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TenantSAML{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var cur *TenantSAML
+	switch stored, err := s.getTenantSAML(ctx, tx, tenantID); {
+	case err == nil:
+		cur = &stored
+	case !errors.Is(err, ErrNotFound):
+		return TenantSAML{}, err
+	}
+	next, err := update(cur)
+	if err != nil {
+		return TenantSAML{}, err
+	}
+	next.TenantID, next.Revision = tenantID, newRevision()
+	if err := s.putTenantSAML(ctx, tx, next); err != nil {
+		return TenantSAML{}, err
+	}
+	return next, mapErr(tx.Commit())
+}
+
+func (s *Store) putTenantSAML(ctx context.Context, tx *txh, cfg TenantSAML) error {
 	roles := cfg.GroupRoles
 	if roles == nil {
 		roles = make(map[string]string)
@@ -46,8 +80,8 @@ func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
 	if at.IsZero() {
 		at = time.Now()
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO tenant_saml(tenant_id, idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at)
-		SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
+	res, err := tx.ExecContext(ctx, `INSERT INTO tenant_saml(tenant_id, idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at, revision)
+		SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
 		ON CONFLICT(tenant_id) DO UPDATE SET
 			idp_metadata = excluded.idp_metadata,
 			idp_metadata_url = excluded.idp_metadata_url,
@@ -55,19 +89,24 @@ func (s *Store) PutTenantSAML(ctx context.Context, cfg TenantSAML) error {
 			group_roles = excluded.group_roles,
 			sp_key = excluded.sp_key,
 			sp_cert = excluded.sp_cert,
-			updated_at = excluded.updated_at`,
+			updated_at = excluded.updated_at,
+			revision = excluded.revision`,
 		cfg.TenantID, cfg.IDPMetadata, cfg.IDPMetadataURL, cfg.GroupAttribute, string(raw),
-		spKey, cfg.SPCert, at.Unix(), cfg.TenantID)
+		spKey, cfg.SPCert, at.Unix(), cfg.Revision, cfg.TenantID)
 	return affected(res, err)
 }
 
 // GetTenantSAML retrieves the SAML configuration of a tenant. ErrNotFound if not configured.
 func (s *Store) GetTenantSAML(ctx context.Context, tenantID string) (TenantSAML, error) {
+	return s.getTenantSAML(ctx, s.db, tenantID)
+}
+
+func (s *Store) getTenantSAML(ctx context.Context, db rowQuerier, tenantID string) (TenantSAML, error) {
 	cfg := TenantSAML{TenantID: tenantID}
 	var rawRoles string
 	var at int64
-	err := s.db.QueryRowContext(ctx, `SELECT idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at FROM tenant_saml WHERE tenant_id = ?`, tenantID).
-		Scan(&cfg.IDPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at)
+	err := db.QueryRowContext(ctx, `SELECT idp_metadata, idp_metadata_url, group_attribute, group_roles, sp_key, sp_cert, updated_at, revision FROM tenant_saml WHERE tenant_id = ?`, tenantID).
+		Scan(&cfg.IDPMetadata, &cfg.IDPMetadataURL, &cfg.GroupAttribute, &rawRoles, &cfg.SPKey, &cfg.SPCert, &at, &cfg.Revision)
 	if err != nil {
 		return TenantSAML{}, mapErr(err)
 	}
@@ -115,6 +154,12 @@ func (s *Store) RefreshSAMLMetadata(ctx context.Context, tenantID, metadataURL, 
 // DeleteTenantSAML removes the SAML configuration of a tenant. ErrNotFound if it does not exist.
 func (s *Store) DeleteTenantSAML(ctx context.Context, tenantID string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_saml WHERE tenant_id = ?`, tenantID)
+	return affected(res, err)
+}
+
+// DeleteTenantSAMLRevision is DeleteTenantOIDCRevision for the SAML configuration.
+func (s *Store) DeleteTenantSAMLRevision(ctx context.Context, tenantID, revision string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_saml WHERE tenant_id = ? AND revision = ?`, tenantID, revision)
 	return affected(res, err)
 }
 

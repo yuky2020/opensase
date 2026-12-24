@@ -17,9 +17,15 @@ package() {
     install -Dm755 "$OPENSASE_CLI" "$pkgdir/usr/bin/opensase"
     install -Dm755 "$OPENSASE_LINUX_DIR/opensase-app" "$pkgdir/usr/bin/opensase-app"
     install -Dm644 "$OPENSASE_LINUX_DIR/opensased.service" "$pkgdir/usr/lib/systemd/system/opensased.service"
+    install -Dm644 "$OPENSASE_LINUX_DIR/opensase-update.path" "$pkgdir/usr/lib/systemd/system/opensase-update.path"
+    install -Dm644 "$OPENSASE_LINUX_DIR/opensase-update.service" "$pkgdir/usr/lib/systemd/system/opensase-update.service"
     install -Dm644 "$OPENSASE_LINUX_DIR/opensase.sysusers" "$pkgdir/usr/lib/sysusers.d/opensase.conf"
     install -Dm644 "$OPENSASE_LINUX_DIR/eu.opensase.opensase.desktop" "$pkgdir/usr/share/applications/eu.opensase.opensase.desktop"
     install -Dm644 "$OPENSASE_LINUX_DIR/eu.opensase.opensase.png" "$pkgdir/usr/share/icons/hicolor/256x256/apps/eu.opensase.opensase.png"
+
+    install -dm755 "$pkgdir/usr/lib/opensase"
+    printf 'arch\n' > "$pkgdir/usr/lib/opensase/package-format"
+    chmod 0644 "$pkgdir/usr/lib/opensase/package-format"
 
     mkdir -p "$pkgdir/opt/opensase"
     cp -a "$OPENSASE_BUNDLE"/. "$pkgdir/opt/opensase/"

@@ -1016,16 +1016,13 @@ func TestEdgesLoop_SnapshotRefresh(t *testing.T) {
 		})
 		c.publish()
 
-		waitUntil(t, "edges refresh after new snapshot", func() bool {
-			return c.getEdgesCalls() >= 2
+		waitUntil(t, "request req-1 in Status after a new snapshot", func() bool {
+			var st statusJSON
+			if err := json.Unmarshal([]byte(e.Status()), &st); err != nil {
+				t.Fatal(err)
+			}
+			return st.Update != nil && st.Update.Request != nil && st.Update.Request.ID == "req-1"
 		})
-		var st statusJSON
-		if err := json.Unmarshal([]byte(e.Status()), &st); err != nil {
-			t.Fatal(err)
-		}
-		if st.Update == nil || st.Update.Request == nil || st.Update.Request.ID != "req-1" {
-			t.Fatalf("Status().Update = %+v, want request req-1", st.Update)
-		}
 	})
 
 	t.Run("no refresh for an unchanged snapshot", func(t *testing.T) {

@@ -3,6 +3,7 @@ Description=OpenSASE Client Desktop Daemon
 Documentation=https://github.com/yuky2020/opensase
 After=network-online.target
 Wants=network-online.target
+Wants=opensase-update.path
 
 [Service]
 Type=simple

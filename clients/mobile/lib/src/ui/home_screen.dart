@@ -349,7 +349,16 @@ class _PostureAttentionCard extends StatelessWidget {
   }
 }
 
-bool get _isWindowsDesktop => (isDesktopOverride ?? true) && defaultTargetPlatform == TargetPlatform.windows;
+/// Whether the local service can install updates. On Linux only packaged installs can,
+/// so the service must have answered first.
+bool _canSelfInstall(UpdateState? st) {
+  if (!(isDesktopOverride ?? true) || st?.phase == 'unsupported') return false;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.windows => true,
+    TargetPlatform.linux => st != null,
+    _ => false,
+  };
+}
 
 class _UpdateNoticeCard extends ConsumerStatefulWidget {
   const _UpdateNoticeCard({required this.update});
@@ -489,7 +498,7 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final downloadUrl = updateDownloadUrl(widget.update);
-    final canInstall = _isWindowsDesktop && _updateState?.phase != 'unsupported';
+    final canInstall = _canSelfInstall(_updateState);
     final phaseText = canInstall ? _phaseText(context, _updateState) : null;
     final busy = _starting || (_updateState?.isBusy ?? false);
     final isError = _updateState?.phase == 'failed';

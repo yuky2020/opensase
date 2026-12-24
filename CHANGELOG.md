@@ -9,8 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
-  client-updates request`, and see the client version and the update state of every device. Clients
-  that act on a request come with the next release.
+  client-updates request`, and see the client version and the update state of every device.
+- **Windows client:** when an administrator asks for an update, the app shows the request and its
+  deadline, with **Update now** and **Later**. At the deadline the service installs the update by
+  itself and reports the result to the Control Plane.
 - **Control Plane:** receive security events, such as a revoked session, from an identity provider
   that supports the OpenID Shared Signals Framework (`opensasectl signals`, ADR-0066). Events are
   only recorded for now: they sign nobody out.
@@ -20,6 +22,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Debian and Ubuntu:** upgrading the package now restarts the `opensased` service. Before, the old
   version kept running until the next restart of the service or the computer. Installing with
   `dpkg -i` also works on systems without the `adduser` package.
+- **App:** the counters on the home screen no longer run past the edge of narrow screens.
 
 ## [1.3.0] - 2026-12-24
 

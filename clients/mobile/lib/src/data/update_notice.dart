@@ -7,6 +7,18 @@ import '../engine/engine.dart';
 /// SharedPreferences key storing the last update version dismissed by the user.
 const dismissedUpdateVersionKey = 'dismissedUpdateVersion';
 
+/// SharedPreferences key storing the request ID hidden with "Later".
+const updateRequestLaterIdKey = 'updateRequestLaterId';
+
+/// SharedPreferences key storing the UTC ISO-8601 timestamp when "Later" was tapped.
+const updateRequestLaterAtKey = 'updateRequestLaterAt';
+
+/// How long tapping "Later" hides an administrator update request notice.
+const updateRequestLaterDuration = Duration(hours: 4);
+
+/// Window before `installBy` during which "Later" is hidden and the card stays visible.
+const updateRequestLastHour = Duration(hours: 1);
+
 /// Prefix of official GitHub release asset download URLs.
 const githubReleaseDownloadPrefix = 'https://github.com/yuky2020/opensase/releases/download/';
 
@@ -89,8 +101,89 @@ String updateDownloadUrl(ClientUpdate update) {
   return update.releaseUrl;
 }
 
+/// Returns whether [now] is within the last hour before [installBy] (or past it).
+bool requestInLastHour({required DateTime now, DateTime? installBy}) {
+  if (installBy == null) return false;
+  return installBy.toUtc().difference(now.toUtc()) <= updateRequestLastHour;
+}
+
+/// Returns whether the administrator update request notice for [requestId] should be visible at [now].
+///
+/// Tapping "Later" hides the card for 4 hours for that [requestId] only. A saved [laterAt] in the
+/// future counts as not hidden. Within the last hour before [installBy] (or past it), the card is
+/// always visible even if it was hidden earlier.
+bool requestNoticeVisible({
+  required String requestId,
+  required DateTime now,
+  DateTime? installBy,
+  String? laterRequestId,
+  DateTime? laterAt,
+}) {
+  if (requestId.isEmpty) return false;
+  if (requestInLastHour(now: now, installBy: installBy)) return true;
+  if (laterRequestId != requestId || laterAt == null) return true;
+  final elapsed = now.toUtc().difference(laterAt.toUtc());
+  if (elapsed.isNegative) return true;
+  return elapsed >= updateRequestLaterDuration;
+}
+
 /// Current app version, defaulting to the build-time [appVersion] constant (overridable in tests).
 final appVersionProvider = Provider<String>((ref) => appVersion);
+
+/// Clock returning the current time, overridable in tests.
+final updateClockProvider = Provider<DateTime Function()>((ref) => DateTime.now);
+
+/// Persisted "Later" snooze for an administrator update request.
+class UpdateRequestLater {
+  const UpdateRequestLater({required this.requestId, required this.at});
+
+  final String requestId;
+  final DateTime at;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateRequestLater && requestId == other.requestId && at.toUtc() == other.at.toUtc();
+
+  @override
+  int get hashCode => Object.hash(requestId, at.toUtc());
+}
+
+/// Remembers the last update request hidden with "Later" in `shared_preferences`.
+class UpdateRequestLaterNotifier extends AsyncNotifier<UpdateRequestLater?> {
+  @override
+  Future<UpdateRequestLater?> build() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final id = prefs.getString(updateRequestLaterIdKey);
+      final rawAt = prefs.getString(updateRequestLaterAtKey);
+      if (id == null || id.isEmpty || rawAt == null || rawAt.isEmpty) return null;
+      final at = DateTime.tryParse(rawAt);
+      if (at == null) return null;
+      return UpdateRequestLater(requestId: id, at: at);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Records [requestId] as hidden at [at] and persists it to `shared_preferences`.
+  Future<void> snooze(String requestId, DateTime at) async {
+    final utc = at.toUtc();
+    state = AsyncData(UpdateRequestLater(requestId: requestId, at: utc));
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(updateRequestLaterIdKey, requestId);
+      await prefs.setString(updateRequestLaterAtKey, utc.toIso8601String());
+    } catch (_) {
+      // Keep the in-memory snooze even if preferences are unavailable.
+    }
+  }
+}
+
+/// Provider for the last administrator update request hidden with "Later".
+final updateRequestLaterProvider = AsyncNotifierProvider<UpdateRequestLaterNotifier, UpdateRequestLater?>(
+  UpdateRequestLaterNotifier.new,
+);
 
 /// Remembers the last dismissed update version in `shared_preferences`.
 class DismissedUpdateVersionNotifier extends AsyncNotifier<String?> {

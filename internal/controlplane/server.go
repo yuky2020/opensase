@@ -419,6 +419,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/client-updates/requests", s.handleCreateClientUpdateRequests)
 			r.Delete("/client-updates/requests/{id}", s.handleCancelClientUpdateRequest)
 			r.Get("/egress", s.handleGetTenantEgress)
+			r.Get("/edge-features", s.handleGetEdgeFeatures)
 			r.Get("/exports", s.handleListExports)
 			r.Post("/exports", s.handleCreateExport)
 			r.Get("/exports/{id}", s.handleGetExport)

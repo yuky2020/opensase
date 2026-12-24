@@ -818,9 +818,6 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	normalizePrivateApps(tp.PrivateApps)
 	err := validateTenantPolicy(tp)
 	if err == nil {
-		err = refuseMCPEnforce(tp.Web.MCP)
-	}
-	if err == nil {
 		err = s.validateCategories("categories", tp.Categories)
 	}
 	if err == nil {

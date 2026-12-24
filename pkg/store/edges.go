@@ -238,6 +238,32 @@ func (s *Store) SetEdgeIPS(ctx context.Context, edgeID, state string) error {
 	return mapErr(err)
 }
 
+// SetEdgeFeatures records the features that edgeID reported (ADR-0069). ReportEdgeSessions
+// creates the edge_reports row first.
+func (s *Store) SetEdgeFeatures(ctx context.Context, edgeID string, features []string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE edge_reports SET features = ? WHERE edge_id = ?`, strings.Join(features, " "), edgeID)
+	return mapErr(err)
+}
+
+// EdgeFeaturesSince returns the features of every Edge that reported since since. An Edge that
+// reported none is in the map with an empty list.
+func (s *Store) EdgeFeaturesSince(ctx context.Context, since time.Time) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT edge_id, features FROM edge_reports WHERE reported_at >= ?`, since.Unix())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, features string
+		if err := rows.Scan(&id, &features); err != nil {
+			return nil, mapErr(err)
+		}
+		out[id] = strings.Fields(features)
+	}
+	return out, mapErr(rows.Err())
+}
+
 // EdgeIPSSince returns edge_id -> ips for Edges that reported a non-empty IPS state since
 // since (ADR-0046).
 func (s *Store) EdgeIPSSince(ctx context.Context, since time.Time) (map[string]string, error) {

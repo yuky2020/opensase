@@ -447,6 +447,12 @@ class AdminApi {
     return TenantEgress.fromJson(obj(v, 'egress'));
   }
 
+  /// Features reported by the Edges that serve [tenant] (ADR-0069).
+  Future<List<EdgeFeatures>> edgeFeatures(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/edge-features');
+    return objList(obj(v, 'edgeFeatures'), 'edges', EdgeFeatures.fromJson);
+  }
+
   // --- Branch sites (ADR-0041) ---
 
   Future<List<Site>> listSites(String tenant) async =>

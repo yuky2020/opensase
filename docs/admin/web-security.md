@@ -221,6 +221,74 @@ The scanner reads up to 8 MiB per body, including the text inside Office documen
 and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
 [ADR-0024](../adr/0024-dlp-legacy-office-ocr.md)). Matches are recorded, never the data.
 
+### AI agent tools (MCP)
+
+OpenSASE records which tools AI agents call on remote Model Context Protocol (MCP) servers over
+HTTPS or HTTP (ADR-0065). This lets you see which servers and tools agents use across the tenant
+before deciding what to allow or block.
+
+Web inspection (**Inspect TLS**) must be on. The Control Plane refuses a policy with `web.mcp`
+when `web.inspect` is off, or when a server domain is also in **Never decrypt**.
+
+There is no portal editor for MCP rules yet. Set `web.mcp` in the tenant policy with the policy
+API, or export the policy with `opensasectl policy get -tenant ID`, edit the JSON and upload it
+with `opensasectl policy set -tenant ID -f policy.json`.
+
+```json
+{
+  "web": {
+    "inspect": true,
+    "mcp": [
+      {
+        "id": "docs-mcp",
+        "domains": ["mcp.example.com"],
+        "pathPrefixes": ["/mcp"],
+        "mode": "log",
+        "default": "block",
+        "tools": [
+          {
+            "id": "no-secrets",
+            "names": ["get_secret"],
+            "action": "block"
+          },
+          {
+            "id": "read-only",
+            "names": ["get_*", "list_*"],
+            "action": "allow"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Servers are matched in order by domain and optional `pathPrefixes`; empty `pathPrefixes` matches
+every path. Within a server, `tools` rules are checked in order and the first matching rule
+decides. Each name in `names` is an exact case-sensitive tool name or a prefix ending in `*`.
+Tools that match no rule count as blocked unless `default` is set to `allow`.
+
+Only `mode` `"log"` is available in this release; the Control Plane refuses `"enforce"` for now.
+In log mode nothing is blocked. Every call goes through as normal, and the flow record says
+whether the rule would allow or block it.
+
+To see the results, run `opensasectl mcp -tenant ID`. It lists the MCP servers and tool names
+found in the newest 10,000 flow records. Servers that are not listed in `web.mcp` are recorded
+too when the agent sends the `MCP-Protocol-Version` header; older agents that omit that header
+may be missed unless their server is in the policy.
+
+Tool names are recorded, while tool arguments, tool results and resource addresses are never
+recorded.
+
+Some MCP traffic is not seen by the Edge:
+
+- local MCP servers running on the device itself (for example over standard input/output or
+  loopback);
+- sites in **Never decrypt** (`web.bypass`);
+- traffic on ports other than 80 and 443;
+- private apps reached through a Connector;
+- agents running in a provider's cloud rather than on a device behind OpenSASE.
+
 ## Default policy for new tenants
 
 A new tenant starts with the policy below. Existing tenants are not changed. An admin edits it

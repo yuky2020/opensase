@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -231,6 +232,27 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 		}
 		if got := e.flows()[0]; got.Egress != tc.egress || got.ForwardRule != tc.rule {
 			t.Errorf("%s: exit stored as %q %q, want %q %q", tc.name, got.Egress, got.ForwardRule, tc.egress, tc.rule)
+		}
+	}
+
+	// Only an Edge reads MCP messages (ADR-0065), and only on the web path.
+	long := strings.Repeat("t", 1000)
+	for _, tc := range []struct {
+		name, layer string
+		c           *http.Client
+		want        *api.FlowMCP
+	}{
+		{"edge", "web", e1, &api.FlowMCP{Server: "code", Method: "tools/call", Tool: long[:128], WouldBlock: true}},
+		{"edge, other layer", "tenant", e1, nil},
+		{"device", "web", e.client(&c1), nil},
+	} {
+		rec := api.FlowRecord{Start: time.Now(), DeviceID: d1.DeviceID, Decision: policy.Decision{Layer: tc.layer},
+			MCP: &api.FlowMCP{Server: "co\nde", Method: "tools/call", Tool: long, WouldBlock: true}}
+		if resp, _ := e.do(tc.c, "POST", "/v1/flows", api.FlowBatch{Records: []api.FlowRecord{rec}}, nil); resp.StatusCode != 202 {
+			t.Fatal(resp.StatusCode)
+		}
+		if got := e.flows()[0].MCP; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: MCP stored as %+v, want %+v", tc.name, got, tc.want)
 		}
 	}
 

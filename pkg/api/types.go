@@ -62,6 +62,11 @@
 //	POST /v1/admin/tenants/{t}/provisioning-keys   ProvisioningKeyRequest -> ProvisioningKey
 //	PUT  /v1/admin/tenants/{t}/policy   TenantPolicy -> 204 (recompiles all device snapshots)
 //	GET  /v1/admin/tenants/{t}/flows?limit=   -> FlowBatch
+//	GET  /v1/admin/tenants/{t}/flows/search?since=&until=&device=&user=&domain=&blocked=&kind=&after= -> FlowPage (ADR-0070;
+//	                                    all optional; since and until are Unix seconds; blocked is true or false; kind is a
+//	                                    FlowKind* value; after is FlowPage.Next; 422 when it takes too long, 429 when the
+//	                                    caller already runs several; audited with ?device= or ?user=)
+//	GET  /v1/admin/tenants/{t}/flows/counts?since=&until=&device=&user=&domain= -> FlowCounts (same rules)
 //	GET  /v1/admin/tenants/{t}/experience?since=<unix seconds, default 24 h ago>&device=<id> -> []ExperienceSummary (issue #76)
 //	GET  /v1/admin/tenants/{t}/policy  -> TenantPolicy
 //	POST /v1/admin/tenants/{t}/policy-test PolicyTestRequest -> PolicyTestResult (any tenant role; read only, not logged; issue #75)
@@ -534,6 +539,38 @@ type FlowBatch struct {
 	// Probes are digital experience samples sent by devices with their flows (issue #76).
 	// Edges send none; the Control Plane ignores Probes in batches sent with an edge cert.
 	Probes []ExperienceSample `json:"probes,omitempty"`
+}
+
+// Kinds of security events among the flow records, from the prefix of Decision.RuleID.
+const (
+	FlowKindDLP        = "dlp"
+	FlowKindMalware    = "malware"
+	FlowKindURL        = "url"
+	FlowKindCategory   = "category"
+	FlowKindSafeSearch = "safesearch"
+	FlowKindSaaS       = "saas"
+	FlowKindInspection = "inspection"
+	// FlowKindAny, in a search, selects the events of every kind.
+	FlowKindAny = "any"
+)
+
+// FlowPage is one page of the flow search (ADR-0070), newest first.
+type FlowPage struct {
+	Records []FlowRecord `json:"records"`
+	// Next is the "after" parameter of the next page; empty on the last one.
+	Next string `json:"next,omitempty"`
+	// CompleteFrom is set while records stored by an older version are still being indexed: the
+	// search misses nothing that started at this time or later, but can miss older records.
+	CompleteFrom time.Time `json:"completeFrom,omitzero"`
+}
+
+// FlowCounts counts the records that match a flow search (ADR-0070).
+type FlowCounts struct {
+	Blocked int64 `json:"blocked"`
+	// Kinds holds the security events by FlowKind*, blocked or only logged. Kinds without
+	// events are left out.
+	Kinds        map[string]int64 `json:"kinds"`
+	CompleteFrom time.Time        `json:"completeFrom,omitzero"` // as in FlowPage
 }
 
 // ExperienceSample is one digital experience measurement of a device (issue #76): a short

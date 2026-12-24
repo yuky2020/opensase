@@ -166,6 +166,7 @@ type Server struct {
 	oidcClient    *http.Client
 
 	signals       *signalPoller          // state of the event streams (ADR-0066)
+	flowSearch    *flowSearches          // limits and audit of the event search (ADR-0070)
 	exportShip    *exportShipper         // log export backoff and dropped-counter state (ADR-0042)
 	exportGuard   func(netip.Addr) error // test override for destination address guard
 	exportRootCAs *x509.CertPool         // test override for webhook system roots
@@ -226,6 +227,7 @@ func New(cfg Config) (*Server, error) {
 		oidcProviders: make(map[string]*oidcProviderEntry),
 		exportShip:    newExportShipper(),
 		signals:       newSignalPoller(),
+		flowSearch:    newFlowSearches(),
 		hashSlots:     make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 	}
 	if cfg.OIDCClient != nil {
@@ -387,6 +389,8 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/isolation", s.handleIsolationStatus) // read only: every role
 			r.Post("/policy-test", s.handlePolicyTest)   // read only: every role (roleAllows)
 			r.Get("/flows", s.handleListFlows)
+			r.Get("/flows/search", s.handleSearchFlows) // reads; audited for a person or a device
+			r.Get("/flows/counts", s.handleCountFlows)
 			r.Get("/experience", s.handleExperience)
 			r.Get("/devices", s.handleListDevices)
 			r.Get("/devices/{d}/posture", s.handleGetDevicePosture)
@@ -505,6 +509,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.exportLoop(ctx)
 	go s.samlMetadataLoop(ctx)
 	go s.signalsLoop(ctx)
+	go s.flowIndexLoop(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(netutil.LimitListener(ln, s.cfg.MaxConns), "", "") }()
 	s.log.Info("control plane listening", "addr", ln.Addr().String(), "kex", "X25519MLKEM768", "maxConns", s.cfg.MaxConns)
@@ -558,6 +563,7 @@ func (s *Server) maintain(ctx context.Context) {
 		s.adminLimit.prune()
 		s.signInLimit.prune()
 		s.reauthLimit.prune()
+		s.flowSearch.prune(s.now())
 		select {
 		case <-ctx.Done():
 			return

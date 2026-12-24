@@ -41,6 +41,9 @@ type Store struct {
 	sealer  Sealer      // optional; seals stored secrets at rest (ADR-0062)
 	leader  atomic.Bool // PostgreSQL: this replica holds the leader lock (ADR-0033)
 	auditMu sync.Mutex  // serialises audit appends so the hash chain never forks
+
+	search   *dbh          // event searches (ADR-0070): on a SQLite file, a read-only pool of its own
+	searches chan struct{} // one slot per running search
 }
 
 // Open opens the database and applies migrations. dsn is a SQLite file path (created if
@@ -62,7 +65,20 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 	}
 	// SQLite allows one writer; a single connection also keeps ":memory:" databases shared.
 	db.SetMaxOpenConns(1)
-	return finishOpen(ctx, &Store{db: &dbh{DB: db}})
+	s, err := finishOpen(ctx, &Store{db: &dbh{DB: db}})
+	if err != nil || path == ":memory:" { // another connection would see another memory database
+		return s, err
+	}
+	// Searches read through their own connections, so that a slow one never holds up the
+	// devices. WAL lets them read while another connection writes.
+	ro, err := sql.Open("sqlite", "file:"+path+"?mode=ro&_pragma=query_only(1)&_pragma=busy_timeout(5000)")
+	if err != nil {
+		_ = s.db.Close()
+		return nil, fmt.Errorf("store: open for search: %w", err)
+	}
+	ro.SetMaxOpenConns(flowSearches)
+	s.search = &dbh{DB: ro}
+	return s, nil
 }
 
 // IsPostgres reports whether dsn selects the PostgreSQL backend.
@@ -85,6 +101,7 @@ func openPostgres(ctx context.Context, dsn string) (*Store, error) {
 }
 
 func finishOpen(ctx context.Context, s *Store) (*Store, error) {
+	s.search, s.searches = s.db, make(chan struct{}, flowSearches)
 	if err := s.migrate(ctx); err != nil {
 		_ = s.db.Close()
 		return nil, err
@@ -123,7 +140,12 @@ func restrictDBFiles(path string) error {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error {
+	if s.search == s.db {
+		return s.db.Close()
+	}
+	return errors.Join(s.search.Close(), s.db.Close()) // the last one checkpoints the WAL
+}
 
 func (s *Store) migrate(ctx context.Context) error {
 	pattern := "migrations/*.sql"
@@ -754,7 +776,7 @@ func (s *Store) InsertFlows(ctx context.Context, tenantID string, recs []api.Flo
 		return nil
 	}
 	return mapErr(s.tx(ctx, func(tx *txh) error {
-		st, err := tx.PrepareContext(ctx, `INSERT INTO flows(tenant_id, device_id, where_, start, record, alert) VALUES (?, ?, ?, ?, ?, ?)`)
+		st, err := tx.PrepareContext(ctx, `INSERT INTO flows(tenant_id, device_id, where_, start, record, alert, domain_rev, blocked, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 		if err != nil {
 			return err
 		}
@@ -772,7 +794,8 @@ func (s *Store) InsertFlows(ctx context.Context, tenantID string, recs []api.Flo
 				}
 				alertCol = sql.NullString{String: string(ab), Valid: true}
 			}
-			if _, err := st.ExecContext(ctx, tenantID, r.DeviceID, r.Where, r.Start.Unix(), string(raw), alertCol); err != nil {
+			rev, blocked, kind := flowIndexValues(&r)
+			if _, err := st.ExecContext(ctx, tenantID, r.DeviceID, r.Where, r.Start.Unix(), string(raw), alertCol, rev, blocked, kind); err != nil {
 				return err
 			}
 		}
@@ -797,16 +820,9 @@ func (s *Store) ListFlows(ctx context.Context, tenantID string, limit int) ([]ap
 		if err := rows.Scan(&raw, &alertCol); err != nil {
 			return nil, err
 		}
-		var r api.FlowRecord
-		if err := json.Unmarshal([]byte(raw), &r); err != nil {
-			return nil, fmt.Errorf("store: decode flow: %w", err)
-		}
-		if r.Alert == nil && alertCol.Valid && alertCol.String != "" {
-			var a api.FlowAlert
-			if err := json.Unmarshal([]byte(alertCol.String), &a); err != nil {
-				return nil, fmt.Errorf("store: decode flow alert: %w", err)
-			}
-			r.Alert = &a
+		r, err := decodeFlow(raw, alertCol)
+		if err != nil {
+			return nil, err
 		}
 		out = append(out, r)
 	}

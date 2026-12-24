@@ -663,7 +663,7 @@ opensasectl signals get [-tenant ID] [-json]
 Configures or updates the identity provider event stream for a tenant (ADR-0066).
 
 ```bash
-opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email]
+opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email] [-sign-in-on EVENTS]
 ```
 
 | Flag | Default | Description |
@@ -675,6 +675,7 @@ opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-f
 | `-stream-id ID` | | Stream ID. Needed only if the client has several poll streams. |
 | `-token-url URL` | | OAuth token endpoint URL. Needed only if the issuer has no OpenID discovery document. |
 | `-match-email` | `false` | Also match users by email address. |
+| `-sign-in-on EVENTS` | | Require a new sign-in after these events: `session-revoked`, `credential-change` or both, separated by a comma. Without it events are only recorded, and devices that wait for a sign-in get their access back. |
 
 #### `signals delete`
 

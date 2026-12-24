@@ -92,6 +92,15 @@ func (s *Store) addAudit(ctx context.Context, e *AuditEntry) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := addAuditTx(ctx, tx, e); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// addAuditTx appends e to the chain inside tx. The caller holds auditMu, and runs the whole
+// transaction again after a unique violation.
+func addAuditTx(ctx context.Context, tx *txh, e *AuditEntry) error {
 	prev, err := auditHead(ctx, tx)
 	if err != nil {
 		return err
@@ -100,10 +109,8 @@ func (s *Store) addAudit(ctx context.Context, e *AuditEntry) error {
 		e.At.Unix(), e.Actor, e.TenantID, e.Method, e.Path, e.Status, prev).Scan(&e.ID); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE admin_audit SET hash = ? WHERE id = ?`, auditHash(prev, *e), e.ID); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err = tx.ExecContext(ctx, `UPDATE admin_audit SET hash = ? WHERE id = ?`, auditHash(prev, *e), e.ID)
+	return err
 }
 
 // isUniqueViolation reports whether err is a unique constraint violation (SQLite text; the

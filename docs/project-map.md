@@ -72,7 +72,7 @@ changes a state ([how to update](#how-to-update)).
 | Read-only browsing | ✅ Done | 1.1 rc.2 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
 | Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
-| AI agent tools (MCP), log mode | ✅ Done | next | Design in ADR-0065 |
+| AI agent tools (MCP), log mode | ✅ Done | next | Design in ADR-0069 |
 | Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |

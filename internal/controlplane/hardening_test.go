@@ -235,7 +235,7 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 		}
 	}
 
-	// Only an Edge reads MCP messages (ADR-0065), and only on the web path.
+	// Only an Edge reads MCP messages (ADR-0069), and only on the web path.
 	long := strings.Repeat("t", 1000)
 	for _, tc := range []struct {
 		name, layer string

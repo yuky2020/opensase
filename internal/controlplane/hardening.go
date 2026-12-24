@@ -539,7 +539,7 @@ func sanitizeFlow(rec api.FlowRecord, now time.Time) api.FlowRecord {
 	rec.Alert = nil
 	// Likewise the exit of a forwarded flow (ADR-0060).
 	rec.Egress, rec.ForwardRule = "", ""
-	// And the MCP messages, which only the Edge reads (ADR-0065).
+	// And the MCP messages, which only the Edge reads (ADR-0069).
 	rec.MCP = nil
 	return rec
 }

@@ -10,7 +10,7 @@
 //	policy set       PUT the tenant policy from a JSON file
 //	policy get       print the tenant policy
 //	flows            list recent flow records of a tenant
-//	mcp              list the MCP servers and tools that AI agents used (ADR-0065)
+//	mcp              list the MCP servers and tools that AI agents used (ADR-0069)
 //	devices          list devices of a tenant
 //	revoke           revoke a device
 //	user export      export all data stored for a user as JSON (ADR-0036)

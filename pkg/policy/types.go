@@ -196,13 +196,13 @@ type WebPolicy struct {
 	// unrestricted and logged, when the Edge cannot inspect it (bypassed, no server name, UDP,
 	// a port other than 80/443). Default false: such flows are blocked.
 	FailOpenUninspected bool `json:"failOpenUninspected,omitempty"`
-	// MCP controls the tools that AI agents call on MCP servers (ADR-0065), after every other
+	// MCP controls the tools that AI agents call on MCP servers (ADR-0069), after every other
 	// check on the request: it can only restrict. The first entry that matches the host and
 	// path of a request decides. Requires Inspect.
 	MCP []MCPServer `json:"mcp,omitempty"`
 }
 
-// MCP server modes (ADR-0065).
+// MCP server modes (ADR-0069).
 const (
 	MCPLog     = "log"     // record what enforce would do, change nothing
 	MCPEnforce = "enforce" // refuse blocked and unreadable calls

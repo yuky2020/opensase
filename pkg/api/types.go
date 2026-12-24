@@ -497,7 +497,7 @@ type FlowRecord struct {
 	Egress string `json:"egress,omitempty"`
 	// ForwardRule is the ID of the forwarding rule that matched.
 	ForwardRule string `json:"forwardRule,omitempty"`
-	// MCP describes a message to an MCP server (ADR-0065). The Control Plane keeps it only on
+	// MCP describes a message to an MCP server (ADR-0069). The Control Plane keeps it only on
 	// web records sent with an edge cert.
 	MCP *FlowMCP `json:"mcp,omitempty"`
 }

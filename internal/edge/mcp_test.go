@@ -82,7 +82,7 @@ func compress(t *testing.T, w func(io.Writer) io.WriteCloser, s string) string {
 }
 
 // TestMCP checks each kind of message in both modes: log mode passes everything on and records
-// what enforce mode refuses (ADR-0065).
+// what enforce mode refuses (ADR-0069).
 func TestMCP(t *testing.T) {
 	gz := func(w io.Writer) io.WriteCloser { return gzip.NewWriter(w) }
 	zl := func(w io.Writer) io.WriteCloser { return zlib.NewWriter(w) }

@@ -8,7 +8,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
-// refuseMCPEnforce keeps MCP rules in log mode for now (ADR-0065, rollout step 1). An Edge that
+// refuseMCPEnforce keeps MCP rules in log mode for now (ADR-0069, rollout step 1). An Edge that
 // does not know web.mcp ignores it, and the Control Plane cannot tell yet which Edges do: an
 // admin would believe that a tool is blocked when it is not.
 func refuseMCPEnforce(servers []policy.MCPServer) error {

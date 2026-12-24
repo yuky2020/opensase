@@ -617,7 +617,7 @@
         "mcp": {
           "type": "array",
           "maxItems": 100,
-          "description": "Remote MCP servers and rules for the tools AI agents call on them (ADR-0065). The first matching entry decides. Requires inspect.",
+          "description": "Remote MCP servers and rules for the tools AI agents call on them (ADR-0069). The first matching entry decides. Requires inspect.",
           "items": {
             "type": "object",
             "properties": {

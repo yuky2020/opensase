@@ -9,7 +9,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
-// TestMCPPolicy: MCP rules reach the devices' snapshots, in log mode only (ADR-0065).
+// TestMCPPolicy: MCP rules reach the devices' snapshots, in log mode only (ADR-0069).
 func TestMCPPolicy(t *testing.T) {
 	e := newEnv(t)
 	key := e.setupTenant(1)

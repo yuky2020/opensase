@@ -1,4 +1,4 @@
-// Package mcp reads Model Context Protocol messages for the Edge's tool rules (ADR-0065).
+// Package mcp reads Model Context Protocol messages for the Edge's tool rules (ADR-0069).
 //
 // The Edge decides on what it reads here, and the MCP server then reads the same bytes with its
 // own parser. A body that two parsers could read differently is therefore an error, not a guess.

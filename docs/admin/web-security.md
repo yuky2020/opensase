@@ -224,7 +224,7 @@ and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
 ### AI agent tools (MCP)
 
 OpenSASE records which tools AI agents call on remote Model Context Protocol (MCP) servers over
-HTTPS or HTTP (ADR-0065). This lets you see which servers and tools agents use across the tenant
+HTTPS or HTTP (ADR-0069). This lets you see which servers and tools agents use across the tenant
 before deciding what to allow or block.
 
 Web inspection (**Inspect TLS**) must be on. The Control Plane refuses a policy with `web.mcp`

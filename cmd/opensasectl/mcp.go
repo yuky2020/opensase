@@ -18,7 +18,7 @@ import (
 // mcpFlowLimit is the most records that the Control Plane returns.
 const mcpFlowLimit = 10000
 
-// mcpCmd lists the MCP servers and tools that AI agents used (ADR-0065).
+// mcpCmd lists the MCP servers and tools that AI agents used (ADR-0069).
 func mcpCmd(ctx context.Context, g apiDoer, args []string, w io.Writer) error {
 	fs := flag.NewFlagSet("mcp", flag.ExitOnError)
 	tenant := tenantFlag(fs)

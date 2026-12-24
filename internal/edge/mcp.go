@@ -14,7 +14,7 @@ import (
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
-// Control of AI agent tools on the inspected path (ADR-0065).
+// Control of AI agent tools on the inspected path (ADR-0069).
 
 const (
 	ruleMCPUnlisted = "mcp:unlisted"

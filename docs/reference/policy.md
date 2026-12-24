@@ -158,7 +158,7 @@ Configures TLS inspection on Edge proxies:
 - `categoryRules`: The action `readonly` or `isolate` for a whole web category (`category`, `action`).
 - `failOpenUninspected`: When `true`, sites with such an action open normally, and are recorded, if the Edge cannot inspect them. Default: they are blocked.
 - `mcp`: Remote MCP servers and tool rules (`id`, `domains`, `pathPrefixes`, `mode`, `default`,
-  `tools`) that record which tools AI agents call on the inspected path (ADR-0065). Each tool rule
+  `tools`) that record which tools AI agents call on the inspected path (ADR-0069). Each tool rule
   has `id`, `names` (exact or `prefix*`) and `action` (`allow` or `block`); unmatched tools use
   `default` (`block` by default). Only `mode` `"log"` is accepted for now, and `inspect` must be
   `true`.

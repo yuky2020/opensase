@@ -667,7 +667,7 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 		readOnlyPage(rw, w.host, ro)
 		return
 	}
-	// Tools of MCP servers (ADR-0065). After every check above: a rule can only restrict.
+	// Tools of MCP servers (ADR-0069). After every check above: a rule can only restrict.
 	if !w.checkMCP(rw, r) {
 		return
 	}

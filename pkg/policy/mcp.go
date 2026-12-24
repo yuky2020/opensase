@@ -5,7 +5,7 @@ import (
 	"strings"
 )
 
-// Rules for the tools of MCP servers (ADR-0065).
+// Rules for the tools of MCP servers (ADR-0069).
 
 // Limits of WebPolicy.MCP. IDs are short because "mcp:<server>:<rule>" must fit a flow record.
 const (

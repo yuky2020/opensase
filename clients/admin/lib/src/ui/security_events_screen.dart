@@ -130,7 +130,7 @@ class _SecurityEventsViewState extends ConsumerState<_SecurityEventsView> {
           final refreshError = search.error ?? countsState.error;
 
           return ListView(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(top: 8, bottom: 16), // top: room for the field labels
             children: [
               FlowPeriodMenu(
                 period: _period,

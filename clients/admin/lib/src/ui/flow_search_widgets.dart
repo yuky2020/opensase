@@ -66,7 +66,7 @@ class FlowFilterDropdown<T> extends StatelessWidget {
           border: const OutlineInputBorder(),
           isDense: true,
           enabled: enabled,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         ),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<T>(

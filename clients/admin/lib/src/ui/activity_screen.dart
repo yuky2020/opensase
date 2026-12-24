@@ -215,7 +215,7 @@ class _ActivityViewState extends ConsumerState<_ActivityView> {
           final state = _controller.state;
           final shown = filterFlows(state.records, _f);
           return ListView(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(top: 8, bottom: 16), // top: room for the field labels
             children: [
               Wrap(
                 spacing: 8,

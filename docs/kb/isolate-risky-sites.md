@@ -69,6 +69,37 @@ of the page.
 
 The Control Plane refuses the policy when no isolation node is enrolled or inspection is off.
 
+## Let users take files out
+
+Downloads from isolated sites are off by default. To let users download PDF, PNG, JPEG, GIF and
+WebP files as new PDFs made from page images, turn on safe copies. At least one connected
+isolation node must run the
+[converter image](../operations/isolation-nodes.md#converter-image-for-safe-copies).
+
+=== "Portal"
+
+    1. Open **Web inspection** and scroll to the **Browser isolation** card.
+    2. Turn on **Allow safe copies of files**.
+    3. Select **Save**.
+
+=== "CLI"
+
+    1. Add `"isolation": {"downloads": "safe-copy"}` inside `web` in `policy.json`:
+
+        ```json
+        {
+          "web": {
+            "inspect": true,
+            "isolation": {"downloads": "safe-copy"}
+          }
+        }
+        ```
+
+    2. Upload the updated policy with `opensasectl policy set -tenant <tenant> -f policy.json`.
+
+When a user opens or downloads a supported file on an isolated site, the viewer bar offers
+**Get a safe copy**. The original file never reaches the device.
+
 ## Check that it works
 
 1. On a connected device, open an isolated site in the browser. Expect a bar that says
@@ -90,9 +121,15 @@ The Control Plane refuses the policy when no isolation node is enrolled or inspe
   inspection root. Ask the operator to check the node's log.
 - **"Session ended":** sessions end after 5 minutes without input and after 60 minutes.
   Reload the page to start a new one.
-- **Downloads, uploads, printing or copying text out do not work:** these are off inside
-  isolated sites. Pasting text into the page works. If users need them on a site, allow it
-  with a URL rule instead.
+- **Downloads, uploads, printing or copying text out do not work:** uploads, printing and
+  copying text out are off inside isolated sites; pasting text into the page works. Downloads
+  are off unless you turn on **Allow safe copies of files**, which covers PDF, PNG, JPEG, GIF
+  and WebP files (up to 20 MiB and 100 pages). Office files, programs, archives and
+  password-protected files are refused. If users need original files or uploads on a site,
+  allow it with a URL rule instead.
+- **"No capacity for safe copies right now":** no connected isolation node can convert a file
+  right now, because all converter slots are busy (two per node) or no node runs the converter
+  image. Try again in a moment, or ask the operator to add converter capacity.
 
 ## Related
 

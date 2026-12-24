@@ -538,6 +538,7 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
                 for (final c in v) CategoryRule(category: c, action: 'isolate'),
               ],
             ),
+            onSafeCopies: (on) => _edit(() => _p = _p.copyWith(isolationDownloads: on ? 'safe-copy' : '')),
           ),
         ],
       ),
@@ -548,11 +549,17 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
 /// Browser isolation (ADR-0059): isolated categories, whether a node is available, and the
 /// devices that are too old for it.
 class _IsolationCard extends ConsumerWidget {
-  const _IsolationCard({required this.tenant, required this.policy, required this.onCategories});
+  const _IsolationCard({
+    required this.tenant,
+    required this.policy,
+    required this.onCategories,
+    required this.onSafeCopies,
+  });
 
   final String tenant;
   final WebPolicy policy;
   final ValueChanged<List<String>> onCategories;
+  final ValueChanged<bool> onSafeCopies;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -561,6 +568,7 @@ class _IsolationCard extends ConsumerWidget {
     final text = Theme.of(context).textTheme;
     final st = ref.watch(isolationStatusProvider(tenant)).value;
     final available = st?.available ?? false;
+    final hasConverter = st?.safeCopies ?? false;
     // The reason the isolate outcome cannot be chosen; null when it can.
     final blocked = !available ? l.webIsolateUnavailable : (!policy.inspect ? l.webIsolateNeedsInspect : null);
     Widget notice(Key key, String msg) => Container(
@@ -596,6 +604,19 @@ class _IsolationCard extends ConsumerWidget {
               enabled: blocked == null || policy.isolateCategories.isNotEmpty,
               onChanged: onCategories,
             ),
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const Key('web_isolate_safe_copies'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.webSafeCopies),
+              subtitle: Text(l.webSafeCopiesHelp),
+              value: policy.safeCopies,
+              onChanged: policy.safeCopies || (available && policy.inspect && hasConverter) ? onSafeCopies : null,
+            ),
+            if (policy.safeCopies && !hasConverter)
+              notice(const Key('web_safe_copies_unavailable'), l.webSafeCopiesUnavailable)
+            else if (available && policy.inspect && !hasConverter)
+              Text(l.webSafeCopiesUnavailable, key: const Key('web_safe_copies_unavailable'), style: text.bodySmall),
           ],
         ),
       ),

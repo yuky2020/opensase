@@ -825,6 +825,7 @@ class IsolationNodesScreen extends ConsumerWidget {
                                   [
                                     if (n.version.isNotEmpty) n.version,
                                     if (n.chromiumVersion.isNotEmpty) 'Chromium ${n.chromiumVersion}',
+                                    if (n.safeCopies) l.isoNodesSafeCopies,
                                   ].join(' · '),
                                 ),
                                 if (n.chromiumOutdated(now)) ...[

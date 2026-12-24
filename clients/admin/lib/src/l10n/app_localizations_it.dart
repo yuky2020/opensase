@@ -2470,6 +2470,9 @@ class AppLocalizationsIt extends AppLocalizations {
   String get isoNodesVersions => 'Versioni';
 
   @override
+  String get isoNodesSafeCopies => 'copie sicure';
+
+  @override
   String get isoNodesNotEnrolled => 'Non registrato';
 
   @override
@@ -2519,6 +2522,16 @@ class AppLocalizationsIt extends AppLocalizations {
   String webIsolateSessions(int count) {
     return 'Sessioni aperte: $count';
   }
+
+  @override
+  String get webSafeCopies => 'Consenti copie sicure dei file';
+
+  @override
+  String get webSafeCopiesHelp =>
+      'Gli utenti possono ottenere un PDF o un\'immagine da un sito isolato come nuovo PDF, fatto con le immagini delle pagine. Il file originale non arriva mai sul dispositivo.';
+
+  @override
+  String get webSafeCopiesUnavailable => 'Nessun nodo di isolamento collegato può fare copie sicure';
 
   @override
   String get policyTabForwarding => 'Inoltro';

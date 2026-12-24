@@ -48,6 +48,7 @@ Map<String, Object?> _node(
   String lastSeen = '2026-12-19T09:59:30Z',
   String built = '2026-12-10T00:00:00Z',
   bool revoked = false,
+  bool safeCopies = false,
 }) => {
   'id': id,
   'name': 'node-$id',
@@ -62,6 +63,7 @@ Map<String, Object?> _node(
   'version': 'v0.9.0',
   'chromiumVersion': '142.0.7444.59',
   'chromiumBuilt': built,
+  if (safeCopies) 'safeCopies': true,
 };
 
 void main() {
@@ -84,6 +86,19 @@ void main() {
     expect(p.readOnlyCategories, ['gambling']);
     expect(p.usesIsolate, isTrue);
     expect(WebPolicy().usesIsolate, isFalse);
+  });
+
+  test('WebPolicy isolation safe-copy round-trip', () {
+    final raw = <String, dynamic>{
+      'inspect': true,
+      'isolation': {'downloads': 'safe-copy'},
+    };
+    final p = WebPolicy.fromJson(raw);
+    expect(p.isolationDownloads, 'safe-copy');
+    expect(p.safeCopies, isTrue);
+    expect(p.toJson(), raw);
+    expect(WebPolicy().toJson().containsKey('isolation'), isFalse);
+    expect(WebPolicy(isolationDownloads: 'safe-copy').isEmpty, isFalse);
   });
 
   test('isolation node health', () {
@@ -112,6 +127,13 @@ void main() {
     // edge-2 is assigned to node a, which is connected only to edge-1; node b is connected to none.
     expect(find.byKey(const Key('isolation_uncovered_edge-2')), findsOneWidget);
     expect(find.byKey(const Key('isolation_uncovered_edge-1')), findsNothing);
+  });
+
+  testWidgets('isolation nodes: shows safe copies when a node has a converter', (t) async {
+    final cp = FakeControlPlane()..json('GET /v1/admin/isolation-nodes', [_node('a', safeCopies: true), _node('b')]);
+    await _pump(t, cp, const IsolationNodesScreen());
+    expect(find.text('v0.9.0 · Chromium 142.0.7444.59 · safe copies'), findsOneWidget);
+    expect(find.text('v0.9.0 · Chromium 142.0.7444.59'), findsOneWidget);
   });
 
   testWidgets('isolation nodes: the key is shown once; revoke asks first', (t) async {
@@ -158,18 +180,45 @@ void main() {
   });
 
   group('web: isolate outcome', () {
-    FakeControlPlane cp({required bool available, required bool inspect, int oldClients = 0}) => FakeControlPlane()
+    FakeControlPlane cp({
+      required bool available,
+      required bool inspect,
+      int oldClients = 0,
+      bool safeCopies = false,
+      String isolationDownloads = '',
+    }) => FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/isolation', {'available': available, 'sessions': 3, 'oldClients': oldClients})
-      ..json('GET /v1/admin/tenants/acme/policy', {
-        'defaultAction': 'allow',
-        'decideDefault': 'allow',
-        'web': {'inspect': inspect},
-      });
+      ..json('GET /v1/admin/tenants/acme/isolation', {
+        'available': available,
+        'sessions': 3,
+        'oldClients': oldClients,
+        'safeCopies': safeCopies,
+      })
+      ..json(
+        'GET /v1/admin/tenants/acme/policy',
+        {
+          'defaultAction': 'allow',
+          'decideDefault': 'allow',
+          'web': {
+            'inspect': inspect,
+            if (isolationDownloads.isNotEmpty) 'isolation': {'downloads': isolationDownloads},
+          },
+        },
+        headers: {'etag': '"v1"'},
+      );
 
     Future<void> reveal(WidgetTester t) async {
       await t.scrollUntilVisible(
         find.byKey(const Key('web_isolate_categories')),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await t.pumpAndSettle();
+    }
+
+    Future<void> revealSafeCopies(WidgetTester t) async {
+      await t.scrollUntilVisible(
+        find.byKey(const Key('web_isolate_safe_copies')),
         300,
         scrollable: find.byType(Scrollable).first,
       );
@@ -259,6 +308,62 @@ void main() {
       expect(web['categoryRules'], [
         {'category': 'newly-registered', 'action': 'isolate'},
       ]);
+    });
+
+    testWidgets('safe copies: available with converter turns on and saves', (t) async {
+      Object? put;
+      final c = cp(available: true, inspect: true, safeCopies: true);
+      c.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+        put = jsonDecode(r.body);
+        return http204();
+      };
+      await _pump(t, c, const WebScreen());
+      await revealSafeCopies(t);
+      final tile = find.byKey(const Key('web_isolate_safe_copies'));
+      expect(t.widget<SwitchListTile>(tile).value, isFalse);
+      expect(t.widget<SwitchListTile>(tile).onChanged, isNotNull);
+      expect(find.byKey(const Key('web_safe_copies_unavailable')), findsNothing);
+      await t.ensureVisible(tile);
+      await t.pumpAndSettle();
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('web_save')));
+      await t.pumpAndSettle();
+      final web = (put! as Map)['web'] as Map;
+      expect(web['isolation'], {'downloads': 'safe-copy'});
+    });
+
+    testWidgets('safe copies: without converter the switch is disabled and unavailable text is shown', (t) async {
+      await _pump(t, cp(available: true, inspect: true, safeCopies: false), const WebScreen());
+      await revealSafeCopies(t);
+      final tile = find.byKey(const Key('web_isolate_safe_copies'));
+      expect(t.widget<SwitchListTile>(tile).value, isFalse);
+      expect(t.widget<SwitchListTile>(tile).onChanged, isNull);
+      expect(find.byKey(const Key('web_safe_copies_unavailable')), findsOneWidget);
+      expect(find.text('No connected isolation node can make safe copies'), findsOneWidget);
+    });
+
+    testWidgets('safe copies: on without converter can be turned off and clears isolation', (t) async {
+      Object? put;
+      final c = cp(available: true, inspect: true, safeCopies: false, isolationDownloads: 'safe-copy');
+      c.routes['PUT /v1/admin/tenants/acme/policy'] = (r) {
+        put = jsonDecode(r.body);
+        return http204();
+      };
+      await _pump(t, c, const WebScreen());
+      await revealSafeCopies(t);
+      final tile = find.byKey(const Key('web_isolate_safe_copies'));
+      expect(t.widget<SwitchListTile>(tile).value, isTrue);
+      expect(t.widget<SwitchListTile>(tile).onChanged, isNotNull);
+      expect(find.byKey(const Key('web_safe_copies_unavailable')), findsOneWidget);
+      await t.ensureVisible(tile);
+      await t.pumpAndSettle();
+      await t.tap(tile);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('web_save')));
+      await t.pumpAndSettle();
+      final web = (put! as Map)['web'] as Map;
+      expect(web.containsKey('isolation'), isFalse);
     });
   });
 

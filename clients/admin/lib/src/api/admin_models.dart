@@ -964,6 +964,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     this.failOpenUninspected = false,
+    this.isolationDownloads = '',
     List<dynamic>? mcp,
   }) : malware = malware ?? MalwarePolicy(),
        categoryRules = categoryRules ?? [],
@@ -998,6 +999,9 @@ class WebPolicy {
   /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
   bool failOpenUninspected;
 
+  /// What users can take out of isolated sites: '' or off, or safe-copy (ADR-0073).
+  String isolationDownloads;
+
   /// MCP rules as raw JSON, kept as received until the portal has an editor for them.
   List<dynamic> mcp;
 
@@ -1019,6 +1023,8 @@ class WebPolicy {
   /// Whether any URL rule or category has the isolate outcome.
   bool get usesIsolate => rules.any((r) => r.action == 'isolate') || isolateCategories.isNotEmpty;
 
+  bool get safeCopies => isolationDownloads == 'safe-copy';
+
   bool get isEmpty =>
       !inspect &&
       !blockEch &&
@@ -1029,6 +1035,7 @@ class WebPolicy {
       malware.isEmpty &&
       categoryRules.isEmpty &&
       !failOpenUninspected &&
+      isolationDownloads.isEmpty &&
       mcp.isEmpty;
 
   factory WebPolicy.fromJson(Json j) => WebPolicy(
@@ -1041,6 +1048,7 @@ class WebPolicy {
     malware: MalwarePolicy.fromJson(objOrEmpty(j, 'malware')),
     categoryRules: objList(j, 'categoryRules', CategoryRule.fromJson),
     failOpenUninspected: boolean(j, 'failOpenUninspected'),
+    isolationDownloads: str(objOrEmpty(j, 'isolation'), 'downloads'),
     mcp: j['mcp'] is List ? List<dynamic>.from(j['mcp'] as List) : <dynamic>[],
   );
 
@@ -1055,6 +1063,7 @@ class WebPolicy {
     if (!malware.isEmpty) j['malware'] = malware.toJson();
     putOmit(j, 'categoryRules', [for (final r in categoryRules) r.toJson()]);
     if (failOpenUninspected) j['failOpenUninspected'] = true;
+    if (isolationDownloads.isNotEmpty) j['isolation'] = {'downloads': isolationDownloads};
     putOmit(j, 'mcp', mcp);
     return j;
   }
@@ -1069,6 +1078,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     bool? failOpenUninspected,
+    String? isolationDownloads,
     List<dynamic>? mcp,
   }) => WebPolicy(
     inspect: inspect ?? this.inspect,
@@ -1080,6 +1090,7 @@ class WebPolicy {
     malware: malware ?? this.malware,
     categoryRules: categoryRules ?? this.categoryRules,
     failOpenUninspected: failOpenUninspected ?? this.failOpenUninspected,
+    isolationDownloads: isolationDownloads ?? this.isolationDownloads,
     mcp: mcp ?? this.mcp,
   );
 }
@@ -2050,6 +2061,7 @@ class AdminIsolationNode {
     this.version = '',
     this.chromiumVersion = '',
     this.chromiumBuilt,
+    this.safeCopies = false,
   }) : edges = edges ?? [],
        edgesConnected = edgesConnected ?? [];
 
@@ -2073,6 +2085,9 @@ class AdminIsolationNode {
   String chromiumVersion;
   DateTime? chromiumBuilt;
 
+  /// The node runs the converter image for safe copies of downloads (ADR-0073).
+  bool safeCopies;
+
   bool isOnline(DateTime now) => !revoked && lastSeen != null && now.difference(lastSeen!) <= onlineWindow;
 
   bool chromiumOutdated(DateTime now) =>
@@ -2092,6 +2107,7 @@ class AdminIsolationNode {
     version: str(j, 'version'),
     chromiumVersion: str(j, 'chromiumVersion'),
     chromiumBuilt: time(j, 'chromiumBuilt'),
+    safeCopies: boolean(j, 'safeCopies'),
   );
 }
 
@@ -2110,7 +2126,7 @@ class AdminIsolationNodeCreated {
 
 /// api.IsolationStatus: whether the tenant can use the isolate outcome (ADR-0059).
 class IsolationStatus {
-  IsolationStatus({this.available = false, this.sessions = 0, this.oldClients = 0});
+  IsolationStatus({this.available = false, this.sessions = 0, this.oldClients = 0, this.safeCopies = false});
 
   /// An Edge serving the tenant reported an isolation node in the last 2 minutes.
   bool available;
@@ -2121,10 +2137,14 @@ class IsolationStatus {
   /// Devices whose client is too old for isolate: they get a block instead.
   int oldClients;
 
+  /// At least one connected isolation node can make safe copies of downloads (ADR-0073).
+  bool safeCopies;
+
   factory IsolationStatus.fromJson(Json j) => IsolationStatus(
     available: boolean(j, 'available'),
     sessions: integer(j, 'sessions'),
     oldClients: integer(j, 'oldClients'),
+    safeCopies: boolean(j, 'safeCopies'),
   );
 }
 
@@ -2393,13 +2413,7 @@ class ClientUpdateStatus {
 
 /// api.PendingClientUpdate: open update request of a device (ADR-0065).
 class PendingClientUpdate {
-  PendingClientUpdate({
-    this.id = '',
-    this.version = '',
-    this.requestedBy = '',
-    this.createdAt,
-    this.expiresAt,
-  });
+  PendingClientUpdate({this.id = '', this.version = '', this.requestedBy = '', this.createdAt, this.expiresAt});
 
   String id;
   String version;
@@ -2418,13 +2432,7 @@ class PendingClientUpdate {
 
 /// api.ClientUpdateDevice: update state of one non-revoked device (ADR-0065).
 class ClientUpdateDevice {
-  ClientUpdateDevice({
-    this.deviceId = '',
-    this.clientVersion = '',
-    this.upToDate = false,
-    this.request,
-    this.status,
-  });
+  ClientUpdateDevice({this.deviceId = '', this.clientVersion = '', this.upToDate = false, this.request, this.status});
 
   String deviceId;
   String clientVersion;

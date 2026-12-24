@@ -74,7 +74,7 @@ changes a state ([how to update](#how-to-update)).
 | Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
 | AI agent tools (MCP), log mode | ✅ Done | next | Design in ADR-0069 |
-| Downloads from isolated sites, as a safe copy | 🚧 In progress | | Edge, isolation node and policy field built; portal and guides to come, for after 1.4: [ADR-0073](adr/0073-safe-copy-of-isolated-downloads.md) |
+| Downloads from isolated sites, as a safe copy | ✅ Done | next | PDFs and pictures; Office files later: [ADR-0073](adr/0073-safe-copy-of-isolated-downloads.md) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
 

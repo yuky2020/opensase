@@ -370,7 +370,7 @@ func Compile(s *Snapshot) (*Compiled, error) {
 		return nil, err
 	}
 	if s.Web.Inspect || s.Web.BlockECH || len(s.Web.Bypass) > 0 || len(s.Web.Rules) > 0 || len(s.Web.Headers) > 0 || len(s.Web.DLP) > 0 || s.Web.Malware != (MalwarePolicy{}) ||
-		len(s.Web.CategoryRules) > 0 || s.Web.FailOpenUninspected {
+		len(s.Web.CategoryRules) > 0 || s.Web.FailOpenUninspected || len(s.Web.MCP) > 0 {
 		w, err := compileWeb(&s.Web)
 		if err != nil {
 			return nil, err

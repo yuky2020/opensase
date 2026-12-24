@@ -39,6 +39,7 @@ type compiledWeb struct {
 	dlp           []compiledDLP
 	malware       MalwarePolicy
 	categoryRules compiledCategoryRules
+	mcp           []MCPTarget
 }
 
 type compiledDLP struct {
@@ -108,11 +109,8 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 		if cr.hosts, err = buildSet(r.Domains, "", field+".domains"); err != nil {
 			return nil, err
 		}
-		for j, p := range r.PathPrefixes {
-			if !strings.HasPrefix(p, "/") {
-				return nil, verr(fmt.Sprintf("%s.pathPrefixes[%d]", field, j), "must start with '/'")
-			}
-			cr.prefixes = append(cr.prefixes, strings.ToLower(normalizePath(p, true)))
+		if cr.prefixes, err = compilePrefixes(field, r.PathPrefixes); err != nil {
+			return nil, err
 		}
 		for j, m := range r.Methods {
 			if m == "" || !httpguts.ValidHeaderFieldName(m) {
@@ -184,6 +182,9 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 	if cw.categoryRules, err = compileCategoryRules(w); err != nil {
 		return nil, err
 	}
+	if cw.mcp, err = compileMCP(w); err != nil {
+		return nil, err
+	}
 	return cw, nil
 }
 
@@ -226,6 +227,18 @@ func (c *Compiled) DLPChecks(host string) []DLPCheck {
 	return out
 }
 
+// compilePrefixes normalizes the pathPrefixes of the entry at field.
+func compilePrefixes(field string, in []string) ([]string, error) {
+	var out []string
+	for j, p := range in {
+		if !strings.HasPrefix(p, "/") {
+			return nil, verr(fmt.Sprintf("%s.pathPrefixes[%d]", field, j), "must start with '/'")
+		}
+		out = append(out, strings.ToLower(normalizePath(p, true)))
+	}
+	return out, nil
+}
+
 // normalizePath resolves dot segments and collapses duplicate slashes, so "/a/../admin" and
 // "//admin" match a rule for "/admin". keepSlash keeps a trailing slash (rule prefixes).
 func normalizePath(p string, keepSlash bool) string {
@@ -265,10 +278,11 @@ func (c *Compiled) InspectEnabled() bool { return c.web != nil && c.web.inspect 
 func (c *Compiled) BlockECH() bool { return c != nil && c.web != nil && c.web.blockECH }
 
 // HasWebRules reports whether requests need to be evaluated at all (any rule, header, DLP
-// rule, malware scan or category rule).
+// rule, malware scan, category rule or MCP server).
 func (c *Compiled) HasWebRules() bool {
 	return c.web != nil && (len(c.web.rules) > 0 || len(c.web.headers) > 0 || len(c.web.dlp) > 0 ||
-		c.web.malware.Uploads || c.web.malware.Downloads || len(c.web.categoryRules.readOnly) > 0 || len(c.web.categoryRules.isolate) > 0)
+		c.web.malware.Uploads || c.web.malware.Downloads || len(c.web.categoryRules.readOnly) > 0 || len(c.web.categoryRules.isolate) > 0 ||
+		len(c.web.mcp) > 0)
 }
 
 // WebDecide returns the action for one request and the ID of the rule that decided it ("" if

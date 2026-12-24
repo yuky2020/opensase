@@ -10,6 +10,7 @@
 //	policy set       PUT the tenant policy from a JSON file
 //	policy get       print the tenant policy
 //	flows            list recent flow records of a tenant
+//	mcp              list the MCP servers and tools that AI agents used (ADR-0069)
 //	devices          list devices of a tenant
 //	revoke           revoke a device
 //	user export      export all data stored for a user as JSON (ADR-0036)
@@ -152,6 +153,7 @@ commands:
   policy set -tenant ID -f FILE
   policy get -tenant ID
   flows -tenant ID [-limit N] [-json]
+  mcp -tenant ID
   devices -tenant ID
   revoke -tenant ID -device ID
   user export -tenant ID -user ID [-out FILE]
@@ -238,6 +240,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return policyGet(ctx, g, rest)
 	case "flows":
 		return flows(ctx, g, rest)
+	case "mcp":
+		return mcpCmd(ctx, g, rest, os.Stdout)
 	case "devices":
 		return devices(ctx, g, rest)
 	case "revoke":

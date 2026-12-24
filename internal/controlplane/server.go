@@ -165,6 +165,7 @@ type Server struct {
 	oidcProviders map[string]*oidcProviderEntry // key: tenant ID
 	oidcClient    *http.Client
 
+	signals       *signalPoller          // state of the event streams (ADR-0066)
 	exportShip    *exportShipper         // log export backoff and dropped-counter state (ADR-0042)
 	exportGuard   func(netip.Addr) error // test override for destination address guard
 	exportRootCAs *x509.CertPool         // test override for webhook system roots
@@ -224,6 +225,7 @@ func New(cfg Config) (*Server, error) {
 		polls:         newPollLimiter(maxLongPollsPerDev),
 		oidcProviders: make(map[string]*oidcProviderEntry),
 		exportShip:    newExportShipper(),
+		signals:       newSignalPoller(),
 		hashSlots:     make(chan struct{}, max(1, runtime.GOMAXPROCS(0)/2)),
 	}
 	if cfg.OIDCClient != nil {
@@ -407,6 +409,10 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/oidc", s.handleGetTenantOIDC)
 			r.Put("/oidc", s.handlePutTenantOIDC)
 			r.Delete("/oidc", s.handleDeleteTenantOIDC)
+			r.Get("/signals", s.handleGetSignals)
+			r.Put("/signals", s.handlePutSignals)
+			r.Delete("/signals", s.handleDeleteSignals)
+			r.Get("/signals/events", s.handleListSignalEvents)
 			r.Get("/saml", s.handleGetTenantSAML)
 			r.Put("/saml", s.handlePutTenantSAML)
 			r.Delete("/saml", s.handleDeleteTenantSAML)
@@ -499,6 +505,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.riskLoop(ctx)
 	go s.exportLoop(ctx)
 	go s.samlMetadataLoop(ctx)
+	go s.signalsLoop(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ServeTLS(netutil.LimitListener(ln, s.cfg.MaxConns), "", "") }()
 	s.log.Info("control plane listening", "addr", ln.Addr().String(), "kex", "X25519MLKEM768", "maxConns", s.cfg.MaxConns)
@@ -589,6 +596,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredSAMLRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("saml request retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteSignalEventsBefore(ctx, s.now().Add(-signalKeep)); err != nil && ctx.Err() == nil {
+		s.log.Warn("security event retention failed", "err", err)
 	}
 	if _, err := s.cfg.Store.DeleteExpiredReauthRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("reauth request retention failed", "err", err)

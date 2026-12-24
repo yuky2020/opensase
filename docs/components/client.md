@@ -59,4 +59,8 @@ Clients learn about newer releases from the Control Plane via `GET /v1/edges` (`
 
 Each tenant's recommended version is configured via `/v1/admin/tenants/{t}/client-updates` or `opensasectl client-updates set`. When left empty, it defaults to the Control Plane's own release version (stamped at build time); development builds without a release version omit the update notice unless a tenant explicitly sets one. Operators in restricted networks can override the default GitHub Releases base URL with the Control Plane `-client-release-url` flag (where `{version}` is replaced by the effective version) to point devices at an internal mirror.
 
-Linux clients update through their system package manager (`.deb`, `.rpm`, or Arch package) and Android clients update via the APK link shown in the notice. On Windows the service can install the update itself ([how it works](../user/windows.md#automatic-updates)).
+An administrator can also ask chosen devices to update ([ADR-0065](../adr/0065-client-updates-from-the-console.md)). The request arrives in the same `DeviceEdges.Update`, and the device reports the outcome to `POST /v1/update-status`. The client verifies every file against the signature of our release workflow before it installs it:
+
+- **Windows:** the service installs the MSI ([how it works](../user/windows.md#automatic-updates)).
+- **Linux packages:** the separate root service `opensase-update` calls the package manager ([how it works](../user/linux.md#updates)).
+- **Android:** the core downloads the APK and the app installs it when the user taps **Update now** ([how it works](../user/android.md#updates)).

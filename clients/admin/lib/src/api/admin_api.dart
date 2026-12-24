@@ -421,7 +421,18 @@ class AdminApi {
     obj(await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/exports/${_seg(id)}/test'), 'exportTest'),
   );
 
-  // --- Client updates (ADR-0043) ---
+  // --- Client updates (ADR-0043, ADR-0065) ---
+
+  static Json _lenientObject(Object? v) {
+    if (v is Map<String, dynamic>) return v;
+    if (v is Map) {
+      return <String, dynamic>{
+        for (final e in v.entries)
+          if (e.key is String) e.key as String: e.value,
+      };
+    }
+    return <String, dynamic>{};
+  }
 
   /// Reads the tenant's client update settings.
   Future<TenantClientUpdates> getClientUpdates(String tenant) async {
@@ -429,7 +440,7 @@ class AdminApi {
     return TenantClientUpdates.fromJson(obj(v, 'clientUpdates'));
   }
 
-  /// Updates the tenant's recommended client version and Windows automatic update schedule.
+  /// Updates the tenant's recommended client version and Windows/Linux automatic update schedule.
   Future<TenantClientUpdates> putClientUpdates(String tenant, String recommendedVersion, String autoUpdate) async {
     final v = await _send(
       'PUT',
@@ -437,6 +448,47 @@ class AdminApi {
       body: TenantClientUpdates(recommendedVersion: recommendedVersion, autoUpdate: autoUpdate).toJson(),
     );
     return TenantClientUpdates.fromJson(obj(v, 'clientUpdates'));
+  }
+
+  /// Lists the client version, open request and last update status of each non-revoked device.
+  Future<List<ClientUpdateDevice>> listClientUpdateDevices(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/client-updates/devices');
+    if (v is! List) return <ClientUpdateDevice>[];
+    return [
+      for (final e in v)
+        if (e is Map) ClientUpdateDevice.fromJson(_lenientObject(e)),
+    ];
+  }
+
+  /// Requests client updates for [deviceIds] in sequential batches of at most 500 devices.
+  Future<ClientUpdateRequestResult> requestClientUpdates(
+    String tenant,
+    List<String> deviceIds, [
+    String version = '',
+  ]) async {
+    final trimmedVersion = version.trim();
+    if (deviceIds.isEmpty) {
+      return ClientUpdateRequestResult(version: trimmedVersion);
+    }
+    const maxBatch = ClientUpdateRequestCreate.maxDevicesPerCall;
+    var resolvedVersion = trimmedVersion;
+    final requested = <String>[];
+    final upToDate = <String>[];
+    for (var i = 0; i < deviceIds.length; i += maxBatch) {
+      final end = (i + maxBatch) > deviceIds.length ? deviceIds.length : (i + maxBatch);
+      final req = ClientUpdateRequestCreate(deviceIds: deviceIds.sublist(i, end), version: trimmedVersion);
+      final v = await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/client-updates/requests', body: req.toJson());
+      final part = ClientUpdateRequestResult.fromJson(_lenientObject(v));
+      if (part.version.isNotEmpty) resolvedVersion = part.version;
+      requested.addAll(part.requested);
+      upToDate.addAll(part.upToDate);
+    }
+    return ClientUpdateRequestResult(version: resolvedVersion, requested: requested, upToDate: upToDate);
+  }
+
+  /// Cancels one open client update request.
+  Future<void> cancelClientUpdate(String tenant, String requestId) async {
+    await _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/client-updates/requests/${_seg(requestId)}');
   }
 
   // --- Dedicated egress addresses (ADR-0045) ---

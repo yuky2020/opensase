@@ -3665,7 +3665,7 @@ abstract class AppLocalizations {
   /// Subtitle explaining the client updates settings card
   ///
   /// In en, this message translates to:
-  /// **'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.'**
+  /// **'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows and Linux.'**
   String get clientUpdatesHelp;
 
   /// Status line showing the effective client version advertised to devices
@@ -3698,19 +3698,19 @@ abstract class AppLocalizations {
   /// **'Leave empty to use this Control Plane\'s version.'**
   String get clientUpdatesRecommendedVersionHelp;
 
-  /// Section label for the Windows automatic update schedule
+  /// Section label for the Windows and Linux automatic update schedule
   ///
   /// In en, this message translates to:
-  /// **'Automatic updates (Windows)'**
+  /// **'Automatic updates (Windows and Linux)'**
   String get clientUpdatesAutoUpdate;
 
-  /// Choice label disabling automatic Windows updates
+  /// Choice label disabling automatic updates
   ///
   /// In en, this message translates to:
   /// **'Off'**
   String get clientUpdatesAutoOff;
 
-  /// Choice label enabling automatic Windows updates during a local-time window
+  /// Choice label enabling automatic updates during a local-time window
   ///
   /// In en, this message translates to:
   /// **'Maintenance window'**
@@ -3728,10 +3728,10 @@ abstract class AppLocalizations {
   /// **'End (HH:MM)'**
   String get clientUpdatesWindowEnd;
 
-  /// Helper text explaining the Windows automatic update maintenance window
+  /// Helper text explaining the Windows and Linux automatic update maintenance window
   ///
   /// In en, this message translates to:
-  /// **'Device local time (24-hour clock). Windows devices install updates automatically within this window.'**
+  /// **'Device local time (24-hour clock). Windows and Linux devices install updates automatically within this window.'**
   String get clientUpdatesWindowHelp;
 
   /// Validation error when the recommended version is not a valid semver
@@ -5287,6 +5287,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reloading from the server will discard your unsaved edits.'**
   String get discardChangesBody;
+
+  /// No description provided for @fieldVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get fieldVersion;
+
+  /// No description provided for @fieldUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get fieldUpdate;
+
+  /// No description provided for @deviceUpdateInstallsBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Installs by {when}'**
+  String deviceUpdateInstallsBy(String when);
+
+  /// No description provided for @deviceUpdateWaitingForUser.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the user'**
+  String get deviceUpdateWaitingForUser;
+
+  /// No description provided for @deviceUpdateUpdating.
+  ///
+  /// In en, this message translates to:
+  /// **'Updating…'**
+  String get deviceUpdateUpdating;
+
+  /// No description provided for @deviceUpdateFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get deviceUpdateFailed;
+
+  /// No description provided for @deviceUpdateFailedWithError.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed: {error}'**
+  String deviceUpdateFailedWithError(String error);
+
+  /// No description provided for @deviceUpdateRequested.
+  ///
+  /// In en, this message translates to:
+  /// **'Requested'**
+  String get deviceUpdateRequested;
+
+  /// No description provided for @deviceUpdateByHand.
+  ///
+  /// In en, this message translates to:
+  /// **'Update by hand'**
+  String get deviceUpdateByHand;
+
+  /// No description provided for @deviceUpdateUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to date'**
+  String get deviceUpdateUpToDate;
+
+  /// No description provided for @deviceUpdateUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown'**
+  String get deviceUpdateUnknown;
+
+  /// No description provided for @deviceUpdateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available'**
+  String get deviceUpdateAvailable;
+
+  /// No description provided for @deviceUpdatesUpdateSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Update selected ({count})'**
+  String deviceUpdatesUpdateSelected(int count);
+
+  /// No description provided for @deviceUpdatesSelectAllShown.
+  ///
+  /// In en, this message translates to:
+  /// **'Select all shown by the filter'**
+  String get deviceUpdatesSelectAllShown;
+
+  /// No description provided for @deviceUpdatesClearSelection.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear selection'**
+  String get deviceUpdatesClearSelection;
+
+  /// No description provided for @deviceUpdatesFilterNotUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Not up to date'**
+  String get deviceUpdatesFilterNotUpToDate;
+
+  /// No description provided for @deviceUpdateDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Request client update'**
+  String get deviceUpdateDialogTitle;
+
+  /// No description provided for @deviceUpdateDialogVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get deviceUpdateDialogVersion;
+
+  /// No description provided for @deviceUpdateDialogVersionHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use {version}.'**
+  String deviceUpdateDialogVersionHelp(String version);
+
+  /// No description provided for @deviceUpdateDialogVersionHelpEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Leave empty to use the tenant\'s effective version.'**
+  String get deviceUpdateDialogVersionHelpEmpty;
+
+  /// No description provided for @deviceUpdateDialogDeviceCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device selected.} other{{count} devices selected.}}'**
+  String deviceUpdateDialogDeviceCount(int count);
+
+  /// No description provided for @deviceUpdateDialogByHandCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 device must be updated by hand.} other{{count} devices must be updated by hand.}}'**
+  String deviceUpdateDialogByHandCount(int count);
+
+  /// No description provided for @deviceUpdateDialogUserImpact.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows and Linux users can wait up to 24 hours. Then the update installs by itself and the connection drops for a few seconds. Android users must tap Update now.'**
+  String get deviceUpdateDialogUserImpact;
+
+  /// No description provided for @deviceUpdateDialogConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Update'**
+  String get deviceUpdateDialogConfirm;
+
+  /// No description provided for @deviceUpdatesResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Update requested: {requested}. Already up to date: {upToDate}.'**
+  String deviceUpdatesResult(int requested, int upToDate);
+
+  /// No description provided for @deviceUpdateCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel update'**
+  String get deviceUpdateCancel;
+
+  /// No description provided for @deviceUpdateCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel update for {name}?'**
+  String deviceUpdateCancelTitle(String name);
+
+  /// No description provided for @deviceUpdateCancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The open update request will be cancelled. An installation that already started goes on.'**
+  String get deviceUpdateCancelBody;
+
+  /// No description provided for @deviceUpdateCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Update request cancelled'**
+  String get deviceUpdateCancelled;
+
+  /// No description provided for @postureMinClientVersionWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.'**
+  String get postureMinClientVersionWarning;
 
   /// No description provided for @webMcp.
   ///

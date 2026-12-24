@@ -1053,7 +1053,7 @@
   "@clientUpdatesTitle": {
     "description": "Title of the client updates settings card"
   },
-  "clientUpdatesHelp": "Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.",
+  "clientUpdatesHelp": "Choose the OpenSASE client release recommended to devices and the automatic update window for Windows and Linux.",
   "@clientUpdatesHelp": {
     "description": "Subtitle explaining the client updates settings card"
   },
@@ -1082,17 +1082,17 @@
   "@clientUpdatesRecommendedVersionHelp": {
     "description": "Helper text explaining that an empty recommended version defaults to the Control Plane version"
   },
-  "clientUpdatesAutoUpdate": "Automatic updates (Windows)",
+  "clientUpdatesAutoUpdate": "Automatic updates (Windows and Linux)",
   "@clientUpdatesAutoUpdate": {
-    "description": "Section label for the Windows automatic update schedule"
+    "description": "Section label for the Windows and Linux automatic update schedule"
   },
   "clientUpdatesAutoOff": "Off",
   "@clientUpdatesAutoOff": {
-    "description": "Choice label disabling automatic Windows updates"
+    "description": "Choice label disabling automatic updates"
   },
   "clientUpdatesAutoWindow": "Maintenance window",
   "@clientUpdatesAutoWindow": {
-    "description": "Choice label enabling automatic Windows updates during a local-time window"
+    "description": "Choice label enabling automatic updates during a local-time window"
   },
   "clientUpdatesWindowStart": "Start (HH:MM)",
   "@clientUpdatesWindowStart": {
@@ -1102,9 +1102,9 @@
   "@clientUpdatesWindowEnd": {
     "description": "Field label for the maintenance window end time in device local time"
   },
-  "clientUpdatesWindowHelp": "Device local time (24-hour clock). Windows devices install updates automatically within this window.",
+  "clientUpdatesWindowHelp": "Device local time (24-hour clock). Windows and Linux devices install updates automatically within this window.",
   "@clientUpdatesWindowHelp": {
-    "description": "Helper text explaining the Windows automatic update maintenance window"
+    "description": "Helper text explaining the Windows and Linux automatic update maintenance window"
   },
   "clientUpdatesErrorVersion": "Enter a valid version (e.g. 1.2.0) or leave empty",
   "@clientUpdatesErrorVersion": {
@@ -1867,6 +1867,95 @@
   "localUserDisableBody": "This signs the user out of all sessions and blocks sign-ins and device enrolments until the account is enabled again.",
   "discardChangesTitle": "Discard unsaved changes?",
   "discardChangesBody": "Reloading from the server will discard your unsaved edits.",
+  "fieldVersion": "Version",
+  "fieldUpdate": "Update",
+  "deviceUpdateInstallsBy": "Installs by {when}",
+  "@deviceUpdateInstallsBy": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceUpdateWaitingForUser": "Waiting for the user",
+  "deviceUpdateUpdating": "Updating…",
+  "deviceUpdateFailed": "Failed",
+  "deviceUpdateFailedWithError": "Failed: {error}",
+  "@deviceUpdateFailedWithError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceUpdateRequested": "Requested",
+  "deviceUpdateByHand": "Update by hand",
+  "deviceUpdateUpToDate": "Up to date",
+  "deviceUpdateUnknown": "Unknown",
+  "deviceUpdateAvailable": "Update available",
+  "deviceUpdatesUpdateSelected": "Update selected ({count})",
+  "@deviceUpdatesUpdateSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceUpdatesSelectAllShown": "Select all shown by the filter",
+  "deviceUpdatesClearSelection": "Clear selection",
+  "deviceUpdatesFilterNotUpToDate": "Not up to date",
+  "deviceUpdateDialogTitle": "Request client update",
+  "deviceUpdateDialogVersion": "Version",
+  "deviceUpdateDialogVersionHelp": "Leave empty to use {version}.",
+  "@deviceUpdateDialogVersionHelp": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceUpdateDialogVersionHelpEmpty": "Leave empty to use the tenant's effective version.",
+  "deviceUpdateDialogDeviceCount": "{count, plural, =1{1 device selected.} other{{count} devices selected.}}",
+  "@deviceUpdateDialogDeviceCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceUpdateDialogByHandCount": "{count, plural, =1{1 device must be updated by hand.} other{{count} devices must be updated by hand.}}",
+  "@deviceUpdateDialogByHandCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceUpdateDialogUserImpact": "Windows and Linux users can wait up to 24 hours. Then the update installs by itself and the connection drops for a few seconds. Android users must tap Update now.",
+  "deviceUpdateDialogConfirm": "Update",
+  "deviceUpdatesResult": "Update requested: {requested}. Already up to date: {upToDate}.",
+  "@deviceUpdatesResult": {
+    "placeholders": {
+      "requested": {
+        "type": "int"
+      },
+      "upToDate": {
+        "type": "int"
+      }
+    }
+  },
+  "deviceUpdateCancel": "Cancel update",
+  "deviceUpdateCancelTitle": "Cancel update for {name}?",
+  "@deviceUpdateCancelTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceUpdateCancelBody": "The open update request will be cancelled. An installation that already started goes on.",
+  "deviceUpdateCancelled": "Update request cancelled",
+  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.",
   "webMcp": "AI agent tools (MCP)",
   "webMcpHelp": "Which tools AI agents may call on remote MCP servers. Rules are checked in order and the first match decides. Start in log mode, look at the recorded calls, then enforce.",
   "webMcpNeedsInspect": "Turn on TLS inspection first.",

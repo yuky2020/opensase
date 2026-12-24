@@ -203,6 +203,10 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/oidc` | `viewer` | None -> `TenantOIDC` | No | Retrieves the tenant OIDC identity provider configuration and group-to-role mappings, omitting `clientSecret` ([ADR-0031](../adr/0031-portal-oidc-sign-in.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/oidc` | `admin` | `TenantOIDC` -> `TenantOIDC` | Yes | Configures or updates the tenant OIDC identity provider and group-to-role mappings. |
 | `DELETE` | `/v1/admin/tenants/{t}/oidc` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant OIDC identity provider configuration. |
+| `GET` | `/v1/admin/tenants/{t}/signals` | `viewer` | None -> `SignalStream` | No | Retrieves the tenant event stream configuration and poll status, omitting `clientSecret` (ADR-0066). |
+| `PUT` | `/v1/admin/tenants/{t}/signals` | `admin` | `SignalStream` -> `SignalStream` | Yes | Configures or updates the tenant identity provider event stream (ADR-0066). |
+| `DELETE` | `/v1/admin/tenants/{t}/signals` | `admin` | None -> `204 No Content` | Yes | Deletes the tenant identity provider event stream configuration. |
+| `GET` | `/v1/admin/tenants/{t}/signals/events?before=&limit=` | `viewer` | Query `before`, `limit` (`1` to `500`, default `100`) -> `[]SignalEvent` | No | Lists received security events for the tenant, newest first (ADR-0066). |
 | `GET` | `/v1/admin/tenants/{t}/saml` | `viewer` | None -> `TenantSAML` | No | Retrieves the SAML identity provider configuration and the values to register at the provider. |
 | `PUT` | `/v1/admin/tenants/{t}/saml` | `admin` | `TenantSAML` -> `TenantSAML` | Yes | Configures the SAML identity provider from a metadata URL or XML. |
 | `POST` | `/v1/admin/tenants/{t}/saml/test` | `admin` | `{"idpMetadataUrl"}` or `{"idpMetadataXml"}` -> `{"entityId", "ssoUrl", "certificates"}` | Yes | Reads and checks identity provider metadata. Nothing is saved. |

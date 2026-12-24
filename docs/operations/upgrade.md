@@ -133,6 +133,10 @@ support rolling updates.
 Enrolled devices keep their keys, certificates, and cached policy snapshots across software updates.
 Devices do not need to re-enrol after an upgrade.
 
+From 1.4, administrators can ask devices to update from the console, and users can install the update
+from the app ([How to manage client updates](../kb/manage-client-updates.md)). Clients up to 1.3.0
+need one more update with the steps below, or from the app on Windows.
+
 ### Linux (.deb)
 
 1. Download the new `.deb` package from the release page ([Download](../download.md)) and verify
@@ -143,13 +147,10 @@ Devices do not need to re-enrol after an upgrade.
     sudo apt install ./opensase_<version>_amd64.deb
     ```
 
-3. Restart the background daemon:
+    The package restarts the `opensased` service. Packages up to 1.3.0 did not: after installing one
+    of them, run `sudo systemctl restart opensased`.
 
-    ```bash
-    sudo systemctl restart opensased
-    ```
-
-4. Verify tunnel status:
+3. Verify tunnel status:
 
     ```bash
     opensase status

@@ -15,9 +15,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   in recent flows. Tool arguments, results and resource addresses are never recorded.
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
   client-updates request`, and see the client version and the update state of every device.
+- **Admin portal:** **Devices** shows the client version and the update state of every device. Select
+  devices and click **Update selected** to ask them to update. The policy page warns when a minimum
+  client version is set but restricted devices could not reach the download.
 - **Windows client:** when an administrator asks for an update, the app shows the request and its
   deadline, with **Update now** and **Later**. At the deadline the service installs the update by
   itself and reports the result to the Control Plane.
+- **Control Plane:** receive security events, such as a revoked session, from an identity provider
+  that supports the OpenID Shared Signals Framework (`opensasectl signals`, ADR-0066). Events are
+  only recorded for now: they sign nobody out.
 - **Linux client:** devices installed from the `.deb`, `.rpm`, Arch or Alpine package install updates
   too, with **Update now** in the app, on request or in the maintenance window. A separate system
   service checks the release signature and calls the package manager. **After this upgrade, a tenant

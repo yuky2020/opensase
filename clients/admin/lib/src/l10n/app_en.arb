@@ -693,6 +693,29 @@
   "fieldPosture": "Posture",
   "postureCompliant": "Compliant",
   "postureNoReport": "No report",
+  "fieldDeviceKey": "Key",
+  "deviceKeyHardware": "Hardware",
+  "deviceKeyStrongBox": "StrongBox",
+  "deviceKeySoftware": "Software",
+  "deviceKeyHardwareHelp": "Verified: the device's key is in its security hardware and cannot be copied.",
+  "deviceKeySoftwareHelp": "The device's key is a file, or was not verified to be in security hardware.",
+  "deviceKeyMovedHelp": "The device had a software key before.",
+  "deviceKeyBootHelp": "Boot state: {state}",
+  "@deviceKeyBootHelp": {
+    "placeholders": {
+      "state": {
+        "type": "String"
+      }
+    }
+  },
+  "deviceKeyResultHelp": "Last check: {result}",
+  "@deviceKeyResultHelp": {
+    "placeholders": {
+      "result": {
+        "type": "String"
+      }
+    }
+  },
   "postureChecksFailing": "{count, plural, =1{1 check failing} other{{count} checks failing}}",
   "@postureChecksFailing": {
     "placeholders": {

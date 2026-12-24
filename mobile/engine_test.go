@@ -149,9 +149,13 @@ type fakeCloud struct {
 	// userRules is the stored user layer: PUT replaces it, GET returns it.
 	userRules api.UserRules
 
-	postures      []api.Posture
-	lastEnrollReq *api.EnrollRequest
-	reauthFn      func(w http.ResponseWriter, req api.ReauthRequest)
+	postures        []api.Posture
+	lastEnrollReq   *api.EnrollRequest
+	lastRenewReq    *api.RenewRequest
+	challenge       []byte // attestation challenge; with neither this nor a status, 404
+	challengeStatus int
+	challenges      int
+	reauthFn        func(w http.ResponseWriter, req api.ReauthRequest)
 
 	certFrom, certTo time.Duration // device cert validity relative to issue time
 	renewals         int
@@ -223,6 +227,8 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 		json.NewEncoder(w).Encode(api.DecideResponse{Decision: policy.Decision{Action: policy.ActionAllow}, TTL: 60})
 	}))
 	cpMux.HandleFunc("POST /v1/renew", fc.requireCert(fc.renew))
+	cpMux.HandleFunc("POST /v1/enroll/challenge", fc.attestationChallenge)
+	cpMux.HandleFunc("POST /v1/renew/challenge", fc.requireCert(fc.attestationChallenge))
 	cpMux.HandleFunc("GET /v1/pki/ca", fc.requireCert(fc.pkiCA))
 	cpMux.HandleFunc("GET /v1/edges", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
 		fc.mu.Lock()
@@ -290,6 +296,26 @@ func (fc *fakeCloud) deviceCert(pub any) []byte {
 	return fc.pki.issueFor(fc.t, pub, testDevice, false, pki.DeviceURI(testTenant, testDevice), now.Add(from), now.Add(to))
 }
 
+func (fc *fakeCloud) setChallenge(c []byte) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	fc.challenge = c
+}
+
+func (fc *fakeCloud) attestationChallenge(w http.ResponseWriter, _ *http.Request) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	fc.challenges++
+	switch {
+	case fc.challengeStatus > 299:
+		http.Error(w, "no", fc.challengeStatus)
+	case fc.challenge == nil:
+		http.Error(w, "404 page not found", http.StatusNotFound)
+	default:
+		json.NewEncoder(w).Encode(api.AttestationChallenge{Challenge: fc.challenge, ExpiresAt: time.Now().Add(time.Minute)})
+	}
+}
+
 func (fc *fakeCloud) renew(w http.ResponseWriter, r *http.Request) {
 	var req api.RenewRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -297,6 +323,7 @@ func (fc *fakeCloud) renew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fc.mu.Lock()
+	fc.lastRenewReq = &req
 	fail := fc.renewFail > 0
 	if fail {
 		fc.renewFail--

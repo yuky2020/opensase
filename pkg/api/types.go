@@ -19,10 +19,16 @@
 // Control Plane endpoints:
 //
 //	POST /v1/enroll                     EnrollRequest -> EnrollResponse        (no client cert)
+//	POST /v1/enroll/challenge           AttestationChallengeRequest -> AttestationChallenge (no client cert; for one
+//	                                    enrolment with that provisioning key; 404 if the Control Plane does not
+//	                                    check attestations; ADR-0067)
+//	POST /v1/renew/challenge            -> AttestationChallenge (same certificates as /v1/renew; for one renewal of that
+//	                                    device; 404 as above)
 //	GET  /v1/snapshot                   -> policy.Envelope; ETag = version; 304 if If-None-Match matches (mTLS)
 //	GET  /v1/snapshot?wait=30           long-poll: returns as soon as a newer version exists, else 304 after wait seconds
 //	POST /v1/renew                      RenewRequest -> RenewResponse (mTLS device cert, still valid; new CSR with a NEW key; old serial is replaced;
-//	                                    the just-superseded cert is accepted ONLY here, to retry after a lost response)
+//	                                    the just-superseded cert is accepted ONLY here, to retry after a lost response;
+//	                                    422 if the device's key is in hardware and the new one is not attested, ADR-0067)
 //	GET  /v1/self/rules                 -> UserRules (the stored user layer, unmerged) (mTLS)
 //	PUT  /v1/self/rules                 UserRules -> policy.Envelope (new snapshot) ; 403 if tenant disallows user rules (mTLS)
 //	POST /v1/posture                    Posture -> 204 (mTLS device; ADR-0035; a changed result issues a new snapshot)
@@ -232,6 +238,52 @@ type EnrollRequest struct {
 	// Site joins a Branch Connector to a site of the tenant at enrolment (ADR-0041), by ID
 	// or name; 404 if unknown, 409 if the site has two connectors already.
 	Site string `json:"site,omitempty"`
+	// Attestation proves that the CSR's key is in security hardware (ADR-0067). A device with
+	// none, or with one that does not verify, enrolls with a software key.
+	Attestation *Attestation `json:"attestation,omitempty"`
+}
+
+// AttestationAndroidKey is the Attestation format of Android key attestation.
+const AttestationAndroidKey = "android-key"
+
+// Attestation is the statement of a device's security hardware about a key (ADR-0067), made with
+// a challenge of the Control Plane. Control Planes that offer no challenge do not know it.
+type Attestation struct {
+	Format string   `json:"format"` // AttestationAndroidKey
+	Chain  [][]byte `json:"chain"`  // DER certificates, the key's own first, the root last
+}
+
+// AttestationChallengeRequest is the body of POST /v1/enroll/challenge.
+type AttestationChallengeRequest struct {
+	ProvisioningKey string `json:"provisioningKey"`
+}
+
+// AttestationChallenge is a challenge for one Attestation.
+type AttestationChallenge struct {
+	Challenge []byte    `json:"challenge"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// Values of DeviceKeyInfo.KeyProtection.
+const (
+	KeySoftware  = "software"
+	KeyTEE       = "tee"
+	KeyStrongBox = "strongbox"
+)
+
+// DeviceKeyInfo is what the Control Plane verified about a device's key (ADR-0067). It is never
+// what the device says about itself.
+type DeviceKeyInfo struct {
+	KeyProtection string `json:"keyProtection"` // KeySoftware unless verified
+	// VerifiedBoot is the phone's boot state: verified, self-signed, unverified or failed. Empty
+	// for a software key.
+	VerifiedBoot string `json:"verifiedBoot,omitempty"`
+	// KeyMoved: the device had a software key before, which may have been copied.
+	KeyMoved bool `json:"keyMoved,omitempty"`
+	// KeyResult and KeyCheckedAt are the result of the last attestation: "ok" or why it was
+	// refused. Empty if the device never sent one.
+	KeyResult    string    `json:"keyResult,omitempty"`
+	KeyCheckedAt time.Time `json:"keyCheckedAt,omitzero"`
 }
 
 // Posture is a device's self-reported posture (ADR-0035). It is advisory evidence, not
@@ -896,6 +948,7 @@ type ExportedDevice struct {
 	Posture    *DevicePosture `json:"posture,omitempty"`
 	// UpdateStatus is the device's last report about its updates (ADR-0065).
 	UpdateStatus *ClientUpdateStatus `json:"updateStatus,omitempty"`
+	DeviceKeyInfo
 }
 
 // ExportedExperience is an experience sample of a UserExport with its device.
@@ -991,6 +1044,9 @@ type SaaSApp struct {
 // RenewRequest is the body of POST /v1/renew and POST /v1/connector/renew.
 type RenewRequest struct {
 	CSRPEM string `json:"csrPem"` // PKCS#10 for a freshly generated ECDSA P-256 key
+	// Attestation proves that the new key is in security hardware (ADR-0067). A device whose
+	// key is in hardware cannot renew without it. Not used by Connectors.
+	Attestation *Attestation `json:"attestation,omitempty"`
 }
 
 // RenewResponse is the reply to a certificate renewal.

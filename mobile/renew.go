@@ -110,7 +110,12 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 	if err := checkCertValid(id.enrollment, time.Now()); err != nil {
 		return err
 	}
-	key, err := e.newDeviceKey(id.cert.Load().PrivateKey)
+	// Attesting a key can make the phone fetch attestation certificates first.
+	rctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	key, att, err := e.newDeviceKey(id.cert.Load().PrivateKey, func() ([]byte, error) {
+		return attestationChallenge(rctx, id.cp, joinURL(id.resp.ControlURL, "/v1/renew/challenge"), nil)
+	})
 	if err != nil {
 		return err
 	}
@@ -120,9 +125,7 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 	if err != nil {
 		return err
 	}
-	req := api.RenewRequest{CSRPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER}))}
-	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
+	req := api.RenewRequest{CSRPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})), Attestation: att}
 	var resp api.RenewResponse
 	httpResp, err := doJSON(rctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/renew"), nil, &req, &resp)
 	if err != nil {

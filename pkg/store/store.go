@@ -368,6 +368,9 @@ type Device struct {
 	// SignInSince is the time of the last identity provider event that requires a new sign-in
 	// on the device (ADR-0066); zero if there was none. See SignInRequired.
 	SignInSince time.Time
+	// Key, set by the Enroll callback, is what was verified about the device's key; nil if
+	// nothing was (ADR-0067). DeviceKeys reads it back.
+	Key *DeviceKey
 }
 
 // SignInRequired reports whether the owner has to sign in again before the device gets its
@@ -470,6 +473,9 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 		_, err = tx.ExecContext(ctx, `INSERT INTO devices(id, tenant_id, user_id, name, platform, cert_serial, created_at, tunnel_offset, auth_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			d.ID, e.TenantID, e.UserID, d.Name, d.Platform, d.CertSerial, now.Unix(), d.TunnelOffset, authAt)
 		d.TenantID, d.UserID, d.CreatedAt, d.AuthAt = e.TenantID, e.UserID, now, timeFromUnix(authAt)
+		if err == nil && d.Key != nil {
+			err = putDeviceKeyTx(ctx, tx, e.TenantID, d.ID, d.Key)
+		}
 		if err != nil || d.JoinSite == "" {
 			return err
 		}

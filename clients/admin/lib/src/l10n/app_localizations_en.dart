@@ -1576,6 +1576,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postureNoReport => 'No report';
 
   @override
+  String get fieldDeviceKey => 'Key';
+
+  @override
+  String get deviceKeyHardware => 'Hardware';
+
+  @override
+  String get deviceKeyStrongBox => 'StrongBox';
+
+  @override
+  String get deviceKeySoftware => 'Software';
+
+  @override
+  String get deviceKeyHardwareHelp => 'Verified: the device\'s key is in its security hardware and cannot be copied.';
+
+  @override
+  String get deviceKeySoftwareHelp => 'The device\'s key is a file, or was not verified to be in security hardware.';
+
+  @override
+  String get deviceKeyMovedHelp => 'The device had a software key before.';
+
+  @override
+  String deviceKeyBootHelp(String state) {
+    return 'Boot state: $state';
+  }
+
+  @override
+  String deviceKeyResultHelp(String result) {
+    return 'Last check: $result';
+  }
+
+  @override
   String postureChecksFailing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

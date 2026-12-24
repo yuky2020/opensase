@@ -3044,6 +3044,60 @@ abstract class AppLocalizations {
   /// **'No report'**
   String get postureNoReport;
 
+  /// No description provided for @fieldDeviceKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Key'**
+  String get fieldDeviceKey;
+
+  /// No description provided for @deviceKeyHardware.
+  ///
+  /// In en, this message translates to:
+  /// **'Hardware'**
+  String get deviceKeyHardware;
+
+  /// No description provided for @deviceKeyStrongBox.
+  ///
+  /// In en, this message translates to:
+  /// **'StrongBox'**
+  String get deviceKeyStrongBox;
+
+  /// No description provided for @deviceKeySoftware.
+  ///
+  /// In en, this message translates to:
+  /// **'Software'**
+  String get deviceKeySoftware;
+
+  /// No description provided for @deviceKeyHardwareHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified: the device\'s key is in its security hardware and cannot be copied.'**
+  String get deviceKeyHardwareHelp;
+
+  /// No description provided for @deviceKeySoftwareHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The device\'s key is a file, or was not verified to be in security hardware.'**
+  String get deviceKeySoftwareHelp;
+
+  /// No description provided for @deviceKeyMovedHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'The device had a software key before.'**
+  String get deviceKeyMovedHelp;
+
+  /// No description provided for @deviceKeyBootHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Boot state: {state}'**
+  String deviceKeyBootHelp(String state);
+
+  /// No description provided for @deviceKeyResultHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Last check: {result}'**
+  String deviceKeyResultHelp(String result);
+
   /// No description provided for @postureChecksFailing.
   ///
   /// In en, this message translates to:

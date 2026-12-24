@@ -512,6 +512,11 @@ func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 		if st, ok := d.UpdateStatus[dev.ID]; ok {
 			e.UpdateStatus = &st
 		}
+		if k, ok := d.Keys[dev.ID]; ok {
+			e.DeviceKeyInfo = keyInfo(&k)
+		} else {
+			e.DeviceKeyInfo = keyInfo(nil)
+		}
 		out.Devices = append(out.Devices, e)
 	}
 	if d.Identity != nil {

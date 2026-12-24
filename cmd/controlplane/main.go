@@ -20,6 +20,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/controlplane"
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/attest"
 	"github.com/yuky2020/opensase/pkg/categories"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/store"
@@ -57,6 +58,9 @@ func run() error {
 	exportAllowPrivate := flag.Bool("export-allow-private", false, "allow log export destinations on private networks (RFC 1918, RFC 4193, CGNAT) for self-hosted SIEMs (ADR-0042)")
 	clientReleaseURL := flag.String("client-release-url", controlplane.DefaultClientReleaseURL, "base URL template for client release downloads, {version} is replaced with the version (ADR-0043)")
 	opsListen := flag.String("ops-listen", "", "serve /metrics, /healthz and /readyz on this plain-HTTP address (issue #73), e.g. 127.0.0.1:9090; keep it reachable only by monitoring")
+	androidApps := flag.String("android-apps", os.Getenv("OPENSASE_ANDROID_APPS"), "Android apps whose device keys are checked for being in security hardware (ADR-0067): package=SHA-256 of the signing certificate, comma-separated; empty: no check; removing it stops the renewals of devices with a checked key (or env OPENSASE_ANDROID_APPS)")
+	attestURL := flag.String("attestation-status-url", attest.StatusURL, "list of revoked attestation certificates, downloaded daily when -android-apps is set; empty: only the file")
+	attestFile := flag.String("attestation-status-file", "", "cached copy of the list of revoked attestation certificates, or the list itself without a URL")
 	debug := flag.Bool("debug", false, "debug logging")
 	flag.Parse()
 	if *catURL != "" && *catFile == "" {
@@ -145,6 +149,10 @@ func run() error {
 		return fmt.Errorf("tenant CAs in the database: %w", err)
 	}
 
+	apps, err := attest.ParseApps(*androidApps)
+	if err != nil {
+		return fmt.Errorf("-android-apps: %w", err)
+	}
 	srv, err := controlplane.New(controlplane.Config{
 		Store: st, Authority: auth, SigningKey: sk, SigningKeyID: keyID,
 		AdminToken: token, Edges: edges, ControlURL: *controlURL, Logger: log,
@@ -153,6 +161,7 @@ func run() error {
 		BackupDir: *backupDir, BackupEvery: *backupEvery, BackupKeep: *backupKeep, PKIDir: *pkiDir,
 		ServerCertNotAfter: certNotAfter(cert), ExportAllowPrivate: *exportAllowPrivate, OIDCAllowPrivate: *oidcAllowPrivate,
 		ClientReleaseURL: *clientReleaseURL,
+		AndroidApps:      apps, AttestationStatusURL: *attestURL, AttestationStatusFile: *attestFile,
 	})
 	if err != nil {
 		return err

@@ -304,7 +304,14 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 	u.Fragment, u.RawFragment = "", "" // a #sha256= pin is only used for the bootstrap
 	base := strings.TrimRight(u.String(), "/")
 
-	key, err := e.newDeviceKey(nil)
+	client := &http.Client{Transport: pqTransport(tlsCfg, e.protect, e.hosts, false), Timeout: 30 * time.Second}
+	defer client.CloseIdleConnections()
+	// Attesting a key can make the phone fetch attestation certificates first.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	key, att, err := e.newDeviceKey(nil, func() ([]byte, error) {
+		return attestationChallenge(ctx, client, base+"/v1/enroll/challenge", &api.AttestationChallengeRequest{ProvisioningKey: provisioningKey})
+	})
 	if err != nil {
 		return err
 	}
@@ -320,15 +327,12 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 		Platform:        platformName(),
 		CSRPEM:          string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})),
 		Posture:         e.getPosture(),
+		Attestation:     att,
 	}
 	if h := e.enrollHook.Load(); h != nil {
 		(*h)(&req)
 	}
-	client := &http.Client{Transport: pqTransport(tlsCfg, e.protect, e.hosts, false), Timeout: 30 * time.Second}
-	defer client.CloseIdleConnections()
 	var resp api.EnrollResponse
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	if _, err := doJSON(ctx, client, http.MethodPost, base+"/v1/enroll", nil, &req, &resp); err != nil {
 		return fmt.Errorf("enroll: %w", err)
 	}

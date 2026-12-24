@@ -270,6 +270,27 @@ Linux clients enforce a **fail-closed kill switch** using `nftables` (issue #79)
     sudo nft delete table inet opensase_killswitch
     ```
 
+## Updates
+
+If you installed OpenSASE from the `.deb`, `.rpm`, Arch or Alpine package, the Home screen shows a
+newer recommended version with **Update now**.
+
+- A separate system service, `opensase-update`, downloads the package, checks that it comes from the
+  OpenSASE release process, and installs it with your package manager. You do not need `sudo`.
+- When your administrator asks for an update, the app shows when it installs. **Later** hides the
+  message for 4 hours. After 24 hours the update installs by itself, also with the app closed.
+- Your administrator can also set a time window in which updates install by themselves.
+- The service restarts during the update and the tunnel reconnects.
+
+If you installed the loose binaries, or removed the package, the app shows a download link instead.
+
+If an update fails, the version you have keeps running. To see why, read the log of the update service:
+
+```bash
+sudo journalctl -u opensase-update          # systemd
+sudo cat /var/log/opensase-update.log       # Alpine
+```
+
 ## Unenroll and uninstall
 
 ### Unenroll

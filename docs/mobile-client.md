@@ -53,6 +53,8 @@ gomobile bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.ope
 | `Engine` | `status(): String` | Returns engine runtime status JSON. |
 | `Engine` | `setPosture(String postureJson)` | Sets host-collected `api.Posture` JSON; throws `Exception`. |
 | `Engine` | `postureFailing(): String` | Returns JSON array of failed posture checks from active snapshot, or `"[]"`. |
+| `Engine` | `reportUpdate(String statusJson)` | Stores the state of the app update and sends it to the Control Plane while the tunnel runs (ADR-0065); throws `Exception`. |
+| `Engine` | `downloadUpdate(String destDir): String` | Downloads and verifies the APK of the offered update and returns its path; throws `Exception`. |
 | `Engine` | `startReauth(String returnTo): String` | Requests a step-up re-authentication URL via `POST /v1/device/reauth` (ADR-0048); throws `Exception`. |
 | `Platform` | `long connectionOwnerUID(long protocol, String srcIp, long srcPort, String dstIp, long dstPort)` | Callback returning Linux UID for connection tuple, or -1. |
 | `Platform` | `String packagesForUID(long uid)` | Callback returning comma-separated package names for UID. |
@@ -151,6 +153,8 @@ The `payload` parameter is always a JSON document:
   Rules get `source:"user"`; a rule with another source is rejected. Returns after the Control Plane accepted it and the new snapshot is installed. Fails with HTTP 403 if the tenant does not allow user rules.
 - `setAppPolicy(pkg, wifi, cellular, roaming)`: each value `"allow"`, `"block"`, `"ask"` or `""` (unset); all empty removes the app. Convenience over setUserRules using the last user layer sent from this device.
 - `startReauth(returnTo)`: calls `POST /v1/device/reauth` over the device mTLS client (ADR-0048) with `returnTo` (`opensase://reauth` on Android or a loopback `http://127.0.0.1:<port>/...` URL on desktop) and returns the Control Plane start URL to open in the system browser. After the user completes forced IdP sign-in, the Control Plane redirects to `returnTo?result=ok|denied` and pushes a fresh Policy Snapshot with the updated `AuthAt`.
+- `reportUpdate(statusJson)`: `api.ClientUpdateStatus` JSON, for example `{"requestId":"…","version":"1.4.0","phase":"downloading","canInstall":true}`. `phase` is required. Does not use the network itself: the running tunnel sends the newest state to `POST /v1/update-status` and tries again after an error.
+- `downloadUpdate(destDir)`: blocks until the APK of the version in `status().update` is in `destDir` and verified (Sigstore signature of our release workflow for that exact version, then SHA-256). `destDir` must be an absolute path in the app's private storage. Fails when no newer version is offered, on development builds and while another download runs.
 
 ## Security
 - Server identity: every TLS connection checks the server leaf's SPIFFE URI SAN after chain verification (`pki.ExpectServer`): the Control Plane must be `spiffe://opensase/controlplane` (also on the enrollment bootstrap, CA file or `#sha256=` pin), an Edge session URL must be `spiffe://opensase/edge/<EdgeInfo.ID>`. Snapshot signing keys are refreshed from `GET /v1/pki/ca` only over a connection that proved the Control Plane identity.

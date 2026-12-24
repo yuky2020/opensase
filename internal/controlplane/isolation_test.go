@@ -319,7 +319,7 @@ func TestIsolationStatus(t *testing.T) {
 	// beta's private Edge cannot speak for other tenants or for nodes not assigned to it.
 	report("edge-3", []api.EdgeIsolationReport{{NodeID: n.Node.ID, Slots: 5, InUse: 5, PerTenant: map[string]int{"acme": 7}}})
 
-	if st := status("acme"); !st.Available || st.Sessions != 1 || st.OldClients != 1 {
+	if st := status("acme"); !st.Available || st.Sessions != 1 || st.OldClients != 1 || st.SafeCopies {
 		t.Fatalf("acme %+v", st)
 	}
 	// beta has no Edge reporting a node (edge-3's report was dropped); edge-1 is shared and
@@ -327,6 +327,11 @@ func TestIsolationStatus(t *testing.T) {
 	if st := status("beta"); !st.Available || st.Sessions != 1 {
 		t.Fatalf("beta %+v", st)
 	}
+	report("edge-1", []api.EdgeIsolationReport{{NodeID: n.Node.ID, Slots: 2, Convert: true}})
+	if st := status("acme"); !st.SafeCopies {
+		t.Fatalf("node with a converter: %+v", st)
+	}
+	report("edge-1", []api.EdgeIsolationReport{{NodeID: n.Node.ID, Slots: 2, InUse: 2, Version: "1.1.0", ChromiumVersion: "140.0", PerTenant: map[string]int{"acme": 1, "beta": 1}}})
 	list := e.isolationNodes()
 	if len(list) != 1 || list[0].Slots != 2 || list[0].InUse != 2 || list[0].Version != "1.1.0" || list[0].ChromiumVersion != "140.0" ||
 		!slices.Equal(list[0].EdgesConnected, []string{"edge-1"}) || list[0].LastSeen.IsZero() || !list[0].Enrolled {

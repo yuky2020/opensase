@@ -200,6 +200,22 @@ type WebPolicy struct {
 	// check on the request: it can only restrict. The first entry that matches the host and
 	// path of a request decides. Requires Inspect.
 	MCP []MCPServer `json:"mcp,omitempty"`
+	// Isolation sets what users can take out of isolated sites (ADR-0073).
+	Isolation IsolationPolicy `json:"isolation,omitzero"`
+}
+
+// Values of IsolationPolicy.Downloads.
+const (
+	IsolationDownloadsOff      = "off"
+	IsolationDownloadsSafeCopy = "safe-copy"
+)
+
+// IsolationPolicy applies to all isolated sites of the tenant.
+type IsolationPolicy struct {
+	// Downloads is IsolationDownloadsOff (default) or IsolationDownloadsSafeCopy: the user can
+	// get a PDF that the Edge rebuilds from pictures of the pages, never the original file.
+	// Safe copies require Inspect. An older Edge ignores the field and delivers nothing.
+	Downloads string `json:"downloads,omitempty"`
 }
 
 // MCP server modes (ADR-0069).

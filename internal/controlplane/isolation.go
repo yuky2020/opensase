@@ -183,6 +183,7 @@ func (s *Server) handleListIsolationNodes(w http.ResponseWriter, r *http.Request
 				// the node's total, which every Edge sees the same way.
 				a.Slots, a.InUse = rep.Slots, rep.InUse
 				a.Version, a.ChromiumVersion, a.ChromiumBuilt = rep.Version, rep.ChromiumVersion, rep.ChromiumBuilt
+				a.SafeCopies = rep.Convert
 			}
 		}
 		slices.Sort(a.EdgesConnected)
@@ -232,6 +233,7 @@ func (s *Server) handleIsolationStatus(w http.ResponseWriter, r *http.Request) {
 		}
 		st.Available = true
 		st.Sessions += rep.PerTenant[t]
+		st.SafeCopies = st.SafeCopies || rep.Convert
 	}
 	devs, err := s.cfg.Store.ListDevices(r.Context(), store.DeviceFilter{TenantID: t})
 	if err != nil {

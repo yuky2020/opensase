@@ -614,6 +614,21 @@
           "type": "boolean",
           "description": "Let a host whose outcome needs inspection (readonly) through, unrestricted and logged, when the Edge cannot inspect it. Default: block."
         },
+        "isolation": {
+          "type": "object",
+          "description": "What users can take out of isolated sites (ADR-0073).",
+          "properties": {
+            "downloads": {
+              "type": "string",
+              "enum": [
+                "off",
+                "safe-copy"
+              ],
+              "description": "off (default): no downloads. safe-copy: for PDFs and pictures, a PDF rebuilt from images of the pages, never the original file. Requires inspect."
+            }
+          },
+          "additionalProperties": false
+        },
         "mcp": {
           "type": "array",
           "maxItems": 100,

@@ -105,12 +105,10 @@ make isolation-smoke ISOLATION_IMAGE=registry.example.com/opensase/isolation-ses
 
 ## Converter image for safe copies
 
-!!! note "Not usable yet"
-    The node can already convert files, but the Edge and the policy setting that use it come in a
-    later step ([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)).
-
-A safe copy is a PDF rebuilt from pictures of a file's pages. The pictures come from a second
-image, which reads PDF, PNG, JPEG, GIF and WebP files:
+A safe copy is a PDF rebuilt from pictures of a file's pages
+([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)). Tenants turn it on with
+`web.isolation.downloads` in their policy; it needs at least one node with this image. The
+pictures come from a second image, which reads PDF, PNG, JPEG, GIF and WebP files:
 
 ```sh
 make isolation-converter-image CONVERTER_IMAGE=registry.example.com/opensase/isolation-converter:2026-12-24

@@ -153,6 +153,19 @@ body{margin:0;font:32px sans-serif;background:#123}
 @keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}
 </style></head><body><h1 style="color:#fff">OpenSASE isolated e2e</h1><div id="b"></div>
 <img src="https://blocked.test/pixel.png" alt=""></body></html>`
+	// filePage keeps moving too, and downloads a file on its own after a few seconds (ADR-0073).
+	filePath = "/report.pdf"
+	filePage = `<!doctype html><html><head><title>file e2e</title><meta http-equiv="refresh" content="5;url=` + filePath + `"><style>
+#b{width:120px;height:120px;background:#3e3;animation:m 1s linear infinite alternate}
+@keyframes m{from{transform:translateX(0)}to{transform:translateX(600px)}}
+</style></head><body><h1>OpenSASE file e2e</h1><div id="b"></div></body></html>`
+	// filePDF is one red page with an action that runs when the file opens. Without a
+	// cross-reference table: readers rebuild it.
+	filePDF = "%PDF-1.7\n1 0 obj\n<</Type/Catalog/Pages 2 0 R/OpenAction<</S/JavaScript/JS(app.alert\\(1\\))>>>>\nendobj\n" +
+		"2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n" +
+		"3 0 obj\n<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 300]/Contents 4 0 R>>\nendobj\n" +
+		"4 0 obj\n<</Length 28>>stream\n1 0 0 rg 0 0 300 300 re f   \nendstream\nendobj\n" +
+		"trailer<</Size 5/Root 1 0 R>>\n%%EOF\n"
 )
 
 // handle answers every method and path with 200, after reading the request body, so uploads
@@ -180,6 +193,17 @@ func handle(w http.ResponseWriter, r *http.Request) {
 	if strings.EqualFold(r.Host, isolatedHost) && r.URL.Path == "/" {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = io.WriteString(w, isolatedPage)
+		return
+	}
+	if strings.EqualFold(r.Host, isolatedHost) && r.URL.Path == "/file" {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = io.WriteString(w, filePage)
+		return
+	}
+	if strings.EqualFold(r.Host, isolatedHost) && r.URL.Path == filePath {
+		w.Header().Set("Content-Type", "application/pdf")
+		w.Header().Set("Content-Disposition", `attachment; filename="report.pdf"`)
+		_, _ = io.WriteString(w, filePDF)
 		return
 	}
 	n, _ := io.Copy(io.Discard, io.LimitReader(r.Body, maxBody))

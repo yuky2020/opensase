@@ -61,7 +61,7 @@ func run(ctx context.Context, in io.Reader, w *safecopy.Writer, dir string) erro
 		return statusError(safecopy.StatusTooLarge)
 	}
 	switch t := safecopy.Sniff(b); t {
-	case safecopy.PDF:
+	case safecopy.TypePDF:
 		return pdf(ctx, b, w, dir)
 	case "":
 		return statusError(safecopy.StatusUnsupported)
@@ -76,13 +76,13 @@ func picture(b []byte, t safecopy.Type, w *safecopy.Writer) error {
 	var config func(io.Reader) (image.Config, error)
 	var decode func(io.Reader) (image.Image, error)
 	switch t {
-	case safecopy.PNG:
+	case safecopy.TypePNG:
 		config, decode = png.DecodeConfig, png.Decode
-	case safecopy.JPEG:
+	case safecopy.TypeJPEG:
 		config, decode = jpeg.DecodeConfig, jpeg.Decode
-	case safecopy.GIF:
+	case safecopy.TypeGIF:
 		config, decode = gif.DecodeConfig, gif.Decode // the first frame
-	case safecopy.WebP:
+	case safecopy.TypeWebP:
 		config, decode = webp.DecodeConfig, webp.Decode
 	default:
 		return statusError(safecopy.StatusUnsupported)
@@ -102,7 +102,7 @@ func picture(b []byte, t safecopy.Type, w *safecopy.Writer) error {
 		return err
 	}
 	o := 1
-	if t == safecopy.JPEG {
+	if t == safecopy.TypeJPEG {
 		o = orientation(b)
 	}
 	pg := flatten(img, o)

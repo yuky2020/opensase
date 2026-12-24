@@ -317,12 +317,13 @@ func (e *Edge) webConn(ctx context.Context, c net.Conn, src, dst netip.AddrPort)
 // or Host header must name it, since the host-level checks were made for that name.
 func (e *Edge) webConnFrom(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string) {
 	key := packet.FlowKey{Proto: packet.ProtoTCP, Src: src.Addr(), Dst: dst.Addr(), SrcPort: src.Port(), DstPort: dst.Port()}
-	e.webConnKeyed(ctx, c, src, dst, origin, want, key, "")
+	e.webConnKeyed(ctx, c, src, dst, origin, want, key, "", nil)
 }
 
 // webConnKeyed is webConnFrom for the tracked flow key, whose destination may be the synthetic
-// address of the forwarded name steered (ADR-0060; "" for a flow to dst itself).
-func (e *Edge) webConnKeyed(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string, key packet.FlowKey, steered string) {
+// address of the forwarded name steered (ADR-0060; "" for a flow to dst itself). sess is the
+// isolation session the connection comes from, nil for a device's own.
+func (e *Edge) webConnKeyed(ctx context.Context, c net.Conn, src, dst netip.AddrPort, origin flowOrigin, want string, key packet.FlowKey, steered string, sess *isoSession) {
 	d := e.reg.byTunnelIP(src.Addr())
 	var cp *policy.Compiled
 	var v *ztnaView
@@ -340,7 +341,7 @@ func (e *Edge) webConnKeyed(ctx context.Context, c net.Conn, src, dst netip.Addr
 		resetClose(c)
 		return
 	}
-	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host, origin: origin, key: key, resolved: steered}
+	w := &webFlow{e: e, d: d, c: cp, tenant: v.tenant, src: src, dst: dst, host: host, origin: origin, key: key, resolved: steered, sess: sess}
 	if steered == "" {
 		w.resolved = e.snoop.lookup(d.id, dst.Addr())
 	}
@@ -507,7 +508,8 @@ type webFlow struct {
 	// key is the tracked flow, and resolved the name the device resolved for dst (ADR-0060).
 	key      packet.FlowKey
 	resolved string
-	mcpSeen  sync.Once // one record per connection for an MCP server that is not in the policy
+	sess     *isoSession // the isolation session behind the connection, or nil
+	mcpSeen  sync.Once   // one record per connection for an MCP server that is not in the policy
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -572,7 +574,7 @@ func (w *webFlow) serveHTTP(ctx context.Context, c net.Conn) {
 			}
 		},
 		Transport:      tr,
-		ModifyResponse: w.scanDownload,
+		ModifyResponse: w.modifyResponse,
 		ErrorLog:       log.New(io.Discard, "", 0),
 		ErrorHandler: func(rw http.ResponseWriter, r *http.Request, err error) {
 			var ce *tls.CertificateVerificationError
@@ -774,13 +776,7 @@ func (w *webFlow) scanDownload(resp *http.Response) error {
 		replaceResponse(resp, rec.h, &page)
 		return nil
 	}
-	av := w.c.Malware().Downloads
-	var dl []policy.DLPCheck
-	for _, ch := range w.c.DLPChecks(w.host) {
-		if ch.Downloads {
-			dl = append(dl, ch)
-		}
-	}
+	av, dl := w.c.Malware().Downloads, w.downloadChecks()
 	if (!av && len(dl) == 0) || !fileDownload(resp) {
 		return nil
 	}
@@ -822,9 +818,24 @@ func (w *webFlow) scanDownload(resp *http.Response) error {
 			rule, ok = w.runDLP(resp.Request.Context(), dl, resp.Header, head, len(head) <= maxDLPScan)
 		}
 	}
-	if ok {
-		return nil
+	if !ok {
+		w.replaceDownload(resp, rule)
 	}
+	return nil
+}
+
+// downloadChecks returns the DLP checks that apply to downloads from the host.
+func (w *webFlow) downloadChecks() (dl []policy.DLPCheck) {
+	for _, ch := range w.c.DLPChecks(w.host) {
+		if ch.Downloads {
+			dl = append(dl, ch)
+		}
+	}
+	return dl
+}
+
+// replaceDownload puts a block page in place of a download that rule refused.
+func (w *webFlow) replaceDownload(resp *http.Response, rule string) {
 	_ = resp.Body.Close()
 	var page bytes.Buffer
 	rec := &bufferWriter{h: http.Header{}, b: &page}
@@ -834,7 +845,6 @@ func (w *webFlow) scanDownload(resp *http.Response) error {
 	}
 	blockPage(rec, http.StatusForbidden, w.host, why)
 	replaceResponse(resp, rec.h, &page)
-	return nil
 }
 
 // replaceResponse turns resp into a 403 with header h and body page.

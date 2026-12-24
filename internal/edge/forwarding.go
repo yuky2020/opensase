@@ -371,7 +371,7 @@ func (e *Edge) forwardConn(ctx context.Context, c net.Conn, d *device, cp *polic
 	}
 	orig := netip.AddrPortFrom(cn.real, dst.Port())
 	if (dst.Port() == 80 || dst.Port() == 443) && e.insp != nil && wantsInspection(d) {
-		e.webConnKeyed(ctx, c, src, orig, originDevice, "", key, name)
+		e.webConnKeyed(ctx, c, src, orig, originDevice, "", key, name, nil)
 		return
 	}
 	up, err := e.dialOut(ctx, outFlow{d: d, c: cp, tenant: tenant, key: key, src: src, dst: orig, names: []string{name}})

@@ -256,6 +256,31 @@ func TestEdgeRegistryAndSessionScope(t *testing.T) {
 		}
 	}
 
+	// Files of isolated sites (ADR-0073): only from an Edge, on records of the remote browser,
+	// and only known values.
+	sum := strings.Repeat("ab", 32)
+	good := api.FlowFile{SHA256: sum, Size: 5, Type: "pdf", Outcome: "delivered"}
+	for _, tc := range []struct {
+		name, where string
+		c           *http.Client
+		sent        api.FlowFile
+		want        *api.FlowFile
+	}{
+		{"edge", "isolation", e1, good, &good},
+		{"edge, not isolated", "edge", e1, good, nil},
+		{"device", "isolation", e.client(&c1), good, nil},
+		{"unknown outcome", "isolation", e1, api.FlowFile{Outcome: "in\nvoice.pdf"}, nil},
+		{"unknown values", "isolation", e1, api.FlowFile{SHA256: "invoice.pdf", Size: -1, Type: "exe", Outcome: "failed"}, &api.FlowFile{Outcome: "failed"}},
+	} {
+		rec := api.FlowRecord{Start: time.Now(), DeviceID: d1.DeviceID, Where: tc.where, Decision: policy.Decision{Layer: "web"}, File: &tc.sent}
+		if resp, _ := e.do(tc.c, "POST", "/v1/flows", api.FlowBatch{Records: []api.FlowRecord{rec}}, nil); resp.StatusCode != 202 {
+			t.Fatal(resp.StatusCode)
+		}
+		if got := e.flows()[0].File; !reflect.DeepEqual(got, tc.want) {
+			t.Errorf("%s: file stored as %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+
 	// Revoked edge: every edge route is refused.
 	e.adminDo("POST", "/v1/admin/edges/edge-1/revoke", nil, 204)
 	e.adminDo("POST", "/v1/admin/edges/nope/revoke", nil, 404)

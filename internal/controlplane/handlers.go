@@ -431,7 +431,7 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				dropped++
 				continue
 			}
-			origAlert, egress, fwdRule, origMCP := rec.Alert, rec.Egress, rec.ForwardRule, rec.MCP
+			origAlert, egress, fwdRule, origMCP, origFile := rec.Alert, rec.Egress, rec.ForwardRule, rec.MCP, rec.File
 			rec = sanitizeFlow(rec, now)
 			// Only an Edge knows where a flow left the network (ADR-0060).
 			rec.Egress, rec.ForwardRule = truncate(egress, maxStringLen), truncate(fwdRule, maxRuleIDLen)
@@ -440,6 +440,9 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 			}
 			if rec.Decision.Layer == "web" && origMCP != nil {
 				rec.MCP = sanitizeMCP(origMCP)
+			}
+			if rec.Decision.Layer == "web" && rec.Where == "isolation" && origFile != nil {
+				rec.File = sanitizeFlowFile(origFile)
 			}
 			s.tagCategories(&rec)
 			if rec.Where != "isolation" { // the remote browser's own requests (ADR-0059)

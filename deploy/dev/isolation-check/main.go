@@ -42,6 +42,7 @@ type config struct {
 	frames                      int
 	timeout                     time.Duration
 	end                         bool
+	safeCopy                    bool
 }
 
 func run() error {
@@ -53,6 +54,7 @@ func run() error {
 	flag.IntVar(&c.frames, "frames", 10, "decoded frames to wait for")
 	flag.DurationVar(&c.timeout, "timeout", 90*time.Second, "overall timeout")
 	flag.BoolVar(&c.end, "end", true, "end the session at the end, like closing the tab")
+	flag.BoolVar(&c.safeCopy, "safe-copy", false, "take a safe copy of the first file that the site offers (ADR-0073)")
 	flag.Parse()
 	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
 	defer cancel()
@@ -249,6 +251,11 @@ func session(ctx context.Context, hc *http.Client, c config, u *url.URL, ticket 
 	case <-ctx.Done():
 		return fmt.Errorf("video: %d frames (%d keyframes), ICE %s", frames.Load(), keyframes.Load(), pc.ICEConnectionState())
 	}
+	if c.safeCopy {
+		if err := safeCopy(ctx, hc, base, sr.Session); err != nil {
+			return fmt.Errorf("safe copy: %w", err)
+		}
+	}
 	if c.end {
 		resp, err := post(ctx, hc, base+"end", map[string]string{"session": sr.Session})
 		if err != nil {
@@ -259,4 +266,71 @@ func session(ctx context.Context, hc *http.Client, c config, u *url.URL, ticket 
 	}
 	fmt.Println("SESSION", sr.Session)
 	return nil
+}
+
+// safeCopy does what the viewer's file bar does: it waits for a file, asks for a copy of it and
+// fetches the copy with its ticket, which must work only once.
+func safeCopy(ctx context.Context, hc *http.Client, base, session string) error {
+	var seen uint64
+	for asked := false; ; {
+		var list struct {
+			Version uint64
+			Files   []struct{ ID, Name, Host, State, Reason, Ticket string }
+		}
+		resp, err := post(ctx, hc, base+"files", map[string]any{"session": session, "seen": seen})
+		if err != nil {
+			return err
+		}
+		err = json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&list)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || err != nil {
+			return fmt.Errorf("list: HTTP %d (decode error: %v)", resp.StatusCode, err) //nolint:errorlint // reported, not wrapped
+		}
+		seen = list.Version
+		if len(list.Files) == 0 {
+			continue
+		}
+		switch f := list.Files[0]; f.State {
+		case "offered":
+			if asked {
+				return errors.New("offered again")
+			}
+			asked = true
+			fmt.Printf("ok file offered: %q from %s\n", f.Name, f.Host)
+			resp, err := post(ctx, hc, base+"files/copy", map[string]string{"session": session, "file": f.ID})
+			if err != nil {
+				return err
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusAccepted {
+				return fmt.Errorf("copy: HTTP %d", resp.StatusCode)
+			}
+		case "refused":
+			return fmt.Errorf("refused: %s", f.Reason)
+		case "ready":
+			take := map[string]string{"session": session, "ticket": f.Ticket}
+			resp, err := post(ctx, hc, base+"files/take", take)
+			if err != nil {
+				return err
+			}
+			pdf, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+			_ = resp.Body.Close()
+			if err != nil || resp.StatusCode != http.StatusOK {
+				return fmt.Errorf("take: HTTP %d %v", resp.StatusCode, err) //nolint:errorlint // reported, not wrapped
+			}
+			if !bytes.HasPrefix(pdf, []byte("%PDF-")) || !bytes.Contains(pdf, []byte("/DCTDecode")) || bytes.Contains(pdf, []byte("JavaScript")) {
+				return fmt.Errorf("not a rebuilt PDF (%d bytes)", len(pdf))
+			}
+			fmt.Printf("ok safe copy received: %d bytes, pictures only\n", len(pdf))
+			if resp, err = post(ctx, hc, base+"files/take", take); err != nil {
+				return err
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusNotFound {
+				return fmt.Errorf("ticket used twice: HTTP %d", resp.StatusCode)
+			}
+			fmt.Println("ok the ticket works once")
+			return nil
+		}
+	}
 }

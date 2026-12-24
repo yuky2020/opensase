@@ -41,6 +41,8 @@ var copyTables = []struct{ name, identity, order string }{
 	{"device_posture", "", "device_id"},
 	{"client_update_requests", "", "device_id"},
 	{"client_update_status", "", "device_id"},
+	{"device_keys", "", "device_id"},
+	{"attestation_challenges", "", "hash"},
 	{"mesh_candidates", "", "device_id"},
 }
 

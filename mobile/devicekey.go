@@ -1,6 +1,7 @@
 package mobile
 
 import (
+	"context"
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -12,7 +13,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 
+	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 )
 
@@ -66,26 +69,35 @@ func (k *hardwareKey) Sign(_ io.Reader, digest []byte, opts crypto.SignerOpts) (
 	return sig, nil
 }
 
-func createHardwareKey(store keyStore, name string) (*hardwareKey, error) {
-	der, err := store.CreateDeviceKey(name, nil)
+// createHardwareKey creates the key name. With a challenge it also returns the attestation of
+// the key; a phone that cannot attest keys returns an error then.
+func createHardwareKey(store keyStore, name string, challenge []byte) (*hardwareKey, *api.Attestation, error) {
+	der, err := store.CreateDeviceKey(name, challenge)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	certs, err := x509.ParseCertificates(der)
 	if err != nil || len(certs) == 0 {
-		return nil, errors.New("mobile: the hardware key has no usable certificate")
+		return nil, nil, errors.New("mobile: the hardware key has no usable certificate")
 	}
 	pub, err := p256Key(certs[0])
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	key := &hardwareKey{store: store, name: name, pub: pub}
 	// Find out now if this hardware cannot sign, while another key is still possible.
 	digest := sha256.Sum256([]byte("OpenSASE device key self-test"))
 	if _, err := key.Sign(nil, digest[:], crypto.SHA256); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return key, nil
+	if len(challenge) == 0 {
+		return key, nil, nil
+	}
+	att := &api.Attestation{Format: api.AttestationAndroidKey}
+	for _, c := range certs {
+		att.Chain = append(att.Chain, c.Raw)
+	}
+	return key, att, nil
 }
 
 func p256Key(c *x509.Certificate) (*ecdsa.PublicKey, error) {
@@ -99,25 +111,58 @@ func p256Key(c *x509.Certificate) (*ecdsa.PublicKey, error) {
 // newDeviceKey creates the key for an enrolment (current is nil) or a renewal. Without usable
 // hardware it is a software key, but never in place of a hardware key: a renewal must not move
 // the identity to a file that can be copied.
-func (e *Engine) newDeviceKey(current crypto.PrivateKey) (crypto.Signer, error) {
+//
+// challenge asks the Control Plane for an attestation challenge, and is called only if there is
+// security hardware. The attestation for the CSR is nil if the Control Plane does not check
+// them, if the phone cannot make one or for a software key. The Control Plane decides whether
+// it accepts that.
+func (e *Engine) newDeviceKey(current crypto.PrivateKey, challenge func() ([]byte, error)) (crypto.Signer, *api.Attestation, error) {
 	hw, inHardware := current.(*hardwareKey)
 	if e.keys != nil {
 		name := hardwareKeyNames[0]
 		if inHardware && hw.name == name {
 			name = hardwareKeyNames[1]
 		}
-		key, err := createHardwareKey(e.keys, name)
+		c, err := challenge()
+		if err != nil {
+			return nil, nil, err
+		}
+		key, att, err := createHardwareKey(e.keys, name, c)
+		if err != nil && len(c) > 0 {
+			e.log.Warn("the hardware cannot attest a key, trying without", "reason", err)
+			key, att, err = createHardwareKey(e.keys, name, nil)
+		}
 		if err == nil {
-			return key, nil
+			return key, att, nil
 		}
 		if inHardware {
-			return nil, fmt.Errorf("mobile: new hardware key: %w", err)
+			return nil, nil, fmt.Errorf("mobile: new hardware key: %w", err)
 		}
 		e.log.Info("no hardware key, using a software key", "reason", err)
 	} else if inHardware {
-		return nil, errNoKeyStore
+		return nil, nil, errNoKeyStore
 	}
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	return key, nil, err
+}
+
+// attestationChallenge gets a challenge from the Control Plane at u. It is nil if the Control
+// Plane does not check attestations, or is too old to.
+func attestationChallenge(ctx context.Context, c *http.Client, u string, body any) ([]byte, error) {
+	var resp api.AttestationChallenge
+	_, err := doJSON(ctx, c, http.MethodPost, u, nil, body, &resp)
+	var he *httpError
+	if errors.As(err, &he) && (he.Status == http.StatusNotFound || he.Status == http.StatusMethodNotAllowed) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("attestation challenge: %w", err)
+	}
+	// Android refuses longer ones.
+	if n := len(resp.Challenge); n < 16 || n > 128 {
+		return nil, fmt.Errorf("attestation challenge: %d bytes", n)
+	}
+	return resp.Challenge, nil
 }
 
 var errNoKeyStore = errors.New("mobile: the device key is in security hardware that this app cannot use")

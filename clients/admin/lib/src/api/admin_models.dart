@@ -519,6 +519,11 @@ class AdminDevice {
     this.platform = '',
     this.revoked = false,
     this.createdAt,
+    this.keyProtection = '',
+    this.verifiedBoot = '',
+    this.keyMoved = false,
+    this.keyResult = '',
+    this.keyCheckedAt,
   });
 
   String id;
@@ -527,6 +532,11 @@ class AdminDevice {
   String platform;
   bool revoked;
   DateTime? createdAt;
+  String keyProtection;
+  String verifiedBoot;
+  bool keyMoved;
+  String keyResult;
+  DateTime? keyCheckedAt;
 
   factory AdminDevice.fromJson(Json j) => AdminDevice(
     id: str(j, 'id'),
@@ -535,6 +545,11 @@ class AdminDevice {
     platform: str(j, 'platform'),
     revoked: boolean(j, 'revoked'),
     createdAt: time(j, 'createdAt'),
+    keyProtection: str(j, 'keyProtection'),
+    verifiedBoot: str(j, 'verifiedBoot'),
+    keyMoved: boolean(j, 'keyMoved'),
+    keyResult: str(j, 'keyResult'),
+    keyCheckedAt: time(j, 'keyCheckedAt'),
   );
 
   Json toJson() => {
@@ -544,6 +559,11 @@ class AdminDevice {
     'platform': platform,
     'revoked': revoked,
     'createdAt': goTime(createdAt),
+    if (keyProtection.isNotEmpty) 'keyProtection': keyProtection,
+    if (verifiedBoot.isNotEmpty) 'verifiedBoot': verifiedBoot,
+    if (keyMoved) 'keyMoved': true,
+    if (keyResult.isNotEmpty) 'keyResult': keyResult,
+    if (keyCheckedAt != null) 'keyCheckedAt': goTime(keyCheckedAt),
   };
 }
 

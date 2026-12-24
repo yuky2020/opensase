@@ -117,7 +117,7 @@ opensasectl flows [-tenant ID] [-limit N] [-json]
 
 #### `devices`
 
-Lists all enrolled devices belonging to a tenant.
+Lists all enrolled devices belonging to a tenant. `KEY` is where the Control Plane verified the device key to be: `software`, `tee` or `strongbox` ([Hardware device keys](../operations/device-keys.md)).
 
 ```bash
 opensasectl devices [-tenant ID]
@@ -913,6 +913,9 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 | `-popular-url URL` | `https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz` | Weekly popular-site list for the `unknown` category; empty turns it off; downloaded by the leader only and stored as hashes in the database. |
 | `-export-allow-private` | `false` | Allow log export to destinations on private networks ([ADR-0042](../adr/0042-log-export-siem.md)). |
 | `-client-release-url URL` | GitHub releases of this project | Address template for client downloads; `{version}` becomes the version ([ADR-0043](../adr/0043-client-updates.md)). |
+| `-android-apps LIST` | `$OPENSASE_ANDROID_APPS` | Android apps whose device keys are checked for being in security hardware: `package=SHA-256 of the signing certificate`, comma-separated. Empty: no check. Read [Hardware device keys](../operations/device-keys.md) before you remove it. |
+| `-attestation-status-url URL` | `https://android.googleapis.com/attestation/status` | List of revoked attestation certificates, downloaded daily when `-android-apps` is set; empty: only the file. |
+| `-attestation-status-file PATH` | | Cached copy of that list, or the list itself without a URL. |
 | `-portal-dir PATH` | `$OPENSASE_PORTAL_DIR` | Directory containing the static Flutter web admin portal (`index.html`) served at `/admin/`. |
 | `-backup-dir PATH` | | Directory where scheduled SQLite backups (database copy and PKI archive) are written. Empty disables automated backups. |
 | `-backup-every DUR` | `24h0m0s` | Interval between scheduled backups. |

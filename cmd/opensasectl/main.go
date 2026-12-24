@@ -679,14 +679,15 @@ func devices(ctx context.Context, g *globals, args []string) error {
 		ID, UserID, Name, Platform string
 		Revoked                    bool
 		CreatedAt                  time.Time
+		KeyProtection              string
 	}
 	if err := g.do(ctx, http.MethodGet, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/devices", nil, &ds); err != nil {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tUSER\tNAME\tPLATFORM\tREVOKED\tCREATED")
+	fmt.Fprintln(tw, "ID\tUSER\tNAME\tPLATFORM\tREVOKED\tKEY\tCREATED")
 	for _, d := range ds {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%v\t%s\n", d.ID, d.UserID, d.Name, d.Platform, d.Revoked, d.CreatedAt.Local().Format(time.DateTime))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%v\t%s\t%s\n", d.ID, d.UserID, d.Name, d.Platform, d.Revoked, dash(d.KeyProtection), d.CreatedAt.Local().Format(time.DateTime))
 	}
 	return tw.Flush()
 }

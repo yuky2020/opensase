@@ -22,6 +22,7 @@ type UserData struct {
 	Devices      []Device
 	Posture      map[string]api.DevicePosture      // by device ID; devices without a report are absent
 	UpdateStatus map[string]api.ClientUpdateStatus // by device ID; devices without a report are absent (ADR-0065)
+	Keys         map[string]DeviceKey              // by device ID; devices without a checked key are absent (ADR-0067)
 	Rules        *api.UserRules                    // nil if the user never set personal rules
 }
 
@@ -43,6 +44,7 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 	}
 	d.Posture = map[string]api.DevicePosture{}
 	d.UpdateStatus = map[string]api.ClientUpdateStatus{}
+	d.Keys = map[string]DeviceKey{}
 	for _, dev := range d.Devices {
 		p, err := s.DevicePosture(ctx, dev.ID)
 		if err == nil {
@@ -53,6 +55,12 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 		st, err := s.ClientUpdateStatus(ctx, dev.ID)
 		if err == nil {
 			d.UpdateStatus[dev.ID] = st
+		} else if !errors.Is(err, ErrNotFound) {
+			return d, err
+		}
+		k, err := s.DeviceKey(ctx, dev.ID)
+		if err == nil {
+			d.Keys[dev.ID] = k
 		} else if !errors.Is(err, ErrNotFound) {
 			return d, err
 		}

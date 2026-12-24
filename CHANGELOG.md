@@ -22,6 +22,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   that already has a maintenance window also updates its Linux devices in it.**
 - **Client core:** the device key can be created in the security hardware of the device and stays
   there across renewals. The Android app does not use it yet.
+- **Control Plane:** can check that an Android device's key is in the phone's security hardware, at
+  enrolment and at every renewal (`-android-apps`, off by default). A device with a verified key
+  cannot go back to a key that can be copied. The portal and `opensasectl devices` show the result.
+  See [Hardware device keys](docs/operations/device-keys.md).
 - **Android app:** **Update now** downloads the new version, checks the release signature and installs
   it. The first time, Android asks for the permission to install apps; you can also download the file
   instead. An update that an administrator asks for shows a notification and never starts by itself.

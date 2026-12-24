@@ -1588,6 +1588,39 @@ class AppLocalizationsIt extends AppLocalizations {
   String get postureNoReport => 'Nessun report';
 
   @override
+  String get fieldDeviceKey => 'Chiave';
+
+  @override
+  String get deviceKeyHardware => 'Hardware';
+
+  @override
+  String get deviceKeyStrongBox => 'StrongBox';
+
+  @override
+  String get deviceKeySoftware => 'Software';
+
+  @override
+  String get deviceKeyHardwareHelp =>
+      'Verificato: la chiave del dispositivo è nel suo hardware di sicurezza e non può essere copiata.';
+
+  @override
+  String get deviceKeySoftwareHelp =>
+      'La chiave del dispositivo è un file, oppure non è stato verificato che sia nell\'hardware di sicurezza.';
+
+  @override
+  String get deviceKeyMovedHelp => 'In precedenza il dispositivo aveva una chiave software.';
+
+  @override
+  String deviceKeyBootHelp(String state) {
+    return 'Stato di avvio: $state';
+  }
+
+  @override
+  String deviceKeyResultHelp(String result) {
+    return 'Ultimo controllo: $result';
+  }
+
+  @override
   String postureChecksFailing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,

@@ -104,7 +104,7 @@ changes a state ([how to update](#how-to-update)).
 | Real-device tests of the client updates | 📋 To do | | Before 1.4: [checklist](testing/manual-checklist.md#additional-checks-for-14-client-updates) |
 | Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
-| Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067 (proposal); key storage without attestation, not used by the app yet |
+| Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067, [Guide](operations/device-keys.md); the Control Plane checks the keys, the app does not use them yet; next: a tenant requirement, a test on a real phone |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |

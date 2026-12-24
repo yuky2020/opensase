@@ -365,6 +365,9 @@ type Device struct {
 	// AuthAt is the device owner's last identity provider sign-in time (ADR-0048); zero
 	// when unknown (for example, enrolled with a static provisioning key).
 	AuthAt time.Time
+	// Key, set by the Enroll callback, is what was verified about the device's key; nil if
+	// nothing was (ADR-0067). DeviceKeys reads it back.
+	Key *DeviceKey
 }
 
 // nextTunnelOffset returns the next unassigned tunnel offset. Offsets only grow, so a
@@ -461,6 +464,9 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 		_, err = tx.ExecContext(ctx, `INSERT INTO devices(id, tenant_id, user_id, name, platform, cert_serial, created_at, tunnel_offset, auth_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			d.ID, e.TenantID, e.UserID, d.Name, d.Platform, d.CertSerial, now.Unix(), d.TunnelOffset, authAt)
 		d.TenantID, d.UserID, d.CreatedAt, d.AuthAt = e.TenantID, e.UserID, now, timeFromUnix(authAt)
+		if err == nil && d.Key != nil {
+			err = putDeviceKeyTx(ctx, tx, e.TenantID, d.ID, d.Key)
+		}
 		if err != nil || d.JoinSite == "" {
 			return err
 		}

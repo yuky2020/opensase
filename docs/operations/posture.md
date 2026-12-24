@@ -150,4 +150,4 @@ The posture condition is resolved during snapshot compilation and stripped from 
     checks serve as operational guardrails to prevent accidental access from misconfigured devices,
     not as a boundary against determined attackers controlling the client host.
 
-**See also:** [Device posture admin guide](../admin/posture.md), [Android client remediation](../user/android.md#device-needs-attention), and [Device mesh](mesh.md).
+**See also:** [Hardware device keys](device-keys.md), [Device posture admin guide](../admin/posture.md), [Android client remediation](../user/android.md#device-needs-attention), and [Device mesh](mesh.md).

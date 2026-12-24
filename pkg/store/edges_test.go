@@ -50,7 +50,7 @@ func TestRenewDeviceCert(t *testing.T) {
 		{"unknown", "nope", "1", "2", ErrNotFound},
 	}
 	for _, tc := range tests {
-		if err := s.RenewDeviceCert(ctx, tc.dev, tc.old, tc.new); !errors.Is(err, tc.want) {
+		if err := s.RenewDeviceCert(ctx, tc.dev, tc.old, tc.new, nil); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v want %v", tc.name, err, tc.want)
 		}
 	}

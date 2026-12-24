@@ -17,6 +17,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/yuky2020/opensase/pkg/api"
 )
 
 // hwPlatform is a recPlatform with security hardware. The zero value works.
@@ -26,16 +28,22 @@ type hwPlatform struct {
 	hw        map[string]*ecdsa.PrivateKey
 	curve     elliptic.Curve // nil: P-256
 	createErr error
+	attestErr error  // for keys with a challenge
+	challenge []byte // of the last key
 	badSig    bool
 	signed    int
 }
 
-func (p *hwPlatform) CreateDeviceKey(name string, _ []byte) ([]byte, error) {
+func (p *hwPlatform) CreateDeviceKey(name string, challenge []byte) ([]byte, error) {
 	p.hwMu.Lock()
 	defer p.hwMu.Unlock()
 	if p.createErr != nil {
 		return nil, p.createErr
 	}
+	if len(challenge) > 0 && p.attestErr != nil {
+		return nil, p.attestErr
+	}
+	p.challenge = challenge
 	curve := p.curve
 	if curve == nil {
 		curve = elliptic.P256()
@@ -286,7 +294,7 @@ func TestHardwareKeyLost(t *testing.T) {
 
 func TestHardwareKeySignsSHA256Only(t *testing.T) {
 	pl := &hwPlatform{}
-	key, err := createHardwareKey(pl, "device-a")
+	key, _, err := createHardwareKey(pl, "device-a", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +309,94 @@ func TestHardwareKeySignsSHA256Only(t *testing.T) {
 	}
 	if pl.signed != n {
 		t.Fatal("the hardware was used")
+	}
+}
+
+// The key is made with the Control Plane's challenge, and its attestation goes with the CSR.
+func TestAttestation(t *testing.T) {
+	c1, c2 := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
+	tests := []struct {
+		name       string
+		challenge  bool // offered by the Control Plane
+		attestErr  error
+		wantAttest bool
+	}{
+		{"attested", true, nil, true},
+		{"old Control Plane, or checks are off", false, nil, false},
+		{"phone without attestation", true, errors.New("no attestation keys"), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newFakeCloud(t)
+			pl := &hwPlatform{attestErr: tt.attestErr}
+			e := newHardwareEngine(t, fc, pl)
+			check := func(what string, a *api.Attestation, want []byte) {
+				t.Helper()
+				if !tt.wantAttest {
+					if a != nil || len(pl.challenge) != 0 {
+						t.Fatalf("%s: attestation %+v, challenge %x", what, a, pl.challenge)
+					}
+					return
+				}
+				if a == nil || a.Format != api.AttestationAndroidKey || len(a.Chain) != 1 || !bytes.Equal(pl.challenge, want) {
+					t.Fatalf("%s: attestation %+v, challenge %x", what, a, pl.challenge)
+				}
+			}
+			if tt.challenge {
+				fc.setChallenge(c1)
+			}
+			enrollTest(t, e, fc)
+			if hardwareName(e) != "device-a" {
+				t.Fatal("not a hardware key")
+			}
+			check("enroll", fc.lastEnrollReq.Attestation, c1)
+			if tt.challenge {
+				fc.setChallenge(c2)
+			}
+			fc.certTo = 2 * time.Hour
+			if err := e.RenewNow(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			check("renew", fc.lastRenewReq.Attestation, c2)
+		})
+	}
+}
+
+// Without a challenge that should be there, no key is made: the next try gets one.
+func TestAttestationChallengeFails(t *testing.T) {
+	for _, tt := range []struct {
+		name      string
+		challenge []byte
+		status    int
+	}{{"server error", nil, 500}, {"short", []byte("short"), 200}, {"long", make([]byte, 129), 200}} {
+		t.Run(tt.name, func(t *testing.T) {
+			fc := newFakeCloud(t)
+			pl := &hwPlatform{}
+			e := newHardwareEngine(t, fc, pl)
+			enrollTest(t, e, fc)
+			fc.setChallenge(tt.challenge)
+			fc.mu.Lock()
+			fc.challengeStatus = tt.status
+			fc.mu.Unlock()
+			if err := e.RenewNow(context.Background()); err == nil || !strings.Contains(err.Error(), "attestation challenge") {
+				t.Fatalf("err = %v", err)
+			}
+			if got := pl.names(); len(got) != 1 || hardwareName(e) != "device-a" {
+				t.Fatalf("keys %v", got)
+			}
+		})
+	}
+}
+
+// An app without a key store does not ask for a challenge.
+func TestNoChallengeWithoutHardware(t *testing.T) {
+	fc := newFakeCloud(t)
+	fc.setChallenge(make([]byte, 32))
+	e := newHardwareEngine(t, fc, nil)
+	enrollTest(t, e, fc)
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if fc.challenges != 0 || fc.lastEnrollReq.Attestation != nil {
+		t.Fatalf("%d challenges, attestation %+v", fc.challenges, fc.lastEnrollReq.Attestation)
 	}
 }

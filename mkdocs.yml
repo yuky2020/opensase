@@ -201,6 +201,7 @@ nav:
           - DNS security: operations/dns-security.md
           - Device mesh: operations/mesh.md
           - Device posture: operations/posture.md
+          - Hardware device keys: operations/device-keys.md
           - Isolation nodes: operations/isolation-nodes.md
           - Troubleshooting: operations/troubleshooting.md
   - Reference:

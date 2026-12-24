@@ -509,6 +509,9 @@ func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 		if p, ok := d.Posture[dev.ID]; ok {
 			e.Posture = &p
 		}
+		if st, ok := d.UpdateStatus[dev.ID]; ok {
+			e.UpdateStatus = &st
+		}
 		out.Devices = append(out.Devices, e)
 	}
 	// The two long lists are the last fields: everything before them is sent as it is.

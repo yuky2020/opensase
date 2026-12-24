@@ -46,6 +46,9 @@ func (f *fakeUpdater) Run(ctx context.Context, up api.ClientUpdate) error {
 		select {
 		case <-release:
 		case <-ctx.Done():
+			f.mu.Lock()
+			f.state = selfupdate.State{Phase: selfupdate.PhaseFailed, Version: up.Version, Error: ctx.Err().Error()}
+			f.mu.Unlock()
 			return ctx.Err()
 		}
 	}
@@ -80,6 +83,12 @@ func (f *fakeUpdater) callCount() int {
 func (f *fakeUpdater) setErr(err error) {
 	f.mu.Lock()
 	f.runErr = err
+	f.mu.Unlock()
+}
+
+func (f *fakeUpdater) setState(st selfupdate.State) {
+	f.mu.Lock()
+	f.state = st
 	f.mu.Unlock()
 }
 

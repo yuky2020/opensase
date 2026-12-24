@@ -106,12 +106,14 @@ set -e
 case "$1" in
     configure)
         if ! getent group opensase >/dev/null; then
-            addgroup --system opensase
+            groupadd --system opensase
         fi
 
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload
-            systemctl enable --now opensased.service || true
+            systemctl enable opensased.service || true
+            # restart, not "enable --now": on an upgrade the old daemon is still running.
+            systemctl restart opensased.service || true
         fi
 
         echo "OpenSASE daemon installed and started."
@@ -155,7 +157,7 @@ set -e
 
 case "$1" in
     purge)
-        delgroup --system opensase || true
+        groupdel opensase || true
         rm -rf /var/lib/opensase
         if [ -d /run/systemd/system ]; then
             systemctl daemon-reload

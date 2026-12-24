@@ -15,7 +15,7 @@ fi
 
 DIST_DIR=$(cd "$DIST_DIR" && pwd)
 
-# Per-container smoke test script; INSTALL and UNINSTALL are injected via -e.
+# Per-container smoke test script; INSTALL, UPGRADE and UNINSTALL are injected via -e.
 CONTAINER_SCRIPT=$(cat <<'EOF'
 set -eux
 sh -c "$INSTALL"
@@ -37,6 +37,16 @@ done
 opensase status
 kill "$daemon_pid"
 wait "$daemon_pid" || true
+if [ -n "$UPGRADE" ]; then
+    # An upgrade must restart the running daemon. There is no systemd here: record the calls.
+    mkdir -p /run/systemd/system /usr/local/bin
+    printf '#!/bin/sh\necho "$*" >>/tmp/systemctl.log\n' >/usr/local/bin/systemctl
+    chmod +x /usr/local/bin/systemctl
+    sh -c "$UPGRADE"
+    cat /tmp/systemctl.log
+    grep -qE '^(try-)?restart opensased' /tmp/systemctl.log
+    rm -r /usr/local/bin/systemctl /run/systemd/system
+fi
 sh -c "$UNINSTALL"
 test ! -e /usr/bin/opensased && test ! -e /usr/bin/opensase
 EOF
@@ -74,6 +84,7 @@ run_test() {
     _rt_glob="$2"
     _rt_install_tpl="$3"
     _rt_uninstall="$4"
+    _rt_upgrade_tpl="${5:-}"
 
     _rt_pkg=$(find_pkg "$_rt_glob")
     if [ -z "$_rt_pkg" ]; then
@@ -83,6 +94,7 @@ run_test() {
     fi
 
     _rt_install=$(printf '%s' "$_rt_install_tpl" | sed "s|<file>|$_rt_pkg|g")
+    _rt_upgrade=$(printf '%s' "$_rt_upgrade_tpl" | sed "s|<file>|$_rt_pkg|g")
     printf '=== Testing %s (%s) ===\n' "$_rt_image" "$_rt_pkg"
     if docker run --rm \
         --cap-add NET_ADMIN \
@@ -90,6 +102,7 @@ run_test() {
         -v "$DIST_DIR:/dist:ro" \
         -e DEBIAN_FRONTEND=noninteractive \
         -e INSTALL="$_rt_install" \
+        -e UPGRADE="$_rt_upgrade" \
         -e UNINSTALL="$_rt_uninstall" \
         "$_rt_image" sh -c "$CONTAINER_SCRIPT"; then
         printf 'PASS %s (%s)\n' "$_rt_image" "$_rt_pkg"
@@ -103,11 +116,13 @@ run_test() {
 
 run_test "debian:stable" "opensase_*_amd64.deb" \
     'apt-get update -qq && apt-get install -y -qq /dist/<file>' \
-    'apt-get purge -y -qq opensase'
+    'apt-get purge -y -qq opensase' \
+    'dpkg -i /dist/<file>'
 
 run_test "ubuntu:24.04" "opensase_*_amd64.deb" \
     'apt-get update -qq && apt-get install -y -qq /dist/<file>' \
-    'apt-get purge -y -qq opensase'
+    'apt-get purge -y -qq opensase' \
+    'dpkg -i /dist/<file>'
 
 run_test "fedora:latest" "opensase-*.x86_64.rpm" \
     'dnf install -y -q /dist/<file>' \

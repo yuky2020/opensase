@@ -55,3 +55,38 @@ func (s *Store) DevicePosture(ctx context.Context, deviceID string) (api.DeviceP
 	dp.ReportedAt = time.Unix(reportedAt, 0).UTC()
 	return dp, nil
 }
+
+// DevicePostures returns the latest posture report of every device in tenantID that has
+// reported one, keyed by device ID (ADR-0065).
+func (s *Store) DevicePostures(ctx context.Context, tenantID string) (map[string]api.DevicePosture, error) {
+	q := `SELECT device_id, report, failing, reported_at FROM device_posture WHERE tenant_id = ?`
+	rows, err := s.db.QueryContext(ctx, q, tenantID)
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string]api.DevicePosture{}
+	for rows.Next() {
+		var deviceID, repJSON, failJSON string
+		var reportedAt int64
+		if err := rows.Scan(&deviceID, &repJSON, &failJSON, &reportedAt); err != nil {
+			return nil, mapErr(err)
+		}
+		var dp api.DevicePosture
+		if err := json.Unmarshal([]byte(repJSON), &dp.Posture); err != nil {
+			return nil, fmt.Errorf("store: unmarshal posture report: %w", err)
+		}
+		if err := json.Unmarshal([]byte(failJSON), &dp.Failing); err != nil {
+			return nil, fmt.Errorf("store: unmarshal posture failing: %w", err)
+		}
+		if dp.Failing == nil {
+			dp.Failing = []string{}
+		}
+		dp.ReportedAt = time.Unix(reportedAt, 0).UTC()
+		out[deviceID] = dp
+	}
+	if err := rows.Err(); err != nil {
+		return nil, mapErr(err)
+	}
+	return out, nil
+}

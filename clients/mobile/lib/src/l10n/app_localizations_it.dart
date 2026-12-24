@@ -802,8 +802,7 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get updateRequestFailed =>
-      'L\'aggiornamento automatico non è riuscito. Riprova o contatta l\'amministratore.';
+  String get updateRequestFailed => 'L\'aggiornamento automatico non è riuscito. Riprova o contatta l\'amministratore.';
 
   @override
   String get updateLater => 'Più tardi';

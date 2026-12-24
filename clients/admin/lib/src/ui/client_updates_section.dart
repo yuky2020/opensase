@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../data/session.dart';
 import '../l10n/app_localizations.dart';
 import 'common.dart';
+import 'device_updates.dart';
 
 /// Per-tenant client update settings card (ADR-0043).
 class ClientUpdatesSection extends ConsumerStatefulWidget {
@@ -19,12 +20,6 @@ class ClientUpdatesSection extends ConsumerStatefulWidget {
 }
 
 class _ClientUpdatesSectionState extends ConsumerState<ClientUpdatesSection> {
-  static final _semVerRe = RegExp(
-    r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)'
-    r'(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?'
-    r'(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$',
-  );
-
   static final _timeRe = RegExp(r'^([01]\d|2[0-3]):([0-5]\d)$');
 
   final _recommended = TextEditingController();
@@ -50,15 +45,10 @@ class _ClientUpdatesSectionState extends ConsumerState<ClientUpdatesSection> {
     super.dispose();
   }
 
-  static bool _isValidVersion(String s) {
-    final t = s.trim();
-    return t.isEmpty || _semVerRe.hasMatch(t);
-  }
-
   static bool _isValidTime(String s) => _timeRe.hasMatch(s.trim());
 
   static String? _versionError(String text, AppLocalizations l) =>
-      _isValidVersion(text) ? null : l.clientUpdatesErrorVersion;
+      isValidClientVersion(text) ? null : l.clientUpdatesErrorVersion;
 
   static String? _startTimeError(String text, AppLocalizations l) =>
       _isValidTime(text) ? null : l.clientUpdatesErrorTime;
@@ -72,7 +62,7 @@ class _ClientUpdatesSectionState extends ConsumerState<ClientUpdatesSection> {
   }
 
   bool get _isValid {
-    if (!_isValidVersion(_recommended.text)) return false;
+    if (!isValidClientVersion(_recommended.text)) return false;
     if (!_useWindow) return true;
     final start = _windowStart.text.trim();
     final end = _windowEnd.text.trim();

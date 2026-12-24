@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import '../data/parsers.dart';
 import '../data/providers.dart';
 import '../data/session.dart';
 import 'common.dart';
+import 'device_updates.dart';
 import 'fields_dialog.dart';
 import 'theme.dart';
 
@@ -151,13 +154,84 @@ class _DevicesView extends ConsumerStatefulWidget {
   ConsumerState<_DevicesView> createState() => _DevicesViewState();
 }
 
-class _DevicesViewState extends ConsumerState<_DevicesView> {
+class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingObserver {
   final _search = TextEditingController();
+  Set<String> _selectedIds = <String>{};
+  bool _onlyNotUpToDate = false;
+  bool _openingDialog = false;
+  Timer? _timer;
+  bool _visible = true;
+  bool _tickersEnabled = true;
+  bool _hasOpenRequest = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _visible = lifecycle == null || _isVisible(lifecycle);
+    WidgetsBinding.instance.addObserver(this);
+    _search.addListener(_onSearchChanged);
+  }
+
+  void _onSearchChanged() => setState(() {});
+
+  // An unfocused browser window is "inactive" but can still be on screen.
+  static bool _isVisible(AppLifecycleState s) => s == AppLifecycleState.resumed || s == AppLifecycleState.inactive;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _tickersEnabled = TickerMode.valuesOf(context).enabled;
+    _syncTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final nowVisible = _isVisible(state);
+    if (nowVisible == _visible) return;
+    _visible = nowVisible;
+    _syncTimer();
+  }
+
+  void _syncTimer() {
+    final period = ref.read(deviceUpdatesRefreshPeriodProvider);
+    final shouldRun = mounted && _visible && _tickersEnabled && _hasOpenRequest && period != null;
+    if (!shouldRun) {
+      _timer?.cancel();
+      _timer = null;
+      return;
+    }
+    if (_timer != null && _timer!.isActive) return;
+    _timer = Timer.periodic(period, (_) {
+      if (!mounted) return;
+      ref.invalidate(deviceUpdatesProvider(widget.tenant));
+    });
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    WidgetsBinding.instance.removeObserver(this);
+    _search.removeListener(_onSearchChanged);
     _search.dispose();
     super.dispose();
+  }
+
+  void _refreshAll() {
+    ref.invalidate(devicesProvider(widget.tenant));
+    ref.invalidate(deviceUpdatesProvider(widget.tenant));
+  }
+
+  static bool _matchesDevice(AdminDevice d, String q, Map<String, ClientUpdateDevice>? updatesById) {
+    if (d.name.toLowerCase().contains(q) ||
+        d.userId.toLowerCase().contains(q) ||
+        d.platform.toLowerCase().contains(q) ||
+        d.id.toLowerCase().contains(q)) {
+      return true;
+    }
+    final version = updatesById?[d.id]?.clientVersion ?? '';
+    return version.isNotEmpty && version.toLowerCase().contains(q);
   }
 
   Future<void> _revoke(BuildContext context, AdminDevice d) async {
@@ -165,63 +239,247 @@ class _DevicesViewState extends ConsumerState<_DevicesView> {
     if (!await confirmRevoke(context, name: d.name.isEmpty ? d.id : d.name, body: l.revokeConfirmDevice)) return;
     if (!context.mounted) return;
     await runAction(context, ref, () => ref.read(apiProvider).revokeDevice(widget.tenant, d.id));
-    ref.invalidate(devicesProvider(widget.tenant));
+    _refreshAll();
+  }
+
+  Future<void> _requestUpdates(
+    BuildContext context,
+    List<AdminDevice> devices,
+    Map<String, ClientUpdateDevice> updatesById,
+    Set<String> selectedIds,
+  ) async {
+    final ids = [
+      for (final d in devices)
+        if (selectedIds.contains(d.id)) d.id,
+    ];
+    if (ids.isEmpty) return;
+    final byHandCount = countUpdatesByHand(ids, updatesById);
+
+    setState(() => _openingDialog = true);
+    var effectiveVersion = '';
+    try {
+      final settings = await ref.read(apiProvider).getClientUpdates(widget.tenant);
+      effectiveVersion = settings.effectiveVersion;
+    } on ApiException catch (e) {
+      if (e.status == 401) {
+        if (context.mounted) {
+          showSnack(context, context.l10n.msgSessionExpired);
+          ref.read(sessionProvider.notifier).logout();
+        }
+        return;
+      }
+      // Fall back to empty so the admin can still type a target version.
+    } on Object {
+      // Leave effectiveVersion empty.
+    } finally {
+      if (mounted) setState(() => _openingDialog = false);
+    }
+    if (!context.mounted) return;
+
+    final result = await showDialog<ClientUpdateRequestResult>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => RequestClientUpdatesDialog(
+        tenant: widget.tenant,
+        deviceIds: ids,
+        byHandCount: byHandCount,
+        effectiveVersion: effectiveVersion,
+      ),
+    );
+    if (result == null || !context.mounted) return;
+    setState(() => _selectedIds = <String>{});
+    showSnack(context, context.l10n.deviceUpdatesResult(result.requested.length, result.upToDate.length));
+    _refreshAll();
+  }
+
+  Future<void> _cancelUpdate(BuildContext context, AdminDevice d, PendingClientUpdate req) async {
+    final ok = await confirmCancelClientUpdate(context, deviceName: d.name.isEmpty ? d.id : d.name);
+    if (!ok || !context.mounted) return;
+    final done = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).cancelClientUpdate(widget.tenant, req.id);
+      return true;
+    });
+    if (done != true || !context.mounted) return;
+    showSnack(context, context.l10n.deviceUpdateCancelled);
+    ref.invalidate(deviceUpdatesProvider(widget.tenant));
   }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
     final tenant = widget.tenant;
+    final devicesAsync = ref.watch(devicesProvider(tenant));
+    final updatesAsync = ref.watch(deviceUpdatesProvider(tenant));
+    if (updatesAsync.hasError) {
+      final err = updatesAsync.error;
+      if (err is ApiException && err.status == 401) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) ref.read(sessionProvider.notifier).logout();
+        });
+      }
+    }
+    final updatesById = updatesAsync.value;
+    final hasOpen = hasOpenClientUpdateRequest(updatesById);
+    if (hasOpen != _hasOpenRequest) {
+      _hasOpenRequest = hasOpen;
+      _syncTimer();
+    }
+
+    final identity = ref.watch(identityProvider).value;
+    final isAdmin = identity != null && (identity.isSuper || identity.tenantRole == 'admin');
+    final updatesAvailable = updatesById != null;
+    final canRequestUpdates = isAdmin && updatesAvailable;
+
+    final devicesList = devicesAsync.value;
+    final effectiveSelected = devicesList != null && updatesAvailable
+        ? pruneSelectedDeviceIds(_selectedIds, devicesList, updatesById)
+        : const <String>{};
+    if (devicesList != null && updatesAvailable && effectiveSelected.length != _selectedIds.length) {
+      _selectedIds = effectiveSelected;
+    }
+    final selectedCount = effectiveSelected.length;
+
     return PageFrame(
       title: l.navDevices,
       actions: [
+        if (canRequestUpdates)
+          FilledButton.icon(
+            key: const Key('devices_update_selected'),
+            onPressed: selectedCount > 0 && !_openingDialog && devicesList != null
+                ? () => _requestUpdates(context, devicesList, updatesById, effectiveSelected)
+                : null,
+            icon: const Icon(Icons.download),
+            label: Text(l.deviceUpdatesUpdateSelected(selectedCount)),
+          ),
         IconButton(
+          key: const Key('devices_refresh'),
           tooltip: l.actionRefresh,
-          onPressed: () => ref.invalidate(devicesProvider(tenant)),
+          onPressed: _refreshAll,
           icon: const Icon(Icons.refresh),
         ),
       ],
       child: AsyncBody(
-        value: ref.watch(devicesProvider(tenant)),
-        onRetry: () => ref.invalidate(devicesProvider(tenant)),
-        builder: (list) => list.isEmpty
-            ? EmptyState(text: l.emptyNothingHere, icon: Icons.phone_android)
-            : PagedTable<AdminDevice>(
-                keyPrefix: 'devices',
-                searchController: _search,
-                items: list,
-                matches: (d, q) =>
-                    d.name.toLowerCase().contains(q) ||
-                    d.userId.toLowerCase().contains(q) ||
-                    d.platform.toLowerCase().contains(q) ||
-                    d.id.toLowerCase().contains(q),
-                columns: [
-                  DataColumn(label: Text(l.fieldName)),
-                  DataColumn(label: Text(l.fieldUser)),
-                  DataColumn(label: Text(l.fieldPlatform)),
-                  DataColumn(label: Text(l.fieldCreated)),
-                  DataColumn(label: Text(l.fieldPosture)),
-                  DataColumn(label: Text(l.fieldStatus)),
-                  DataColumn(label: Text(l.fieldId)),
-                  const DataColumn(label: SizedBox.shrink()),
-                ],
-                buildRow: (d) => DataRow(
-                  cells: [
-                    DataCell(Text(d.name)),
-                    DataCell(Text(d.userId)),
-                    DataCell(Text(d.platform)),
-                    DataCell(Text(formatTime(context, d.createdAt))),
-                    DataCell(_DevicePostureChip(tenant: tenant, device: d)),
-                    DataCell(revokedChip(context, d.revoked)),
-                    DataCell(SelectableText(d.id)),
-                    DataCell(
-                      d.revoked
-                          ? const SizedBox.shrink()
-                          : TextButton(onPressed: () => _revoke(context, d), child: Text(l.actionRevoke)),
-                    ),
-                  ],
+        value: devicesAsync,
+        onRetry: _refreshAll,
+        builder: (list) {
+          if (list.isEmpty) {
+            return EmptyState(text: l.emptyNothingHere, icon: Icons.phone_android);
+          }
+          final query = _search.text.trim().toLowerCase();
+          final filteredByChip = _onlyNotUpToDate && updatesAvailable
+              ? [
+                  for (final d in list)
+                    if (isDeviceSelectable(d, updatesById)) d,
+                ]
+              : list;
+          final shownSelectableIds = <String>[
+            for (final d in filteredByChip)
+              if ((query.isEmpty || _matchesDevice(d, query, updatesById)) && isDeviceSelectable(d, updatesById)) d.id,
+          ];
+          return PagedTable<AdminDevice>(
+            keyPrefix: 'devices',
+            searchController: _search,
+            items: filteredByChip,
+            matches: (d, q) => _matchesDevice(d, q, updatesById),
+            toolbar: [
+              if (updatesAvailable)
+                FilterChip(
+                  key: const Key('devices_filter_not_up_to_date'),
+                  label: Text(l.deviceUpdatesFilterNotUpToDate),
+                  selected: _onlyNotUpToDate,
+                  onSelected: (v) => setState(() => _onlyNotUpToDate = v),
                 ),
-              ),
+              if (canRequestUpdates)
+                TextButton(
+                  key: const Key('devices_select_all_shown'),
+                  onPressed: shownSelectableIds.isEmpty
+                      ? null
+                      : () => setState(() {
+                          _selectedIds = {..._selectedIds, ...shownSelectableIds};
+                        }),
+                  child: Text(l.deviceUpdatesSelectAllShown),
+                ),
+              if (canRequestUpdates && selectedCount > 0)
+                TextButton(
+                  key: const Key('devices_clear_selection'),
+                  onPressed: () => setState(() => _selectedIds = <String>{}),
+                  child: Text(l.deviceUpdatesClearSelection),
+                ),
+            ],
+            columns: [
+              if (canRequestUpdates) const DataColumn(label: SizedBox.shrink()),
+              DataColumn(label: Text(l.fieldName)),
+              DataColumn(label: Text(l.fieldUser)),
+              DataColumn(label: Text(l.fieldPlatform)),
+              DataColumn(label: Text(l.fieldVersion)),
+              DataColumn(label: Text(l.fieldUpdate)),
+              DataColumn(label: Text(l.fieldCreated)),
+              DataColumn(label: Text(l.fieldPosture)),
+              DataColumn(label: Text(l.fieldStatus)),
+              DataColumn(label: Text(l.fieldId)),
+              const DataColumn(label: SizedBox.shrink()),
+            ],
+            buildRow: (d) {
+              final update = updatesById?[d.id];
+              final selectable = isDeviceSelectable(d, updatesById);
+              final versionText = d.revoked || update == null || update.clientVersion.isEmpty
+                  ? '—'
+                  : update.clientVersion;
+              final req = update?.request;
+              return DataRow(
+                cells: [
+                  if (canRequestUpdates)
+                    DataCell(
+                      selectable
+                          ? Checkbox(
+                              key: Key('device_select_${d.id}'),
+                              value: effectiveSelected.contains(d.id),
+                              onChanged: (v) => setState(() {
+                                final next = Set<String>.of(_selectedIds);
+                                if (v == true) {
+                                  next.add(d.id);
+                                } else {
+                                  next.remove(d.id);
+                                }
+                                _selectedIds = next;
+                              }),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  DataCell(Text(d.name)),
+                  DataCell(Text(d.userId)),
+                  DataCell(Text(d.platform)),
+                  DataCell(Text(versionText, key: Key('device_version_${d.id}'))),
+                  DataCell(DeviceUpdateChip(deviceId: d.id, revoked: d.revoked, update: update)),
+                  DataCell(Text(formatTime(context, d.createdAt))),
+                  DataCell(_DevicePostureChip(tenant: tenant, device: d)),
+                  DataCell(revokedChip(context, d.revoked)),
+                  DataCell(SelectableText(d.id)),
+                  DataCell(
+                    d.revoked
+                        ? const SizedBox.shrink()
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (canRequestUpdates && req != null && req.id.isNotEmpty)
+                                TextButton(
+                                  key: Key('device_cancel_update_${d.id}'),
+                                  onPressed: () => _cancelUpdate(context, d, req),
+                                  child: Text(l.deviceUpdateCancel),
+                                ),
+                              TextButton(
+                                key: Key('device_revoke_${d.id}'),
+                                onPressed: () => _revoke(context, d),
+                                child: Text(l.actionRevoke),
+                              ),
+                            ],
+                          ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }

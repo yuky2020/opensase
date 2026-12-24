@@ -256,6 +256,10 @@ To prevent concurrent administrators from overwriting each other's changes, Open
 4. The portal displays a conflict error banner and disables saving.
 5. Click **Reload** to fetch the latest server policy, resolve conflicting edits, and save again.
 
+The OIDC and SAML settings (`/v1/admin/tenants/{t}/oidc` and `/saml`) work the same way, also for
+`DELETE`. With `If-None-Match: *`, a `PUT` only creates the settings and never replaces existing ones.
+Requests without these headers, such as those of `opensasectl`, overwrite what is stored.
+
 ## Test a flow
 
 The **Policy test** screen (`/policy-test`) evaluates sample network flows against a device's current signed policy snapshot without generating network traffic or recording flow logs (issue #75).

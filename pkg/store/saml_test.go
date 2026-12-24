@@ -218,3 +218,45 @@ func TestSAMLRequests(t *testing.T) {
 		}
 	})
 }
+
+// A metadata refresh is not a change by an admin, so it must not make their save fail.
+func TestSAMLRevision(t *testing.T) {
+	runOnBothEngines(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		if err := s.CreateTenant(ctx, Tenant{ID: "acme", Name: "Acme"}); err != nil {
+			t.Fatal(err)
+		}
+		revision := func() string {
+			t.Helper()
+			c, err := s.GetTenantSAML(ctx, "acme")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c.Revision
+		}
+		cfg := TenantSAML{TenantID: "acme", IDPMetadata: "<a/>", IDPMetadataURL: "https://idp.example/m", GroupAttribute: "g", SPKey: []byte{1}, SPCert: []byte{2}}
+		if err := s.PutTenantSAML(ctx, cfg); err != nil {
+			t.Fatal(err)
+		}
+		first := revision()
+		if err := s.RefreshSAMLMetadata(ctx, "acme", cfg.IDPMetadataURL, "<a/>", "<b/>", time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if got := revision(); got != first || first == "" {
+			t.Fatalf("revision after a refresh = %q, want %q", got, first)
+		}
+		if err := s.PutTenantSAML(ctx, cfg); err != nil {
+			t.Fatal(err)
+		}
+		second := revision()
+		if second == first {
+			t.Fatal("a save kept the revision")
+		}
+		if err := s.DeleteTenantSAMLRevision(ctx, "acme", first); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("delete of an old revision = %v, want ErrNotFound", err)
+		}
+		if err := s.DeleteTenantSAMLRevision(ctx, "acme", second); err != nil {
+			t.Fatal(err)
+		}
+	})
+}

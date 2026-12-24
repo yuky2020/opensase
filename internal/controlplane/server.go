@@ -308,6 +308,7 @@ func (s *Server) Handler() http.Handler {
 		r.Get("/v1/mesh/peers", s.handleMeshPeers)
 		r.With(short).Post("/v1/device/reauth", s.handleDeviceReauth)
 		r.With(short).Post("/v1/site/active", s.handleSiteActive)
+		r.With(short).Post("/v1/update-status", s.handleClientUpdateStatus)
 	})
 	// The superseded certificate of the last renewal is accepted here only (lost response).
 	r.With(short, s.requireRole(roleDevice|roleRenewal)).Post("/v1/renew", s.handleRenew)
@@ -414,6 +415,9 @@ func (s *Server) Handler() http.Handler {
 			r.Put("/retention", s.handlePutTenantRetention)
 			r.Get("/client-updates", s.handleGetTenantClientUpdates)
 			r.Put("/client-updates", s.handlePutTenantClientUpdates)
+			r.Get("/client-updates/devices", s.handleListClientUpdateDevices)
+			r.Post("/client-updates/requests", s.handleCreateClientUpdateRequests)
+			r.Delete("/client-updates/requests/{id}", s.handleCancelClientUpdateRequest)
 			r.Get("/egress", s.handleGetTenantEgress)
 			r.Get("/exports", s.handleListExports)
 			r.Post("/exports", s.handleCreateExport)
@@ -578,6 +582,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredMeshCandidates(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("mesh candidate retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.DeleteExpiredClientUpdateRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
+		s.log.Warn("client update request retention failed", "err", err)
 	}
 	if _, err := s.cfg.Store.DeleteExpiredSAMLRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("saml request retention failed", "err", err)

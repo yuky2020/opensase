@@ -396,6 +396,16 @@ jobs:
       - name: Flutter analyze and test
         run: make app-test
 
+      # Downloaded packages only, no build output. The release builds without this cache.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('clients/mobile/android/**/*.gradle.kts', 'clients/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'clients/mobile/pubspec.lock') }}
+          restore-keys: gradle-${{ runner.os }}-
+
       # Maven Central and gradle.org sometimes refuse the runners (429, DNS errors): try again.
       - name: Build APK
         run: |

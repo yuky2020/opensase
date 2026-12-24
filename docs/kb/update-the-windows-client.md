@@ -26,6 +26,10 @@ Update OpenSASE on Windows from the **Update now** banner, understand automatic 
 
 If your administrator configured a local-time maintenance window (`HH:MM-HH:MM`), the `OpenSASE` service checks every 10 minutes during that window and installs the recommended release automatically (at most once per day per version, retrying no sooner than 6 hours after a failure). Your device credentials and policy remain intact.
 
+### Option 3: Your administrator asks for the update
+
+The app shows that your administrator requested an update and when it installs. Click **Update now** when it suits you, or **Later** to hide the message for 4 hours. After 24 hours the update installs by itself, also with the app closed.
+
 !!! note "Development builds"
     Development builds (builds without a release semantic version) never download or install updates. Self-update also refuses downgrades and reinstalls of the same version.
 

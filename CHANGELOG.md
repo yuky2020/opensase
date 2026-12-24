@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
   client-updates request`, and see the client version and the update state of every device.
+- **Admin portal:** **Devices** shows the client version and the update state of every device. Select
+  devices and click **Update selected** to ask them to update. The policy page warns when a minimum
+  client version is set but restricted devices could not reach the download.
 - **Windows client:** when an administrator asks for an update, the app shows the request and its
   deadline, with **Update now** and **Later**. At the deadline the service installs the update by
   itself and reports the result to the Control Plane.

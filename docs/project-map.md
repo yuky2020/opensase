@@ -20,7 +20,6 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
-| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane, Windows, Linux and Android parts done, console next |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
@@ -101,7 +100,9 @@ changes a state ([how to update](#how-to-update)).
 | Linux client and desktop app | ✅ Done | 1.0 | [Guide](user/linux.md) |
 | Windows client and desktop app | ✅ Done | 1.0 | [Guide](user/windows.md) |
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
-| Client updates started from the console, install from the app on Linux and Android | 🚧 In progress | | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md) |
+| Client updates started from the console, install from the app on Linux and Android | ✅ Done | 1.4 | [ADR-0065](adr/0065-client-updates-from-the-console.md), [Guide](kb/manage-client-updates.md) |
+| Real-device tests of the client updates | 📋 To do | | Before 1.4: [checklist](testing/manual-checklist.md#additional-checks-for-14-client-updates) |
+| Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067 (proposal); key storage without attestation, not used by the app yet |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |

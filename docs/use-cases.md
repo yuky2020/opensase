@@ -422,7 +422,9 @@ sequenceDiagram
     Win->>Win: Run silent msiexec upgrade and reconnect tunnel
 ```
 
-Read more: [Client](components/client.md), [Windows client](user/windows.md), [Upgrading](operations/upgrade.md), [ADR-0043](adr/0043-client-updates.md).
+An administrator can also ask chosen devices to update from the console. On Windows and Linux the user can wait up to 24 hours, then the update installs by itself; on Android the user starts it.
+
+Read more: [How to manage client updates](kb/manage-client-updates.md), [Client](components/client.md), [Upgrading](operations/upgrade.md), [ADR-0043](adr/0043-client-updates.md), [ADR-0065](adr/0065-client-updates-from-the-console.md).
 
 ## 17. Admin delegation and audit
 

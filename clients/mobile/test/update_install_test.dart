@@ -1,4 +1,7 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart' show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -17,13 +20,14 @@ import 'package:opensase/src/ui/home_screen.dart';
 import 'package:opensase/src/ui/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _InstallFakeEngine extends FakeEngine {
+class _InstallFakeEngine extends FakeEngine implements InstallPermissionSettings {
   _InstallFakeEngine({this.update}) : super(liveTraffic: false, enrolled: true);
 
   ClientUpdate? update;
   UpdateState nextState = const UpdateState();
   UpdateState stateAfterInstall = const UpdateState(phase: 'downloading', version: '1.2.0');
   Object? installError;
+  Object? stateError;
 
   @override
   Future<VpnStatus> vpnStatus() async {
@@ -47,7 +51,13 @@ class _InstallFakeEngine extends FakeEngine {
   @override
   Future<UpdateState> updateState() async {
     calls.add('updateState');
+    if (stateError != null) throw stateError!;
     return nextState;
+  }
+
+  @override
+  Future<void> openInstallPermission() async {
+    calls.add('openInstallPermission');
   }
 }
 
@@ -112,10 +122,66 @@ const _sampleUpdate = ClientUpdate(
 
 void main() {
   group('Engine self-update methods', () {
-    test('FakeEngine and MethodChannelEngine reject installUpdate with UnsupportedError', () {
+    test('FakeEngine rejects installUpdate with UnsupportedError', () {
       expect(() => FakeEngine().installUpdate(), throwsUnsupportedError);
-      expect(() => MethodChannelEngine().installUpdate(), throwsUnsupportedError);
-      expect(() => MethodChannelEngine().updateState(), throwsUnsupportedError);
+    });
+
+    test('MethodChannelEngine delegates installUpdate, updateState, and openInstallPermission', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('eu.opensase/test_update_engine');
+      final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final calls = <String>[];
+      Object? installReply;
+      Object? stateReply = '{"state":{"phase":"installing","version":"1.2.0","error":""}}';
+
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call.method);
+        switch (call.method) {
+          case 'installUpdate':
+            final reply = installReply;
+            if (reply is Exception) throw reply;
+            return reply;
+          case 'updateState':
+            final reply = stateReply;
+            if (reply is Exception) throw reply;
+            return reply;
+          case 'openInstallPermission':
+            return null;
+          default:
+            throw MissingPluginException();
+        }
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+      final engine = MethodChannelEngine(methods: channel);
+      await engine.installUpdate();
+      expect(calls.last, 'installUpdate');
+
+      installReply = PlatformException(code: 'install_permission', message: 'permission required');
+      await expectLater(
+        engine.installUpdate(),
+        throwsA(isA<InstallPermissionException>().having((e) => e.message, 'message', 'permission required')),
+      );
+
+      installReply = PlatformException(code: 'core', message: 'network error');
+      await expectLater(
+        engine.installUpdate(),
+        throwsA(isA<EngineException>().having((e) => e.message, 'message', 'network error')),
+      );
+
+      installReply = MissingPluginException();
+      await expectLater(engine.installUpdate(), throwsUnsupportedError);
+
+      final st = await engine.updateState();
+      expect(st.phase, 'installing');
+      expect(st.version, '1.2.0');
+      expect(st.error, '');
+
+      stateReply = MissingPluginException();
+      await expectLater(engine.updateState(), throwsUnsupportedError);
+
+      await engine.openInstallPermission();
+      expect(calls.last, 'openInstallPermission');
     });
 
     test('DaemonEngine calls POST /v1/update/install and GET /v1/update', () async {
@@ -170,18 +236,36 @@ void main() {
     });
   });
 
-  group('Windows update banner button', () {
-    testWidgets('Update now button is hidden on Android and Linux', (t) async {
+  group('Self-update banner button', () {
+    testWidgets('Update now button visibility depends on platform and known state', (t) async {
       SharedPreferences.setMockInitialValues({});
       final engine = _InstallFakeEngine(update: _sampleUpdate);
 
       try {
+        // Android hides Update now until the update state is known and supported.
         isDesktopOverride = false;
         debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        engine.stateError = UnsupportedError('no updater');
         await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
         expect(find.byKey(const ValueKey('update_notice_card')), findsOneWidget);
         expect(find.byKey(const Key('update_install')), findsNothing);
         expect(find.text('Update now'), findsNothing);
+
+        engine.stateError = null;
+        engine.nextState = const UpdateState(phase: 'unsupported');
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+        expect(find.byKey(const Key('update_install')), findsNothing);
+
+        // Once Android reports a supported state, Update now is shown.
+        engine.nextState = const UpdateState();
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+        expect(find.byKey(const Key('update_install')), findsOneWidget);
+        expect(find.text('Update now'), findsOneWidget);
+
+        // iOS never offers self-install, even if state is known.
+        debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+        expect(find.byKey(const Key('update_install')), findsNothing);
 
         isDesktopOverride = true;
         debugDefaultTargetPlatformOverride = TargetPlatform.linux;
@@ -196,6 +280,150 @@ void main() {
         await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
         await t.pump();
         expect(find.byKey(const Key('update_install')), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        isDesktopOverride = null;
+      }
+    });
+
+    testWidgets('Android shows Update now, calls installUpdate, and displays phases', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final engine = _InstallFakeEngine(update: _sampleUpdate);
+
+      try {
+        isDesktopOverride = false;
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await _pumpHome(t, engine: engine, pollInterval: const Duration(milliseconds: 50), scopeKey: UniqueKey());
+
+        expect(find.byKey(const ValueKey('update_notice_card')), findsOneWidget);
+        expect(find.byKey(const Key('update_install')), findsOneWidget);
+        expect(find.text('Update now'), findsOneWidget);
+
+        await t.tap(find.byKey(const Key('update_install')));
+        await t.pump();
+        await t.pump();
+
+        expect(engine.calls, contains('installUpdate'));
+        expect(find.text('Downloading…'), findsOneWidget);
+
+        engine.nextState = const UpdateState(phase: 'installing', version: '1.2.0');
+        await t.pump(const Duration(milliseconds: 60));
+        await t.pump();
+        expect(find.text('Installing… OpenSASE will restart'), findsOneWidget);
+
+        engine.nextState = const UpdateState(phase: 'failed', version: '1.2.0', error: 'not enough storage space');
+        await t.pump(const Duration(milliseconds: 60));
+        await t.pump();
+        expect(find.text('Update failed: not enough storage space'), findsOneWidget);
+
+        // Cancelling the system prompt returns to idle with no error.
+        engine.nextState = const UpdateState(phase: 'idle');
+        await t.pump(const Duration(milliseconds: 60));
+        await t.pump();
+        expect(find.byKey(const Key('update_phase_status')), findsNothing);
+
+        await t.pumpWidget(const SizedBox.shrink());
+        await t.pump();
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        isDesktopOverride = null;
+      }
+    });
+
+    testWidgets('Android missing install permission shows dialog, Open settings works, and resume refreshes state', (
+      t,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final engine = _InstallFakeEngine(update: _sampleUpdate)
+        ..installError = const InstallPermissionException('permission required');
+
+      try {
+        isDesktopOverride = false;
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+
+        await t.tap(find.byKey(const Key('update_install')));
+        await t.pumpAndSettle();
+
+        expect(find.byKey(const Key('update_permission_dialog')), findsOneWidget);
+        expect(find.text('Allow OpenSASE to install updates'), findsOneWidget);
+        expect(find.textContaining('app store'), findsOneWidget);
+        expect(find.textContaining('signature'), findsOneWidget);
+        expect(find.text('Open settings'), findsOneWidget);
+        expect(find.text('Download instead'), findsOneWidget);
+        expect(find.byKey(const Key('update_phase_status')), findsNothing);
+
+        await t.tap(find.byKey(const Key('update_permission_open_settings')));
+        await t.pumpAndSettle();
+
+        expect(find.byKey(const Key('update_permission_dialog')), findsNothing);
+        expect(engine.calls, contains('openInstallPermission'));
+        expect(engine.calls, isNot(contains('openBrowser')));
+
+        // Returning from the system settings screen refreshes state without auto-installing.
+        final stateCallsBefore = engine.calls.where((c) => c == 'updateState').length;
+        final installCallsBefore = engine.calls.where((c) => c == 'installUpdate').length;
+        ui.channelBuffers.push(
+          SystemChannels.lifecycle.name,
+          const StringCodec().encodeMessage(AppLifecycleState.paused.toString()),
+          (_) {},
+        );
+        await t.pump();
+        ui.channelBuffers.push(
+          SystemChannels.lifecycle.name,
+          const StringCodec().encodeMessage(AppLifecycleState.resumed.toString()),
+          (_) {},
+        );
+        await t.pumpAndSettle();
+
+        expect(engine.calls.where((c) => c == 'updateState').length, greaterThan(stateCallsBefore));
+        expect(engine.calls.where((c) => c == 'installUpdate').length, installCallsBefore);
+
+        // User taps Update now again after granting permission.
+        engine.installError = null;
+        await t.tap(find.byKey(const Key('update_install')));
+        await t.pumpAndSettle();
+
+        expect(engine.calls.where((c) => c == 'installUpdate').length, installCallsBefore + 1);
+        expect(find.text('Downloading…'), findsOneWidget);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+        isDesktopOverride = null;
+      }
+    });
+
+    testWidgets('Android missing install permission dialog Download instead opens download URL (en and it)', (t) async {
+      SharedPreferences.setMockInitialValues({});
+      final engine = _InstallFakeEngine(update: _sampleUpdate)
+        ..installError = const InstallPermissionException('permission required');
+
+      try {
+        isDesktopOverride = false;
+        debugDefaultTargetPlatformOverride = TargetPlatform.android;
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+
+        await t.tap(find.byKey(const Key('update_install')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('update_permission_dialog')), findsOneWidget);
+
+        await t.tap(find.byKey(const Key('update_permission_download')));
+        await t.pumpAndSettle();
+
+        expect(find.byKey(const Key('update_permission_dialog')), findsNothing);
+        expect(engine.calls, contains('openBrowser'));
+        expect(engine.calls, isNot(contains('openInstallPermission')));
+        expect(engine.lastOpenedUrl, 'https://github.com/yuky2020/opensase/releases/tag/v1.2.0');
+
+        // Verify Italian localization for the dialog as well.
+        await _pumpHome(t, engine: engine, locale: const Locale('it'), scopeKey: UniqueKey());
+        await t.tap(find.byKey(const Key('update_install')));
+        await t.pumpAndSettle();
+
+        expect(find.text('Consenti a OpenSASE di installare aggiornamenti'), findsOneWidget);
+        expect(find.textContaining('store'), findsOneWidget);
+        expect(find.textContaining('firma'), findsOneWidget);
+        expect(find.text('Apri impostazioni'), findsOneWidget);
+        expect(find.text('Scarica il file'), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
         isDesktopOverride = null;

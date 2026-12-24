@@ -38,6 +38,16 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
     }
 
+    override fun onResume() {
+        super.onResume()
+        graph.updates.setActivityResumed(true)
+    }
+
+    override fun onPause() {
+        graph.updates.setActivityResumed(false)
+        super.onPause()
+    }
+
     fun takeEnrollLink(): String? = pendingEnrollLink.also { pendingEnrollLink = null }
 
     fun takeReauthLink(): String? = pendingReauthLink.also { pendingReauthLink = null }

@@ -252,7 +252,7 @@ The card lists each failing requirement alongside actionable remediation guidanc
 | Failing check | Action |
 |---|---|
 | `osVersion` | Update Android to the minimum version required by your organization. |
-| `clientVersion` | Update the OpenSASE app. |
+| `clientVersion` | Update the OpenSASE app ([how](#updates)). |
 | `diskEncryption` | Turn on device encryption in your Android security settings. |
 | `screenLock` | Set a screen lock (PIN, pattern, password, or biometric). |
 | `managed` | Use your work profile or a company-managed device. |
@@ -260,6 +260,23 @@ The card lists each failing requirement alongside actionable remediation guidanc
 !!! note "Restricted access when non-compliant"
     If the tenant policy is configured to restrict non-compliant endpoints, device traffic is
     restricted to remediation resources until all issues are resolved.
+
+## Updates
+
+When a newer version is recommended, the Home screen shows it with **Update now**. The app downloads
+the new version, checks that it comes from the OpenSASE release process, and hands it to Android.
+
+- The first time, Android asks you to allow OpenSASE to install apps, because the update does not
+  come from an app store. The app explains it first. If you prefer not to, choose **Download
+  instead** and install the file yourself.
+- Android can ask you to confirm the installation. If you leave that screen, tap **Update now** to
+  open it again.
+- When your administrator asks for an update, you also get a notification. On Android an update never
+  installs by itself: you always start it.
+- The app closes during the installation. If the VPN was on, it reconnects.
+
+If your organisation's policy blocks GitHub or Sigstore, the update fails with a message: tell your
+administrator.
 
 ## Unenroll and uninstall
 

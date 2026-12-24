@@ -1577,6 +1577,30 @@ abstract class AppLocalizations {
   /// **'Later'**
   String get updateLater;
 
+  /// Dialog title shown on Android when the permission to install apps is missing
+  ///
+  /// In en, this message translates to:
+  /// **'Allow OpenSASE to install updates'**
+  String get updatePermissionTitle;
+
+  /// Dialog body explaining why Android asks for the install unknown apps permission
+  ///
+  /// In en, this message translates to:
+  /// **'Android asks for this permission because the update does not come from an app store. OpenSASE checks the signature of the file before it installs it.'**
+  String get updatePermissionBody;
+
+  /// Dialog button that opens the Android settings screen to allow installing updates
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get updatePermissionOpenSettings;
+
+  /// Dialog button that opens the release download page instead of granting install permission
+  ///
+  /// In en, this message translates to:
+  /// **'Download instead'**
+  String get updatePermissionDownloadInstead;
+
   /// Banner shown when an allow rule requires a more recent identity provider sign-in
   ///
   /// In en, this message translates to:

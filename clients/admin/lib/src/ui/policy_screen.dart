@@ -9,6 +9,7 @@ import '../data/providers.dart';
 import '../data/session.dart';
 import '../data/validation.dart';
 import 'common.dart';
+import 'device_updates.dart';
 import 'forwarding_tab.dart';
 import 'policy_dialogs.dart';
 
@@ -801,6 +802,30 @@ class PolicyForm extends StatelessWidget {
           enabled: on,
           onChanged: (v) => _set(() => p.posture.minClientVersion = v.trim()),
         ),
+        if (showMinClientVersionRemediationWarning(p.posture)) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const Key('posture_min_client_version_warning'),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.tertiaryContainer,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.warning_amber_rounded, size: 20, color: Theme.of(context).colorScheme.onTertiaryContainer),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    l.postureMinClientVersionWarning,
+                    style: tt.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onTertiaryContainer),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         Text(l.postureRequire, style: tt.titleSmall),
         CheckboxListTile(

@@ -700,7 +700,7 @@ opensasectl client-updates get [-tenant ID] [-json]
 
 #### `client-updates set`
 
-Sets the client version recommended to devices and the update window for Windows.
+Sets the client version recommended to devices and the update window for Windows and Linux.
 
 ```bash
 opensasectl client-updates set [-tenant ID] [-version V] [-auto-update off|HH:MM-HH:MM]

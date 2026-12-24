@@ -199,6 +199,7 @@ class PagedTable<T> extends StatefulWidget {
     this.searchHint,
     this.keyPrefix,
     this.pageSize = 50,
+    this.toolbar = const [],
   });
 
   final List<T> items;
@@ -209,6 +210,7 @@ class PagedTable<T> extends StatefulWidget {
   final String? searchHint;
   final String? keyPrefix;
   final int pageSize;
+  final List<Widget> toolbar;
 
   @override
   State<PagedTable<T>> createState() => _PagedTableState<T>();
@@ -253,29 +255,37 @@ class _PagedTableState<T> extends State<PagedTable<T>> {
       spacing: 12,
       runSpacing: 8,
       children: [
-        SizedBox(
-          width: 280,
-          child: TextField(
-            key: prefix == null ? null : ValueKey('${prefix}_search'),
-            controller: _controller,
-            decoration: InputDecoration(
-              labelText: widget.searchHint ?? l.actionSearch,
-              prefixIcon: const Icon(Icons.search),
-              border: const OutlineInputBorder(),
-              isDense: true,
-              suffixIcon: _controller.text.isNotEmpty
-                  ? IconButton(
-                      tooltip: l.actionClear,
-                      icon: const Icon(Icons.clear, size: 18),
-                      onPressed: () {
-                        _controller.clear();
-                        setState(() => _page = 0);
-                      },
-                    )
-                  : null,
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            SizedBox(
+              width: 280,
+              child: TextField(
+                key: prefix == null ? null : ValueKey('${prefix}_search'),
+                controller: _controller,
+                decoration: InputDecoration(
+                  labelText: widget.searchHint ?? l.actionSearch,
+                  prefixIcon: const Icon(Icons.search),
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  suffixIcon: _controller.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: l.actionClear,
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _controller.clear();
+                            setState(() => _page = 0);
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (_) => setState(() => _page = 0),
+              ),
             ),
-            onChanged: (_) => setState(() => _page = 0),
-          ),
+            ...widget.toolbar,
+          ],
         ),
         Row(
           mainAxisSize: MainAxisSize.min,

@@ -600,6 +600,33 @@ Run these once for each 1.1 release candidate, besides the platform steps above.
 
 ---
 
+## Additional checks for 1.4: client updates
+
+Automated tests cover the request, the deadlines, the signature checks and the package upgrades in
+containers. These points were **not** tested on real devices. Run them before 1.4 is released.
+
+A device can install only a really signed release. So do steps 2 to 6 with two published versions,
+for example a release candidate and the next one. MSI builds of a candidate and its final release
+have the same Windows Installer version: uninstall the candidate first.
+
+1. **Console.** Against a real Control Plane, request an update for a Windows, a Linux and an Android
+   device, for one with loose binaries and for one that runs 1.3.0. Check the **Update** column at
+   each step, then cancel a request.
+2. **Linux.** On a PC with the tunnel connected, press **Update now**. The new version must run and the
+   tunnel must reconnect. Repeat while another package operation is running, and once in Alpine.
+3. **Linux kill switch.** During step 2, try in a loop to open a TCP connection outside the tunnel. No
+   attempt may succeed until the new version is connected. Then stop the Control Plane during an
+   update: the network must work again after 2 minutes at most.
+4. **Windows.** Do step 2 from the app and from a console request. Let one request reach its deadline
+   with the app closed.
+5. **Windows kill switch.** Do step 3 on Windows.
+6. **Android.** On a phone: refuse the permission, then grant it; interrupt the download; leave the
+   system confirmation and open it again with **Update now**; check the notification of a request and
+   that the VPN reconnects. A second update must install without a confirmation on Android 12 and later.
+   Do not run instrumented tests on a phone or emulator in use: they erase the app's data.
+
+---
+
 ## Release Sign-Off Results Table Template
 
 Copy and fill this template for each release candidate:

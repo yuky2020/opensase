@@ -257,6 +257,7 @@ Linux clients enforce a **fail-closed kill switch** using `nftables` (issue #79)
     - Permits non-DNS traffic to the tenant's excluded local networks (RFC 1918 and `fe80::/10` by default), unless the organisation sets `enforceFullTunnel: true`. Plain DNS (port 53) to excluded networks stays blocked.
     - Permits DHCP client requests (`udp sport 68 udp dport 67` and `udp sport 546 udp dport 547`).
     - Permits IPv6 neighbour discovery (`nd-router-solicit`, `nd-neighbor-solicit`, `nd-neighbor-advert`).
+- While an update installs a new version, a second table (`opensase_killswitch_update`) keeps blocking until the new version is connected. The kernel ends it after 2 minutes, so a failed update cannot leave the computer offline. During that time only the system's resolver and root may send DNS queries outside the tunnel, because the new version must find the Control Plane.
 - On disconnect (`opensase disconnect`), the nftables table is removed, restoring standard network routing.
 - To enforce a full tunnel (blocking local networks too), set `enforceFullTunnel: true` in the tenant policy. To disable the kill switch across your fleet, configure `disableKillSwitch: true` in the tenant policy.
 

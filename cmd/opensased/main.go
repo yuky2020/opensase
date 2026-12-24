@@ -147,11 +147,11 @@ func main() {
 	select {
 	case <-ctx.Done():
 		log.Info("shutting down opensased")
-		_ = d.Disconnect()
+		_ = d.Shutdown()
 	case err := <-serveErr:
 		if err != nil {
 			log.Error("daemon server terminated with error", "err", err)
-			_ = d.Disconnect()
+			_ = d.Shutdown()
 			os.Exit(1)
 		}
 	}

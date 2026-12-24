@@ -39,29 +39,31 @@ func (f *fakeDevice) Close() error                           { f.closed = true; 
 func (f *fakeDevice) MTU() (int, error)                      { return 1420, nil }
 
 type fakeEngine struct {
-	mu           sync.Mutex
-	localNets    []netip.Prefix
-	enrolled     bool
-	statusJSON   string
-	flowsJSON    string
-	snapJSON     string
-	tcJSON       string
-	enrollCalls  int
-	lastURL      string
-	lastKey      string
-	lastName     string
-	enrollErr    error
-	startCalls   int
-	stopCalls    int
-	postureCalls int
-	lastPosture  string
-	postureErr   error
-	reauthCalls  int
-	lastReturnTo string
-	reauthURL    string
-	reauthErr    error
-	transport    string
-	netChanges   int
+	mu              sync.Mutex
+	localNets       []netip.Prefix
+	enrolled        bool
+	statusJSON      string
+	flowsJSON       string
+	snapJSON        string
+	tcJSON          string
+	enrollCalls     int
+	lastURL         string
+	lastKey         string
+	lastName        string
+	enrollErr       error
+	startCalls      int
+	stopCalls       int
+	postureCalls    int
+	lastPosture     string
+	postureErr      error
+	reauthCalls     int
+	lastReturnTo    string
+	reauthURL       string
+	reauthErr       error
+	transport       string
+	netChanges      int
+	updateReports   []string
+	reportUpdateErr error
 }
 
 func (f *fakeEngine) Snapshot() string { return f.snapJSON }
@@ -194,6 +196,27 @@ func (f *fakeEngine) StartReauth(returnTo string) (string, error) {
 		return f.reauthURL, nil
 	}
 	return "https://cp.example.com/v1/device/reauth/start?id=req-1", nil
+}
+
+func (f *fakeEngine) ReportUpdate(statusJSON string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.updateReports = append(f.updateReports, statusJSON)
+	return f.reportUpdateErr
+}
+
+func (f *fakeEngine) setStatus(statusJSON string) {
+	f.mu.Lock()
+	f.statusJSON = statusJSON
+	f.mu.Unlock()
+}
+
+func (f *fakeEngine) reportedUpdates() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.updateReports))
+	copy(out, f.updateReports)
+	return out
 }
 
 type fakeNetManager struct {

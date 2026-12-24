@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 
 import '../contracts/engine_types.dart';
@@ -210,11 +211,13 @@ class _CountersCard extends StatelessWidget {
     final l = context.l10n;
     final c = state.counters;
     final v = context.verdicts;
-    Widget counter(int value, String label, Color color) => Column(
-      children: [
-        Text('$value', style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: color)),
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-      ],
+    Widget counter(int value, String label, Color color) => Expanded(
+      child: Column(
+        children: [
+          Text('$value', style: Theme.of(context).textTheme.headlineMedium?.copyWith(color: color)),
+          Text(label, style: Theme.of(context).textTheme.labelMedium, textAlign: TextAlign.center),
+        ],
+      ),
     );
     return Card(
       child: Padding(
@@ -225,7 +228,7 @@ class _CountersCard extends StatelessWidget {
             Text(l.homeToday, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 12),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 counter(c.allowed, l.homeAllowed, v.allow),
                 counter(c.blocked, l.homeBlocked, v.block),
@@ -359,12 +362,21 @@ class _UpdateNoticeCard extends ConsumerStatefulWidget {
 class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
   UpdateState? _updateState;
   bool _starting = false;
+  bool _refreshing = false;
+  bool _updateStateSupported = true;
   Timer? _pollTimer;
 
   @override
   void initState() {
     super.initState();
-    if (_isWindowsDesktop) {
+    unawaited(_refreshUpdateState());
+    _ensurePolling();
+  }
+
+  @override
+  void didUpdateWidget(covariant _UpdateNoticeCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.update != widget.update) {
       unawaited(_refreshUpdateState());
     }
   }
@@ -372,23 +384,27 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
   @override
   void dispose() {
     _pollTimer?.cancel();
+    _pollTimer = null;
     super.dispose();
   }
 
   Future<void> _refreshUpdateState() async {
-    if (!_isWindowsDesktop) return;
+    if (!_updateStateSupported) {
+      if (mounted) setState(() {});
+      return;
+    }
+    _refreshing = true;
     try {
       final st = await ref.read(engineProvider).updateState();
       if (!mounted) return;
       setState(() => _updateState = st);
-      if (st.isBusy) {
-        _ensurePolling();
-      } else {
-        _pollTimer?.cancel();
-        _pollTimer = null;
-      }
+    } on UnsupportedError {
+      _updateStateSupported = false;
+      if (mounted) setState(() {});
     } on Object {
       // Ignore when the engine does not support updateState or the service is restarting.
+    } finally {
+      _refreshing = false;
     }
   }
 
@@ -396,7 +412,9 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
     if (_pollTimer != null) return;
     final period = ref.read(pollIntervalProvider);
     if (period == null) return;
-    _pollTimer = Timer.periodic(period, (_) => unawaited(_refreshUpdateState()));
+    _pollTimer = Timer.periodic(period, (_) {
+      if (!_refreshing) unawaited(_refreshUpdateState());
+    });
   }
 
   Future<void> _install() async {
@@ -406,12 +424,20 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
       await ref.read(engineProvider).installUpdate();
       await _refreshUpdateState();
       if (mounted && (_updateState == null || _updateState!.phase == 'idle')) {
-        setState(() => _updateState = UpdateState(phase: 'downloading', version: widget.update.version));
+        setState(
+          () => _updateState = UpdateState(
+            phase: 'downloading',
+            version: widget.update.version,
+            request: _updateState?.request,
+          ),
+        );
         _ensurePolling();
       }
     } on Object catch (e) {
       if (mounted) {
-        setState(() => _updateState = UpdateState(phase: 'failed', error: '$e'));
+        setState(
+          () => _updateState = UpdateState(phase: 'failed', error: '$e', request: _updateState?.request),
+        );
       }
     } finally {
       if (mounted) setState(() => _starting = false);
@@ -431,6 +457,21 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
     }
   }
 
+  String _deadlineText(BuildContext context, DateTime installBy) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    final local = installBy.toLocal();
+    String dateStr;
+    String timeStr;
+    try {
+      dateStr = DateFormat.MMMd(locale).format(local);
+      timeStr = DateFormat.Hm(locale).format(local);
+    } catch (_) {
+      dateStr = DateFormat.MMMd().format(local);
+      timeStr = DateFormat.Hm().format(local);
+    }
+    return context.l10n.updateRequestDeadline(dateStr, timeStr);
+  }
+
   String? _phaseText(BuildContext context, UpdateState? st) {
     if (st == null) return null;
     final l = context.l10n;
@@ -445,17 +486,119 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
 
   @override
   Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final downloadUrl = updateDownloadUrl(widget.update);
+    final canInstall = _isWindowsDesktop && _updateState?.phase != 'unsupported';
+    final phaseText = canInstall ? _phaseText(context, _updateState) : null;
+    final busy = _starting || (_updateState?.isBusy ?? false);
+    final isError = _updateState?.phase == 'failed';
+    final reqState = _updateState?.request;
+    final requestId = reqState?.id ?? widget.update.request?.id;
+    final hasRequest = requestId != null && requestId.isNotEmpty;
+
+    if (hasRequest) {
+      final laterAsync = ref.watch(updateRequestLaterProvider);
+      if (!laterAsync.hasValue) {
+        return const SizedBox.shrink();
+      }
+      final now = ref.watch(updateClockProvider)();
+      final installBy = canInstall ? reqState?.installBy : null;
+      final later = laterAsync.value;
+      if (!requestNoticeVisible(
+        requestId: requestId,
+        now: now,
+        installBy: installBy,
+        laterRequestId: later?.requestId,
+        laterAt: later?.at,
+      )) {
+        return const SizedBox.shrink();
+      }
+      final reqFailed = reqState?.failed ?? false;
+      final inLastHour = requestInLastHour(now: now, installBy: installBy);
+      final bodyText = reqFailed
+          ? l.updateRequestFailed
+          : (installBy != null ? _deadlineText(context, installBy) : null);
+
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Card(
+          key: const ValueKey('update_notice_card'),
+          color: scheme.secondaryContainer,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.system_update, color: scheme.onSecondaryContainer),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        l.updateRequestTitle(widget.update.version),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onSecondaryContainer),
+                      ),
+                    ),
+                  ],
+                ),
+                if (bodyText != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    bodyText,
+                    key: Key(reqFailed ? 'update_request_failed' : 'update_request_deadline'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: reqFailed ? scheme.error : scheme.onSecondaryContainer),
+                  ),
+                ],
+                if (phaseText != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    phaseText,
+                    key: const Key('update_phase_status'),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: isError ? scheme.error : scheme.onSecondaryContainer),
+                  ),
+                ],
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (!inLastHour)
+                      TextButton(
+                        key: const Key('update_later'),
+                        onPressed: () => ref
+                            .read(updateRequestLaterProvider.notifier)
+                            .snooze(requestId, ref.read(updateClockProvider)()),
+                        child: Text(l.updateLater),
+                      ),
+                    if (canInstall)
+                      FilledButton(
+                        key: const Key('update_install'),
+                        onPressed: busy ? null : _install,
+                        child: Text(l.updateNow),
+                      )
+                    else
+                      FilledButton(
+                        key: const Key('update_download'),
+                        onPressed: downloadUrl.isEmpty ? null : () => _openDownload(downloadUrl),
+                        child: Text(l.updateDownload),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final dismissed = ref.watch(dismissedUpdateVersionProvider);
     if (!dismissed.hasValue || dismissed.value == widget.update.version) {
       return const SizedBox.shrink();
     }
-    final l = context.l10n;
-    final scheme = Theme.of(context).colorScheme;
-    final downloadUrl = updateDownloadUrl(widget.update);
-    final canInstall = _isWindowsDesktop;
-    final phaseText = canInstall ? _phaseText(context, _updateState) : null;
-    final busy = _starting || (_updateState?.isBusy ?? false);
-    final isError = _updateState?.phase == 'failed';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),

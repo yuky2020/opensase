@@ -117,6 +117,7 @@
 //	POST /v1/isolation/sessions/{id}/answer     IsolationAnswer -> 204 | 404
 //	POST /v1/isolation/sessions/{id}/media      bidirectional stream of udpframe datagrams -> 200 | 404
 //	POST /v1/isolation/sessions/{id}/ended      IsolationEnded -> 204
+//	POST /v1/isolation/conversions/{id}         safe copy (ADR-0073): 200 + the file to convert; the request body is the deflated page stream | 404
 //	CONNECT host:port, header IsolationSessionHeader: session ID -> 200 + bidirectional stream (remote browser egress)
 //	GET  /v1/admin/tenants/{t}/users      -> []AdminUser
 //	POST /v1/admin/tenants/{t}/users/{u}/export -> UserExport (admin role; audited; ADR-0036)
@@ -1167,12 +1168,15 @@ type IsolationHello struct {
 	Version         string    `json:"version"`
 	ChromiumVersion string    `json:"chromiumVersion"`
 	ChromiumBuilt   time.Time `json:"chromiumBuilt,omitzero"`
+	// Convert says that the node has a converter for safe copies (ADR-0073). The Edge sends
+	// "convert" only to such a node.
+	Convert bool `json:"convert,omitempty"`
 }
 
 // IsolationCommand is one line of the attach stream.
 type IsolationCommand struct {
-	Op        string `json:"op"` // "start" | "stop"
-	SessionID string `json:"sessionId"`
+	Op        string `json:"op"`        // "start" | "stop" | "convert"
+	SessionID string `json:"sessionId"` // on "convert": the conversion ID
 	Tenant    string `json:"tenant,omitempty"`
 	DeviceID  string `json:"deviceId,omitempty"`
 	URL       string `json:"url,omitempty"`

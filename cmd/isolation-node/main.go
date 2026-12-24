@@ -37,6 +37,7 @@ func run() error {
 	state := flag.String("state-dir", "/var/lib/opensase-isolation", "state directory (0700): node key, certificate, root CA, session sockets")
 	sessions := flag.Int("sessions", isolation.DefaultSessions, "concurrent sessions (about 1 vCPU and 1 GB each)")
 	image := flag.String("image", "", "session image (opensase/isolation-session:<version>)")
+	converter := flag.String("converter-image", "", "converter image for safe copies of downloads (opensase/isolation-converter:<version>; default: none)")
 	cli := flag.String("container-cli", "podman", "container CLI: podman or docker")
 	runtime := flag.String("runtime", "", `OCI runtime for session containers: "" (default) or "runsc" (gVisor, recommended)`)
 	seccomp := flag.String("seccomp", "", "seccomp profile for session containers (default: the runtime's)")
@@ -79,7 +80,7 @@ func run() error {
 	defer stop()
 	n, err := isolation.New(ctx, isolation.Config{
 		ControlURL: *control, ProvisioningKey: key, StateDir: *state, Sessions: *sessions,
-		Image: *image, OCIRuntime: *runtime, Seccomp: *seccomp, InspectionRoots: *roots, Runtime: rt, Version: version, Logger: log,
+		Image: *image, OCIRuntime: *runtime, Seccomp: *seccomp, ConverterImage: *converter, InspectionRoots: *roots, Runtime: rt, Version: version, Logger: log,
 	})
 	if err != nil {
 		return err

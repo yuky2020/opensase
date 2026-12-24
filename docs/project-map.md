@@ -105,7 +105,7 @@ changes a state ([how to update](#how-to-update)).
 | Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
-| Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
+| Linux packages for more distributions | 📋 To do | | NixOS [#211](https://github.com/yuky2020/opensase/issues/211), Flatpak for the app [#212](https://github.com/yuky2020/opensase/issues/212) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |
 | macOS app | 💤 Deferred | | |
 

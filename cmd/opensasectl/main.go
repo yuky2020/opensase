@@ -38,6 +38,10 @@
 //	oidc get         print tenant OIDC configuration
 //	oidc set         configure OIDC sign-in for a tenant
 //	oidc delete      remove tenant OIDC configuration
+//	signals get      print tenant event stream configuration and status
+//	signals set      configure an identity provider event stream for a tenant
+//	signals delete   remove tenant event stream configuration
+//	signals events   list security events received from the identity provider
 //	saml get         print tenant SAML 2.0 configuration (ADR-0047)
 //	saml set         configure SAML 2.0 sign-in for a tenant
 //	saml delete      remove tenant SAML 2.0 configuration
@@ -186,6 +190,10 @@ commands:
   oidc get -tenant ID [-json]
   oidc set -tenant ID -issuer URL -client-id ID [-client-secret-file FILE] -group G=ROLE...
   oidc delete -tenant ID
+  signals get -tenant ID [-json]
+  signals set -tenant ID -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email]
+  signals delete -tenant ID
+  signals events -tenant ID [-limit N] [-before ID] [-json]
   saml get -tenant ID [-json]
   saml set -tenant ID (-metadata-file FILE | -metadata-url URL) -group-attribute ATTR -group-role G=ROLE...
   saml delete -tenant ID
@@ -285,6 +293,8 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return dlpDataset(ctx, g, rest)
 	case "oidc":
 		return oidcCmd(ctx, g, rest)
+	case "signals":
+		return signalsCmd(ctx, g, rest)
 	case "saml":
 		return samlCmd(ctx, g, rest)
 	case "local-user":

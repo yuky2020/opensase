@@ -642,7 +642,7 @@ func (s *Server) handleSAMLACS(w http.ResponseWriter, r *http.Request) {
 			writeSAMLForbidden(w)
 			return
 		}
-		s.finishEnrollSSO(w, r, tenant, relay.ReturnTo, relay.State, "saml.enroll", subject, email, displayName, groups, authnInstant, auditExtra)
+		s.finishEnrollSSO(w, r, tenant, relay.ReturnTo, relay.State, "saml.enroll", store.UserIdentity{}, subject, email, displayName, groups, authnInstant, auditExtra)
 	case "reauth":
 		s.finishReauthSAML(w, r, tenant, samlReq.Relay, subject, email, authnInstant, auditExtra)
 	default:

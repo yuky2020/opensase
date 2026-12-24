@@ -11,6 +11,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
   client-updates request`, and see the client version and the update state of every device. Clients
   that act on a request come with the next release.
+- **Control Plane:** receive security events, such as a revoked session, from an identity provider
+  that supports the OpenID Shared Signals Framework (`opensasectl signals`, ADR-0066). Events are
+  only recorded for now: they sign nobody out.
 
 ### Fixed
 

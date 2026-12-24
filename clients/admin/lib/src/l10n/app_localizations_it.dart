@@ -2961,4 +2961,188 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get postureMinClientVersionWarning =>
       'I dispositivi sotto la versione minima possono raggiungere solo i domini di correzione. Aggiungi gli host dell\'aggiornamento: github.com, *.githubusercontent.com e *.sigstore.dev, oppure il tuo mirror e *.sigstore.dev.';
+
+  @override
+  String get policyHistoryButton => 'Cronologia';
+
+  @override
+  String get policySaveWithNote => 'Salva con una nota';
+
+  @override
+  String get policyHistoryTitle => 'Cronologia policy';
+
+  @override
+  String get policyHistoryNoteLabel => 'Nota (facoltativa)';
+
+  @override
+  String policyHistoryVersion(int version) {
+    return 'Versione $version';
+  }
+
+  @override
+  String get policyHistoryUnknownAuthor => 'Autore sconosciuto';
+
+  @override
+  String policyHistoryRestoredFrom(int version) {
+    return 'Ripristinata dalla versione $version';
+  }
+
+  @override
+  String get policyHistoryBaseline => 'In vigore all\'inizio della cronologia';
+
+  @override
+  String get policyHistoryInForce => 'In vigore';
+
+  @override
+  String get policyHistoryErased => 'Contenuto rimosso con un utente citato';
+
+  @override
+  String get policyHistoryLoadMore => 'Carica altri';
+
+  @override
+  String get policyHistoryRetry => 'Riprova';
+
+  @override
+  String get policyHistoryEmpty => 'Nessuna versione della policy registrata.';
+
+  @override
+  String get policyHistorySelectVersion => 'Seleziona una versione per vedere cosa è cambiato.';
+
+  @override
+  String get policyHistoryAllVersions => 'Tutte le versioni';
+
+  @override
+  String get policyHistoryCompareWith => 'Confronta con';
+
+  @override
+  String get policyHistoryComparePrevious => 'Versione precedente';
+
+  @override
+  String get policyHistoryCompareCurrent => 'Versione in vigore';
+
+  @override
+  String get policyHistoryNoPrevious =>
+      'Questa è la versione più vecchia conservata. Non c\'è una versione precedente con cui confrontarla.';
+
+  @override
+  String policyHistoryComparing(int from, int to) {
+    return 'Dalla versione $from alla versione $to';
+  }
+
+  @override
+  String get policyHistoryRestore => 'Ripristina';
+
+  @override
+  String policyRestoreTitle(int version) {
+    return 'Ripristina versione $version';
+  }
+
+  @override
+  String get policyRestoreWarning => 'Queste impostazioni cambiano su tutti i dispositivi appena ripristini:';
+
+  @override
+  String get policyRestoreConflict => 'La policy è cambiata nel frattempo. Controlla di nuovo le modifiche.';
+
+  @override
+  String policyRestoreInvalid(String error) {
+    return 'Questa versione non è più valida: $error';
+  }
+
+  @override
+  String get policyHistoryNotKept => 'Questa versione non è più conservata.';
+
+  @override
+  String policyRestoreSuccess(int from, int to) {
+    return 'Versione $from ripristinata come versione $to';
+  }
+
+  @override
+  String get policyDiffAdded => 'Aggiunto';
+
+  @override
+  String get policyDiffRemoved => 'Rimosso';
+
+  @override
+  String get policyDiffChanged => 'Modificato';
+
+  @override
+  String get policyDiffReordered => 'Ordine modificato';
+
+  @override
+  String get policyDiffOn => 'attivo';
+
+  @override
+  String get policyDiffOff => 'spento';
+
+  @override
+  String get policyDiffNotSet => 'non impostato';
+
+  @override
+  String get policyDiffShowJson => 'Mostra JSON';
+
+  @override
+  String get policyDiffHideJson => 'Nascondi JSON';
+
+  @override
+  String policyDiffShowMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mostra altri $count',
+      one: 'Mostra 1 altro',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String policyDiffAndMore(int count) {
+    return 'e altri $count';
+  }
+
+  @override
+  String get policyDiffHiddenChanged => 'Il valore è cambiato (nascosto)';
+
+  @override
+  String get policyDiffHiddenValue => '(valore nascosto)';
+
+  @override
+  String policyDiffOmitted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Altre $count modifiche non sono mostrate',
+      one: '1 altra modifica non è mostrata',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get policyDiffNoDifferences => 'Nessuna differenza';
+
+  @override
+  String get policySectionDisableKillSwitch => 'Disattiva kill switch';
+
+  @override
+  String get policySectionSaasBlockApps => 'App bloccate';
+
+  @override
+  String get policySectionSaasBlockCategories => 'Categorie bloccate';
+
+  @override
+  String get policySectionSaasAllowApps => 'App consentite';
+
+  @override
+  String get policySectionWebCategoryRules => 'Regole per categoria';
+
+  @override
+  String get policySectionWebMcp => 'MCP';
+
+  @override
+  String get policySectionMesh => 'Mesh';
+
+  @override
+  String get policySectionMeshRules => 'Regole mesh';
+
+  @override
+  String get policySectionMeshDirectLinks => 'Collegamenti diretti';
 }

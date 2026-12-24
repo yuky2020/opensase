@@ -227,11 +227,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           for (final d in _dests)
             GoRoute(
               path: d.path,
-              pageBuilder: (_, _) => NoTransitionPage(child: d.builder()),
+              // The key makes each screen a page of its own, so routes pushed on it (the policy
+              // history) close with it.
+              pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: d.builder()),
             ),
           GoRoute(
             path: '/oidc',
-            pageBuilder: (_, _) => const NoTransitionPage(child: SsoScreen()),
+            pageBuilder: (_, state) => NoTransitionPage(key: state.pageKey, child: const SsoScreen()),
           ),
         ],
       ),

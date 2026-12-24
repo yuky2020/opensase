@@ -2313,10 +2313,17 @@ class SamlTestResult {
   final List<({String subject, DateTime? notAfter, bool expired})> certificates;
 }
 
-// Lenient JSON readers for client update responses so missing or odd values never throw.
+// Lenient JSON readers for responses where missing or odd values must never throw.
 String _lenientStr(Json j, String key) {
   final v = j[key];
   return v is String ? v : '';
+}
+
+int _lenientInt(Json j, String key) {
+  final v = j[key];
+  if (v is int) return v;
+  if (v is num && v == v.roundToDouble()) return v.toInt();
+  return 0;
 }
 
 bool _lenientBool(Json j, String key) {
@@ -2393,13 +2400,7 @@ class ClientUpdateStatus {
 
 /// api.PendingClientUpdate: open update request of a device (ADR-0065).
 class PendingClientUpdate {
-  PendingClientUpdate({
-    this.id = '',
-    this.version = '',
-    this.requestedBy = '',
-    this.createdAt,
-    this.expiresAt,
-  });
+  PendingClientUpdate({this.id = '', this.version = '', this.requestedBy = '', this.createdAt, this.expiresAt});
 
   String id;
   String version;
@@ -2418,13 +2419,7 @@ class PendingClientUpdate {
 
 /// api.ClientUpdateDevice: update state of one non-revoked device (ADR-0065).
 class ClientUpdateDevice {
-  ClientUpdateDevice({
-    this.deviceId = '',
-    this.clientVersion = '',
-    this.upToDate = false,
-    this.request,
-    this.status,
-  });
+  ClientUpdateDevice({this.deviceId = '', this.clientVersion = '', this.upToDate = false, this.request, this.status});
 
   String deviceId;
   String clientVersion;
@@ -2477,4 +2472,150 @@ class ClientUpdateRequestResult {
     requested: _lenientStrList(j, 'requested'),
     upToDate: _lenientStrList(j, 'upToDate'),
   );
+}
+
+/// api.PolicyVersion: metadata of one recorded version of a tenant policy (ADR-0071).
+class PolicyVersion {
+  PolicyVersion({
+    this.version = 0,
+    this.at,
+    this.actor = '',
+    this.note = '',
+    this.origin = '',
+    this.restoredFrom = 0,
+    this.sha256 = '',
+    this.current = false,
+    this.erased = false,
+  });
+
+  static const originSave = 'save';
+  static const originRestore = 'restore';
+  static const originBaseline = 'baseline';
+
+  int version;
+  DateTime? at;
+  String actor;
+  String note;
+  String origin;
+  int restoredFrom;
+  String sha256;
+  bool current;
+  bool erased;
+
+  factory PolicyVersion.fromJson(Json j) => PolicyVersion(
+    version: _lenientInt(j, 'version'),
+    at: _lenientTime(j, 'at'),
+    actor: _lenientStr(j, 'actor'),
+    note: _lenientStr(j, 'note'),
+    origin: _lenientStr(j, 'origin'),
+    restoredFrom: _lenientInt(j, 'restoredFrom'),
+    sha256: _lenientStr(j, 'sha256'),
+    current: _lenientBool(j, 'current'),
+    erased: _lenientBool(j, 'erased'),
+  );
+
+  Json toJson() {
+    final j = <String, dynamic>{'version': version, 'at': goTime(at), 'origin': origin, 'sha256': sha256};
+    putOmit(j, 'actor', actor);
+    putOmit(j, 'note', note);
+    putOmit(j, 'restoredFrom', restoredFrom);
+    putOmit(j, 'current', current);
+    putOmit(j, 'erased', erased);
+    return j;
+  }
+}
+
+/// api.PolicyVersions: one page of tenant policy history, newest first (ADR-0071).
+class PolicyVersions {
+  PolicyVersions({List<PolicyVersion>? versions, this.next = 0}) : versions = versions ?? <PolicyVersion>[];
+
+  List<PolicyVersion> versions;
+
+  /// Version number to pass as `before` for the next page, or 0 on the last page.
+  int next;
+
+  factory PolicyVersions.fromJson(Json j) {
+    final raw = j['versions'];
+    final list = <PolicyVersion>[
+      if (raw is List)
+        for (final e in raw)
+          if (_lenientMap(e) case final m?) PolicyVersion.fromJson(m),
+    ];
+    return PolicyVersions(versions: list, next: _lenientInt(j, 'next'));
+  }
+}
+
+/// api.PolicyDiffEntry: one change between two policy versions (ADR-0071).
+class PolicyDiffEntry {
+  PolicyDiffEntry({
+    this.section = '',
+    this.id = '',
+    this.field = '',
+    this.kind = '',
+    this.oldValue,
+    this.newValue,
+    this.hidden = false,
+    List<String>? added,
+    List<String>? removed,
+    this.addedCount = 0,
+    this.removedCount = 0,
+  }) : added = added ?? <String>[],
+       removed = removed ?? <String>[];
+
+  static const kindAdded = 'added';
+  static const kindRemoved = 'removed';
+  static const kindChanged = 'changed';
+  static const kindReordered = 'reordered';
+
+  String section;
+  String id;
+  String field;
+  String kind;
+  Object? oldValue;
+  Object? newValue;
+  bool hidden;
+  List<String> added;
+  List<String> removed;
+  int addedCount;
+  int removedCount;
+
+  factory PolicyDiffEntry.fromJson(Json j) => PolicyDiffEntry(
+    section: _lenientStr(j, 'section'),
+    id: _lenientStr(j, 'id'),
+    field: _lenientStr(j, 'field'),
+    kind: _lenientStr(j, 'kind'),
+    oldValue: j['old'],
+    newValue: j['new'],
+    hidden: _lenientBool(j, 'hidden'),
+    added: _lenientStrList(j, 'added'),
+    removed: _lenientStrList(j, 'removed'),
+    addedCount: _lenientInt(j, 'addedCount'),
+    removedCount: _lenientInt(j, 'removedCount'),
+  );
+}
+
+/// api.PolicyDiff: comparison between two policy versions (ADR-0071).
+class PolicyDiff {
+  PolicyDiff({this.from = 0, this.to = 0, List<PolicyDiffEntry>? changes, this.omitted = 0})
+    : changes = changes ?? <PolicyDiffEntry>[];
+
+  int from;
+  int to;
+  List<PolicyDiffEntry> changes;
+  int omitted;
+
+  factory PolicyDiff.fromJson(Json j) {
+    final raw = j['changes'];
+    final list = <PolicyDiffEntry>[
+      if (raw is List)
+        for (final e in raw)
+          if (_lenientMap(e) case final m?) PolicyDiffEntry.fromJson(m),
+    ];
+    return PolicyDiff(
+      from: _lenientInt(j, 'from'),
+      to: _lenientInt(j, 'to'),
+      changes: list,
+      omitted: _lenientInt(j, 'omitted'),
+    );
+  }
 }

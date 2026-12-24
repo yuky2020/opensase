@@ -1955,5 +1955,125 @@
   },
   "deviceUpdateCancelBody": "The open update request will be cancelled. An installation that already started goes on.",
   "deviceUpdateCancelled": "Update request cancelled",
-  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev."
+  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.",
+  "policyHistoryButton": "History",
+  "policySaveWithNote": "Save with a note",
+  "policyHistoryTitle": "Policy history",
+  "policyHistoryNoteLabel": "Note (optional)",
+  "policyHistoryVersion": "Version {version}",
+  "@policyHistoryVersion": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyHistoryUnknownAuthor": "Unknown author",
+  "policyHistoryRestoredFrom": "Restored from version {version}",
+  "@policyHistoryRestoredFrom": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyHistoryBaseline": "In force when the history started",
+  "policyHistoryInForce": "In force",
+  "policyHistoryErased": "Content removed with a user it named",
+  "policyHistoryLoadMore": "Load more",
+  "policyHistoryRetry": "Retry",
+  "policyHistoryEmpty": "No policy versions recorded yet.",
+  "policyHistorySelectVersion": "Select a version to see what changed.",
+  "policyHistoryAllVersions": "All versions",
+  "policyHistoryCompareWith": "Compare with",
+  "policyHistoryComparePrevious": "Previous version",
+  "policyHistoryCompareCurrent": "Version in force",
+  "policyHistoryNoPrevious": "This is the oldest version kept. There is no previous version to compare with.",
+  "policyHistoryComparing": "Version {from} to version {to}",
+  "@policyHistoryComparing": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "policyHistoryRestore": "Restore",
+  "policyRestoreTitle": "Restore version {version}",
+  "@policyRestoreTitle": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyRestoreWarning": "These settings change on all devices as soon as you restore:",
+  "policyRestoreConflict": "The policy changed in the meantime. Check the changes again.",
+  "policyRestoreInvalid": "This version is no longer valid: {error}",
+  "@policyRestoreInvalid": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "policyHistoryNotKept": "This version is no longer kept.",
+  "policyRestoreSuccess": "Version {from} restored as version {to}",
+  "@policyRestoreSuccess": {
+    "placeholders": {
+      "from": {
+        "type": "int"
+      },
+      "to": {
+        "type": "int"
+      }
+    }
+  },
+  "policyDiffAdded": "Added",
+  "policyDiffRemoved": "Removed",
+  "policyDiffChanged": "Changed",
+  "policyDiffReordered": "Order changed",
+  "policyDiffOn": "on",
+  "policyDiffOff": "off",
+  "policyDiffNotSet": "not set",
+  "policyDiffShowJson": "Show JSON",
+  "policyDiffHideJson": "Hide JSON",
+  "policyDiffShowMore": "{count, plural, =1{Show 1 more} other{Show {count} more}}",
+  "@policyDiffShowMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "policyDiffAndMore": "and {count} more",
+  "@policyDiffAndMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "policyDiffHiddenChanged": "The value changed (hidden)",
+  "policyDiffHiddenValue": "(hidden value)",
+  "policyDiffOmitted": "{count, plural, =1{1 more change is not shown} other{{count} more changes are not shown}}",
+  "@policyDiffOmitted": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "policyDiffNoDifferences": "No differences",
+  "policySectionDisableKillSwitch": "Disable kill switch",
+  "policySectionSaasBlockApps": "Blocked apps",
+  "policySectionSaasBlockCategories": "Blocked categories",
+  "policySectionSaasAllowApps": "Allowed apps",
+  "policySectionWebCategoryRules": "Category rules",
+  "policySectionWebMcp": "MCP",
+  "policySectionMesh": "Mesh",
+  "policySectionMeshRules": "Mesh rules",
+  "policySectionMeshDirectLinks": "Direct links"
 }

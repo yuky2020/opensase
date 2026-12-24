@@ -12,6 +12,7 @@ import 'common.dart';
 import 'device_updates.dart';
 import 'forwarding_tab.dart';
 import 'policy_dialogs.dart';
+import 'policy_history.dart';
 
 final policyProvider = FutureProvider.family<TenantPolicy, String>((ref, t) => ref.watch(apiProvider).getPolicy(t));
 
@@ -51,7 +52,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _save({String? note}) async {
     final issues = _editor.validate();
     setState(() {
       _issues = issues;
@@ -60,7 +61,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     if (issues.isNotEmpty) return;
     setState(() => _saving = true);
     try {
-      await ref.read(apiProvider).putPolicy(widget.tenant, _editor.policy);
+      await ref.read(apiProvider).putPolicy(widget.tenant, _editor.policy, note: note);
       _editor.markSaved();
       if (mounted) showSnack(context, context.l10n.msgSaved);
     } on ApiException catch (e) {
@@ -75,6 +76,37 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
       if (mounted) setState(() => _serverError = context.l10n.policyServerError('$e'));
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveWithNote() async {
+    final note = await showDialog<String>(context: context, builder: (_) => const PolicySaveNoteDialog());
+    if (note == null || !mounted) return;
+    await _save(note: note);
+  }
+
+  Future<void> _openHistory() async {
+    var restored = false;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => PolicyHistoryScreen(
+          tenant: widget.tenant,
+          hasUnsavedChanges: () => _editor.dirty,
+          onRestored: () => restored = true,
+        ),
+      ),
+    );
+    if (!mounted || !restored) return;
+    try {
+      final p = await ref.read(policyProvider(widget.tenant).future);
+      if (!mounted) return;
+      _editor.reset(p);
+      setState(() {
+        _issues = const [];
+        _serverError = null;
+      });
+    } on Object {
+      // The draft keeps its old ETag, so saving it is refused (412) and Reload gets the policy.
     }
   }
 
@@ -99,6 +131,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     final sites = ref.watch(sitesProvider(widget.tenant)).value ?? const <Site>[];
     final siteSubnets = <String>{for (final s in sites) ...s.subnets}.toList()..sort();
     final identity = ref.watch(identityProvider).value;
+    final hasPolicyHistory = ref.watch(hasPolicyHistoryProvider);
     final canEditIps =
         identity == null || identity.isSuper || identity.tenantRole == 'admin' || identity.tenantRole.isEmpty;
     final showIpsAdminOnly = identity != null && !canEditIps;
@@ -117,11 +150,38 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
               icon: const Icon(Icons.restore),
               label: Text(l.actionReload),
             ),
-            FilledButton.icon(
-              key: const Key('policy_save'),
-              onPressed: _saving ? null : _save,
-              icon: const Icon(Icons.save),
-              label: Text(l.actionSave),
+            if (hasPolicyHistory)
+              OutlinedButton.icon(
+                key: const Key('policy_history'),
+                onPressed: _openHistory,
+                icon: const Icon(Icons.manage_history),
+                label: Text(l.policyHistoryButton),
+              ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.icon(
+                  key: const Key('policy_save'),
+                  onPressed: _saving ? null : _save,
+                  icon: const Icon(Icons.save),
+                  label: Text(l.actionSave),
+                ),
+                if (hasPolicyHistory)
+                  PopupMenuButton<String>(
+                    key: const Key('policy_save_note'),
+                    enabled: !_saving,
+                    tooltip: l.policySaveWithNote,
+                    icon: const Icon(Icons.arrow_drop_down),
+                    onSelected: (_) => _saveWithNote(),
+                    itemBuilder: (_) => [
+                      PopupMenuItem<String>(
+                        key: const Key('policy_save_note_item'),
+                        value: 'note',
+                        child: Text(l.policySaveWithNote),
+                      ),
+                    ],
+                  ),
+              ],
             ),
           ],
           child: Column(

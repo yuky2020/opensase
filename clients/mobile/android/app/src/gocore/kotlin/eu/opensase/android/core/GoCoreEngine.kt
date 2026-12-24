@@ -15,6 +15,16 @@ private class GoPlatform(private val bridge: PlatformBridge) : Platform {
     override fun protect(fd: Long): Boolean = bridge.protect(fd.toInt())
 
     override fun onEvent(kind: String, payload: String) = bridge.onEvent(kind, payload)
+
+    private val keys = DeviceKeyStore()
+
+    // gomobile passes an empty []byte as null.
+    override fun createDeviceKey(name: String, challenge: ByteArray?): ByteArray =
+        keys.create(name, challenge ?: ByteArray(0))
+
+    override fun signWithDeviceKey(name: String, digest: ByteArray): ByteArray = keys.sign(name, digest)
+
+    override fun deleteDeviceKey(name: String) = keys.delete(name)
 }
 
 /** [CoreEngine] backed by the Go core (eu.opensase.core.mobile.Engine). */

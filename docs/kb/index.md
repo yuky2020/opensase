@@ -33,6 +33,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 
 - [How to write firewall rules](write-firewall-rules.md)
 - [How to test a policy](test-a-policy.md)
+- [How to compare and restore policies](compare-and-restore-policies.md)
 - [How to require a recent sign-in for sensitive apps](require-a-recent-sign-in.md)
 - [How to block or allow traffic by country or ASN](block-countries-and-networks.md)
 - [How to turn on intrusion prevention](turn-on-intrusion-prevention.md)

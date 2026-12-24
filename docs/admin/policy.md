@@ -260,6 +260,18 @@ The OIDC and SAML settings (`/v1/admin/tenants/{t}/oidc` and `/saml`) work the s
 `DELETE`. With `If-None-Match: *`, a `PUT` only creates the settings and never replaces existing ones.
 Requests without these headers, such as those of `opensasectl`, overwrite what is stored.
 
+## Policy history and restore
+
+Every distinct policy save records a version in the Control Plane (kept for 365 days, and always at
+least the newest 20 versions per tenant; [ADR-0071](../adr/0071-policy-history.md)).
+
+- Open **Policy > History** (or run `opensasectl policy history`, `policy diff`, and `policy restore`)
+  to see who saved each version, compare any two kept versions without exposing web header values or
+  blocklist URL credentials, and restore an earlier version.
+- Every tenant role can view history and compare versions; `admin` and `policy-editor` can restore.
+
+See [How to compare and restore policies](../kb/compare-and-restore-policies.md).
+
 ## Test a flow
 
 The **Policy test** screen (`/policy-test`) evaluates sample network flows against a device's current signed policy snapshot without generating network traffic or recording flow logs (issue #75).

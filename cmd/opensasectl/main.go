@@ -9,6 +9,9 @@
 //	bootstrap        create a tenant, a user and a provisioning key; print the key
 //	policy set       PUT the tenant policy from a JSON file
 //	policy get       print the tenant policy
+//	policy history   list kept versions of the tenant policy (ADR-0071)
+//	policy diff      compare two versions of the tenant policy
+//	policy restore   restore an earlier version of the tenant policy
 //	flows            list recent flow records of a tenant
 //	mcp              list the MCP servers and tools that AI agents used (ADR-0069)
 //	devices          list devices of a tenant
@@ -154,8 +157,11 @@ commands:
   pki init -dir DIR [-edge-id ID] [-session-url URL] [-wg-endpoint HOST:PORT] [-broker-addr HOST:PORT] [-backbone-endpoint HOST:PORT] [-region R]
   pki export-ca [-o FILE]
   bootstrap -tenant ID [-tenant-name N] -user-id ID -email E [-name N] [-max-uses N] [-valid-for DUR] [-control-url URL]
-  policy set -tenant ID -f FILE
+  policy set -tenant ID -f FILE [-note TEXT]
   policy get -tenant ID
+  policy history -tenant ID [-limit N] [-json]
+  policy diff -tenant ID [-from N] [-to N] [-json]
+  policy restore -tenant ID -version N [-note TEXT] [-yes]
   flows -tenant ID [-limit N] [-json]
   mcp -tenant ID
   devices -tenant ID
@@ -246,6 +252,12 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return policySet(ctx, g, rest)
 	case "policy get":
 		return policyGet(ctx, g, rest)
+	case "policy history":
+		return policyHistory(ctx, g, rest, os.Stdout, os.Stderr)
+	case "policy diff":
+		return policyDiff(ctx, g, rest, os.Stdout, os.Stderr)
+	case "policy restore":
+		return policyRestore(ctx, g, rest, os.Stdout, os.Stderr)
 	case "flows":
 		return flows(ctx, g, rest)
 	case "mcp":
@@ -621,11 +633,22 @@ func tenantFlag(fs *flag.FlagSet) *string {
 }
 
 func policySet(ctx context.Context, g *globals, args []string) error {
-	fs := flag.NewFlagSet("policy set", flag.ExitOnError)
+	return runPolicySet(ctx, g, args, os.Stderr)
+}
+
+func runPolicySet(ctx context.Context, g policyDoer, args []string, stderr io.Writer) error {
+	fs := flag.NewFlagSet("policy set", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	tenant := tenantFlag(fs)
 	file := fs.String("f", "", "policy JSON file (api.TenantPolicy)")
-	_ = fs.Parse(args)
-	raw, err := os.ReadFile(*file)
+	note := fs.String("note", "", "short note kept in the policy history")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *file == "" {
+		return errors.New("-f is required")
+	}
+	raw, err := os.ReadFile(*file) //nolint:gosec // G304: policy file path is an operator-supplied flag
 	if err != nil {
 		return err
 	}
@@ -635,10 +658,14 @@ func policySet(ctx context.Context, g *globals, args []string) error {
 	if err := dec.Decode(&tp); err != nil {
 		return fmt.Errorf("parse %s: %w", *file, err)
 	}
-	if err := g.do(ctx, http.MethodPut, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/policy", tp, nil); err != nil {
+	path := policyPath(*tenant)
+	if *note != "" {
+		path += "?note=" + url.QueryEscape(*note)
+	}
+	if err := g.do(ctx, http.MethodPut, path, tp, nil); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "policy applied to tenant %s (%d rules); device snapshots recompiled\n", *tenant, len(tp.Rules))
+	fmt.Fprintf(stderr, "policy applied to tenant %s (%d rules); device snapshots recompiled\n", *tenant, len(tp.Rules))
 	return nil
 }
 

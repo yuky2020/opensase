@@ -93,6 +93,7 @@ changes a state ([how to update](#how-to-update)).
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |
 | Local users with password and TOTP, portal limits by network and country | ✅ Done | 1.1 rc.3 | [ADR-0061](adr/0061-local-users.md) |
 | Encrypt every stored secret with the installation key, and rotate that key | ✅ Done | 1.1 rc.3 | [ADR-0062](adr/0062-sealed-secrets-and-admin-guessing-limit.md) |
+| Policy history, comparison and restore | 🚧 In progress | | [ADR-0071](adr/0071-policy-history.md), [Article](kb/compare-and-restore-policies.md) |
 | Terraform provider (policy, sites, retention, OIDC, SAML) | 🚧 In progress | | Works from source, not in a registry yet: [repository](https://github.com/yuky2020/terraform-provider-opensase), [ADR-0064](adr/0064-terraform-provider.md) |
 | One operator view over many tenants (MSP) | 💤 Deferred | | |
 

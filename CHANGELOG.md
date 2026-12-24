@@ -6,6 +6,25 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Policy history
+
+- **Control Plane:** every distinct tenant policy save now records a version in the same database
+  transaction (migration `0045`, ADR-0071), compressed and sealed with `ca-kek.key` and linked to
+  the admin audit log by version number and SHA-256 fingerprint. The policy in force at upgrade
+  becomes the `baseline` version. Versions are kept for 365 days and always at least the newest 20
+  per tenant.
+- **Comparison and restore:** `GET /v1/admin/tenants/{t}/policy/versions`,
+  `GET /v1/admin/tenants/{t}/policy/diff` (server-side diff by element ID, never showing web header
+  values or blocklist URL credentials/queries), and
+  `POST /v1/admin/tenants/{t}/policy/versions/{v}/restore` (re-validated like a normal save, with
+  `If-Match`). Viewers can read history and diffs; admins and policy editors can restore.
+- **CLI:** `opensasectl policy history`, `policy diff`, and `policy restore` (preview diff first,
+  `-yes` to apply), plus optional `-note` on `policy set`. `opensasectl store rotate-kek` also
+  re-seals kept policy versions.
+- **Privacy:** erasing a user removes the stored content of any policy history versions that name
+  their email address, user ID, or device IDs, while keeping metadata for audit continuity and
+  leaving the policy in force unchanged.
+
 ### Added
 
 - **Web inspection:** record which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069).

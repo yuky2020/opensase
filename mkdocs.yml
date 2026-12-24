@@ -138,6 +138,7 @@ nav:
           - "Access policy":
               - "Write firewall rules": kb/write-firewall-rules.md
               - "Test a policy": kb/test-a-policy.md
+              - "Compare and restore policies": kb/compare-and-restore-policies.md
               - "Require a recent sign-in for sensitive apps": kb/require-a-recent-sign-in.md
               - "Block or allow traffic by country or ASN": kb/block-countries-and-networks.md
               - "Turn on intrusion prevention": kb/turn-on-intrusion-prevention.md
@@ -287,6 +288,7 @@ nav:
           - "0067 Device key in the security hardware": adr/0067-hardware-bound-device-key.md
           - "0068 Hybrid post-quantum signatures on Policy Snapshots": adr/0068-hybrid-snapshot-signatures.md
           - "0069 Control of AI agent tools (MCP)": adr/0069-mcp-tool-control.md
+          - "0071 Policy history": adr/0071-policy-history.md
   - What's new:
       - Highlights: whats-new.md
       - Full changelog: changelog.md

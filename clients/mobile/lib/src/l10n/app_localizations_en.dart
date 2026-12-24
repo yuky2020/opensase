@@ -790,6 +790,22 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String updateRequestTitle(String version) {
+    return 'Your administrator requested an update to OpenSASE $version';
+  }
+
+  @override
+  String updateRequestDeadline(String date, String time) {
+    return 'It installs by itself on $date at $time. The connection drops for a few seconds.';
+  }
+
+  @override
+  String get updateRequestFailed => 'The automatic update did not work. Try again or contact your administrator.';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
   String stepUpPrompt(String target) {
     return 'Sign in again to open $target';
   }

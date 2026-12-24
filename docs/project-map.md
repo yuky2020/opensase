@@ -20,6 +20,7 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
+| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane part first |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
@@ -100,6 +101,7 @@ changes a state ([how to update](#how-to-update)).
 | Linux client and desktop app | ✅ Done | 1.0 | [Guide](user/linux.md) |
 | Windows client and desktop app | ✅ Done | 1.0 | [Guide](user/windows.md) |
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
+| Client updates started from the console, install from the app on Linux and Android | 🚧 In progress | | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |

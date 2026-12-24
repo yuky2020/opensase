@@ -22,6 +22,7 @@ The desktop app has the same screens as the Android app (see the [Android client
     ```bash
     sudo apt install ./opensase_<version>_amd64.deb           # Debian, Ubuntu
     sudo dnf install ./opensase-<version>-1.x86_64.rpm        # Fedora
+    sudo zypper install --allow-unsigned-rpm ./opensase-<version>-1.x86_64.rpm  # openSUSE Tumbleweed
     sudo pacman -U ./opensase-<version>-1-x86_64.pkg.tar.zst  # Arch Linux
     ```
 
@@ -286,6 +287,7 @@ Unenrol first, then remove the package:
 ```bash
 sudo apt remove opensase       # Debian, Ubuntu
 sudo dnf remove opensase       # Fedora
+sudo zypper remove opensase    # openSUSE
 sudo pacman -R opensase        # Arch Linux
 ```
 

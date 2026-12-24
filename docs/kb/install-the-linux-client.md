@@ -25,6 +25,13 @@ Install the OpenSASE Linux package, enable the `opensased` systemd service, and 
         sudo dnf install ./opensase-<version>-1.x86_64.rpm
         ```
 
+    - **openSUSE Tumbleweed (`.rpm`):** the package has no RPM signature, so
+      [check the download](verify-a-download.md) first.
+
+        ```sh
+        sudo zypper install --allow-unsigned-rpm ./opensase-<version>-1.x86_64.rpm
+        ```
+
     - **Arch Linux (`.pkg.tar.zst`):**
 
         ```sh

@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Event search
+
+- **Portal:** **Activity** and **Security events** search every stored event, not only the last 500:
+  by period, device, user, domain with its subdomains, verdict and kind. **Overview** counts all the
+  blocks of the last hour.
+- **Control Plane:** `GET /v1/admin/tenants/{t}/flows/search` and `/flows/counts` (ADR-0070). The
+  first start adds columns and indexes, which takes a few seconds on a large database; older events
+  are then indexed in the background, and the portal says from when the results are complete. The
+  database becomes bigger, by about 40% in our tests.
+- **Audit log:** searches about a person or a device are recorded, with who searched and for which
+  period, without the domain.
+
 ### Added
 
 - **Web inspection:** record which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069).

@@ -18,8 +18,8 @@ are in [Monitoring](../operations/monitoring.md).
 
 ## Activity
 
-**Activity** lists the tenant's recent flow records: one row per connection, from devices,
-Edges and the cloud decision API.
+**Activity** searches the tenant's flow records: one row per connection, from devices, Edges and
+the cloud decision API. It shows the last 24 hours at first.
 
 | Column | Meaning |
 |---|---|
@@ -30,23 +30,27 @@ Edges and the cloud decision API.
 | **Device**, **Destination**, **App** | The source device, the destination (name, address and port) and the SaaS app or local app, when known. |
 | **Bytes out/in** | Traffic of the flow. |
 
-- Filter by verdict, layer, where and device, or search by domain, IP, port, app or rule.
-- **Auto refresh (10 s)** keeps the list live while you test a rule.
+- The filters at the top search every stored event: period, verdict, kind of security event, device,
+  user, and domain with its subdomains. **Load more** adds 100 older events.
+- **Filter the loaded events** narrows what is on the page by layer, place, IP address, port, app or rule.
+- **Auto refresh (10 s)** keeps the list live while you test a rule. It pauses after **Load more**.
+- Searches about a person or a device are recorded in the audit log, with who searched and for which
+  period, but without the domain.
 - Flow records are kept for 7 days by default (`-flow-retention` on the Control Plane).
 - Only metadata is stored: no payloads, no URLs of uninspected traffic, no DLP matches.
 
 ## Security events
 
 **Security events** shows the blocks and detections of the web security features: DLP, malware
-scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, taken from the
-tenant's recent flows. Chips at the top count the events of each kind (DLP, Malware, URL rule,
+scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, over the
+chosen period (the last 7 days at first). Chips at the top count all the events of each kind (DLP, Malware, URL rule,
 Category, SafeSearch, SaaS, Inspection) and filter the list. Each row shows the time, kind, rule,
 host, device and result: **Blocked**, or **Logged** when the rule records without blocking. The
 matched data itself is never recorded. Configure these features in [Web and SaaS security](web-security.md).
 
 ## Audit
 
-**Audit** lists every admin change on the tenant: who made it (an admin token, an SSO session
+**Audit** lists every admin change on the tenant, and every event search about a person or a device: who made it (an admin token, an SSO session
 or the super-admin), what changed and with what result. Entries are kept for 365 days.
 
 The log is a hash chain ([ADR-0028](../adr/0028-audit-hash-chain.md)): each entry includes the

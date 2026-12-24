@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   too, with **Update now** in the app, on request or in the maintenance window. A separate system
   service checks the release signature and calls the package manager. **After this upgrade, a tenant
   that already has a maintenance window also updates its Linux devices in it.**
+- **Android app:** **Update now** downloads the new version, checks the release signature and installs
+  it. The first time, Android asks for the permission to install apps; you can also download the file
+  instead. An update that an administrator asks for shows a notification and never starts by itself.
+  The VPN reconnects after the update if it was on.
 
 ### Fixed
 
@@ -28,8 +32,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- **Windows and Linux clients:** the kill switch stays on while an update restarts the service, until the new
-  version is connected and for 2 minutes at most.
+- **Windows and Linux clients:** the kill switch stays on while an update restarts the service, until
+  the new version is connected and for 2 minutes at most.
 
 ## [1.3.0] - 2026-12-24
 

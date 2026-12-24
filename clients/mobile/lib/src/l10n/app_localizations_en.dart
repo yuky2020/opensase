@@ -806,6 +806,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get updateLater => 'Later';
 
   @override
+  String get updatePermissionTitle => 'Allow OpenSASE to install updates';
+
+  @override
+  String get updatePermissionBody =>
+      'Android asks for this permission because the update does not come from an app store. OpenSASE checks the signature of the file before it installs it.';
+
+  @override
+  String get updatePermissionOpenSettings => 'Open settings';
+
+  @override
+  String get updatePermissionDownloadInstead => 'Download instead';
+
+  @override
   String stepUpPrompt(String target) {
     return 'Sign in again to open $target';
   }

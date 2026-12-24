@@ -115,6 +115,8 @@ type Engine struct {
 	updateStatus *api.ClientUpdateStatus
 	updateSeq    uint64
 
+	updateDownloading atomic.Bool
+
 	meshBypass   atomic.Pointer[meshBypassFunc]
 	localAddrs   atomic.Pointer[[]netip.Addr]
 	socketMark   atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
@@ -145,6 +147,11 @@ type Engine struct {
 	edgesJitter            time.Duration
 	updateRetryMin         time.Duration
 	updateRetryMax         time.Duration
+
+	// Test overrides for DownloadUpdate; empty or nil means the default.
+	updateVersion  string
+	updateHTTP     *http.Client
+	updateVerifier func(sums, bundle []byte, version string) error
 }
 
 type meshBypassFunc = func(addr netip.Addr, add bool) error

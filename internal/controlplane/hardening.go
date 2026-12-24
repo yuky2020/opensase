@@ -121,6 +121,10 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edge ips", err)
 		return
 	}
+	if err := s.cfg.Store.SetEdgeFeatures(r.Context(), p.id.EdgeID, filterEdgeFeatures(b.Features)); err != nil {
+		s.internalErr(w, r, "edge features", err)
+		return
+	}
 	reps, err := s.filterIsolationReports(r.Context(), edge, b.Isolation)
 	if err != nil {
 		s.internalErr(w, r, "isolation report", err)

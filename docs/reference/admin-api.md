@@ -216,6 +216,7 @@ They are accessible to the super-admin and to tenant admin tokens matching `{t}`
 | `GET` | `/v1/admin/tenants/{t}/sites/{id}` | `viewer` | None -> `Site` | No | Retrieves a single branch site and the live status of its connectors. |
 | `PUT` | `/v1/admin/tenants/{t}/sites/{id}` | `admin` | `Site` -> `Site` | Yes | Updates a branch site, including `egress` (internet exit for forwarding rules, [ADR-0060](../adr/0060-forwarding-control.md)). |
 | `DELETE` | `/v1/admin/tenants/{t}/sites/{id}` | `admin` | None -> `204 No Content` | Yes | Deletes a branch site. |
+| `GET` | `/v1/admin/tenants/{t}/edge-features` | `viewer` | None -> `TenantEdgeFeatures` | No | Lists the Edges that serve the tenant and the policy features each one reports. An Edge that reports without `mcp` ignores `web.mcp` (ADR-0069). |
 | `GET` | `/v1/admin/tenants/{t}/retention` | `viewer` | None -> `TenantRetention` | No | Retrieves the tenant's data retention settings (`flowDays`, `experienceDays`, where `0` uses the Control Plane default) along with read-only `defaultFlowDays` and global `auditDays` ([ADR-0039](../adr/0039-per-tenant-retention.md)). |
 | `PUT` | `/v1/admin/tenants/{t}/retention` | `admin` | `TenantRetention` -> `TenantRetention` | Yes | Updates per-tenant `flowDays` and `experienceDays` (`0` for the Control Plane default, or `1` to `365`; ignores `defaultFlowDays` and `auditDays`) and returns the updated `TenantRetention`. |
 

@@ -223,16 +223,23 @@ and ZIP archives ([ADR-0021](../adr/0021-dlp-documents-downloads.md),
 
 ### AI agent tools (MCP)
 
-OpenSASE records which tools AI agents call on remote Model Context Protocol (MCP) servers over
-HTTPS or HTTP (ADR-0069). This lets you see which servers and tools agents use across the tenant
-before deciding what to allow or block.
+OpenSASE controls which tools AI agents call on remote Model Context Protocol (MCP) servers over
+HTTPS or HTTP (ADR-0069). Start by recording the calls, then block the tools that agents should not
+use.
 
 Web inspection (**Inspect TLS**) must be on. The Control Plane refuses a policy with `web.mcp`
 when `web.inspect` is off, or when a server domain is also in **Never decrypt**.
 
-There is no portal editor for MCP rules yet. Set `web.mcp` in the tenant policy with the policy
-API, or export the policy with `opensasectl policy get -tenant ID`, edit the JSON and upload it
-with `opensasectl policy set -tenant ID -f policy.json`.
+In the portal, open **Web security** and use **AI agent tools (MCP)**:
+
+1. **Add MCP server** with its domains and, if needed, paths. It starts in log mode: nothing is
+   blocked.
+2. Add a rule for each tool or group of tools, and save.
+3. After some days, look at the recorded calls with `opensasectl mcp -tenant ID`. `WOULD BLOCK`
+   counts the calls that would stop.
+4. Turn on the switch of the server to block, confirm, and save. Turn it off to go back.
+
+The same settings in the tenant policy:
 
 ```json
 {
@@ -268,9 +275,16 @@ every path. Within a server, `tools` rules are checked in order and the first ma
 decides. Each name in `names` is an exact case-sensitive tool name or a prefix ending in `*`.
 Tools that match no rule count as blocked unless `default` is set to `allow`.
 
-Only `mode` `"log"` is available in this release; the Control Plane refuses `"enforce"` for now.
-In log mode nothing is blocked. Every call goes through as normal, and the flow record says
-whether the rule would allow or block it.
+| Mode | What happens |
+|---|---|
+| `log` (default) | Every call goes through. The flow record says whether the rules would block it. |
+| `enforce` | A blocked call gets HTTP 403 with a JSON-RPC error that names the rule. The Edge also refuses what it cannot read safely: a message that is malformed, larger than 1 MiB or in an unsupported compression, a JSON-RPC batch, headers that do not match the message, and WebSocket upgrades. |
+
+Messages other than tool calls, such as `tools/list`, always pass, so an agent may see a tool that
+it cannot call. A tool rule never allows what another web rule, DLP or the malware scan blocks.
+
+**Upgrade every Edge before you block.** An Edge from before this version ignores `web.mcp`: it
+neither blocks nor records. The portal and `opensasectl mcp` name the Edges that are too old.
 
 To see the results, run `opensasectl mcp -tenant ID`. It lists the MCP servers and tool names
 found in the newest 10,000 flow records. Servers that are not listed in `web.mcp` are recorded

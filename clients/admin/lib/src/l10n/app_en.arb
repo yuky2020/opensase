@@ -1955,5 +1955,35 @@
   },
   "deviceUpdateCancelBody": "The open update request will be cancelled. An installation that already started goes on.",
   "deviceUpdateCancelled": "Update request cancelled",
-  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev."
+  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.",
+  "webMcp": "AI agent tools (MCP)",
+  "webMcpHelp": "Which tools AI agents may call on remote MCP servers. Rules are checked in order and the first match decides. Start in log mode, look at the recorded calls, then enforce.",
+  "webMcpNeedsInspect": "Turn on TLS inspection first.",
+  "webAddMcp": "Add MCP server",
+  "webMcpLog": "Log only",
+  "webMcpEnforce": "Enforced",
+  "webMcpDefaultBlock": "tools without a rule: blocked",
+  "webMcpDefaultAllow": "tools without a rule: allowed",
+  "webMcpDefaultField": "Tools without a rule (block or allow)",
+  "webMcpEnforceTooltip": "Block calls instead of only recording them",
+  "webMcpEnforceTitle": "Start blocking?",
+  "webMcpEnforceConfirmBlock": "Only the tools with an allow rule will work. Messages that the Edge cannot read are refused. It applies when you save the policy.",
+  "webMcpEnforceConfirmAllow": "Tools with a block rule will stop working. Messages that the Edge cannot read are refused. It applies when you save the policy.",
+  "webMcpEnforceAction": "Start blocking",
+  "webMcpOldEdge": "Edge {edge} is too old for these rules: it blocks nothing and records nothing. Upgrade it.",
+  "@webMcpOldEdge": {
+    "placeholders": {
+      "edge": {
+        "type": "String"
+      }
+    }
+  },
+  "webMcpEdgesUnknown": "Could not check whether every Edge applies these rules.",
+  "webMcpAddTool": "Add tool rule",
+  "webMcpToolNames": "Tool names (comma-separated)",
+  "webMcpNamesHelp": "Names are case-sensitive. End a name with * to match every tool that starts with it, for example get_*.",
+  "webMcpStartsInLog": "A new server starts in log mode: nothing is blocked.",
+  "webMcpMoveUp": "Move up",
+  "webMcpIdInvalid": "1 to 48 characters, no spaces or colons, not used yet",
+  "webMcpNameInvalid": "Names of 1 to 128 characters, * only at the end"
 }

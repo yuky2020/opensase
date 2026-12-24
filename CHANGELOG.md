@@ -29,6 +29,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Edge:** the internal DNS name of a device connected to another Edge now resolves.
 - **Control Plane:** the last connections of a device that disconnects are now in the traffic log.
   Records that the Edge sent more than two minutes after the device left were dropped.
+- **Edge:** with TLS inspection on and no web rule, plain HTTP now gets the same checks as HTTPS:
+  blocked category pages, SafeSearch and the host name of every request.
+- **Edge:** a site opened over IPv6 in the remote browser no longer stays black.
+- **Control Plane:** with several replicas, a new OIDC client secret and changes to isolation nodes
+  take effect on all of them at once.
+- **Local users:** a password of up to 128 characters always works at sign-in. One with many emoji or
+  other 4-byte characters was accepted at setup and then refused.
 - **CLI:** `opensasectl app set` no longer overwrites a policy that somebody else saved at the same
   moment. It stops and asks you to run it again.
 

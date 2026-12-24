@@ -768,3 +768,24 @@ func TestInspectionDLPDatasets(t *testing.T) {
 		t.Error("dataset blocks not recorded")
 	}
 }
+
+// With TLS inspection on and no web rule, plain HTTP still goes through the request checks, but
+// not to a host that is bypassed.
+func TestInspectionPlainHTTPWithoutRules(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) }))
+	defer plain.Close()
+	for _, tc := range []struct {
+		bypass []string
+		want   int
+	}{{nil, http.StatusMisdirectedRequest}, {[]string{"example.com"}, http.StatusOK}} {
+		z := newInspectFixture(t, policy.WebPolicy{Inspect: true, Bypass: tc.bypass})
+		z.dst = netip.MustParseAddrPort(plain.Listener.Addr().String())
+		c := z.dial()
+		if code, body := get(t, c, "GET", "example.com", "/"); code != http.StatusOK || body != "ok" {
+			t.Fatalf("bypass %v: %d %q", tc.bypass, code, body)
+		}
+		if code, _ := get(t, c, "GET", "evil.example", "/"); code != tc.want {
+			t.Errorf("bypass %v: other host on the same connection: %d, want %d", tc.bypass, code, tc.want)
+		}
+	}
+}

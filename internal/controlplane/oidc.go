@@ -46,7 +46,8 @@ func (s *Server) oidcCallbackURL(r *http.Request) string {
 
 func (s *Server) getOIDCProvider(ctx context.Context, tenantID string, cfg store.TenantOIDC, redirectURL string) (*oidc.Provider, error) {
 	mapKey := tenantID + "\x00" + redirectURL
-	cacheKey := cfg.Issuer + "|" + cfg.ClientID + "|" + redirectURL
+	// With the secret: another replica may have saved a new one, and only that one evicts.
+	cacheKey := cfg.Issuer + "|" + cfg.ClientID + "|" + cfg.ClientSecret + "|" + redirectURL
 	s.oidcMu.Lock()
 	entry := s.oidcProviders[mapKey]
 	if entry != nil && entry.key == cacheKey && s.now().Sub(entry.fetchedAt) < 10*time.Minute {

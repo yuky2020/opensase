@@ -183,7 +183,7 @@ func (s *Server) handleEnrollLocal(w http.ResponseWriter, r *http.Request) {
 	email := strings.TrimSpace(r.PostForm.Get("email"))
 	password := r.PostForm.Get("password")
 	code := strings.TrimSpace(r.PostForm.Get("code"))
-	if token == "" || len(token) > localMaxField || len(email) > localMaxField || len(password) > localMaxField || len(code) > localMaxField {
+	if token == "" || len(token) > localMaxField || len(email) > localMaxField || len(password) > localMaxPassword || len(code) > localMaxField {
 		writeOIDCErrorPage(w, http.StatusBadRequest, "Invalid Request", "The sign-in request is invalid or has expired.")
 		return
 	}

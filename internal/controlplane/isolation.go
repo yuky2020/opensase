@@ -203,8 +203,8 @@ func (s *Server) handleRevokeIsolationNode(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	s.log.InfoContext(r.Context(), "isolation node revoked", "node", id)
-	s.notify.notify(notifyIsolationNode(id))
-	s.notify.notify(notifyEdges)
+	s.wake(r.Context(), notifyIsolationNode(id))
+	s.wake(r.Context(), notifyEdges)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -413,7 +413,7 @@ func (s *Server) handleIsolationEnroll(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.InfoContext(r.Context(), "isolation node enrolled", "node", n.ID)
-	s.notify.notify(notifyEdges)
+	s.wake(r.Context(), notifyEdges)
 	writeJSON(w, http.StatusOK, api.IsolationEnrollResponse{NodeID: n.ID, Cert: certPEM, CABundle: s.cfg.Authority.Root.CertPEM()})
 }
 
@@ -452,7 +452,7 @@ func (s *Server) handleIsolationRenew(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.log.InfoContext(r.Context(), "isolation node certificate renewed", "node", n.ID, "notAfter", cert.NotAfter)
-	s.notify.notify(notifyEdges)
+	s.wake(r.Context(), notifyEdges)
 	writeJSON(w, http.StatusOK, api.RenewResponse{CertificatePEM: string(certPEM), CAPEM: string(s.cfg.Authority.Root.CertPEM())})
 }
 

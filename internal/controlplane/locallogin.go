@@ -34,7 +34,8 @@ const (
 	localSetupTTL    = 72 * time.Hour
 	localSignInError = "sign-in failed"
 	localMaxBody     = 4 << 10
-	localMaxField    = 256 // email, password (128 runes fit) and code
+	localMaxField    = 256 // email and code
+	localMaxPassword = 512 // 128 characters of up to 4 bytes, the most that ValidPassword accepts
 )
 
 // Refusal reasons, written to the audit log only; the caller always sees localSignInError.
@@ -229,7 +230,7 @@ func (s *Server) handleLocalLogin(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	tenant := chi.URLParam(r, "tenant")
 	var req api.LocalLoginRequest
-	if !pki.ValidID(tenant) || !decodeLocal(w, r, &req) || len(req.Email) > localMaxField || len(req.Password) > localMaxField || len(req.Code) > localMaxField {
+	if !pki.ValidID(tenant) || !decodeLocal(w, r, &req) || len(req.Email) > localMaxField || len(req.Password) > localMaxPassword || len(req.Code) > localMaxField {
 		writeErr(w, http.StatusUnauthorized, localSignInError)
 		return
 	}

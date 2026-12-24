@@ -352,7 +352,8 @@ func (e *Edge) webConnKeyed(ctx context.Context, c net.Conn, src, dst netip.Addr
 	switch {
 	case proto == "tls" && host != "" && cp.Inspects(host):
 		w.intercept(ctx, &prefixConn{Conn: c, head: head})
-	case proto == "http" && host != "" && cp.HasWebRules():
+	case proto == "http" && host != "" && (cp.HasWebRules() || cp.Inspects(host)):
+		// Inspection alone also has checks on requests: category URLs, SafeSearch, the Host.
 		w.scheme = "http"
 		w.serveHTTP(ctx, &prefixConn{Conn: c, head: head})
 	default:

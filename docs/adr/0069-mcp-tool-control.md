@@ -1,7 +1,7 @@
 # ADR-0069: Control of AI agent tools (MCP)
 
-Status: Proposed (2026-12-24). Nothing is implemented. The contract changes below need the lead's
-approval. Builds on [ADR-0018](0018-tls-inspection.md) (TLS inspection),
+Status: Accepted (2026-12-24), with the recommended option of each open decision and the contract
+changes below. Built in the steps of the rollout section. Builds on [ADR-0018](0018-tls-inspection.md) (TLS inspection),
 [ADR-0057](0057-remote-browser-isolation.md) (read-only browsing) and
 [ADR-0013](0013-ztna-connector.md) (private apps).
 

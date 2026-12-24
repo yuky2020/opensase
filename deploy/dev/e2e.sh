@@ -53,6 +53,9 @@
 #      the tunnel: viewer headers and ticket, subresource refusal, decoded video frames, end of
 #      session; flow records isolate:url and where "isolation"; blocked.test stays blocked in
 #      the remote browser; no session container is left.
+#  19. Client updates (ADR-0065), in e2e-client-update.sh: an administrator's request reaches the
+#      desktop service, which answers with its deadline and later with the outcome; the kill
+#      switch stays on while the service restarts.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.
@@ -1204,6 +1207,9 @@ done
 # Informational: the client firewall may already block these before they reach the Edge.
 [ "$has_builtin" = yes ] && echo "info: Edge builtin-deny / builtin-dns-bypass records present" || echo "info: no Edge builtin-* records (blocked on the device first?)"
 ctl flows -tenant "$TENANT" -limit 15 || true
+
+# 19. Client updates (ADR-0065).
+. ./e2e-client-update.sh
 
 # 15. TCP 443 fallback (ADR-0056): drop UDP to and from the Edge's WireGuard port.
 log "TCP fallback: dropping UDP to the Edge's WireGuard port in the client container"

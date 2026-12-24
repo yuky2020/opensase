@@ -15,11 +15,14 @@ fi
 
 DIST_DIR=$(cd "$DIST_DIR" && pwd)
 
-# Per-container smoke test script; INSTALL, UPGRADE and UNINSTALL are injected via -e.
+# Per-container smoke test script; FORMAT, INSTALL, UPGRADE and UNINSTALL are injected via -e.
 CONTAINER_SCRIPT=$(cat <<'EOF'
 set -eux
 sh -c "$INSTALL"
 test -x /usr/bin/opensased && test -x /usr/bin/opensase
+test -f /usr/lib/opensase/package-format
+test "$(cat /usr/lib/opensase/package-format)" = "$FORMAT"
+test "$(wc -l < /usr/lib/opensase/package-format)" -eq 1
 getent group opensase
 opensase version
 mkdir -p /run/opensase /var/lib/opensase
@@ -38,17 +41,48 @@ opensase status
 kill "$daemon_pid"
 wait "$daemon_pid" || true
 if [ -n "$UPGRADE" ]; then
-    # An upgrade must restart the running daemon. There is no systemd here: record the calls.
-    mkdir -p /run/systemd/system /usr/local/bin
-    printf '#!/bin/sh\necho "$*" >>/tmp/systemctl.log\n' >/usr/local/bin/systemctl
-    chmod +x /usr/local/bin/systemctl
-    sh -c "$UPGRADE"
-    cat /tmp/systemctl.log
-    grep -qE '^(try-)?restart opensased' /tmp/systemctl.log
-    rm -r /usr/local/bin/systemctl /run/systemd/system
+    # An upgrade must restart the running daemon. There is no init system here: record the calls.
+    if [ "$FORMAT" = "apk" ]; then
+        svc_bin=$(command -v rc-service || true)
+        if [ -n "$svc_bin" ]; then
+            mv "$svc_bin" "$svc_bin.real"
+        else
+            svc_bin=/sbin/rc-service
+        fi
+        printf '#!/bin/sh\necho "$*" >>/tmp/rc-service.log\n' >"$svc_bin"
+        chmod +x "$svc_bin"
+        sh -c "$UPGRADE"
+        cat /tmp/rc-service.log
+        grep -qE '^--ifstarted opensased restart$' /tmp/rc-service.log
+        if [ -e "$svc_bin.real" ]; then
+            mv "$svc_bin.real" "$svc_bin"
+        else
+            rm -f "$svc_bin"
+        fi
+    else
+        mkdir -p /run/systemd/system
+        svc_bin=$(command -v systemctl || true)
+        if [ -n "$svc_bin" ]; then
+            mv "$svc_bin" "$svc_bin.real"
+        else
+            svc_bin=/usr/local/bin/systemctl
+            mkdir -p /usr/local/bin
+        fi
+        printf '#!/bin/sh\necho "$*" >>/tmp/systemctl.log\n' >"$svc_bin"
+        chmod +x "$svc_bin"
+        sh -c "$UPGRADE"
+        cat /tmp/systemctl.log
+        grep -qE '^(try-)?restart opensased|set-property opensased\.service Markers=\+needs-restart' /tmp/systemctl.log
+        if [ -e "$svc_bin.real" ]; then
+            mv "$svc_bin.real" "$svc_bin"
+        else
+            rm -f "$svc_bin"
+        fi
+        rm -r /run/systemd/system
+    fi
 fi
 sh -c "$UNINSTALL"
-test ! -e /usr/bin/opensased && test ! -e /usr/bin/opensase
+test ! -e /usr/bin/opensased && test ! -e /usr/bin/opensase && test ! -e /usr/lib/opensase/package-format
 EOF
 )
 
@@ -81,10 +115,11 @@ $_rr_line"
 
 run_test() {
     _rt_image="$1"
-    _rt_glob="$2"
-    _rt_install_tpl="$3"
-    _rt_uninstall="$4"
-    _rt_upgrade_tpl="${5:-}"
+    _rt_format="$2"
+    _rt_glob="$3"
+    _rt_install_tpl="$4"
+    _rt_uninstall="$5"
+    _rt_upgrade_tpl="${6:-}"
 
     _rt_pkg=$(find_pkg "$_rt_glob")
     if [ -z "$_rt_pkg" ]; then
@@ -101,6 +136,7 @@ run_test() {
         --device /dev/net/tun \
         -v "$DIST_DIR:/dist:ro" \
         -e DEBIAN_FRONTEND=noninteractive \
+        -e FORMAT="$_rt_format" \
         -e INSTALL="$_rt_install" \
         -e UPGRADE="$_rt_upgrade" \
         -e UNINSTALL="$_rt_uninstall" \
@@ -114,35 +150,43 @@ run_test() {
     fi
 }
 
-run_test "debian:stable" "opensase_*_amd64.deb" \
+run_test "debian:stable" "deb" "opensase_*_amd64.deb" \
     'apt-get update -qq && apt-get install -y -qq /dist/<file>' \
     'apt-get purge -y -qq opensase' \
     'dpkg -i /dist/<file>'
 
-run_test "ubuntu:24.04" "opensase_*_amd64.deb" \
+run_test "ubuntu:24.04" "deb" "opensase_*_amd64.deb" \
     'apt-get update -qq && apt-get install -y -qq /dist/<file>' \
     'apt-get purge -y -qq opensase' \
     'dpkg -i /dist/<file>'
 
-run_test "fedora:latest" "opensase-*.x86_64.rpm" \
+# rpm --reinstall runs %postun with $1=1 for the same version (rpm -U --replacepkgs skips it).
+# New Fedora releases refuse unsigned packages with rpm itself; dnf accepts a local file.
+run_test "fedora:latest" "rpm" "opensase-*.x86_64.rpm" \
     'dnf install -y -q /dist/<file>' \
-    'dnf remove -y -q opensase'
+    'dnf remove -y -q opensase' \
+    'rpm --reinstall --nosignature /dist/<file>'
 
-run_test "rockylinux/rockylinux:9" "opensase-*.x86_64.rpm" \
+run_test "rockylinux/rockylinux:9" "rpm" "opensase-*.x86_64.rpm" \
     'dnf install -y -q /dist/<file>' \
-    'dnf remove -y -q opensase'
+    'dnf remove -y -q opensase' \
+    'rpm --reinstall /dist/<file>'
 
-run_test "opensuse/tumbleweed" "opensase-*.x86_64.rpm" \
+run_test "opensuse/tumbleweed" "rpm" "opensase-*.x86_64.rpm" \
     'zypper -n --no-gpg-checks install --allow-unsigned-rpm /dist/<file>' \
-    'zypper -n remove opensase'
+    'zypper -n remove opensase' \
+    'rpm --reinstall /dist/<file>'
 
-run_test "archlinux:latest" "opensase-*-x86_64.pkg.tar.zst" \
+run_test "archlinux:latest" "arch" "opensase-*-x86_64.pkg.tar.zst" \
     'pacman -Sy --noconfirm && pacman -U --noconfirm /dist/<file>' \
-    'pacman -R --noconfirm opensase'
+    'pacman -R --noconfirm opensase' \
+    'pacman -U --noconfirm /dist/<file>'
 
-run_test "alpine:3" "opensase-*.apk" \
+# apk fix --reinstall needs an indexed local repo to reinstall the same version and run post-upgrade.
+run_test "alpine:3" "apk" "opensase-*.apk" \
     'apk add -q --allow-untrusted /dist/<file>' \
-    'apk del -q opensase'
+    'apk del -q opensase' \
+    'arch=$(cat /etc/apk/arch) && mkdir -p "/tmp/repo/$arch" && cp "/dist/<file>" "/tmp/repo/$arch/" && apk index --allow-untrusted -o "/tmp/repo/$arch/APKINDEX.tar.gz" "/tmp/repo/$arch/<file>" && apk fix --reinstall --allow-untrusted --repository /tmp/repo opensase && rm -rf /tmp/repo'
 
 printf '\n%-26s %-36s %s\n' "IMAGE" "PACKAGE" "RESULT"
 printf '%-26s %-36s %s\n' "--------------------------" "------------------------------------" "------"

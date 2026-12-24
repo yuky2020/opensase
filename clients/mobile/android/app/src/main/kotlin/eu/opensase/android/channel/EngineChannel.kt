@@ -15,6 +15,9 @@ import eu.opensase.android.NativeGraph
 import eu.opensase.android.core.PostureCollector
 import eu.opensase.android.core.UserRulesForbiddenException
 import eu.opensase.android.core.classifyCoreError
+import eu.opensase.android.update.InstallPermissionRequiredException
+import eu.opensase.android.update.UpdateController
+import eu.opensase.android.update.extractUpdateJson
 import eu.opensase.android.vpn.OpenSaseVpnService
 import eu.opensase.android.vpn.VpnState
 import io.flutter.plugin.common.BinaryMessenger
@@ -37,7 +40,8 @@ import java.io.ByteArrayOutputStream
  * EventChannel `eu.opensase/events` streams core events (kind + JSON) and `vpn` state
  * changes. JSON stays as strings: Dart parses it.
  *
- * Error codes: "forbidden" (403 on user rules), "core" (Go core errors), "vpn".
+ * Error codes: "forbidden" (403 on user rules), "install_permission" (missing unknown-app
+ * install permission), "core" (Go core errors), "vpn".
  */
 class EngineChannel(
     private val activity: MainActivity,
@@ -67,6 +71,8 @@ class EngineChannel(
                 result.success(handle(call))
             } catch (e: NotImplementedError) {
                 result.notImplemented()
+            } catch (e: InstallPermissionRequiredException) {
+                result.error("install_permission", e.message, null)
             } catch (e: Exception) {
                 val ce = classifyCoreError(e)
                 val code = if (ce is UserRulesForbiddenException) "forbidden" else "core"
@@ -117,7 +123,16 @@ class EngineChannel(
             "recentFlows" -> io { e.recentFlows(call.argument<Int>("limit") ?: 200) }
             "appStats" -> io { e.appStats() }
             "installedApps" -> io { installedApps(activity) }
-            "vpnStatus" -> vpnJson(graph.vpnState.value, graph.privateDns.value)
+            "vpnStatus" -> {
+                val updateJson = graph.updates.offeredUpdateJson.value ?: io {
+                    try {
+                        extractUpdateJson(e.status())
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+                vpnJson(graph.vpnState.value, graph.privateDns.value, updateJson)
+            }
             "openVpnSettings" -> {
                 activity.startActivity(Intent(Settings.ACTION_VPN_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 null
@@ -152,6 +167,15 @@ class EngineChannel(
             // ADR-0056: "auto" or "tcp"; the Go core validates, saves and applies it.
             "transport" -> io { e.transport() }
             "setTransport" -> io { e.setTransport(call.arg<String>("mode")!!); null }
+            "installUpdate" -> {
+                graph.updates.install()
+                null
+            }
+            "updateState" -> graph.updates.state()
+            "openInstallPermission" -> {
+                UpdateController.openInstallPermission(activity)
+                null
+            }
             else -> throw NotImplementedError()
         }
     }
@@ -175,7 +199,7 @@ class EngineChannel(
                 activity.reauthLinks.collect { link -> sink.success(mapOf("kind" to "reauthLink", "payload" to link)) }
             },
             scope.launch {
-                graph.vpnState.combine(graph.privateDns, ::vpnJson).collect { json ->
+                combine(graph.vpnState, graph.privateDns, graph.updates.offeredUpdateJson, ::vpnJson).collect { json ->
                     sink.success(mapOf("kind" to "vpn", "payload" to json))
                 }
             },
@@ -187,7 +211,7 @@ class EngineChannel(
         eventJobs = emptyList()
     }
 
-    private fun vpnJson(st: VpnState, privateDns: String): String = JSONObject()
+    private fun vpnJson(st: VpnState, privateDns: String, updateJson: String?): String = JSONObject()
         .put("phase", when (st) {
             VpnState.Idle -> "idle"
             VpnState.Connecting -> "connecting"
@@ -198,6 +222,14 @@ class EngineChannel(
         .put("alwaysOn", graph.prefs.alwaysOnSeen)
         .put("lockdown", graph.prefs.lockdownSeen)
         .put("privateDns", privateDns)
+        .apply {
+            if (!updateJson.isNullOrEmpty()) {
+                try {
+                    put("update", JSONObject(updateJson))
+                } catch (_: Exception) {
+                }
+            }
+        }
         .toString()
 
     companion object {

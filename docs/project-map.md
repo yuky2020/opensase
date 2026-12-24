@@ -20,8 +20,9 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
-| Design of [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md), [hardware device keys](adr/0067-hardware-bound-device-key.md) and [post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 🚧 In progress | Review the four proposals; the first parts of the first three are in draft pull requests |
-| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane and Windows parts done, Linux next |
+| [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md) and [hardware device keys](adr/0067-hardware-bound-device-key.md) | 🚧 In progress | Designs accepted; next steps in their rollout sections |
+| [Post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 📋 To do | Proposal only: decide after the review of the post-quantum key handling ([#117](https://github.com/yuky2020/opensase/issues/117)) |
+| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane, Windows, Linux and Android parts done, console next |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel

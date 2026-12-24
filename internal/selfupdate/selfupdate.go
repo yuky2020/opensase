@@ -18,6 +18,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/version"
@@ -29,6 +30,7 @@ const (
 	PhaseDownloading = "downloading"
 	PhaseVerifying   = "verifying"
 	PhaseInstalling  = "installing"
+	PhaseDone        = "done"
 	PhaseFailed      = "failed"
 )
 
@@ -55,13 +57,15 @@ type State struct {
 	At      time.Time `json:"at,omitzero"`
 }
 
-// Updater downloads, verifies, and installs OpenSASE MSI releases.
+// Updater downloads, verifies, and installs OpenSASE release packages.
 type Updater struct {
 	Dir      string                                                   // per-machine directory for downloads (Windows: %ProgramData%\OpenSASE\updates)
 	Current  string                                                   // running version (version.Release()), "" for dev builds
 	HTTP     *http.Client                                             // default: 60 s timeout, TLS defaults, no proxy override
+	Asset    func(version string) string                              // package file name for version; default: opensase-<v>-x64.msi
 	Verifier func(sums, bundle []byte, version string) error          // default: NewVerifier(filepath.Join(Dir, "tuf"))
-	Install  func(ctx context.Context, msiPath, logPath string) error // default: platform installer
+	Install  func(ctx context.Context, pkgPath, logPath string) error // default: platform installer
+	OnState  func(State)                                              // called without the lock after each state change
 	Now      func() time.Time
 	Logger   *slog.Logger
 
@@ -115,9 +119,14 @@ func (u *Updater) Run(ctx context.Context, up api.ClientUpdate) error {
 		u.mu.Unlock()
 		return errors.New("update directory is required")
 	}
+	startState := State{Phase: PhaseDownloading, Version: v, At: u.now()}
 	u.running = true
-	u.state = State{Phase: PhaseDownloading, Version: v, At: u.now()}
+	u.state = startState
+	onState := u.OnState
 	u.mu.Unlock()
+	if onState != nil {
+		onState(startState)
+	}
 
 	defer func() {
 		u.mu.Lock()
@@ -127,6 +136,11 @@ func (u *Updater) Run(ctx context.Context, up api.ClientUpdate) error {
 
 	log := u.logger()
 	baseURL, err := parseReleaseURL(up.ReleaseURL)
+	if err != nil {
+		return u.fail(v, err)
+	}
+
+	pkgName, err := u.assetName(v)
 	if err != nil {
 		return u.fail(v, err)
 	}
@@ -162,14 +176,13 @@ func (u *Updater) Run(ctx context.Context, up api.ClientUpdate) error {
 		return u.fail(v, err)
 	}
 
-	msiName := fmt.Sprintf("opensase-%s-x64.msi", v)
-	msiPath := filepath.Join(verDir, msiName)
-	msiLimit := u.maxMSIBytes
-	if msiLimit <= 0 {
-		msiLimit = defaultMaxMSIBytes
+	pkgPath := filepath.Join(verDir, pkgName)
+	pkgLimit := u.maxMSIBytes
+	if pkgLimit <= 0 {
+		pkgLimit = defaultMaxMSIBytes
 	}
-	msiHash := sha256.New()
-	if _, err := downloadToFile(ctx, client, baseURL.JoinPath(msiName).String(), msiPath, msiName, msiLimit, msiHash); err != nil { //nolint:gosec // G125: v passed version.Parse
+	pkgHash := sha256.New()
+	if _, err := downloadToFile(ctx, client, baseURL.JoinPath(pkgName).String(), pkgPath, pkgName, pkgLimit, pkgHash); err != nil { //nolint:gosec // G125: v passed version.Parse and pkgName has no path separator
 		cleanup()
 		return u.fail(v, err)
 	}
@@ -186,30 +199,51 @@ func (u *Updater) Run(ctx context.Context, up api.ClientUpdate) error {
 		return u.fail(v, fmt.Errorf("signature verification failed: %w", err))
 	}
 
-	wantHash, err := parseChecksum(sums, msiName)
+	wantHash, err := parseChecksum(sums, pkgName)
 	if err != nil {
 		cleanup()
 		return u.fail(v, err)
 	}
 	var gotHash [sha256.Size]byte
-	copy(gotHash[:], msiHash.Sum(nil))
+	copy(gotHash[:], pkgHash.Sum(nil))
 	if gotHash != wantHash {
 		cleanup()
-		return u.fail(v, errors.New("MSI checksum mismatch"))
+		return u.fail(v, errors.New("package checksum mismatch"))
 	}
 
 	u.setState(State{Phase: PhaseInstalling, Version: v, At: u.now()})
 	logPath := filepath.Join(verDir, "install.log")
-	log.Info("installing release update", "version", v, "msi", msiName)
+	log.Info("installing release update", "version", v, "package", pkgName)
 
 	installer := u.Install
 	if installer == nil {
 		installer = Install
 	}
-	if err := installer(ctx, msiPath, logPath); err != nil {
+	if err := installer(ctx, pkgPath, logPath); err != nil {
 		return u.fail(v, fmt.Errorf("install failed: %w", err))
 	}
 	return nil
+}
+
+func (u *Updater) assetName(v string) (string, error) {
+	if u.Asset == nil {
+		return fmt.Sprintf("opensase-%s-x64.msi", v), nil
+	}
+	name := u.Asset(v)
+	if !validAssetName(name) {
+		return "", errors.New("invalid package file name")
+	}
+	return name, nil
+}
+
+func validAssetName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.ContainsAny(name, "/\\\x00") || filepath.Base(name) != name {
+		return false
+	}
+	return true
 }
 
 func (u *Updater) now() time.Time {
@@ -229,11 +263,15 @@ func (u *Updater) logger() *slog.Logger {
 func (u *Updater) setState(st State) {
 	u.mu.Lock()
 	u.state = st
+	onState := u.OnState
 	u.mu.Unlock()
+	if onState != nil {
+		onState(st)
+	}
 }
 
 func (u *Updater) fail(v string, err error) error {
-	msg := sanitizeError(err)
+	msg := SanitizeError(err)
 	u.setState(State{
 		Phase:   PhaseFailed,
 		Version: v,
@@ -381,7 +419,8 @@ func unwrapURLError(err error) error {
 	return err
 }
 
-func sanitizeError(err error) string {
+// SanitizeError formats err as a single line of at most 200 bytes without URL credentials.
+func SanitizeError(err error) string {
 	if err == nil {
 		return ""
 	}
@@ -389,7 +428,11 @@ func sanitizeError(err error) string {
 	s = redactURLCredentials(s)
 	s = strings.Join(strings.Fields(s), " ")
 	if len(s) > maxErrorLen {
-		s = s[:maxErrorLen]
+		n := maxErrorLen
+		for n > 0 && !utf8.RuneStart(s[n]) {
+			n--
+		}
+		s = s[:n]
 	}
 	return s
 }

@@ -1,7 +1,7 @@
 # ADR-0067: Device key in the security hardware
 
-Status: Proposed (2026-12-24). Nothing is implemented. The contract changes below need the lead's
-approval. Builds on [ADR-0002](0002-client-tunnel-wireguard-pq-psk.md) (PQ tunnel),
+Status: Accepted (2026-12-24), with the recommended option of each open decision and the contract
+changes below. Built in the steps of the rollout section. Builds on [ADR-0002](0002-client-tunnel-wireguard-pq-psk.md) (PQ tunnel),
 [ADR-0012](0012-android-client-first.md) (Android first) and [ADR-0035](0035-device-posture.md)
 (posture; it leaves attestation for 1.x).
 
@@ -143,7 +143,7 @@ Client -> Control Plane (challenge, then CSR + attestation chain on enroll and e
 
 ## Contract changes
 
-All contract changes below are proposed and need the lead's approval:
+Approved by the lead:
 
 - **`pkg/api/types.go`.** Add the challenge endpoint (for enrolment bound to the provisioning flow
   without a client certificate, and for renewal over device mutual TLS) and its response type. Add

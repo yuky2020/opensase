@@ -1,7 +1,7 @@
 # ADR-0066: React to identity provider security signals
 
-Status: Proposed (2026-12-24). Nothing is implemented. The contract changes below need the lead's
-approval. Builds on [ADR-0035](0035-device-posture.md) (device posture, restricted snapshot),
+Status: Accepted (2026-12-24), with the recommended option of each open decision and the contract
+changes below. Built in the steps of the rollout section. Builds on [ADR-0035](0035-device-posture.md) (device posture, restricted snapshot),
 [ADR-0048](0048-step-up-auth.md) (step-up sign-in),
 [ADR-0062](0062-sealed-secrets-and-admin-guessing-limit.md) (sealed secrets) and
 [ADR-0061](0061-local-users.md) (local users).

@@ -82,10 +82,10 @@ abstract class Engine {
   Future<String> transportMode();
   Future<void> setTransportMode(String mode);
 
-  /// Starts a verified self-update on platforms that support it (Windows desktop).
+  /// Starts a verified self-update on platforms that support it.
   Future<void> installUpdate();
 
-  /// Returns the current self-update phase and error reported by the local daemon.
+  /// Returns the current self-update phase and error.
   Future<UpdateState> updateState();
 
   /// Core events (kind + JSON payload) and `vpn` state changes.
@@ -135,6 +135,16 @@ class EngineException implements Exception {
 /// The tenant does not allow user rules (403 from PUT /v1/self/rules).
 class UserRulesForbiddenException extends EngineException {
   const UserRulesForbiddenException(super.message);
+}
+
+/// Android needs the "Install unknown apps" permission before installing an update.
+class InstallPermissionException extends EngineException {
+  const InstallPermissionException(super.message);
+}
+
+/// Optional capability for engines that can open the system screen to allow installing updates.
+abstract interface class InstallPermissionSettings {
+  Future<void> openInstallPermission();
 }
 
 enum VpnPhase { idle, connecting, running, failed }

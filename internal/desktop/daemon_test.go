@@ -42,6 +42,7 @@ type fakeEngine struct {
 	mu              sync.Mutex
 	localNets       []netip.Prefix
 	enrolled        bool
+	killSwitchOff   bool
 	statusJSON      string
 	flowsJSON       string
 	snapJSON        string
@@ -160,7 +161,7 @@ func (f *fakeEngine) RecentFlows(limit int) string {
 	return f.flowsJSON
 }
 
-func (f *fakeEngine) KillSwitch() bool { return true }
+func (f *fakeEngine) KillSwitch() bool { return !f.killSwitchOff }
 
 func (f *fakeEngine) LocalNetworks() []netip.Prefix {
 	f.mu.Lock()
@@ -229,6 +230,9 @@ type fakeNetManager struct {
 	failConfigs int // the next Configure calls that fail
 	holds       int // kill switch copies installed and not released
 	holdCalls   int
+	updateHolds []time.Duration // limits of HoldForUpdate, with undoCalls still at holdUndos
+	holdUndos   int
+	released    int // ReleaseUpdateHold calls
 	lastCfg     clientnet.Config
 	onUndo      func()
 	gateways    clientnet.Gateways
@@ -288,6 +292,21 @@ func (m *fakeNetManager) Configure(ctx context.Context, dev tun.Device, c client
 			onUndo()
 		}
 	}, nil
+}
+
+func (m *fakeNetManager) HoldForUpdate(_ context.Context, _ string, _ clientnet.Config, limit time.Duration, _ *slog.Logger) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.updateHolds = append(m.updateHolds, limit)
+	m.holdUndos = m.undoCalls
+	return nil
+}
+
+func (m *fakeNetManager) ReleaseUpdateHold(context.Context, string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.released++
+	return nil
 }
 
 func (m *fakeNetManager) HoldKillSwitch(context.Context, clientnet.Config, *slog.Logger) (func(), error) {

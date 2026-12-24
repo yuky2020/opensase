@@ -309,8 +309,8 @@ func (s *Store) TruncateWAL(ctx context.Context) error {
 
 // RekeySecrets re-seals every stored secret from from to to in one transaction: CA private
 // keys (via rekeyCA), local account TOTP seeds (raw sealed bytes with AAD "totp:<user_id>"),
-// and the OIDC, event stream, SAML and export destination secrets (accepting legacy plaintext). It returns
-// how many values were updated; any error rolls back the entire transaction.
+// the OIDC, event stream, SAML and export destination secrets (accepting legacy plaintext) and
+// the policy history. It returns how many values were updated; any error rolls back the entire transaction.
 func (s *Store) RekeySecrets(ctx context.Context, from, to Sealer, rekeyCA func(tenantID, kind string, sealed []byte) ([]byte, error)) (int, error) {
 	if to == nil {
 		return 0, errors.New("store: rekey target sealer is nil")
@@ -344,6 +344,12 @@ func (s *Store) RekeySecrets(ctx context.Context, from, to Sealer, rekeyCA func(
 		total += n
 
 		n, err = rekeySAML(ctx, tx, from, to)
+		if err != nil {
+			return err
+		}
+		total += n
+
+		n, err = rekeyPolicyVersions(ctx, tx, from, to)
 		if err != nil {
 			return err
 		}

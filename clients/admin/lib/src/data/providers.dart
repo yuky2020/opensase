@@ -25,6 +25,11 @@ final controlUrlProvider = NotifierProvider<ControlUrlNotifier, String>(ControlU
 /// The Control Plane's own description (issue #19).
 final adminInfoProvider = FutureProvider<AdminInfo>((ref) => ref.watch(apiProvider).info());
 
+/// Whether the Control Plane exposes the policy history endpoints (ADR-0071).
+final hasPolicyHistoryProvider = Provider<bool>(
+  (ref) => ref.watch(adminInfoProvider).value?.features.contains('policy-history') ?? false,
+);
+
 /// The control URL for enrollment QR codes: the admin's setting if any, else the pinned URL the
 /// Control Plane reports.
 final effectiveControlUrlProvider = Provider<String>((ref) {

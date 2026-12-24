@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"runtime/debug"
 	"slices"
 	"strconv"
@@ -711,7 +712,7 @@ func (s *Server) handleCreateTenant(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "tenant CA", err)
 		return
 	}
-	if _, err := s.cfg.Store.UpdateTenantPolicy(r.Context(), t.ID, func(cur api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
+	if _, err := s.cfg.Store.UpdateTenantPolicy(r.Context(), t.ID, store.PolicyChange{At: s.now(), Actor: adminFrom(r).actor()}, func(cur api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
 		if exists {
 			return cur, nil
 		}
@@ -815,66 +816,88 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &tp) {
 		return
 	}
+	note, err := policyNote(r.URL.Query().Get("note"))
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if _, ok := s.savePolicy(w, r, t, tp, store.PolicyChange{Note: note}); ok {
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// checkPolicy normalizes tp and validates it against the tenant as it is now. The error is a
+// *policy.ValidationError, or an internal error.
+func (s *Server) checkPolicy(ctx context.Context, t string, tp *api.TenantPolicy) error {
 	normalizePrivateApps(tp.PrivateApps)
-	err := validateTenantPolicy(tp)
-	if err == nil {
-		err = refuseMCPEnforce(tp.Web.MCP)
+	if err := validateTenantPolicy(*tp); err != nil {
+		return err
 	}
-	if err == nil {
-		err = s.validateCategories("categories", tp.Categories)
+	if err := refuseMCPEnforce(tp.Web.MCP); err != nil {
+		return err
 	}
-	if err == nil {
-		names := make([]string, len(tp.Web.CategoryRules))
-		for i, r := range tp.Web.CategoryRules {
-			names[i] = r.Category
-		}
-		err = s.validateCategories("web.categoryRules", names)
+	if err := s.validateCategories("categories", tp.Categories); err != nil {
+		return err
 	}
-	if err == nil {
-		err = validateLists(tp)
+	names := make([]string, len(tp.Web.CategoryRules))
+	for i, r := range tp.Web.CategoryRules {
+		names[i] = r.Category
 	}
-	if err == nil && usesIsolate(tp) {
-		ok, herr := s.hasIsolationNode(r.Context())
-		if herr != nil {
-			s.internalErr(w, r, "isolation nodes", herr)
-			return
+	if err := s.validateCategories("web.categoryRules", names); err != nil {
+		return err
+	}
+	if err := validateLists(*tp); err != nil {
+		return err
+	}
+	if usesIsolate(*tp) {
+		ok, err := s.hasIsolationNode(ctx)
+		if err != nil {
+			return fmt.Errorf("isolation nodes: %w", err)
 		}
 		if !ok {
-			err = &policy.ValidationError{Field: "web", Msg: "isolate requires an isolation node"}
+			return &policy.ValidationError{Field: "web", Msg: "isolate requires an isolation node"}
 		}
 	}
-	if err == nil && hasMeshSites(tp.Mesh) {
-		sites, serr := s.cfg.Store.ListSites(r.Context(), t)
-		if serr != nil {
-			s.internalErr(w, r, "list sites", serr)
-			return
+	if hasMeshSites(tp.Mesh) {
+		sites, err := s.cfg.Store.ListSites(ctx, t)
+		if err != nil {
+			return fmt.Errorf("list sites: %w", err)
 		}
-		err = validateMeshSites(tp.Mesh, sites)
-	}
-	if err == nil {
-		err = s.validateForwardingTargets(r.Context(), t, tp.Forwarding)
-		if err == nil {
-			err = s.validateDNSForwarders(r.Context(), t, tp.DNS.Forwarders)
-		}
-		var ve *policy.ValidationError
-		if err != nil && !errors.As(err, &ve) {
-			s.internalErr(w, r, "forwarding targets", err)
-			return
+		if err := validateMeshSites(tp.Mesh, sites); err != nil {
+			return err
 		}
 	}
-	if err != nil {
-		writeValidationErr(w, err)
-		return
+	if err := s.validateForwardingTargets(ctx, t, tp.Forwarding); err != nil {
+		return err
+	}
+	if err := s.validateDNSForwarders(ctx, t, tp.DNS.Forwarders); err != nil {
+		return err
 	}
 	for i := range tp.Rules {
 		tp.Rules[i].Source = policy.SourceTenant
 	}
+	return nil
+}
+
+// savePolicy validates tp, stores it as a new version and sends it to the devices. It sets
+// the ETag of the answer; on failure it has answered and returns false.
+func (s *Server) savePolicy(w http.ResponseWriter, r *http.Request, t string, tp api.TenantPolicy, change store.PolicyChange) (store.PolicyVersion, bool) {
+	if err := s.checkPolicy(r.Context(), t, &tp); err != nil {
+		var ve *policy.ValidationError
+		if errors.As(err, &ve) {
+			writeValidationErr(w, err)
+		} else {
+			s.internalErr(w, r, "validate policy", err)
+		}
+		return store.PolicyVersion{}, false
+	}
+	change.At, change.Actor = s.now(), adminFrom(r).actor()
 	// Optimistic concurrency (issue #19): with If-Match, the policy must not have changed
 	// since the client read it. The check and the write are one database transaction, so
 	// this also holds across Control Plane replicas (issue #66).
 	want := r.Header.Get("If-Match")
 	var current api.TenantPolicy
-	_, err = s.cfg.Store.UpdateTenantPolicy(r.Context(), t, func(cur api.TenantPolicy, _ bool) (api.TenantPolicy, error) {
+	v, err := s.cfg.Store.UpdateTenantPolicy(r.Context(), t, change, func(cur api.TenantPolicy, _ bool) (api.TenantPolicy, error) {
 		if want != "" && want != "*" && policyETag(cur) != want {
 			current = cur
 			return api.TenantPolicy{}, errPolicyChanged
@@ -884,12 +907,13 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, errPolicyChanged) {
 		w.Header().Set("ETag", policyETag(current))
 		writeErr(w, http.StatusPreconditionFailed, "the policy changed since it was read; reload it and apply the change again")
-		return
+		return v, false
 	}
 	if err != nil {
 		s.internalErr(w, r, "store policy", err)
-		return
+		return v, false
 	}
+	setAuditDetail(r, url.Values{"version": {strconv.FormatUint(v.Version, 10)}, "sha256": {hex.EncodeToString(v.SHA256)}})
 	w.Header().Set("ETag", policyETag(tp))
 	s.invalidateDecide(t)
 	s.kickLists()                        // download lists the policy added (issue #63)
@@ -897,13 +921,13 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	devs, err := s.cfg.Store.ListDevices(r.Context(), store.DeviceFilter{TenantID: t})
 	if err != nil {
 		s.internalErr(w, r, "list devices", err)
-		return
+		return v, false
 	}
 	if _, err := s.compileDevices(r.Context(), t, devs); err != nil {
 		s.internalErr(w, r, "recompile", err)
-		return
+		return v, false
 	}
-	w.WriteHeader(http.StatusNoContent)
+	return v, true
 }
 
 func (s *Server) handleGetPolicy(w http.ResponseWriter, r *http.Request) {
@@ -943,7 +967,7 @@ func (s *Server) handleAdminInfo(w http.ResponseWriter, _ *http.Request) {
 	if s.categoryState() != nil {
 		info.Features = append(info.Features, "categories")
 	}
-	info.Features = append(info.Features, "tenant-roles", "policy-etag", "signin-etag")
+	info.Features = append(info.Features, "tenant-roles", "policy-etag", "signin-etag", "policy-history")
 	writeJSON(w, http.StatusOK, info)
 }
 

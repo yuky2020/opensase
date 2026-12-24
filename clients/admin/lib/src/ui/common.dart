@@ -151,7 +151,7 @@ class PageFrame extends StatelessWidget {
             runSpacing: 8,
             children: [
               Text(title, style: tt.headlineSmall),
-              Wrap(spacing: 8, runSpacing: 8, children: actions),
+              Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: actions),
             ],
           ),
           if (subtitle != null) ...[

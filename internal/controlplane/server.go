@@ -384,8 +384,11 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/provisioning-keys", s.handleCreateKey)
 			r.Put("/policy", s.handlePutPolicy)
 			r.Get("/policy", s.handleGetPolicy)
-			r.Get("/isolation", s.handleIsolationStatus) // read only: every role
-			r.Post("/policy-test", s.handlePolicyTest)   // read only: every role (roleAllows)
+			r.Get("/policy/versions", s.handleListPolicyVersions)
+			r.Get("/policy/diff", s.handlePolicyDiff)
+			r.Post("/policy/versions/{v}/restore", s.handleRestorePolicy) // policy editors too (roleAllows)
+			r.Get("/isolation", s.handleIsolationStatus)                  // read only: every role
+			r.Post("/policy-test", s.handlePolicyTest)                    // read only: every role (roleAllows)
 			r.Get("/flows", s.handleListFlows)
 			r.Get("/experience", s.handleExperience)
 			r.Get("/devices", s.handleListDevices)
@@ -493,6 +496,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 			s.log.Warn("the write-ahead log can still hold the plain-text secrets until it is overwritten", "err", err)
 		}
 	}
+	if err := s.cfg.Store.RecordPolicyBaselines(ctx); err != nil {
+		return err
+	}
 	go s.maintain(ctx)
 	go s.refreshCAs(ctx)
 	go s.backupLoop(ctx)
@@ -586,6 +592,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteAuditBefore(ctx, s.now().Add(-s.cfg.AuditRetention)); err != nil && ctx.Err() == nil {
 		s.log.Warn("audit retention failed", "err", err)
+	}
+	if _, err := s.cfg.Store.PrunePolicyVersions(ctx, s.now().Add(-policyHistoryKeep), policyHistoryMin); err != nil && ctx.Err() == nil {
+		s.log.Warn("policy history retention failed", "err", err)
 	}
 	if _, err := s.cfg.Store.DeleteExpiredMeshCandidates(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("mesh candidate retention failed", "err", err)

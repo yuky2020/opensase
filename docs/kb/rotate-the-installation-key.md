@@ -20,7 +20,8 @@ Control Plane uses it with AES-256-GCM to seal secrets in the database:
 - local users' TOTP authenticator seeds;
 - tenant OIDC client secrets;
 - tenant SAML service provider private keys;
-- log export `Authorization` headers and webhook signing secrets.
+- log export `Authorization` headers and webhook signing secrets;
+- kept tenant policy versions (policy history).
 
 Plain-text copies of CA keys in the PKI directory are not covered by `ca-kek.key`.
 

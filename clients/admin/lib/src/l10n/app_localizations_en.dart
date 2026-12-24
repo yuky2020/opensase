@@ -2936,4 +2936,183 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get postureMinClientVersionWarning =>
       'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.';
+
+  @override
+  String get policyHistoryButton => 'History';
+
+  @override
+  String get policySaveWithNote => 'Save with a note';
+
+  @override
+  String get policyHistoryTitle => 'Policy history';
+
+  @override
+  String get policyHistoryNoteLabel => 'Note (optional)';
+
+  @override
+  String policyHistoryVersion(int version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get policyHistoryUnknownAuthor => 'Unknown author';
+
+  @override
+  String policyHistoryRestoredFrom(int version) {
+    return 'Restored from version $version';
+  }
+
+  @override
+  String get policyHistoryBaseline => 'In force when the history started';
+
+  @override
+  String get policyHistoryInForce => 'In force';
+
+  @override
+  String get policyHistoryErased => 'Content removed with a user it named';
+
+  @override
+  String get policyHistoryLoadMore => 'Load more';
+
+  @override
+  String get policyHistoryRetry => 'Retry';
+
+  @override
+  String get policyHistoryEmpty => 'No policy versions recorded yet.';
+
+  @override
+  String get policyHistorySelectVersion => 'Select a version to see what changed.';
+
+  @override
+  String get policyHistoryAllVersions => 'All versions';
+
+  @override
+  String get policyHistoryCompareWith => 'Compare with';
+
+  @override
+  String get policyHistoryComparePrevious => 'Previous version';
+
+  @override
+  String get policyHistoryCompareCurrent => 'Version in force';
+
+  @override
+  String get policyHistoryNoPrevious =>
+      'This is the oldest version kept. There is no previous version to compare with.';
+
+  @override
+  String policyHistoryComparing(int from, int to) {
+    return 'Version $from to version $to';
+  }
+
+  @override
+  String get policyHistoryRestore => 'Restore';
+
+  @override
+  String policyRestoreTitle(int version) {
+    return 'Restore version $version';
+  }
+
+  @override
+  String get policyRestoreWarning => 'These settings change on all devices as soon as you restore:';
+
+  @override
+  String get policyRestoreConflict => 'The policy changed in the meantime. Check the changes again.';
+
+  @override
+  String policyRestoreInvalid(String error) {
+    return 'This version is no longer valid: $error';
+  }
+
+  @override
+  String get policyHistoryNotKept => 'This version is no longer kept.';
+
+  @override
+  String policyRestoreSuccess(int from, int to) {
+    return 'Version $from restored as version $to';
+  }
+
+  @override
+  String get policyDiffAdded => 'Added';
+
+  @override
+  String get policyDiffRemoved => 'Removed';
+
+  @override
+  String get policyDiffChanged => 'Changed';
+
+  @override
+  String get policyDiffReordered => 'Order changed';
+
+  @override
+  String get policyDiffOn => 'on';
+
+  @override
+  String get policyDiffOff => 'off';
+
+  @override
+  String get policyDiffNotSet => 'not set';
+
+  @override
+  String get policyDiffShowJson => 'Show JSON';
+
+  @override
+  String get policyDiffHideJson => 'Hide JSON';
+
+  @override
+  String policyDiffShowMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: 'Show $count more', one: 'Show 1 more');
+    return '$_temp0';
+  }
+
+  @override
+  String policyDiffAndMore(int count) {
+    return 'and $count more';
+  }
+
+  @override
+  String get policyDiffHiddenChanged => 'The value changed (hidden)';
+
+  @override
+  String get policyDiffHiddenValue => '(hidden value)';
+
+  @override
+  String policyDiffOmitted(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count more changes are not shown',
+      one: '1 more change is not shown',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get policyDiffNoDifferences => 'No differences';
+
+  @override
+  String get policySectionDisableKillSwitch => 'Disable kill switch';
+
+  @override
+  String get policySectionSaasBlockApps => 'Blocked apps';
+
+  @override
+  String get policySectionSaasBlockCategories => 'Blocked categories';
+
+  @override
+  String get policySectionSaasAllowApps => 'Allowed apps';
+
+  @override
+  String get policySectionWebCategoryRules => 'Category rules';
+
+  @override
+  String get policySectionWebMcp => 'MCP';
+
+  @override
+  String get policySectionMesh => 'Mesh';
+
+  @override
+  String get policySectionMeshRules => 'Mesh rules';
+
+  @override
+  String get policySectionMeshDirectLinks => 'Direct links';
 }

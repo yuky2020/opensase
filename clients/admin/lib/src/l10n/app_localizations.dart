@@ -5467,6 +5467,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.'**
   String get postureMinClientVersionWarning;
+
+  /// No description provided for @policyHistoryButton.
+  ///
+  /// In en, this message translates to:
+  /// **'History'**
+  String get policyHistoryButton;
+
+  /// No description provided for @policySaveWithNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Save with a note'**
+  String get policySaveWithNote;
+
+  /// No description provided for @policyHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy history'**
+  String get policyHistoryTitle;
+
+  /// No description provided for @policyHistoryNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get policyHistoryNoteLabel;
+
+  /// No description provided for @policyHistoryVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String policyHistoryVersion(int version);
+
+  /// No description provided for @policyHistoryUnknownAuthor.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown author'**
+  String get policyHistoryUnknownAuthor;
+
+  /// No description provided for @policyHistoryRestoredFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Restored from version {version}'**
+  String policyHistoryRestoredFrom(int version);
+
+  /// No description provided for @policyHistoryBaseline.
+  ///
+  /// In en, this message translates to:
+  /// **'In force when the history started'**
+  String get policyHistoryBaseline;
+
+  /// No description provided for @policyHistoryInForce.
+  ///
+  /// In en, this message translates to:
+  /// **'In force'**
+  String get policyHistoryInForce;
+
+  /// No description provided for @policyHistoryErased.
+  ///
+  /// In en, this message translates to:
+  /// **'Content removed with a user it named'**
+  String get policyHistoryErased;
+
+  /// No description provided for @policyHistoryLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get policyHistoryLoadMore;
+
+  /// No description provided for @policyHistoryRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get policyHistoryRetry;
+
+  /// No description provided for @policyHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No policy versions recorded yet.'**
+  String get policyHistoryEmpty;
+
+  /// No description provided for @policyHistorySelectVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a version to see what changed.'**
+  String get policyHistorySelectVersion;
+
+  /// No description provided for @policyHistoryAllVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'All versions'**
+  String get policyHistoryAllVersions;
+
+  /// No description provided for @policyHistoryCompareWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare with'**
+  String get policyHistoryCompareWith;
+
+  /// No description provided for @policyHistoryComparePrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous version'**
+  String get policyHistoryComparePrevious;
+
+  /// No description provided for @policyHistoryCompareCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Version in force'**
+  String get policyHistoryCompareCurrent;
+
+  /// No description provided for @policyHistoryNoPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'This is the oldest version kept. There is no previous version to compare with.'**
+  String get policyHistoryNoPrevious;
+
+  /// No description provided for @policyHistoryComparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {from} to version {to}'**
+  String policyHistoryComparing(int from, int to);
+
+  /// No description provided for @policyHistoryRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get policyHistoryRestore;
+
+  /// No description provided for @policyRestoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore version {version}'**
+  String policyRestoreTitle(int version);
+
+  /// No description provided for @policyRestoreWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'These settings change on all devices as soon as you restore:'**
+  String get policyRestoreWarning;
+
+  /// No description provided for @policyRestoreConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The policy changed in the meantime. Check the changes again.'**
+  String get policyRestoreConflict;
+
+  /// No description provided for @policyRestoreInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'This version is no longer valid: {error}'**
+  String policyRestoreInvalid(String error);
+
+  /// No description provided for @policyHistoryNotKept.
+  ///
+  /// In en, this message translates to:
+  /// **'This version is no longer kept.'**
+  String get policyHistoryNotKept;
+
+  /// No description provided for @policyRestoreSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {from} restored as version {to}'**
+  String policyRestoreSuccess(int from, int to);
+
+  /// No description provided for @policyDiffAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Added'**
+  String get policyDiffAdded;
+
+  /// No description provided for @policyDiffRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'Removed'**
+  String get policyDiffRemoved;
+
+  /// No description provided for @policyDiffChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Changed'**
+  String get policyDiffChanged;
+
+  /// No description provided for @policyDiffReordered.
+  ///
+  /// In en, this message translates to:
+  /// **'Order changed'**
+  String get policyDiffReordered;
+
+  /// No description provided for @policyDiffOn.
+  ///
+  /// In en, this message translates to:
+  /// **'on'**
+  String get policyDiffOn;
+
+  /// No description provided for @policyDiffOff.
+  ///
+  /// In en, this message translates to:
+  /// **'off'**
+  String get policyDiffOff;
+
+  /// No description provided for @policyDiffNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'not set'**
+  String get policyDiffNotSet;
+
+  /// No description provided for @policyDiffShowJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Show JSON'**
+  String get policyDiffShowJson;
+
+  /// No description provided for @policyDiffHideJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide JSON'**
+  String get policyDiffHideJson;
+
+  /// No description provided for @policyDiffShowMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Show 1 more} other{Show {count} more}}'**
+  String policyDiffShowMore(int count);
+
+  /// No description provided for @policyDiffAndMore.
+  ///
+  /// In en, this message translates to:
+  /// **'and {count} more'**
+  String policyDiffAndMore(int count);
+
+  /// No description provided for @policyDiffHiddenChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The value changed (hidden)'**
+  String get policyDiffHiddenChanged;
+
+  /// No description provided for @policyDiffHiddenValue.
+  ///
+  /// In en, this message translates to:
+  /// **'(hidden value)'**
+  String get policyDiffHiddenValue;
+
+  /// No description provided for @policyDiffOmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 more change is not shown} other{{count} more changes are not shown}}'**
+  String policyDiffOmitted(int count);
+
+  /// No description provided for @policyDiffNoDifferences.
+  ///
+  /// In en, this message translates to:
+  /// **'No differences'**
+  String get policyDiffNoDifferences;
+
+  /// No description provided for @policySectionDisableKillSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Disable kill switch'**
+  String get policySectionDisableKillSwitch;
+
+  /// No description provided for @policySectionSaasBlockApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked apps'**
+  String get policySectionSaasBlockApps;
+
+  /// No description provided for @policySectionSaasBlockCategories.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked categories'**
+  String get policySectionSaasBlockCategories;
+
+  /// No description provided for @policySectionSaasAllowApps.
+  ///
+  /// In en, this message translates to:
+  /// **'Allowed apps'**
+  String get policySectionSaasAllowApps;
+
+  /// No description provided for @policySectionWebCategoryRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Category rules'**
+  String get policySectionWebCategoryRules;
+
+  /// No description provided for @policySectionWebMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP'**
+  String get policySectionWebMcp;
+
+  /// No description provided for @policySectionMesh.
+  ///
+  /// In en, this message translates to:
+  /// **'Mesh'**
+  String get policySectionMesh;
+
+  /// No description provided for @policySectionMeshRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Mesh rules'**
+  String get policySectionMeshRules;
+
+  /// No description provided for @policySectionMeshDirectLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct links'**
+  String get policySectionMeshDirectLinks;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

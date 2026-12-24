@@ -157,18 +157,49 @@ class AdminApi {
 
   /// Saves the policy with `If-Match: [p.etag]`, so the server refuses (412) if someone else
   /// changed the policy since it was read. Throws [StateError] if [p.etag] is empty (the policy
-  /// was never loaded from the server).
-  Future<void> putPolicy(String tenant, TenantPolicy p) async {
+  /// was never loaded from the server). Sends [note] as query parameter `note` only when not empty.
+  Future<void> putPolicy(String tenant, TenantPolicy p, {String? note}) async {
     if (p.etag.isEmpty) {
       throw StateError('policy was not loaded from the server');
     }
+    final trimmedNote = (note ?? '').trim();
     final (_, h) = await _sendH(
       'PUT',
       '/v1/admin/tenants/${_seg(tenant)}/policy',
       body: p.toJson(),
+      query: trimmedNote.isEmpty ? null : {'note': trimmedNote},
       headers: {'If-Match': p.etag},
     );
     p.etag = h['etag'] ?? '';
+  }
+
+  /// Lists one page of policy versions for [tenant], newest first (ADR-0071).
+  Future<PolicyVersions> listPolicyVersions(String tenant, {int? before}) async {
+    final query = before != null && before > 0 ? {'before': '$before'} : null;
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/policy/versions', query: query);
+    return PolicyVersions.fromJson(_lenientObject(v));
+  }
+
+  /// Compares policy version [from] with version [to] for [tenant] (ADR-0071).
+  Future<PolicyDiff> policyDiff(String tenant, int from, int to) async {
+    final v = await _send(
+      'GET',
+      '/v1/admin/tenants/${_seg(tenant)}/policy/diff',
+      query: {'from': '$from', 'to': '$to'},
+    );
+    return PolicyDiff.fromJson(_lenientObject(v));
+  }
+
+  /// Restores policy [version] of [tenant] as a new version, sending `If-Match: [etag]` (ADR-0071).
+  Future<PolicyVersion> restorePolicy(String tenant, int version, {String? note, required String etag}) async {
+    final trimmedNote = (note ?? '').trim();
+    final (v, _) = await _sendH(
+      'POST',
+      '/v1/admin/tenants/${_seg(tenant)}/policy/versions/$version/restore',
+      body: <String, dynamic>{if (trimmedNote.isNotEmpty) 'note': trimmedNote},
+      headers: {'If-Match': etag},
+    );
+    return PolicyVersion.fromJson(_lenientObject(v));
   }
 
   /// Evaluates a sample flow against a device's current signed snapshot (issue #75).
@@ -337,11 +368,7 @@ class AdminApi {
   }
 
   Future<void> deleteTenantOidc(String tenant, {String etag = ''}) async {
-    await _sendH(
-      'DELETE',
-      '/v1/admin/tenants/${_seg(tenant)}/oidc',
-      headers: etag.isEmpty ? null : {'If-Match': etag},
-    );
+    await _sendH('DELETE', '/v1/admin/tenants/${_seg(tenant)}/oidc', headers: etag.isEmpty ? null : {'If-Match': etag});
   }
 
   // --- SAML (ADR-0047) ---
@@ -378,11 +405,7 @@ class AdminApi {
   }
 
   Future<void> deleteTenantSaml(String tenant, {String etag = ''}) async {
-    await _sendH(
-      'DELETE',
-      '/v1/admin/tenants/${_seg(tenant)}/saml',
-      headers: etag.isEmpty ? null : {'If-Match': etag},
-    );
+    await _sendH('DELETE', '/v1/admin/tenants/${_seg(tenant)}/saml', headers: etag.isEmpty ? null : {'If-Match': etag});
   }
 
   // --- Retention (ADR-0039) ---

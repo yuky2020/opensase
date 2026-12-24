@@ -269,10 +269,23 @@ class OpenSaseVpnService : VpnService() {
         watchJobs += scope.launch {
             var last = ""
             while (isActive) {
+                val raw = try {
+                    withContext(Dispatchers.IO) { g.engine.status() }
+                } catch (_: Exception) {
+                    ""
+                }
                 val st = try {
-                    JSONObject(withContext(Dispatchers.IO) { g.engine.status() })
+                    if (raw.isEmpty()) JSONObject() else JSONObject(raw)
                 } catch (_: Exception) {
                     JSONObject()
+                }
+                if (raw.isNotEmpty()) {
+                    try {
+                        withContext(Dispatchers.IO) { g.updates.onStatus(raw) }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Throwable) {
+                    }
                 }
                 val state = st.optString("state")
                 val title = when (state) {

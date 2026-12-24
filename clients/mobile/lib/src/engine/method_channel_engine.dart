@@ -7,9 +7,10 @@ import 'engine.dart';
 /// [Engine] backed by the native Android side (VpnService + gomobile core).
 ///
 /// Every call goes through MethodChannel `eu.opensase/engine`. Native errors arrive as
-/// PlatformException with code "forbidden" (HTTP 403 on user rules), "core" (any Go core
-/// error) or "vpn" (VPN consent/service problems).
-class MethodChannelEngine implements Engine {
+/// PlatformException with code "forbidden" (HTTP 403 on user rules), "install_permission"
+/// (missing unknown-app install permission), "core" (any Go core error) or "vpn" (VPN
+/// consent/service problems).
+class MethodChannelEngine implements Engine, InstallPermissionSettings {
   MethodChannelEngine({MethodChannel? methods, EventChannel? events})
     : _m = methods ?? const MethodChannel('eu.opensase/engine'),
       _e = events ?? const EventChannel('eu.opensase/events');
@@ -30,6 +31,7 @@ class MethodChannelEngine implements Engine {
     } on PlatformException catch (e) {
       final msg = e.message ?? e.code;
       if (e.code == 'forbidden') throw UserRulesForbiddenException(msg);
+      if (e.code == 'install_permission') throw InstallPermissionException(msg);
       throw EngineException(msg);
     }
   }
@@ -120,14 +122,36 @@ class MethodChannelEngine implements Engine {
   Future<void> setTransportMode(String mode) => _call<void>('setTransport', {'mode': mode});
 
   @override
-  Future<void> installUpdate() {
-    throw UnsupportedError('installUpdate is not supported on this platform');
+  Future<void> installUpdate() async {
+    try {
+      await _call<void>('installUpdate');
+    } on MissingPluginException {
+      throw UnsupportedError('installUpdate is not supported on this platform');
+    }
   }
 
   @override
-  Future<UpdateState> updateState() {
-    throw UnsupportedError('updateState is not supported on this platform');
+  Future<UpdateState> updateState() async {
+    final String raw;
+    try {
+      raw = await _call<String>('updateState');
+    } on MissingPluginException {
+      throw UnsupportedError('updateState is not supported on this platform');
+    }
+    if (raw.trim().isEmpty) return const UpdateState();
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return const UpdateState();
+    final map = decoded is Map<String, dynamic>
+        ? decoded
+        : {
+            for (final e in decoded.entries)
+              if (e.key is String) e.key as String: e.value,
+          };
+    return UpdateState.fromJson(map);
   }
+
+  @override
+  Future<void> openInstallPermission() => _call<void>('openInstallPermission');
 
   @override
   Stream<EngineEvent> get events => _events ??= _e.receiveBroadcastStream().map((e) {

@@ -1,13 +1,18 @@
 package mobile
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -21,10 +26,12 @@ import (
 
 	"golang.zx2c4.com/wireguard/tun/tuntest"
 
+	"github.com/yuky2020/opensase/internal/selfupdate"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/pqsession"
+	"github.com/yuky2020/opensase/pkg/version"
 )
 
 func TestStatusClientUpdate(t *testing.T) {
@@ -1233,4 +1240,543 @@ func TestUpdateAndEdgesLoops_StopQuicklyDuringEveryWait(t *testing.T) {
 		}
 		assertQuickStop(t, e)
 	})
+}
+
+func apkSHA256Hex(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+func newAPKReleaseServer(t *testing.T, files map[string][]byte, hits *atomic.Int32) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if hits != nil {
+			hits.Add(1)
+		}
+		name := strings.TrimPrefix(r.URL.Path, "/")
+		data, ok := files[name]
+		if !ok {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func newDownloadTestEngine(t *testing.T, up *api.ClientUpdate) *Engine {
+	t.Helper()
+	e, err := NewEngine(t.TempDir(), &recPlatform{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := &identity{}
+	if up != nil {
+		id.update.Store(up)
+	}
+	e.en.Store(id)
+	return e
+}
+
+func seedTUFDir(t *testing.T, destDir string) string {
+	t.Helper()
+	tufFile := filepath.Join(destDir, updateTUFDir, "root.json")
+	if err := os.MkdirAll(filepath.Dir(tufFile), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tufFile, []byte("tuf-cache"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return tufFile
+}
+
+func assertOnlyTUF(t *testing.T, destDir string) {
+	t.Helper()
+	entries, err := os.ReadDir(destDir)
+	if err != nil {
+		t.Fatalf("read destDir: %v", err)
+	}
+	if len(entries) != 1 || entries[0].Name() != updateTUFDir {
+		names := make([]string, len(entries))
+		for i, ent := range entries {
+			names[i] = ent.Name()
+		}
+		t.Fatalf("destDir entries = %v, want [%s]", names, updateTUFDir)
+	}
+	data, err := os.ReadFile(filepath.Join(destDir, updateTUFDir, "root.json"))
+	if err != nil {
+		t.Fatalf("read tuf cache: %v", err)
+	}
+	if string(data) != "tuf-cache" {
+		t.Fatalf("tuf cache = %q, want %q", data, "tuf-cache")
+	}
+}
+
+func TestDownloadUpdate_Success(t *testing.T) {
+	apkBytes := []byte("fake-android-apk-bytes-1.4.0")
+	apkName := "opensase-1.4.0-android.apk"
+	sumsBytes := fmt.Appendf(nil,
+		"%s  opensase-1.4.0-x64.msi\n%s  %s\n",
+		apkSHA256Hex([]byte("other")),
+		apkSHA256Hex(apkBytes),
+		apkName,
+	)
+	bundleBytes := []byte(`{"stub":"sigstore-bundle"}`)
+
+	srv := newAPKReleaseServer(t, map[string][]byte{
+		"SHA256SUMS":               sumsBytes,
+		"SHA256SUMS.sigstore.json": bundleBytes,
+		apkName:                    apkBytes,
+	}, nil)
+
+	var (
+		gotSums   []byte
+		gotBundle []byte
+		gotVer    string
+	)
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	if got := e.updateHTTPClient().Timeout; got != 20*time.Minute {
+		t.Fatalf("default download timeout = %v, want 20m", got)
+	}
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(sums, bundle []byte, ver string) error {
+		gotSums = append([]byte(nil), sums...)
+		gotBundle = append([]byte(nil), bundle...)
+		gotVer = ver
+		return nil
+	}
+
+	destDir := filepath.Join(t.TempDir(), "updates")
+	gotPath, err := e.DownloadUpdate(destDir)
+	if err != nil {
+		t.Fatalf("DownloadUpdate failed: %v", err)
+	}
+
+	wantPath := filepath.Join(destDir, "1.4.0", apkName)
+	if gotPath != wantPath {
+		t.Fatalf("path = %q, want %q", gotPath, wantPath)
+	}
+	diskBytes, err := os.ReadFile(gotPath)
+	if err != nil {
+		t.Fatalf("read downloaded APK: %v", err)
+	}
+	if !bytes.Equal(diskBytes, apkBytes) {
+		t.Fatalf("downloaded APK bytes = %q, want %q", diskBytes, apkBytes)
+	}
+	if !bytes.Equal(gotSums, sumsBytes) {
+		t.Error("verifier received wrong SHA256SUMS")
+	}
+	if !bytes.Equal(gotBundle, bundleBytes) {
+		t.Error("verifier received wrong bundle")
+	}
+	if gotVer != "1.4.0" {
+		t.Errorf("verifier version = %q, want 1.4.0", gotVer)
+	}
+}
+
+func TestDownloadUpdate_ChecksumMismatch(t *testing.T) {
+	apkBytes := []byte("real-apk-bytes")
+	apkName := "opensase-1.4.0-android.apk"
+	badSums := fmt.Appendf(nil, "%s  %s\n", apkSHA256Hex([]byte("tampered-apk-bytes")), apkName)
+
+	srv := newAPKReleaseServer(t, map[string][]byte{
+		"SHA256SUMS":               badSums,
+		"SHA256SUMS.sigstore.json": []byte(`{"ok":true}`),
+		apkName:                    apkBytes,
+	}, nil)
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+	destDir := t.TempDir()
+	seedTUFDir(t, destDir)
+	oldDir := filepath.Join(destDir, "1.2.0")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "opensase-1.2.0-android.apk"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	gotPath, err := e.DownloadUpdate(destDir)
+	if err == nil {
+		t.Fatal("DownloadUpdate succeeded on checksum mismatch, want error")
+	}
+	if gotPath != "" {
+		t.Fatalf("path = %q, want empty on error", gotPath)
+	}
+	if !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("err = %q, want checksum mismatch", err.Error())
+	}
+	assertOnlyTUF(t, destDir)
+}
+
+func TestDownloadUpdate_VerifierError(t *testing.T) {
+	apkBytes := []byte("apk-bytes")
+	apkName := "opensase-1.4.0-android.apk"
+	sums := fmt.Appendf(nil, "%s  %s\n", apkSHA256Hex(apkBytes), apkName)
+
+	srv := newAPKReleaseServer(t, map[string][]byte{
+		"SHA256SUMS":               sums,
+		"SHA256SUMS.sigstore.json": []byte(`{"bad":"signature"}`),
+		apkName:                    apkBytes,
+	}, nil)
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error {
+		return errors.New("untrusted signer")
+	}
+
+	destDir := t.TempDir()
+	seedTUFDir(t, destDir)
+	oldDir := filepath.Join(destDir, "1.2.0")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "opensase-1.2.0-android.apk"), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	gotPath, err := e.DownloadUpdate(destDir)
+	if err == nil {
+		t.Fatal("DownloadUpdate succeeded on verifier error, want error")
+	}
+	if gotPath != "" {
+		t.Fatalf("path = %q, want empty on error", gotPath)
+	}
+	if !strings.Contains(err.Error(), "signature verification failed") {
+		t.Fatalf("err = %q, want signature verification failed", err.Error())
+	}
+	assertOnlyTUF(t, destDir)
+}
+
+func TestDownloadUpdate_NoUpdateOffered(t *testing.T) {
+	var hits atomic.Int32
+	srv := newAPKReleaseServer(t, nil, &hits)
+
+	t.Run("enrolled without update", func(t *testing.T) {
+		e := newDownloadTestEngine(t, nil)
+		e.updateVersion = "1.3.0"
+		e.updateHTTP = srv.Client()
+		e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+		destDir := t.TempDir()
+		seedTUFDir(t, destDir)
+		gotPath, err := e.DownloadUpdate(destDir)
+		if err == nil {
+			t.Fatal("DownloadUpdate succeeded with no update offered, want error")
+		}
+		if gotPath != "" {
+			t.Fatalf("path = %q, want empty", gotPath)
+		}
+		if hits.Load() != 0 {
+			t.Fatalf("server hits = %d, want 0", hits.Load())
+		}
+		assertOnlyTUF(t, destDir)
+	})
+
+	t.Run("not enrolled", func(t *testing.T) {
+		e, err := NewEngine(t.TempDir(), &recPlatform{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e.updateVersion = "1.3.0"
+		e.updateHTTP = srv.Client()
+		e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+		destDir := t.TempDir()
+		seedTUFDir(t, destDir)
+		gotPath, err := e.DownloadUpdate(destDir)
+		if err == nil {
+			t.Fatal("DownloadUpdate succeeded when not enrolled, want error")
+		}
+		if gotPath != "" {
+			t.Fatalf("path = %q, want empty", gotPath)
+		}
+		assertOnlyTUF(t, destDir)
+	})
+}
+
+func TestDownloadUpdate_DevBuild(t *testing.T) {
+	orig := version.Version
+	t.Cleanup(func() { version.Version = orig })
+	version.Version = "dev"
+
+	var hits atomic.Int32
+	srv := newAPKReleaseServer(t, nil, &hits)
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	// Leave updateVersion empty so DownloadUpdate falls back to version.Release().
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+	destDir := t.TempDir()
+	seedTUFDir(t, destDir)
+	if err := os.MkdirAll(filepath.Join(destDir, "1.2.0"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	gotPath, err := e.DownloadUpdate(destDir)
+	if err == nil {
+		t.Fatal("DownloadUpdate succeeded on development build, want error")
+	}
+	if gotPath != "" {
+		t.Fatalf("path = %q, want empty", gotPath)
+	}
+	if !strings.Contains(err.Error(), "development") {
+		t.Fatalf("err = %q, want development build error", err.Error())
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("server hits = %d, want 0", hits.Load())
+	}
+	assertOnlyTUF(t, destDir)
+}
+
+func TestDownloadUpdate_OlderVersionOffered(t *testing.T) {
+	for _, offered := range []string{"1.2.0", "1.3.0"} {
+		t.Run(offered, func(t *testing.T) {
+			var hits atomic.Int32
+			srv := newAPKReleaseServer(t, nil, &hits)
+
+			e := newDownloadTestEngine(t, &api.ClientUpdate{
+				Version:    offered,
+				ReleaseURL: srv.URL + "/",
+			})
+			e.updateVersion = "1.3.0"
+			e.updateHTTP = srv.Client()
+			e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+			destDir := t.TempDir()
+			seedTUFDir(t, destDir)
+			if err := os.MkdirAll(filepath.Join(destDir, "1.1.0"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+
+			gotPath, err := e.DownloadUpdate(destDir)
+			if err == nil {
+				t.Fatalf("DownloadUpdate(%s -> %s) succeeded, want error", e.updateVersion, offered)
+			}
+			if gotPath != "" {
+				t.Fatalf("path = %q, want empty", gotPath)
+			}
+			if !strings.Contains(err.Error(), "not newer") {
+				t.Fatalf("err = %q, want not newer error", err.Error())
+			}
+			if hits.Load() != 0 {
+				t.Fatalf("server hits = %d, want 0", hits.Load())
+			}
+			assertOnlyTUF(t, destDir)
+		})
+	}
+}
+
+func TestDownloadUpdate_ConcurrentCalls(t *testing.T) {
+	apkBytes := []byte("concurrent-apk-1.4.0")
+	apkName := "opensase-1.4.0-android.apk"
+	sums := fmt.Appendf(nil, "%s  %s\n", apkSHA256Hex(apkBytes), apkName)
+
+	srv := newAPKReleaseServer(t, map[string][]byte{
+		"SHA256SUMS":               sums,
+		"SHA256SUMS.sigstore.json": []byte(`{"ok":true}`),
+		apkName:                    apkBytes,
+	}, nil)
+
+	inVerify := make(chan struct{})
+	release := make(chan struct{})
+	var verifyOnce, releaseOnce sync.Once
+	unblock := func() { releaseOnce.Do(func() { close(release) }) }
+	defer unblock()
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error {
+		verifyOnce.Do(func() {
+			close(inVerify)
+			<-release
+		})
+		return nil
+	}
+
+	destDir := t.TempDir()
+	var (
+		wg    sync.WaitGroup
+		path1 string
+		err1  error
+	)
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		path1, err1 = e.DownloadUpdate(destDir)
+	}()
+
+	select {
+	case <-inVerify:
+	case <-time.After(5 * time.Second):
+		t.Fatal("timeout waiting for first DownloadUpdate to enter verifier")
+	}
+
+	path2, err2 := e.DownloadUpdate(destDir)
+	if !errors.Is(err2, selfupdate.ErrInProgress) {
+		t.Fatalf("second DownloadUpdate err = %v, want selfupdate.ErrInProgress", err2)
+	}
+	if path2 != "" {
+		t.Fatalf("second DownloadUpdate path = %q, want empty", path2)
+	}
+
+	unblock()
+	wg.Wait()
+
+	if err1 != nil {
+		t.Fatalf("first DownloadUpdate failed: %v", err1)
+	}
+	wantPath := filepath.Join(destDir, "1.4.0", apkName)
+	if path1 != wantPath {
+		t.Fatalf("first DownloadUpdate path = %q, want %q", path1, wantPath)
+	}
+	diskBytes, err := os.ReadFile(path1)
+	if err != nil {
+		t.Fatalf("read first downloaded APK: %v", err)
+	}
+	if !bytes.Equal(diskBytes, apkBytes) {
+		t.Fatalf("downloaded APK bytes = %q, want %q", diskBytes, apkBytes)
+	}
+
+	// A new call after the first finishes uses a new Updater and succeeds.
+	path3, err3 := e.DownloadUpdate(destDir)
+	if err3 != nil {
+		t.Fatalf("sequential DownloadUpdate after completion failed: %v", err3)
+	}
+	if path3 != wantPath {
+		t.Fatalf("sequential DownloadUpdate path = %q, want %q", path3, wantPath)
+	}
+}
+
+func TestDownloadUpdate_OldVersionDirRemoved(t *testing.T) {
+	apkBytes := []byte("apk-1.4.0-bytes")
+	apkName := "opensase-1.4.0-android.apk"
+	sums := fmt.Appendf(nil, "%s  %s\n", apkSHA256Hex(apkBytes), apkName)
+
+	srv := newAPKReleaseServer(t, map[string][]byte{
+		"SHA256SUMS":               sums,
+		"SHA256SUMS.sigstore.json": []byte(`{"ok":true}`),
+		apkName:                    apkBytes,
+	}, nil)
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+	destDir := t.TempDir()
+	tufFile := seedTUFDir(t, destDir)
+
+	oldDir := filepath.Join(destDir, "1.2.0")
+	if err := os.MkdirAll(oldDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "opensase-1.2.0-android.apk"), []byte("old-apk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	strayFile := filepath.Join(destDir, "leftover.tmp")
+	if err := os.WriteFile(strayFile, []byte("junk"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	gotPath, err := e.DownloadUpdate(destDir)
+	if err != nil {
+		t.Fatalf("DownloadUpdate failed: %v", err)
+	}
+	wantPath := filepath.Join(destDir, "1.4.0", apkName)
+	if gotPath != wantPath {
+		t.Fatalf("path = %q, want %q", gotPath, wantPath)
+	}
+
+	if _, err := os.Stat(oldDir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old version dir %q still exists (err=%v)", oldDir, err)
+	}
+	if _, err := os.Stat(strayFile); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("stray file %q still exists (err=%v)", strayFile, err)
+	}
+	tufData, err := os.ReadFile(tufFile)
+	if err != nil {
+		t.Fatalf("read tuf cache: %v", err)
+	}
+	if string(tufData) != "tuf-cache" {
+		t.Fatalf("tuf cache = %q, want %q", tufData, "tuf-cache")
+	}
+
+	entries, err := os.ReadDir(destDir)
+	if err != nil {
+		t.Fatalf("read destDir: %v", err)
+	}
+	if len(entries) != 2 || entries[0].Name() != "1.4.0" || entries[1].Name() != updateTUFDir {
+		names := make([]string, len(entries))
+		for i, ent := range entries {
+			names[i] = ent.Name()
+		}
+		t.Fatalf("destDir entries = %v, want [1.4.0 %s]", names, updateTUFDir)
+	}
+}
+
+func TestDownloadUpdate_RelativeDestDir(t *testing.T) {
+	var hits atomic.Int32
+	srv := newAPKReleaseServer(t, nil, &hits)
+
+	e := newDownloadTestEngine(t, &api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	})
+	e.updateVersion = "1.3.0"
+	e.updateHTTP = srv.Client()
+	e.updateVerifier = func(_, _ []byte, _ string) error { return nil }
+
+	tests := []struct {
+		name string
+		dir  string
+	}{
+		{name: "empty", dir: ""},
+		{name: "dot", dir: "."},
+		{name: "single", dir: "updates"},
+		{name: "nested", dir: filepath.Join("rel", "updates")},
+		{name: "parent", dir: "../updates"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotPath, err := e.DownloadUpdate(tc.dir)
+			if err == nil {
+				t.Fatalf("DownloadUpdate(%q) succeeded, want error", tc.dir)
+			}
+			if gotPath != "" {
+				t.Fatalf("path = %q, want empty", gotPath)
+			}
+		})
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("server hits = %d, want 0", hits.Load())
+	}
 }

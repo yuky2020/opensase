@@ -30,6 +30,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Alpine:** upgrading the package now restarts a running `opensased`.
 - **App:** the counters on the home screen no longer run past the edge of narrow screens.
 
+### Security
+
+- **Linux client:** the kill switch stays on while an update restarts the service, until the new
+  version is connected and for 2 minutes at most.
+
 ## [1.3.0] - 2026-12-24
 
 Upgrade the Control Plane first, then the Edges and the clients. On Windows and Linux, the app and

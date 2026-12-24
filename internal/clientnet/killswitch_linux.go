@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/yuky2020/opensase/pkg/netset"
 )
@@ -28,6 +29,14 @@ const ksTable = "opensase_killswitch"
 // ksHoldTable is a second copy of the kill switch that stays while Reapply replaces the first.
 const ksHoldTable = "opensase_killswitch_hold"
 
+// ksUpdateTable is the copy that stays while an update replaces the daemon. The kernel ends it:
+// its rules apply only while the set ksActiveSet has elements, and those have a timeout. A
+// failed update can therefore not leave the machine offline, whatever happens to the daemon.
+const (
+	ksUpdateTable = "opensase_killswitch_update"
+	ksActiveSet   = "active"
+)
+
 // localNameRules are the kill switch exceptions for local names (ADR-0058).
 type localNameRules struct {
 	// DNS are the physical network's resolvers that systemd-resolved may query on port 53.
@@ -40,10 +49,13 @@ type localNameRules struct {
 
 // killSwitchScript returns the nft script installing the kill switch.
 func killSwitchScript(tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules) string {
-	return killSwitchTable(ksTable, tunDev, allow, localNets, meshMark, ln)
+	return killSwitchTable(ksTable, tunDev, allow, localNets, meshMark, ln, 0)
 }
 
-func killSwitchTable(table, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules) string {
+// killSwitchTable returns the script for one table. With expiry > 0 its rules stop applying
+// after that time, and the system's resolver may look up names on the physical network: the new
+// daemon must find the Control Plane before it has a tunnel.
+func killSwitchTable(table, tunDev string, allow []netip.Addr, localNets []netip.Prefix, meshMark uint32, ln localNameRules, expiry time.Duration) string {
 	var v4, v6 []string
 	seen := make(map[netip.Addr]bool, len(allow))
 	for _, a := range allow {
@@ -63,8 +75,22 @@ func killSwitchTable(table, tunDev string, allow []netip.Addr, localNets []netip
 	var b strings.Builder
 	// Delete-and-create in one transaction: re-running replaces the old rules atomically.
 	fmt.Fprintf(&b, "table inet %s {}\ndelete table inet %s\ntable inet %s {\n", table, table, table)
+	expired := ""
+	if expiry > 0 {
+		secs := max(1, int64(expiry/time.Second))
+		fmt.Fprintf(&b, "\tset %s {\n\t\ttype nf_proto; flags timeout;\n\t\telements = { ipv4 timeout %ds, ipv6 timeout %ds }\n\t}\n", ksActiveSet, secs, secs)
+		expired = fmt.Sprintf("\t\tmeta nfproto != @%s accept\n", ksActiveSet)
+	}
 	b.WriteString("\tchain output {\n\t\ttype filter hook output priority 0; policy drop;\n")
+	b.WriteString(expired)
 	b.WriteString("\t\toifname \"lo\" accept\n")
+	if expiry > 0 {
+		uids := "0"
+		if ln.ResolverUID != 0 {
+			uids += fmt.Sprintf(", %d", ln.ResolverUID)
+		}
+		fmt.Fprintf(&b, "\t\tmeta skuid { %s } meta l4proto { tcp, udp } th dport { 53, 853 } accept\n", uids)
+	}
 	if meshMark != 0 {
 		// Direct-link sockets set SO_MARK=meshMark (ADR-0034). Setting SO_MARK requires
 		// CAP_NET_ADMIN, so unprivileged processes cannot spoof this mark to bypass the kill switch.
@@ -123,6 +149,7 @@ func killSwitchTable(table, tunDev string, allow []netip.Addr, localNets []netip
 	b.WriteString("\t\ticmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
 	b.WriteString("\t\treject\n\t}\n")
 	b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority 0; policy drop;\n")
+	b.WriteString(expired)
 	fmt.Fprintf(&b, "\t\toifname %q accept\n", tunDev)
 	fmt.Fprintf(&b, "\t\tiifname %q accept\n", tunDev)
 	b.WriteString("\t}\n}\n")
@@ -184,7 +211,7 @@ func enableKillSwitch(ctx context.Context, tunDev string, allow []netip.Addr, lo
 // holdKillSwitchPlatform installs the second copy. A packet must pass both tables, so the
 // first can be removed and installed again behind it.
 func holdKillSwitchPlatform(ctx context.Context, c Config, log *slog.Logger) (func(), error) {
-	script := killSwitchTable(ksHoldTable, c.Dev, resolveAllow(ctx, c.Bypass), c.LocalNetworks, c.MeshMark, localNameRules{MDNS: c.LocalMDNS})
+	script := killSwitchTable(ksHoldTable, c.Dev, resolveAllow(ctx, c.Bypass), c.LocalNetworks, c.MeshMark, localNameRules{MDNS: c.LocalMDNS}, 0)
 	if err := nft(ctx, script, "-f", "-"); err != nil {
 		return nil, err
 	}
@@ -193,6 +220,23 @@ func holdKillSwitchPlatform(ctx context.Context, c Config, log *slog.Logger) (fu
 			log.Error("kill switch not removed; run: nft delete table inet "+ksHoldTable, "err", err)
 		}
 	}, nil
+}
+
+func holdForUpdatePlatform(ctx context.Context, _ string, c Config, limit time.Duration, log *slog.Logger) error {
+	script := killSwitchTable(ksUpdateTable, c.Dev, resolveAllow(ctx, c.Bypass), c.LocalNetworks, c.MeshMark,
+		localNameRules{MDNS: c.LocalMDNS, ResolverUID: resolverUID()}, limit)
+	if err := nft(ctx, script, "-f", "-"); err != nil {
+		return err
+	}
+	log.Info("kill switch stays on during the update", "limit", limit)
+	return nil
+}
+
+func releaseUpdateHoldPlatform(ctx context.Context, _ string) error {
+	if lookNft() != nil {
+		return nil
+	}
+	return nft(ctx, dropTableScript(ksUpdateTable), "-f", "-")
 }
 
 func dropTableScript(table string) string {

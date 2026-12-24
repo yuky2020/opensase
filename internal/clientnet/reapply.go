@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 )
 
 // ErrKeptOld reports that Reapply could not install the new settings and the old ones are
@@ -18,6 +19,21 @@ func HoldKillSwitch(ctx context.Context, c Config, log *slog.Logger) (release fu
 		log = slog.Default()
 	}
 	return holdKillSwitchPlatform(ctx, c, log)
+}
+
+// HoldForUpdate keeps c's kill switch in place while an update replaces this process (ADR-0065).
+// It ends by itself after limit, or when the new version calls ReleaseUpdateHold with the same
+// dir, a directory that only the system can write. Linux does not use it.
+func HoldForUpdate(ctx context.Context, dir string, c Config, limit time.Duration, log *slog.Logger) error {
+	if log == nil {
+		log = slog.Default()
+	}
+	return holdForUpdatePlatform(ctx, dir, c, limit, log)
+}
+
+// ReleaseUpdateHold removes what HoldForUpdate left. Without a hold it does nothing.
+func ReleaseUpdateHold(ctx context.Context, dir string) error {
+	return releaseUpdateHoldPlatform(ctx, dir)
 }
 
 // Reapply replaces the settings old, installed with undoOld, by next while the tunnel stays

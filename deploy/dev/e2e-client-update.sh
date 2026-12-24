@@ -62,6 +62,43 @@ if (cd ../.. && CGO_ENABLED=0 go build -ldflags "-s -w $UPD_V" -o "$UPD_BIN/" ./
   else
     ko "client updates: failure not reported: $upd_dev"
   fi
+  # The installer restarts the service: the kill switch must stay on until it is back. A stand-in
+  # for the updater service only says that it is installing.
+  cat >"$UPD_BIN/rc-service" <<'EOF'
+#!/bin/sh
+[ "$2" = start ] || exit 0
+mkdir -p /var/lib/opensase-update
+sed 's/.*"id":"\([0-9a-f]*\)".*/{"id":"\1","phase":"installing"}/' /var/lib/opensase/install-request.json >/var/lib/opensase-update/state.json
+EOF
+  chmod 755 "$UPD_BIN/rc-service"
+  docker cp -q "$UPD_BIN/rc-service" "$UPD_C:/sbin/rc-service"
+  upd_exec curl -sS -m 10 -X POST --unix-socket /run/opensase/opensased.sock http://localhost/v1/update/install >/dev/null || true
+  if upd_wait 30 '.status.phase == "installing"'; then ok "client updates: installation reported"; else ko "client updates: installation not reported: $upd_dev"; fi
+  upd_exec sh -c 'kill -TERM "$(pidof opensased)"; for _ in 1 2 3 4 5 6 7 8 9 10; do pidof opensased >/dev/null || break; sleep 1; done'
+  upd_tables="$(upd_exec nft list tables 2>/dev/null || true)"
+  if has "$upd_tables" opensase_killswitch_update && ! upd_exec ip link show "$TUN" >/dev/null 2>&1 && ! upd_exec nc -z -w 3 1.1.1.1 443 >/dev/null 2>&1; then
+    ok "client updates: with the service stopped, the kill switch still blocks"
+  else
+    ko "client updates: no kill switch while the service is stopped: $upd_tables"
+  fi
+  upd_exec sh -c 'SSL_CERT_FILE=/tmp/ca.pem nohup /usr/bin/opensased >>/tmp/opensased.log 2>&1 &'
+  i=0
+  until site_code upd_exec >/dev/null; do
+    i=$((i + 1))
+    [ "$i" -ge 10 ] && break
+    sleep 2
+  done
+  upd_tables="$(upd_exec nft list tables 2>/dev/null || true)"
+  if [ "$i" -lt 10 ] && ! has "$upd_tables" opensase_killswitch_update && has "$upd_tables" 'opensase_killswitch$'; then
+    ok "client updates: the restarted service connects and takes over the kill switch"
+  else
+    ko "client updates: no connection after the restart, or the old table is left: $upd_tables"
+  fi
+  if upd_wait 60 '.status.phase == "failed"'; then
+    ok "client updates: an installation that did not change the version is reported as failed"
+  else
+    ko "client updates: outcome after the restart: $upd_dev"
+  fi
   UPD_REQ="$(printf '%s' "$upd_dev" | jq -r '.request.id // ""')"
   ctl client-updates cancel -tenant "$TENANT" -id "$UPD_REQ" >/dev/null || ko "client updates: request not cancelled"
   if upd_wait 60 '.request == null'; then ok "client updates: request cancelled"; else ko "client updates: request still open: $upd_dev"; fi

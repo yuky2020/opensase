@@ -54,7 +54,8 @@
 #      session; flow records isolate:url and where "isolation"; blocked.test stays blocked in
 #      the remote browser; no session container is left.
 #  19. Client updates (ADR-0065), in e2e-client-update.sh: an administrator's request reaches the
-#      desktop service, which answers with its deadline and later with the outcome.
+#      desktop service, which answers with its deadline and later with the outcome; the kill
+#      switch stays on while the service restarts.
 #   9. Private Edge offline operation (ADR-0014): with the Control Plane stopped, the Edge
 #      restarts from its state cache, the client reconnects, policy is still enforced, and
 #      flows land in the Edge's local flow log.

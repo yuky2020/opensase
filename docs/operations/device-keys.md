@@ -5,9 +5,9 @@ device until you revoke it. If the key is in the phone's security hardware, it c
 Control Plane can check that: the hardware signs a statement about the key (an attestation), and the
 Control Plane verifies it at enrolment and at every renewal, every 12 hours.
 
-!!! note "Android only, and not in a released app yet"
-    No released Android app keeps its key in hardware yet. Windows and Linux devices have software
-    keys. You can turn the check on now; devices then show as **Software**.
+!!! note "Android only"
+    It needs an Android app newer than 1.3. Older apps, and Windows and Linux devices, have software
+    keys and show as **Software**.
 
 ## Turn the check on
 

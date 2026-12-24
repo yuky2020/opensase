@@ -42,7 +42,7 @@ Install the OpenSASE Linux package, enable the `opensased` systemd service, and 
       package:
 
         ```sh
-        sudo wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.3.0/deploy/desktop/alpine/opensase-release.rsa.pub
+        sudo wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.4.0/deploy/desktop/alpine/opensase-release.rsa.pub
         sudo apk add ./opensase-<version>-r0.apk
         ```
 

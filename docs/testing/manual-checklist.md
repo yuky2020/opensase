@@ -600,32 +600,37 @@ Run these once for each 1.1 release candidate, besides the platform steps above.
 
 ---
 
-## Additional checks for 1.4: client updates
+## Additional checks for 1.4
 
-Automated tests cover the request, the deadlines, the signature checks and the package upgrades in
-containers. These points were **not** tested on real devices. Run them before 1.4 is released.
+Automated tests cover all of this with simulated phones, providers and packages. These points were
+**not** tested on real devices. Do them in this order; stop at the first failure.
 
-A device can install only a really signed release. So do steps 2 to 6 with two published versions,
-for example a release candidate and the next one. MSI builds of a candidate and its final release
-have the same Windows Installer version: uninstall the candidate first.
+A device installs only a really signed release, so steps 2, 3 and 5 need two published versions:
+`1.4.0-rc.1` and `1.4.0-rc.2`.
 
-1. **Console.** Against a real Control Plane, request an update for a Windows, a Linux and an Android
-   device, for one with loose binaries and for one that runs 1.3.0. Check the **Update** column at
-   each step, then cancel a request.
-2. **Linux.** On a PC with the tunnel connected, press **Update now**. The new version must run and the
-   tunnel must reconnect. Repeat while another package operation is running, and once in Alpine.
-3. **Linux kill switch.** During step 2, try in a loop to open a TCP connection outside the tunnel. No
-   attempt may succeed until the new version is connected. Then stop the Control Plane during an
-   update: the network must work again after 2 minutes at most.
-4. **Windows.** Do step 2 from the app and from a console request. Let one request reach its deadline
-   with the app closed.
-5. **Windows kill switch.** Do step 3 on Windows, only if
-   [#216](https://github.com/yuky2020/opensase/pull/216) is merged. That change must not be merged
-   before this check.
-6. **Android.** On a phone: refuse the permission, then grant it; interrupt the download; leave the
-   system confirmation and open it again with **Update now**; check the notification of a request and
-   that the VPN reconnects. A second update must install without a confirmation on Android 12 and later.
-   Do not run instrumented tests on a phone or emulator in use: they erase the app's data.
+1. **Server.** Upgrade an installation from 1.3.0 to `rc.1`: Control Plane, then Edge. A device enrolled
+   before connects again. In the portal, **Devices** opens and shows **Update by hand** for a 1.3.0 client.
+2. **Android phone.** Do not use instrumented tests: they erase the app's data.
+    1. Install `rc.1` over 1.3.0. After a renewal (at most 12 hours) the device key must be `hardware`
+       and the VPN must reconnect after a restart of the phone.
+    2. Turn on `-android-apps` and enrol the phone again: **Devices** must show a verified key.
+    3. Request `rc.2` from the console. Refuse the permission, then grant it; leave the system
+       confirmation and open it again with **Update now**. The VPN must reconnect.
+3. **Linux PC.** With the tunnel connected, request `rc.2` and press **Update now**. In a loop, open a TCP
+   connection outside the tunnel: none may succeed until the new version is connected.
+4. **Identity provider.** With the test tenant and `-sign-in-on session-revoked`, revoke a session at the
+   provider. The device must lose access, ask for a sign-in and work again after it.
+5. **Windows PC.** From 1.3.0, press **Update now** to install `rc.1`; then sleep and wake the PC, and
+   block UDP to test the TCP 443 fallback. `rc.1`, `rc.2` and `1.4.0` have the same Windows Installer
+   version, so an update between them cannot be tested: requests from the console on Windows stay a
+   known limit until 1.4.1. Uninstall the candidate before you install `1.4.0`.
+6. **AI agent.** With a real MCP client and a remote server: one tool blocked, one allowed, in log mode
+   and then with blocking on.
+
+The Windows kill switch during an update ([#216](https://github.com/yuky2020/opensase/pull/216)) is not
+part of 1.4 unless it passes its own test on a real PC first.
+
+The platform steps above and the load test can run unattended, in virtual machines.
 
 ---
 

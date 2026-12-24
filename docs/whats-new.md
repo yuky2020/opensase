@@ -6,7 +6,8 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
-| [**1.3.0**](#130) | 2026-12-24 | Current stable release: QR scanner, company rules on the desktop, safer sign-in settings |
+| [**1.4.0**](#140) | TBD | Current stable release: updates from the console, device keys in hardware, control of AI agents |
+| [1.3.0](#130) | 2026-12-24 | QR scanner, company rules on the desktop, safer sign-in settings |
 | [1.2.0](#120) | 2026-12-23 | Clients follow a change of network, portal search, many fixes |
 | [1.1.0](#110) | 2026-12-23 | Branch offices, isolated browser, local users |
 | [1.1.0-rc.3](#110-rc3) | 2026-12-22 | Local users, encrypted secrets, safer sign-in |
@@ -17,6 +18,42 @@ comes next.
 | [0.9.0](#090) and earlier | 2026-11-24 to 11-29 | Pre-releases |
 
 *rc* means release candidate: a test version published before the final one.
+
+## 1.4.0 { #140 }
+
+TBD · Update devices from the console, and three new protections that you turn on when you are ready.
+
+**Check before you upgrade from 1.3.0**
+
+- Upgrade the Control Plane first, then **every** Edge, then the clients.
+- **Do you have a maintenance window?** From now on it also updates your Linux devices. To avoid it, set
+  **Automatic updates** to **Off** first.
+- **Android:** the device key moves to the phone's security hardware by itself. After that, going back to
+  an older app version needs a new enrolment.
+- **Open connections:** when a policy change forbids a connection that is already open, the Edge now cuts
+  it. Before, only the client did.
+- Clients up to 1.3.0 do not know update requests: update them once more in the usual way.
+
+**Client updates**
+
+- **Ask devices to update** in **Devices**, and see which version each one runs.
+- **Windows and Linux** users can wait up to 24 hours; then the update installs by itself. The
+  connection drops for a few seconds.
+- **Android** shows a notification; the user installs the update from the app.
+- **Linux** installs updates by itself too, and its kill switch stays on meanwhile. On Windows it is off
+  for the few seconds in which the service restarts.
+
+**Protection, off until you turn it on**
+
+- **AI agents:** see which tools they call on remote MCP servers, then block the ones you do not want,
+  server by server.
+- **Revoked sessions:** when your identity provider revokes a session, the user's devices can require a
+  new sign-in.
+- **Hardware keys:** the Control Plane can check that an Android key cannot be copied. **Try it on a few
+  phones first:** a phone that passed the check once and then fails it goes offline and must enrol again.
+
+[How to manage client updates](kb/manage-client-updates.md) · [AI agent tools](admin/web-security.md#ai-agent-tools-mcp) ·
+[Events from the identity provider](kb/receive-identity-provider-events.md)
 
 ## 1.3.0 { #130 }
 

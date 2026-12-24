@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-24 · **Stable release:** 1.3.0
+**Last update:** 2026-12-24 · **Stable release:** 1.4.0
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -22,7 +22,7 @@ changes a state ([how to update](#how-to-update)).
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
 | [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md) and [hardware device keys](adr/0067-hardware-bound-device-key.md) | 🚧 In progress | Designs accepted; next steps in their rollout sections |
 | [Post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 📋 To do | Proposal only: decide after the review of the post-quantum key handling ([#117](https://github.com/yuky2020/opensase/issues/117)) |
-| Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
+| Plan 1.5 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
 
@@ -105,7 +105,7 @@ changes a state ([how to update](#how-to-update)).
 | Windows client and desktop app | ✅ Done | 1.0 | [Guide](user/windows.md) |
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
 | Client updates started from the console, install from the app on Linux and Android | ✅ Done | 1.4 | [ADR-0065](adr/0065-client-updates-from-the-console.md), [Guide](kb/manage-client-updates.md) |
-| Real-device tests of the client updates | 📋 To do | | Before 1.4: [checklist](testing/manual-checklist.md#additional-checks-for-14-client-updates) |
+| Real-device tests of the client updates | 📋 To do | | Before 1.4: [checklist](testing/manual-checklist.md#additional-checks-for-14) |
 | Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |

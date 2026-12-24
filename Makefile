@@ -18,10 +18,13 @@ vet:
 lint:
 	golangci-lint run
 
+# APK_VERSION also stamps the Go core: without it the app counts as a development build and
+# refuses to update itself (ADR-0065).
 aar:
 	mkdir -p $(dir $(AAR))
 	env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) ANDROID_NDK_HOME=$(ANDROID_NDK_HOME) \
-		$(GOMOBILE) bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.opensase.core -o $(AAR) ./mobile
+		$(GOMOBILE) bind -target=android/arm64,android/amd64 -androidapi 29 -javapkg eu.opensase.core \
+		$(if $(APK_VERSION),-ldflags "-X github.com/yuky2020/opensase/pkg/version.Version=$(APK_VERSION)") -o $(AAR) ./mobile
 
 apk: aar
 	cd clients/mobile && env JAVA_HOME=$(JAVA_HOME) ANDROID_HOME=$(ANDROID_HOME) $(FLUTTER) build apk --debug

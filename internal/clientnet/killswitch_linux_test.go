@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestKillSwitchScript(t *testing.T) {
@@ -324,5 +325,32 @@ func TestReapplyKeepsBlocking(t *testing.T) {
 	})
 	if err == nil || undo != nil || !released {
 		t.Fatalf("err %v, released %v", err, released)
+	}
+}
+
+func TestUpdateHoldScript(t *testing.T) {
+	s := killSwitchTable(ksUpdateTable, "osase0", []netip.Addr{netip.MustParseAddr("203.0.113.9")},
+		[]netip.Prefix{netip.MustParsePrefix("192.168.1.0/24")}, 0, localNameRules{ResolverUID: 193}, 2*time.Minute)
+	out, fwd, ok := strings.Cut(s, "\tchain forward {\n")
+	if !ok {
+		t.Fatalf("no forward chain:\n%s", s)
+	}
+	for _, want := range []string{
+		"table inet opensase_killswitch_update {",
+		"elements = { ipv4 timeout 120s, ipv6 timeout 120s }",
+		"meta skuid { 0, 193 } meta l4proto { tcp, udp } th dport { 53, 853 } accept",
+		"ip daddr { 203.0.113.9 } accept",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("script lacks %q:\n%s", want, s)
+		}
+	}
+	// The first rule of both chains, so nothing is blocked once the set is empty.
+	const first = "policy drop;\n\t\tmeta nfproto != @active accept\n"
+	if !strings.Contains(out, first) || !strings.Contains(fwd, first) {
+		t.Errorf("the expiry rule is not first in both chains:\n%s", s)
+	}
+	if strings.Contains(killSwitchScript("osase0", nil, nil, 0, localNameRules{ResolverUID: 193}), "853") {
+		t.Error("the normal kill switch must not permit other resolvers")
 	}
 }

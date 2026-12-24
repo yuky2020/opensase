@@ -30,4 +30,6 @@ class StubCoreEngine : CoreEngine {
     override fun transport() = "auto"
     override fun setTransport(mode: String) {}
     override fun status() = """{"state":"stopped","error":"Go core not bundled"}"""
+    override fun reportUpdate(statusJson: String) {}
+    override fun downloadUpdate(destDir: String): String = missing()
 }

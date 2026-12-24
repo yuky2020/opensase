@@ -52,6 +52,12 @@ interface CoreEngine {
 
     /** JSON [EngineStatus]. */
     fun status(): String
+
+    /** Reports client update status JSON to the Control Plane (ADR-0065). */
+    fun reportUpdate(statusJson: String)
+
+    /** Downloads and verifies the offered Android APK into [destDir]; returns its path. */
+    fun downloadUpdate(destDir: String): String
 }
 
 open class CoreException(message: String, cause: Throwable? = null) : Exception(message, cause)

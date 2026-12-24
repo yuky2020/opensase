@@ -60,6 +60,7 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 
 cp "$ALPINE_DIR/APKBUILD" "$BUILD_DIR/"
 cp "$ALPINE_DIR/opensase.pre-install" "$BUILD_DIR/"
+cp "$ALPINE_DIR/opensase.post-upgrade" "$BUILD_DIR/"
 mkdir -p "$BUILD_DIR/repo"
 
 # Configure abuild signing key (never print key contents).

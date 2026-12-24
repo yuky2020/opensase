@@ -1,0 +1,15 @@
+[Unit]
+Description=Apply OpenSASE Client Update
+Documentation=https://github.com/yuky2020/opensase
+After=network-online.target
+Wants=network-online.target
+# Do not add PartOf, BindsTo or Requires on opensased.service so this unit
+# survives when the package upgrade restarts opensased.
+
+[Service]
+Type=oneshot
+# No sandbox options: package managers need access to the whole system.
+ExecStart=/usr/bin/opensased apply-update
+StateDirectory=opensase-update
+UMask=0022
+TimeoutStartSec=1h

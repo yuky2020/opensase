@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/foundation.dart' show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
@@ -349,7 +349,19 @@ class _PostureAttentionCard extends StatelessWidget {
   }
 }
 
-bool get _isWindowsDesktop => (isDesktopOverride ?? true) && defaultTargetPlatform == TargetPlatform.windows;
+/// Whether this platform can install updates directly. On Linux and Android the local
+/// updater must have answered with a supported state first.
+bool _canSelfInstall(UpdateState? st) {
+  if (kIsWeb || st?.phase == 'unsupported') return false;
+  return switch (defaultTargetPlatform) {
+    TargetPlatform.windows => isDesktopOverride ?? true,
+    TargetPlatform.linux => (isDesktopOverride ?? true) && st != null,
+    TargetPlatform.android => st != null,
+    _ => false,
+  };
+}
+
+enum _InstallPermissionAction { openSettings, downloadInstead }
 
 class _UpdateNoticeCard extends ConsumerStatefulWidget {
   const _UpdateNoticeCard({required this.update});
@@ -359,7 +371,7 @@ class _UpdateNoticeCard extends ConsumerStatefulWidget {
   ConsumerState<_UpdateNoticeCard> createState() => _UpdateNoticeCardState();
 }
 
-class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
+class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> with WidgetsBindingObserver {
   UpdateState? _updateState;
   bool _starting = false;
   bool _refreshing = false;
@@ -369,6 +381,7 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     unawaited(_refreshUpdateState());
     _ensurePolling();
   }
@@ -383,9 +396,17 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pollTimer?.cancel();
     _pollTimer = null;
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_refreshing) {
+      unawaited(_refreshUpdateState());
+    }
   }
 
   Future<void> _refreshUpdateState() async {
@@ -433,6 +454,12 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
         );
         _ensurePolling();
       }
+    } on InstallPermissionException {
+      if (mounted) {
+        setState(() => _starting = false);
+        await _showInstallPermissionDialog();
+      }
+      return;
     } on Object catch (e) {
       if (mounted) {
         setState(
@@ -440,7 +467,54 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
         );
       }
     } finally {
-      if (mounted) setState(() => _starting = false);
+      if (mounted && _starting) setState(() => _starting = false);
+    }
+  }
+
+  Future<void> _showInstallPermissionDialog() async {
+    final l = context.l10n;
+    final downloadUrl = updateDownloadUrl(widget.update);
+    final action = await showDialog<_InstallPermissionAction>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('update_permission_dialog'),
+        title: Text(l.updatePermissionTitle),
+        content: Text(l.updatePermissionBody),
+        actions: [
+          TextButton(
+            key: const Key('update_permission_download'),
+            onPressed: downloadUrl.isEmpty ? null : () => Navigator.pop(c, _InstallPermissionAction.downloadInstead),
+            child: Text(l.updatePermissionDownloadInstead),
+          ),
+          FilledButton(
+            key: const Key('update_permission_open_settings'),
+            onPressed: () => Navigator.pop(c, _InstallPermissionAction.openSettings),
+            child: Text(l.updatePermissionOpenSettings),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case _InstallPermissionAction.openSettings:
+        await _openInstallPermission();
+      case _InstallPermissionAction.downloadInstead:
+        await _openDownload(downloadUrl);
+    }
+  }
+
+  Future<void> _openInstallPermission() async {
+    final Object engine = ref.read(engineProvider);
+    if (engine is! InstallPermissionSettings) return;
+    final l = context.l10n;
+    try {
+      await engine.openInstallPermission();
+    } on Object catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(l.msgError('$e'))));
+      }
     }
   }
 
@@ -489,7 +563,7 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final downloadUrl = updateDownloadUrl(widget.update);
-    final canInstall = _isWindowsDesktop && _updateState?.phase != 'unsupported';
+    final canInstall = _canSelfInstall(_updateState);
     final phaseText = canInstall ? _phaseText(context, _updateState) : null;
     final busy = _starting || (_updateState?.isBusy ?? false);
     final isError = _updateState?.phase == 'failed';

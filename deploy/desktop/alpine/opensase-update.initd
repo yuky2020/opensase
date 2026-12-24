@@ -1,0 +1,27 @@
+#!/sbin/openrc-run
+
+name="opensase-update"
+description="Apply OpenSASE client update"
+
+# Started on demand by opensased; must not be added to any runlevel.
+
+depend() {
+    use net
+}
+
+start() {
+    ebegin "Starting ${name}"
+    umask 022
+    checkpath -d -m 0755 -o root:root /var/lib/opensase-update
+    start-stop-daemon --start --background --make-pidfile \
+        --pidfile /run/opensase-update.pid \
+        --stdout /var/log/opensase-update.log \
+        --stderr /var/log/opensase-update.log \
+        --exec /usr/bin/opensased -- apply-update
+    eend $?
+}
+
+# Do not kill a running update on stop so it survives an opensased restart.
+stop() {
+    return 0
+}

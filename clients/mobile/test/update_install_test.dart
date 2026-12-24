@@ -185,10 +185,17 @@ void main() {
 
         isDesktopOverride = true;
         debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        engine.nextState = const UpdateState(phase: 'unsupported');
         await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
         expect(find.byKey(const ValueKey('update_notice_card')), findsOneWidget);
         expect(find.byKey(const Key('update_install')), findsNothing);
         expect(find.text('Update now'), findsNothing);
+
+        // A packaged Linux install has an updater.
+        engine.nextState = const UpdateState();
+        await _pumpHome(t, engine: engine, scopeKey: UniqueKey());
+        await t.pump();
+        expect(find.byKey(const Key('update_install')), findsOneWidget);
       } finally {
         debugDefaultTargetPlatformOverride = null;
         isDesktopOverride = null;

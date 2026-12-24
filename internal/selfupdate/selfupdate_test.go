@@ -13,12 +13,14 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/yuky2020/opensase/pkg/api"
 )
@@ -184,7 +186,7 @@ func TestUpdaterVerificationFailuresDeleteDownloads(t *testing.T) {
 		{
 			name:        "hash mismatch",
 			sums:        fmt.Sprintf("%s  %s\n", badHash, msiName),
-			wantErrPart: "checksum mismatch",
+			wantErrPart: "package checksum mismatch",
 		},
 		{
 			name:        "missing MSI line",
@@ -568,5 +570,165 @@ func TestInstallOtherPlatform(t *testing.T) {
 	}
 	if err := Install(context.Background(), "a.msi", "a.log"); err == nil {
 		t.Fatal("Install on non-Windows succeeded, want error")
+	}
+}
+
+func TestUpdaterCustomAssetAndOnState(t *testing.T) {
+	if PhaseDone != "done" {
+		t.Fatalf("PhaseDone = %q, want %q", PhaseDone, "done")
+	}
+
+	pkgContent := []byte("fake-linux-deb-package")
+	pkgName := "opensase_1.4.0_amd64.deb"
+	sumsContent := fmt.Appendf(nil, "%s  %s\n", sha256Hex(pkgContent), pkgName)
+	bundleContent := []byte(`{"stub":"sigstore-bundle"}`)
+
+	srv := newReleaseServer(t, map[string][]byte{
+		sumsFileName:   sumsContent,
+		bundleFileName: bundleContent,
+		pkgName:        pkgContent,
+	})
+
+	dir := filepath.Join(t.TempDir(), "updates")
+	var (
+		installedPkg string
+		phases       []string
+	)
+	var u *Updater
+	u = &Updater{
+		Dir:     dir,
+		Current: "1.3.0",
+		HTTP:    srv.Client(),
+		Logger:  slog.New(slog.DiscardHandler),
+		Asset: func(ver string) string {
+			return fmt.Sprintf("opensase_%s_amd64.deb", ver)
+		},
+		Verifier: func(_, _ []byte, _ string) error {
+			return nil
+		},
+		Install: func(_ context.Context, pkgPath, _ string) error {
+			installedPkg = pkgPath
+			return nil
+		},
+		OnState: func(st State) {
+			// Calling State here proves OnState is invoked without holding u.mu.
+			if got := u.State(); got.Phase != st.Phase {
+				t.Errorf("OnState saw u.State().Phase = %q, want %q", got.Phase, st.Phase)
+			}
+			phases = append(phases, st.Phase)
+		},
+	}
+
+	if err := u.Run(context.Background(), api.ClientUpdate{
+		Version:    "1.4.0",
+		ReleaseURL: srv.URL + "/",
+	}); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+
+	wantPkg := filepath.Join(dir, "1.4.0", pkgName)
+	if installedPkg != wantPkg {
+		t.Errorf("Install pkgPath = %q, want %q", installedPkg, wantPkg)
+	}
+
+	wantPhases := []string{PhaseDownloading, PhaseVerifying, PhaseInstalling}
+	if !slices.Equal(phases, wantPhases) {
+		t.Errorf("OnState phases = %v, want %v", phases, wantPhases)
+	}
+	if got := u.State().Phase; got != PhaseInstalling {
+		t.Errorf("final phase = %q, want %q (Run must not set PhaseDone)", got, PhaseInstalling)
+	}
+}
+
+func TestUpdaterRefusesInvalidAssetName(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+
+	tests := []struct {
+		name  string
+		asset string
+	}{
+		{name: "empty", asset: ""},
+		{name: "dot", asset: "."},
+		{name: "dotdot", asset: ".."},
+		{name: "forward slash", asset: "sub/opensase.deb"},
+		{name: "leading slash", asset: "/etc/passwd"},
+		{name: "parent traversal", asset: "../opensase.deb"},
+		{name: "backslash", asset: `sub\opensase.deb`},
+		{name: "null byte", asset: "opensase\x00.deb"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			hits.Store(0)
+			var (
+				installCalled atomic.Bool
+				phases        []string
+			)
+			u := &Updater{
+				Dir:      t.TempDir(),
+				Current:  "1.3.0",
+				HTTP:     srv.Client(),
+				Logger:   slog.New(slog.DiscardHandler),
+				Asset:    func(string) string { return tc.asset },
+				Verifier: func(_, _ []byte, _ string) error { return nil },
+				Install: func(_ context.Context, _, _ string) error {
+					installCalled.Store(true)
+					return nil
+				},
+				OnState: func(st State) {
+					phases = append(phases, st.Phase)
+				},
+			}
+
+			err := u.Run(context.Background(), api.ClientUpdate{
+				Version:    "1.4.0",
+				ReleaseURL: srv.URL + "/",
+			})
+			if err == nil {
+				t.Fatalf("Run succeeded for invalid asset %q, want error", tc.asset)
+			}
+			if hits.Load() != 0 {
+				t.Errorf("server received %d requests, want 0", hits.Load())
+			}
+			if installCalled.Load() {
+				t.Error("Install was called for invalid asset")
+			}
+			wantPhases := []string{PhaseDownloading, PhaseFailed}
+			if !slices.Equal(phases, wantPhases) {
+				t.Errorf("OnState phases = %v, want %v", phases, wantPhases)
+			}
+		})
+	}
+}
+
+func TestSanitizeError(t *testing.T) {
+	if got := SanitizeError(nil); got != "" {
+		t.Fatalf("SanitizeError(nil) = %q, want empty", got)
+	}
+
+	raw := errors.New("line 1\n\thttps://bob:secret@example.com/pkg\r\nline 2")
+	got := SanitizeError(raw)
+	if strings.Contains(got, "secret") {
+		t.Errorf("SanitizeError leaked secret: %q", got)
+	}
+	if strings.ContainsAny(got, "\n\r\t") {
+		t.Errorf("SanitizeError did not collapse whitespace: %q", got)
+	}
+	if !strings.Contains(got, "[REDACTED]@example.com") {
+		t.Errorf("SanitizeError = %q, want redacted host", got)
+	}
+
+	longMsg := strings.Repeat("é", 150) // 300 UTF-8 bytes
+	trunc := SanitizeError(errors.New(longMsg))
+	if len(trunc) > maxErrorLen {
+		t.Errorf("len(trunc) = %d, want <= %d", len(trunc), maxErrorLen)
+	}
+	if !utf8.ValidString(trunc) {
+		t.Errorf("truncated string is not valid UTF-8: %q", trunc)
 	}
 }

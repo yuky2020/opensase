@@ -13,12 +13,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Windows client:** when an administrator asks for an update, the app shows the request and its
   deadline, with **Update now** and **Later**. At the deadline the service installs the update by
   itself and reports the result to the Control Plane.
+- **Linux client:** devices installed from the `.deb`, `.rpm`, Arch or Alpine package install updates
+  too, with **Update now** in the app, on request or in the maintenance window. A separate system
+  service checks the release signature and calls the package manager. **After this upgrade, a tenant
+  that already has a maintenance window also updates its Linux devices in it.**
 
 ### Fixed
 
 - **Debian and Ubuntu:** upgrading the package now restarts the `opensased` service. Before, the old
   version kept running until the next restart of the service or the computer. Installing with
   `dpkg -i` also works on systems without the `adduser` package.
+- **Alpine:** upgrading the package now restarts a running `opensased`.
 - **App:** the counters on the home screen no longer run past the edge of narrow screens.
 
 ## [1.3.0] - 2026-12-24

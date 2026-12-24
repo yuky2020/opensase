@@ -13,15 +13,16 @@ import (
 )
 
 // UserData is what the Control Plane stores about one user (ADR-0036): the user row, groups,
-// devices with their posture and the personal rule layer. The flow records and experience
+// devices with their posture, update status and the personal rule layer. The flow records and experience
 // samples of the user's devices can be many; UserFlows and UserExperience read them. Admin audit entries are not part of it: they
 // record what admins did, and the hash chain cannot drop entries.
 type UserData struct {
-	User    User
-	Groups  []string
-	Devices []Device
-	Posture map[string]api.DevicePosture // by device ID; devices without a report are absent
-	Rules   *api.UserRules               // nil if the user never set personal rules
+	User         User
+	Groups       []string
+	Devices      []Device
+	Posture      map[string]api.DevicePosture      // by device ID; devices without a report are absent
+	UpdateStatus map[string]api.ClientUpdateStatus // by device ID; devices without a report are absent (ADR-0065)
+	Rules        *api.UserRules                    // nil if the user never set personal rules
 }
 
 // userDevices selects the IDs of a user's devices, revoked ones included.
@@ -41,15 +42,20 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 		return d, err
 	}
 	d.Posture = map[string]api.DevicePosture{}
+	d.UpdateStatus = map[string]api.ClientUpdateStatus{}
 	for _, dev := range d.Devices {
 		p, err := s.DevicePosture(ctx, dev.ID)
-		if errors.Is(err, ErrNotFound) {
-			continue
-		}
-		if err != nil {
+		if err == nil {
+			d.Posture[dev.ID] = p
+		} else if !errors.Is(err, ErrNotFound) {
 			return d, err
 		}
-		d.Posture[dev.ID] = p
+		st, err := s.ClientUpdateStatus(ctx, dev.ID)
+		if err == nil {
+			d.UpdateStatus[dev.ID] = st
+		} else if !errors.Is(err, ErrNotFound) {
+			return d, err
+		}
 	}
 	switch r, err := s.GetUserRules(ctx, tenantID, userID); {
 	case err == nil:

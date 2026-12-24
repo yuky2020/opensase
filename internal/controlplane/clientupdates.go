@@ -54,18 +54,46 @@ func (s *Server) clientUpdatesResponse(u store.TenantClientUpdates) api.TenantCl
 	}
 }
 
-func (s *Server) deviceClientUpdate(ctx context.Context, tenantID string) (*api.ClientUpdate, error) {
-	u, err := s.cfg.Store.GetTenantClientUpdates(ctx, tenantID)
+// deviceClientUpdate returns the client release offered to dev on GET /v1/edges (ADR-0043,
+// ADR-0065). An open update request for dev that is newer than its reported version, or when
+// its version is unknown, overrides the tenant version and release URL and sets Request.
+func (s *Server) deviceClientUpdate(ctx context.Context, dev store.Device) (*api.ClientUpdate, error) {
+	u, err := s.cfg.Store.GetTenantClientUpdates(ctx, dev.TenantID)
 	if err != nil {
 		return nil, err
-	}
-	eff := s.effectiveClientVersion(u)
-	if eff == "" {
-		return nil, nil
 	}
 	auto := u.AutoUpdate
 	if auto == "" {
 		auto = "off"
+	}
+	req, err := s.cfg.Store.ClientUpdateRequest(ctx, dev.ID, s.now())
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		return nil, err
+	}
+	if err == nil {
+		dp, perr := s.cfg.Store.DevicePosture(ctx, dev.ID)
+		if perr != nil && !errors.Is(perr, store.ErrNotFound) {
+			return nil, perr
+		}
+		clientVer := ""
+		if perr == nil {
+			clientVer = dp.ClientVersion
+		}
+		if !clientVersionUpToDate(clientVer, req.Version) {
+			return &api.ClientUpdate{
+				Version:    req.Version,
+				ReleaseURL: s.clientReleaseURL(req.Version),
+				AutoUpdate: auto,
+				Request: &api.ClientUpdateRequest{
+					ID:            req.ID,
+					PostponeHours: clientUpdatePostponeHours,
+				},
+			}, nil
+		}
+	}
+	eff := s.effectiveClientVersion(u)
+	if eff == "" {
+		return nil, nil
 	}
 	return &api.ClientUpdate{
 		Version:    eff,

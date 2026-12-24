@@ -236,6 +236,17 @@ func (s *Server) handlePosture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Close an open update request when the device reports the requested version or a newer one (ADR-0065).
+	if req, err := s.cfg.Store.ClientUpdateRequest(r.Context(), p.device.ID, now); err == nil {
+		if clientVersionUpToDate(rep.ClientVersion, req.Version) {
+			if _, err := s.cfg.Store.DeleteClientUpdateRequest(r.Context(), p.device.TenantID, req.ID); err != nil && !errors.Is(err, store.ErrNotFound) {
+				s.log.WarnContext(r.Context(), "close client update request", "tenant", p.device.TenantID, "device", p.device.ID, "request", req.ID, "err", err)
+			}
+		}
+	} else if !errors.Is(err, store.ErrNotFound) {
+		s.log.WarnContext(r.Context(), "load client update request", "tenant", p.device.TenantID, "device", p.device.ID, "err", err)
+	}
+
 	changed := !hadPrev || !slices.Equal(prev.Failing, failing) ||
 		isolateCapable(prev.ClientVersion) != isolateCapable(rep.ClientVersion)
 	if changed {

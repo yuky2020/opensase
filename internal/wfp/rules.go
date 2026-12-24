@@ -134,11 +134,11 @@ func permitTunInterfaceWith(session uintptr, baseObjects *baseObjects, weight ui
 	return nil
 }
 
-func permitOpenSASEService(session uintptr, baseObjects *baseObjects, weight uint8) error {
+func permitOpenSASEService(path string, session uintptr, baseObjects *baseObjects, weight uint8) error {
 	//
-	// First condition is the exe path of the current process.
+	// First condition is the exe path of the service: the current process, or path.
 	//
-	appID, err := getCurrentProcessAppID()
+	appID, err := getAppID(path)
 	if err != nil {
 		return wrapErr(err)
 	}

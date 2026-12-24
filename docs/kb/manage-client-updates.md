@@ -47,7 +47,7 @@ Choose the OpenSASE client release recommended to your tenant's devices and conf
 
 - Devices receive the recommended version and schedule when they refresh `GET /v1/edges`.
 - **Android and Linux:** When a newer version is recommended, the app shows a dismissible banner **OpenSASE \<version\> is available** with **Download** and **Dismiss** buttons. Linux devices update through their system package manager; Android users download the APK.
-- **Windows:** The desktop app shows **OpenSASE \<version\> is available** with **Update now** and **Dismiss**. The `OpenSASE` Windows service verifies the keyless Sigstore signature (`SHA256SUMS.sigstore.json`) and SHA-256 checksum of `opensase-<version>-x64.msi` before running `msiexec.exe /i <msi> /qn /norestart`. During a maintenance window, the service checks every 10 minutes and retries failed attempts after 6 hours. The tunnel reconnects after the restart. The kill switch is off for the few seconds in which the service restarts.
+- **Windows:** The desktop app shows **OpenSASE \<version\> is available** with **Update now** and **Dismiss**. The `OpenSASE` Windows service verifies the keyless Sigstore signature (`SHA256SUMS.sigstore.json`) and SHA-256 checksum of `opensase-<version>-x64.msi` before running `msiexec.exe /i <msi> /qn /norestart`. During a maintenance window, the service checks every 10 minutes and retries failed attempts after 6 hours. The tunnel reconnects after the restart. The kill switch stays on while the service restarts, for 2 minutes at most.
 
 ## Check that it works
 

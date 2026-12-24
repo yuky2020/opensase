@@ -17,12 +17,13 @@ const dnsClientService = `NT SERVICE\Dnscache`
 
 // permitLocalResolvers lets the DNS Client service, and only it, reach the physical network's
 // resolvers on port 53 (ADR-0058). The NRPT sends only the local suffixes there; another process
-// cannot use those resolvers for arbitrary names because blockDNS still blocks it.
-func permitLocalResolvers(resolvers []netip.Addr, session uintptr, baseObjects *baseObjects, weight uint8) error {
-	return permitLocalResolversWith(resolvers, session, baseObjects, weight, fwpmFilterAdd0)
+// cannot use those resolvers for arbitrary names because blockDNS still blocks it. With anyAddr
+// the service may use every resolver, for the moments without a tunnel during an update.
+func permitLocalResolvers(resolvers []netip.Addr, anyAddr bool, session uintptr, baseObjects *baseObjects, weight uint8) error {
+	return permitLocalResolversWith(resolvers, anyAddr, session, baseObjects, weight, fwpmFilterAdd0)
 }
 
-func permitLocalResolversWith(resolvers []netip.Addr, session uintptr, baseObjects *baseObjects, weight uint8, add filterAdder) error {
+func permitLocalResolversWith(resolvers []netip.Addr, anyAddr bool, session uintptr, baseObjects *baseObjects, weight uint8, add filterAdder) error {
 	sid, _, _, err := windows.LookupSID("", dnsClientService)
 	if err != nil {
 		return wrapErr(err)
@@ -60,6 +61,9 @@ func permitLocalResolversWith(resolvers []netip.Addr, session uintptr, baseObjec
 	v6 := append([]wtFwpmFilterCondition0(nil), base...)
 	var keep []*wtFwpByteArray16
 	seen := make(map[netip.Addr]bool, len(resolvers))
+	if anyAddr {
+		resolvers = nil
+	}
 	for _, ip := range resolvers {
 		ip = ip.Unmap().WithZone("")
 		if !ip.IsValid() || seen[ip] {
@@ -91,7 +95,7 @@ func permitLocalResolversWith(resolvers []netip.Addr, session uintptr, baseObjec
 		{v4, cFWPM_LAYER_ALE_AUTH_CONNECT_V4, "Permit the DNS Client to the local network's resolvers (IPv4)"},
 		{v6, cFWPM_LAYER_ALE_AUTH_CONNECT_V6, "Permit the DNS Client to the local network's resolvers (IPv6)"},
 	} {
-		if len(fam.conds) == len(base) {
+		if !anyAddr && len(fam.conds) == len(base) {
 			continue // no resolver of this family: without an address condition the filter would match any
 		}
 		displayData, err := createWtFwpmDisplayData0(fam.name, "")

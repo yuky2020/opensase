@@ -378,7 +378,7 @@ func runDaemon(stateDir, pipePath, tunName, controlURL string, connectOnStart, v
 	case err := <-serveErr:
 		if err != nil {
 			log.Error("daemon server terminated with error", "err", err)
-			_ = d.Shutdown() //nolint:contextcheck // runs after ctx is cancelled
+			_ = d.Shutdown()
 			return err
 		}
 	}
@@ -430,6 +430,13 @@ func parseFlagsAndRun(args []string) error {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == clientnet.UpdateHoldCommand {
+		if err := clientnet.RunUpdateHold(os.Stdin, os.Stdout); err != nil {
+			fmt.Println(err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := parseFlagsAndRun(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)

@@ -202,7 +202,9 @@ The Windows client features an integrated kill switch built on the Windows Filte
     sc stop OpenSASE
     ```
 
-    Because the kill switch uses a dynamic WFP session tied to the process, unexpected termination of `opensased.exe` automatically cleans up all filters, failing open while the service restarts.
+    Because the kill switch uses a dynamic WFP session tied to the process, unexpected termination of `opensased.exe` automatically cleans up all filters, failing open while the service restarts. During an update a copy of the service, run from
+    `%ProgramData%\OpenSASE\updates\hold`, keeps the filters until the new version is connected, for
+    2 minutes at most.
 
 ## Automatic updates
 

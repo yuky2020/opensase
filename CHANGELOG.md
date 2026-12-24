@@ -28,7 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
-- **Linux client:** the kill switch stays on while an update restarts the service, until the new
+- **Windows and Linux clients:** the kill switch stays on while an update restarts the service, until the new
   version is connected and for 2 minutes at most.
 
 ## [1.3.0] - 2026-12-24

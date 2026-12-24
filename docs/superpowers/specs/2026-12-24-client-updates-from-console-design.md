@@ -1,8 +1,8 @@
 # Client updates from the console and from the app — design
 
-Status: **waiting for the lead's approval**. The lead chose the three options marked *chosen by the
-lead* on 2026-12-24; everything else is a proposal. Decision record to write: ADR-0065, which
-extends ADR-0043.
+Status: approved by the lead on 2026-12-24, including the contract changes. The three options marked
+*chosen by the lead* are the lead's; the rest is a proposal the lead accepted. Decision record to
+write: ADR-0065, which extends ADR-0043.
 
 ## Intent
 
@@ -40,7 +40,7 @@ list versions, cannot start an update and does not learn how one ended.
 
 **How a request reaches the device**
 
-1. *(proposed)* Reuse the open snapshot long-poll as the wake-up. The Control Plane stores the request
+1. *(chosen)* Reuse the open snapshot long-poll as the wake-up. The Control Plane stores the request
    and issues a new snapshot for the selected devices; a client that applies a snapshot also
    refreshes `GET /v1/edges`, which carries the request. No new connection.
 2. Wait for the hourly `GET /v1/edges`. Simplest, but "Update" would seem to do nothing for an hour.

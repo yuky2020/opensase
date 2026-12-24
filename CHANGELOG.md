@@ -6,6 +6,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Debian and Ubuntu:** upgrading the package now restarts the `opensased` service. Before, the old
+  version kept running until the next restart of the service or the computer. Installing with
+  `dpkg -i` also works on systems without the `adduser` package.
+
 ## [1.3.0] - 2026-12-24
 
 Upgrade the Control Plane first, then the Edges and the clients. On Windows and Linux, the app and

@@ -1,0 +1,9 @@
+[Unit]
+Description=Watch for OpenSASE Client Update Requests
+Documentation=https://github.com/yuky2020/opensase
+# Started and stopped with opensased.service, so no [Install] section is needed.
+PartOf=opensased.service
+
+[Path]
+PathExists=/var/lib/opensase/install-request.json
+Unit=opensase-update.service

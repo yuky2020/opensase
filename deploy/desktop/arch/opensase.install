@@ -20,6 +20,7 @@ post_upgrade() {
 
 pre_remove() {
     if [ -d /run/systemd/system ]; then
+        systemctl stop opensase-update.path || :
         systemctl disable --now opensased.service || :
     fi
 }

@@ -470,6 +470,22 @@
   "@updateLater": {
     "description": "Action button on an administrator update request that hides the notice for 4 hours"
   },
+  "updatePermissionTitle": "Allow OpenSASE to install updates",
+  "@updatePermissionTitle": {
+    "description": "Dialog title shown on Android when the permission to install apps is missing"
+  },
+  "updatePermissionBody": "Android asks for this permission because the update does not come from an app store. OpenSASE checks the signature of the file before it installs it.",
+  "@updatePermissionBody": {
+    "description": "Dialog body explaining why Android asks for the install unknown apps permission"
+  },
+  "updatePermissionOpenSettings": "Open settings",
+  "@updatePermissionOpenSettings": {
+    "description": "Dialog button that opens the Android settings screen to allow installing updates"
+  },
+  "updatePermissionDownloadInstead": "Download instead",
+  "@updatePermissionDownloadInstead": {
+    "description": "Dialog button that opens the release download page instead of granting install permission"
+  },
   "stepUpPrompt": "Sign in again to open {target}",
   "@stepUpPrompt": {
     "description": "Banner shown when an allow rule requires a more recent identity provider sign-in",

@@ -18,4 +18,9 @@
     <string name="vpn_error_not_prepared">Autorizzazione VPN non concessa</string>
     <string name="vpn_error_consent_denied">L\'autorizzazione VPN è stata negata</string>
     <string name="tile_label">OpenSASE</string>
+    <string name="update_channel_name">Aggiornamenti app</string>
+    <string name="update_notif_request_title">Aggiorna a OpenSASE %1$s</string>
+    <string name="update_notif_request_body">L\'amministratore ha richiesto un aggiornamento. Tocca per aprire OpenSASE.</string>
+    <string name="update_notif_confirm_title">Completa l\'installazione di OpenSASE</string>
+    <string name="update_notif_confirm_body">Tocca per confermare l\'aggiornamento.</string>
 </resources>

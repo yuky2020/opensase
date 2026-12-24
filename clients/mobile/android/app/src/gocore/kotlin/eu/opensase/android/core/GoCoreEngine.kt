@@ -54,4 +54,6 @@ class GoCoreEngine(stateDir: File, bridge: PlatformBridge) : CoreEngine {
     override fun transport(): String = call { engine.transport() }
     override fun setTransport(mode: String) = call { engine.setTransport(mode) }
     override fun status(): String = call { engine.status() }
+    override fun reportUpdate(statusJson: String) = call { engine.reportUpdate(statusJson) }
+    override fun downloadUpdate(destDir: String): String = call { engine.downloadUpdate(destDir) }
 }

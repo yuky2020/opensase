@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,6 +24,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/posture"
+	"github.com/yuky2020/opensase/internal/selfupdate"
 	"github.com/yuky2020/opensase/mobile"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/version"
@@ -63,6 +65,8 @@ type NetworkManager interface {
 	CreateTUN(name string, mtu int) (tun.Device, error)
 	Configure(ctx context.Context, dev tun.Device, c clientnet.Config, log *slog.Logger) (undo func(), err error)
 	HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (release func(), err error)
+	HoldForUpdate(ctx context.Context, dir string, c clientnet.Config, limit time.Duration, log *slog.Logger) error
+	ReleaseUpdateHold(ctx context.Context, dir string) error
 	ResolveBypass(ctx context.Context, hosts []string) []netip.Addr
 	Gateways(ctx context.Context, tunName string) clientnet.Gateways
 	WatchNetwork(ctx context.Context, changed func()) error
@@ -82,6 +86,14 @@ func (defaultNetworkManager) HoldKillSwitch(ctx context.Context, c clientnet.Con
 	return clientnet.HoldKillSwitch(ctx, c, log)
 }
 
+func (defaultNetworkManager) HoldForUpdate(ctx context.Context, dir string, c clientnet.Config, limit time.Duration, log *slog.Logger) error {
+	return clientnet.HoldForUpdate(ctx, dir, c, limit, log)
+}
+
+func (defaultNetworkManager) ReleaseUpdateHold(ctx context.Context, dir string) error {
+	return clientnet.ReleaseUpdateHold(ctx, dir)
+}
+
 func (defaultNetworkManager) ResolveBypass(ctx context.Context, hosts []string) []netip.Addr {
 	return clientnet.ResolveBypass(ctx, hosts)
 }
@@ -93,6 +105,9 @@ func (defaultNetworkManager) Gateways(ctx context.Context, tunName string) clien
 func (defaultNetworkManager) WatchNetwork(ctx context.Context, changed func()) error {
 	return clientnet.WatchNetwork(ctx, changed)
 }
+
+// updateHoldLimit bounds how long the kill switch outlives this process during an update.
+const updateHoldLimit = 2 * time.Minute
 
 // Config defines daemon parameters.
 type Config struct {
@@ -419,6 +434,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 	d.netCfg = netCfg
 	d.gateways, d.netBroken = gateways, false
 	d.connected = true
+	d.releaseUpdateHold(ctx)
 	d.log.Info("tunnel connected", "dev", devName)
 	return nil
 }
@@ -432,11 +448,42 @@ func (d *Daemon) releaseHeld() {
 	}
 }
 
+func (d *Daemon) updateHoldDir() string {
+	return filepath.Join(d.cfg.StateDir, "updates", "hold")
+}
+
+// releaseUpdateHold removes the kill switch that the previous version left during an update.
+func (d *Daemon) releaseUpdateHold(ctx context.Context) {
+	if err := d.netMgr.ReleaseUpdateHold(ctx, d.updateHoldDir()); err != nil {
+		d.log.WarnContext(ctx, "kill switch of the update not removed; it ends by itself", "err", err)
+	}
+}
+
+// Shutdown disconnects because the process ends. When an installer is replacing this version,
+// the kill switch stays until the new one is connected, for updateHoldLimit at most (ADR-0065).
+func (d *Daemon) Shutdown() error {
+	d.connMu.Lock()
+	defer d.connMu.Unlock()
+
+	if d.connected && d.netCfg.KillSwitch && d.updater != nil && d.updater.State().Phase == selfupdate.PhaseInstalling {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := d.netMgr.HoldForUpdate(ctx, d.updateHoldDir(), d.netCfg, updateHoldLimit, d.log); err != nil {
+			d.log.Warn("kill switch not held during the update", "err", err)
+		}
+	}
+	return d.disconnectLocked()
+}
+
 // Disconnect stops the tunnel and undoes routing. It is idempotent.
 func (d *Daemon) Disconnect() error {
 	d.connMu.Lock()
 	defer d.connMu.Unlock()
+	d.releaseUpdateHold(context.Background())
+	return d.disconnectLocked()
+}
 
+func (d *Daemon) disconnectLocked() error {
 	if !d.connected {
 		d.releaseHeld()
 		return nil
@@ -592,7 +639,7 @@ func (d *Daemon) handleConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) handleDisconnect(w http.ResponseWriter, _ *http.Request) {
-	if err := d.Disconnect(); err != nil {
+	if err := d.Disconnect(); err != nil { //nolint:contextcheck // must finish even if the request ends
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -646,7 +693,7 @@ func (d *Daemon) handleEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) handleUnenroll(w http.ResponseWriter, _ *http.Request) {
-	_ = d.Disconnect()
+	_ = d.Disconnect() //nolint:contextcheck // must finish even if the request ends
 
 	if err := d.eng.Unenroll(); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())

@@ -9,7 +9,7 @@ url="https://github.com/yuky2020/opensase"
 arch="x86_64"
 license="Apache-2.0"
 depends="nftables"
-install="$pkgname.pre-install"
+install="$pkgname.pre-install $pkgname.post-upgrade"
 options="!check !strip !fhs"
 source=""
 
@@ -17,5 +17,10 @@ package() {
     install -Dm755 "$OPENSASE_DAEMON" "$pkgdir"/usr/bin/opensased
     install -Dm755 "$OPENSASE_CLI" "$pkgdir"/usr/bin/opensase
     install -Dm755 "$OPENSASE_ALPINE_DIR"/opensased.initd "$pkgdir"/etc/init.d/opensased
+    install -Dm755 "$OPENSASE_ALPINE_DIR"/opensase-update.initd "$pkgdir"/etc/init.d/opensase-update
     install -Dm644 "$OPENSASE_ALPINE_DIR"/opensased.confd "$pkgdir"/etc/conf.d/opensased
+
+    install -dm755 "$pkgdir"/usr/lib/opensase
+    printf 'apk\n' > "$pkgdir"/usr/lib/opensase/package-format
+    chmod 0644 "$pkgdir"/usr/lib/opensase/package-format
 }

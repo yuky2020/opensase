@@ -1949,7 +1949,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get clientUpdatesHelp =>
-      'Scegli la versione del client OpenSASE consigliata ai dispositivi e la fascia di aggiornamento automatico per Windows.';
+      'Scegli la versione del client OpenSASE consigliata ai dispositivi e la fascia di aggiornamento automatico per Windows e Linux.';
 
   @override
   String clientUpdatesEffective(String version) {
@@ -1970,7 +1970,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get clientUpdatesRecommendedVersionHelp => 'Lascia vuoto per usare la versione di questo Control Plane.';
 
   @override
-  String get clientUpdatesAutoUpdate => 'Aggiornamenti automatici (Windows)';
+  String get clientUpdatesAutoUpdate => 'Aggiornamenti automatici (Windows e Linux)';
 
   @override
   String get clientUpdatesAutoOff => 'Disattivati';
@@ -1986,7 +1986,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get clientUpdatesWindowHelp =>
-      'Ora locale del dispositivo (formato 24 ore). I dispositivi Windows installano gli aggiornamenti automaticamente in questa fascia.';
+      'Ora locale del dispositivo (formato 24 ore). I dispositivi Windows e Linux installano gli aggiornamenti automaticamente in questa fascia.';
 
   @override
   String get clientUpdatesErrorVersion => 'Inserisci una versione valida (es. 1.2.0) oppure lascia vuoto';
@@ -2840,4 +2840,125 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get discardChangesBody => 'Il ricaricamento dal server annullerà le modifiche non salvate.';
+
+  @override
+  String get fieldVersion => 'Versione';
+
+  @override
+  String get fieldUpdate => 'Aggiornamento';
+
+  @override
+  String deviceUpdateInstallsBy(String when) {
+    return 'Si installa entro $when';
+  }
+
+  @override
+  String get deviceUpdateWaitingForUser => 'In attesa dell\'utente';
+
+  @override
+  String get deviceUpdateUpdating => 'Aggiornamento in corso…';
+
+  @override
+  String get deviceUpdateFailed => 'Non riuscito';
+
+  @override
+  String deviceUpdateFailedWithError(String error) {
+    return 'Non riuscito: $error';
+  }
+
+  @override
+  String get deviceUpdateRequested => 'Richiesto';
+
+  @override
+  String get deviceUpdateByHand => 'Aggiorna a mano';
+
+  @override
+  String get deviceUpdateUpToDate => 'Aggiornato';
+
+  @override
+  String get deviceUpdateUnknown => 'Sconosciuto';
+
+  @override
+  String get deviceUpdateAvailable => 'Aggiornamento disponibile';
+
+  @override
+  String deviceUpdatesUpdateSelected(int count) {
+    return 'Aggiorna selezionati ($count)';
+  }
+
+  @override
+  String get deviceUpdatesSelectAllShown => 'Seleziona tutti i filtrati';
+
+  @override
+  String get deviceUpdatesClearSelection => 'Deseleziona';
+
+  @override
+  String get deviceUpdatesFilterNotUpToDate => 'Non aggiornati';
+
+  @override
+  String get deviceUpdateDialogTitle => 'Richiedi aggiornamento client';
+
+  @override
+  String get deviceUpdateDialogVersion => 'Versione';
+
+  @override
+  String deviceUpdateDialogVersionHelp(String version) {
+    return 'Lascia vuoto per usare $version.';
+  }
+
+  @override
+  String get deviceUpdateDialogVersionHelpEmpty => 'Lascia vuoto per usare la versione effettiva del tenant.';
+
+  @override
+  String deviceUpdateDialogDeviceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dispositivi selezionati.',
+      one: '1 dispositivo selezionato.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deviceUpdateDialogByHandCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count dispositivi vanno aggiornati a mano.',
+      one: '1 dispositivo va aggiornato a mano.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deviceUpdateDialogUserImpact =>
+      'Gli utenti Windows e Linux possono aspettare fino a 24 ore. Poi l\'aggiornamento si installa da solo e la connessione cade per pochi secondi. Gli utenti Android devono toccare Aggiorna ora.';
+
+  @override
+  String get deviceUpdateDialogConfirm => 'Aggiorna';
+
+  @override
+  String deviceUpdatesResult(int requested, int upToDate) {
+    return 'Aggiornamento richiesto: $requested. Già aggiornati: $upToDate.';
+  }
+
+  @override
+  String get deviceUpdateCancel => 'Annulla aggiornamento';
+
+  @override
+  String deviceUpdateCancelTitle(String name) {
+    return 'Annullare l\'aggiornamento per $name?';
+  }
+
+  @override
+  String get deviceUpdateCancelBody =>
+      'La richiesta di aggiornamento aperta verrà annullata. Un\'installazione già avviata continua.';
+
+  @override
+  String get deviceUpdateCancelled => 'Richiesta di aggiornamento annullata';
+
+  @override
+  String get postureMinClientVersionWarning =>
+      'I dispositivi sotto la versione minima possono raggiungere solo i domini di correzione. Aggiungi gli host dell\'aggiornamento: github.com, *.githubusercontent.com e *.sigstore.dev, oppure il tuo mirror e *.sigstore.dev.';
 }

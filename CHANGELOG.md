@@ -24,6 +24,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Privacy:** erasing a user removes the stored content of any policy history versions that name
   their email address, user ID, or device IDs, while keeping metadata for audit continuity and
   leaving the policy in force unchanged.
+- **Confirm policy changes (migration `0046`, ADR-0072):** policy saves and restores accept an
+  optional confirmation window (`confirmWithin`, 60 to 3600 seconds). The new policy applies at
+  once; unless confirmed via `POST /v1/admin/tenants/{t}/policy/versions/{v}/confirm` (or undone
+  early via `.../revert`), the Control Plane leader automatically writes the previous policy back as
+  a new `revert` version (audited with actor `system` and method `policy.revert`). While a change
+  waits, `GET /v1/admin/tenants/{t}/policy/pending` reports it and other policy writes return `409`.
+  `opensasectl` adds `-confirm-within` on `policy set` and `policy restore`, plus `policy pending`,
+  `policy confirm`, and `policy revert` (`policy history` shows `revert (to N)`). The portal adds
+  **Save with options** ("Undo unless I confirm within 10 minutes"), the same option in the restore
+  dialog, and a waiting banner with **Confirm** and **Undo now**.
 
 ### Added
 

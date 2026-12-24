@@ -64,8 +64,13 @@ func policyHistory(ctx context.Context, g policyDoer, args []string, stdout, std
 			ver += "*"
 		}
 		origin := dash(printable(v.Origin))
-		if v.Origin == api.PolicyOriginRestore && v.RestoredFrom > 0 {
-			origin = fmt.Sprintf("%s (from %d)", printable(v.Origin), v.RestoredFrom)
+		if v.RestoredFrom > 0 {
+			switch v.Origin {
+			case api.PolicyOriginRestore:
+				origin = fmt.Sprintf("%s (from %d)", printable(v.Origin), v.RestoredFrom)
+			case api.PolicyOriginRevert:
+				origin = fmt.Sprintf("%s (to %d)", printable(v.Origin), v.RestoredFrom)
+			}
 		}
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
 			ver,
@@ -194,12 +199,17 @@ func policyRestore(ctx context.Context, g policyDoer, args []string, stdout, std
 	tenant := tenantFlag(fs)
 	version := fs.Uint64("version", 0, "policy version to restore")
 	note := fs.String("note", "", "short note kept in the policy history")
+	confirmWithin := fs.Duration("confirm-within", 0, "undo the restore unless confirmed within this time (0 = off, 1m to 1h)")
 	yes := fs.Bool("yes", false, "apply the restore (without it, only show the differences)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *version == 0 {
 		return errors.New("-version is required")
+	}
+	confirmSec, err := confirmWithinSeconds(*confirmWithin)
+	if err != nil {
+		return err
 	}
 
 	base := policyPath(*tenant)
@@ -233,7 +243,7 @@ func policyRestore(ctx context.Context, g policyDoer, args []string, stdout, std
 
 	restorePath := fmt.Sprintf("%s/versions/%d/restore", base, *version)
 	var restored api.PolicyVersion
-	_, err = g.doIfMatch(ctx, http.MethodPost, restorePath, tag, api.PolicyRestore{Note: *note}, &restored)
+	_, err = g.doIfMatch(ctx, http.MethodPost, restorePath, tag, api.PolicyRestore{Note: *note, ConfirmWithin: confirmSec}, &restored)
 	if isStatus(err, http.StatusPreconditionFailed) {
 		return errors.New("the policy changed in the meantime: run the command again")
 	}
@@ -241,6 +251,17 @@ func policyRestore(ctx context.Context, g policyDoer, args []string, stdout, std
 		return err
 	}
 	fmt.Fprintf(stdout, "version %d restored as version %d\n", *version, restored.Version)
+	if confirmSec > 0 {
+		var p api.PolicyPending
+		if err := g.do(ctx, http.MethodGet, base+"/pending", nil, &p); err != nil {
+			return fmt.Errorf("policy restored, but reading pending state failed: %w", err)
+		}
+		if p.Version == 0 {
+			fmt.Fprintln(stderr, "policy did not change; nothing waits for confirmation")
+			return nil
+		}
+		writePendingNotice(stderr, *tenant, p)
+	}
 	return nil
 }
 

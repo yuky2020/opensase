@@ -269,8 +269,12 @@ least the newest 20 versions per tenant; [ADR-0071](../adr/0071-policy-history.m
   to see who saved each version, compare any two kept versions without exposing web header values or
   blocklist URL credentials, and restore an earlier version.
 - Every tenant role can view history and compare versions; `admin` and `policy-editor` can restore.
+- A save or restore can also require confirmation within 1 minute to 1 hour (10 minutes via
+  **Save with options** in the portal, or `-confirm-within` in `opensasectl`), otherwise the
+  Control Plane undoes the change automatically ([ADR-0072](../adr/0072-confirm-policy-changes.md)).
 
-See [How to compare and restore policies](../kb/compare-and-restore-policies.md).
+See [How to compare and restore policies](../kb/compare-and-restore-policies.md) and
+[How to confirm a policy change or undo it automatically](../kb/confirm-policy-changes.md).
 
 ## Test a flow
 

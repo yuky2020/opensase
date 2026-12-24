@@ -20,6 +20,7 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
+| Design of [AI agent tool control](adr/0065-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md), [hardware device keys](adr/0067-hardware-bound-device-key.md) and [post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 🚧 In progress | Approve or change the four proposals; no code before that |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel

@@ -317,9 +317,9 @@ class AdminApi {
 
   Future<TenantOidc?> getTenantOidc(String tenant) async {
     try {
-      final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/oidc');
+      final (v, h) = await _sendH('GET', '/v1/admin/tenants/${_seg(tenant)}/oidc');
       if (v == null) return null;
-      return TenantOidc.fromJson(obj(v, 'oidc'));
+      return TenantOidc.fromJson(obj(v, 'oidc'))..etag = h['etag'] ?? '';
     } on ApiException catch (e) {
       if (e.status == 404) return null;
       rethrow;
@@ -327,23 +327,30 @@ class AdminApi {
   }
 
   Future<TenantOidc> putTenantOidc(String tenant, TenantOidc oidc, {String? clientSecret}) async {
-    final v = await _send(
+    final (v, h) = await _sendH(
       'PUT',
       '/v1/admin/tenants/${_seg(tenant)}/oidc',
       body: oidc.toJson(clientSecret: clientSecret),
+      headers: oidc.etag.isEmpty ? const {'If-None-Match': '*'} : {'If-Match': oidc.etag},
     );
-    return TenantOidc.fromJson(obj(v, 'oidc'));
+    return TenantOidc.fromJson(obj(v, 'oidc'))..etag = h['etag'] ?? '';
   }
 
-  Future<void> deleteTenantOidc(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/oidc');
+  Future<void> deleteTenantOidc(String tenant, {String etag = ''}) async {
+    await _sendH(
+      'DELETE',
+      '/v1/admin/tenants/${_seg(tenant)}/oidc',
+      headers: etag.isEmpty ? null : {'If-Match': etag},
+    );
+  }
 
   // --- SAML (ADR-0047) ---
 
   Future<TenantSaml?> getTenantSaml(String tenant) async {
     try {
-      final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/saml');
+      final (v, h) = await _sendH('GET', '/v1/admin/tenants/${_seg(tenant)}/saml');
       if (v == null) return null;
-      return TenantSaml.fromJson(obj(v, 'saml'));
+      return TenantSaml.fromJson(obj(v, 'saml'))..etag = h['etag'] ?? '';
     } on ApiException catch (e) {
       if (e.status == 404) return null;
       rethrow;
@@ -351,8 +358,13 @@ class AdminApi {
   }
 
   Future<TenantSaml> putTenantSaml(String tenant, TenantSaml saml) async {
-    final v = await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/saml', body: saml.toJson());
-    return TenantSaml.fromJson(obj(v, 'saml'));
+    final (v, h) = await _sendH(
+      'PUT',
+      '/v1/admin/tenants/${_seg(tenant)}/saml',
+      body: saml.toJson(),
+      headers: saml.etag.isEmpty ? const {'If-None-Match': '*'} : {'If-Match': saml.etag},
+    );
+    return TenantSaml.fromJson(obj(v, 'saml'))..etag = h['etag'] ?? '';
   }
 
   /// Reads and checks identity provider metadata; nothing is saved.
@@ -365,7 +377,13 @@ class AdminApi {
     return SamlTestResult.fromJson(obj(v, 'samlTest'));
   }
 
-  Future<void> deleteTenantSaml(String tenant) async => _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/saml');
+  Future<void> deleteTenantSaml(String tenant, {String etag = ''}) async {
+    await _sendH(
+      'DELETE',
+      '/v1/admin/tenants/${_seg(tenant)}/saml',
+      headers: etag.isEmpty ? null : {'If-Match': etag},
+    );
+  }
 
   // --- Retention (ADR-0039) ---
 

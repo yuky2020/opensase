@@ -2,6 +2,8 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,10 +18,52 @@ type TenantOIDC struct {
 	ClientSecret string
 	GroupRoles   map[string]string
 	UpdatedAt    time.Time
+	// Revision is a new random value for every save. The store sets it; a caller's value is
+	// ignored.
+	Revision string
 }
+
+// rowQuerier is a database or a transaction.
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func newRevision() string { return rand.Text() }
 
 // PutTenantOIDC creates or updates the tenant's OIDC configuration. ErrNotFound if the tenant does not exist.
 func (s *Store) PutTenantOIDC(ctx context.Context, o TenantOIDC) error {
+	_, err := s.UpdateTenantOIDC(ctx, o.TenantID, func(*TenantOIDC) (TenantOIDC, error) { return o, nil })
+	return err
+}
+
+// UpdateTenantOIDC reads the tenant's OIDC configuration, passes it to update (nil if there is
+// none) and stores the result, in one transaction. An error from update aborts the write and is
+// returned unchanged. ErrNotFound if the tenant does not exist.
+func (s *Store) UpdateTenantOIDC(ctx context.Context, tenantID string, update func(cur *TenantOIDC) (TenantOIDC, error)) (TenantOIDC, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return TenantOIDC{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var cur *TenantOIDC
+	switch stored, err := s.getTenantOIDC(ctx, tx, tenantID); {
+	case err == nil:
+		cur = &stored
+	case !errors.Is(err, ErrNotFound):
+		return TenantOIDC{}, err
+	}
+	next, err := update(cur)
+	if err != nil {
+		return TenantOIDC{}, err
+	}
+	next.TenantID, next.Revision = tenantID, newRevision()
+	if err := s.putTenantOIDC(ctx, tx, next); err != nil {
+		return TenantOIDC{}, err
+	}
+	return next, mapErr(tx.Commit())
+}
+
+func (s *Store) putTenantOIDC(ctx context.Context, tx *txh, o TenantOIDC) error {
 	roles := o.GroupRoles
 	if roles == nil {
 		roles = make(map[string]string)
@@ -32,22 +76,27 @@ func (s *Store) PutTenantOIDC(ctx context.Context, o TenantOIDC) error {
 	if err != nil {
 		return err
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO tenant_oidc(tenant_id, issuer, client_id, client_secret, group_roles, updated_at)
-		SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
+	res, err := tx.ExecContext(ctx, `INSERT INTO tenant_oidc(tenant_id, issuer, client_id, client_secret, group_roles, updated_at, revision)
+		SELECT ?, ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?)
 		ON CONFLICT(tenant_id) DO UPDATE SET issuer = excluded.issuer, client_id = excluded.client_id,
-		client_secret = excluded.client_secret, group_roles = excluded.group_roles, updated_at = excluded.updated_at`,
-		o.TenantID, o.Issuer, o.ClientID, secret, string(raw), o.UpdatedAt.Unix(), o.TenantID)
+		client_secret = excluded.client_secret, group_roles = excluded.group_roles, updated_at = excluded.updated_at,
+		revision = excluded.revision`,
+		o.TenantID, o.Issuer, o.ClientID, secret, string(raw), o.UpdatedAt.Unix(), o.Revision, o.TenantID)
 	return affected(res, err)
 }
 
 // GetTenantOIDC retrieves the OIDC configuration of a tenant. ErrNotFound if not configured.
 func (s *Store) GetTenantOIDC(ctx context.Context, tenantID string) (TenantOIDC, error) {
+	return s.getTenantOIDC(ctx, s.db, tenantID)
+}
+
+func (s *Store) getTenantOIDC(ctx context.Context, db rowQuerier, tenantID string) (TenantOIDC, error) {
 	var o TenantOIDC
 	o.TenantID = tenantID
 	var rawRoles string
 	var at int64
-	err := s.db.QueryRowContext(ctx, `SELECT issuer, client_id, client_secret, group_roles, updated_at FROM tenant_oidc WHERE tenant_id = ?`, tenantID).
-		Scan(&o.Issuer, &o.ClientID, &o.ClientSecret, &rawRoles, &at)
+	err := db.QueryRowContext(ctx, `SELECT issuer, client_id, client_secret, group_roles, updated_at, revision FROM tenant_oidc WHERE tenant_id = ?`, tenantID).
+		Scan(&o.Issuer, &o.ClientID, &o.ClientSecret, &rawRoles, &at, &o.Revision)
 	if err != nil {
 		return TenantOIDC{}, mapErr(err)
 	}
@@ -68,6 +117,13 @@ func (s *Store) GetTenantOIDC(ctx context.Context, tenantID string) (TenantOIDC,
 // DeleteTenantOIDC removes the OIDC configuration of a tenant. ErrNotFound if it does not exist.
 func (s *Store) DeleteTenantOIDC(ctx context.Context, tenantID string) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_oidc WHERE tenant_id = ?`, tenantID)
+	return affected(res, err)
+}
+
+// DeleteTenantOIDCRevision is DeleteTenantOIDC for one revision only. ErrNotFound if the
+// configuration does not exist or has another revision.
+func (s *Store) DeleteTenantOIDCRevision(ctx context.Context, tenantID, revision string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM tenant_oidc WHERE tenant_id = ? AND revision = ?`, tenantID, revision)
 	return affected(res, err)
 }
 

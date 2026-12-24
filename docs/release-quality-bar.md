@@ -137,4 +137,4 @@ Each minor release follows this sequence:
 3. **`X.Y.Z`**: Patch releases carrying fixes only (ADR-0038).
 
 - **History**: The road to 1.0 went through `0.x` feature releases, `0.9` feature freeze (the 1.0 upgrade baseline), `1.0.0-rc.N`, and `1.0.0` (latest 1.0.3, 2026-12-06).
-- **Current**: `1.2.0` (2026-12-23), a small release without its own release candidate. Before it, `1.1.0` (2026-12-23), after `rc.1` (2026-12-12), `rc.2` (2026-12-21) and `rc.3` (2026-12-22).
+- **Current**: `1.3.0` (2026-12-24), without its own release candidate; the packages went through the manual checklist before the tag. Before it, `1.2.0` (2026-12-23, also without one) and `1.1.0` (2026-12-23), after `rc.1` (2026-12-12), `rc.2` (2026-12-21) and `rc.3` (2026-12-22).

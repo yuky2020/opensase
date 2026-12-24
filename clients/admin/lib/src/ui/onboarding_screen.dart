@@ -40,6 +40,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _ssoGroupRoles = <String, String>{};
   final _newGroupNameCtrl = TextEditingController();
   String _newGroupRole = 'admin';
+  String _ssoEtag = '';
   bool _ssoSaved = false;
 
   // Step 4: First policy
@@ -186,14 +187,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       issuer: issuer,
       clientId: clientId,
       groupRoles: _ssoGroupRoles.isEmpty ? {'admin': 'admin'} : _ssoGroupRoles,
-    );
-    final ok = await runAction<bool>(context, ref, () async {
-      await ref
+    )..etag = _ssoEtag;
+    final saved = await runAction<TenantOidc>(
+      context,
+      ref,
+      () => ref
           .read(apiProvider)
-          .putTenantOidc(tenant, oidc, clientSecret: clientSecret.isNotEmpty ? clientSecret : null);
-      return true;
-    });
-    if (ok != true || !mounted) return;
+          .putTenantOidc(tenant, oidc, clientSecret: clientSecret.isNotEmpty ? clientSecret : null),
+    );
+    if (!mounted) return;
+    if (saved == null) {
+      ref.invalidate(tenantOidcProvider(tenant));
+      return;
+    }
+    _ssoEtag = saved.etag;
     ref.invalidate(tenantOidcProvider(tenant));
     showSnack(context, context.l10n.ssoSaved);
     setState(() {
@@ -322,6 +329,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       _ssoIssuerCtrl.text = oidc.issuer;
       _ssoClientIdCtrl.text = oidc.clientId;
       _ssoGroupRoles.addAll(oidc.groupRoles);
+      _ssoEtag = oidc.etag;
     }
 
     final tenants = ref.watch(tenantsProvider).value ?? const <AdminTenant>[];

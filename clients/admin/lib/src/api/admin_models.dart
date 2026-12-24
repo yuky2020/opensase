@@ -1443,6 +1443,9 @@ class TenantOidc {
   Map<String, String> groupRoles;
   String redirectUrl;
 
+  /// The ETag the configuration was read at; sent as If-Match when saving. Not part of the JSON.
+  String etag = '';
+
   factory TenantOidc.fromJson(Json j) {
     final gr = j['groupRoles'];
     final mapped = <String, String>{};
@@ -1868,6 +1871,9 @@ class TenantSaml {
   String acsUrl;
   String metadataUrl;
   String spCertificate;
+
+  /// The ETag the configuration was read at; sent as If-Match when saving. Not part of the JSON.
+  String etag = '';
 
   factory TenantSaml.fromJson(Json j) {
     final gr = j['groupRoles'];

@@ -41,7 +41,7 @@ class _SsoScreenState extends ConsumerState<SsoScreen> with SingleTickerProvider
     );
   }
 
-  Future<void> _deleteOidc(BuildContext context, String tenant) async {
+  Future<void> _deleteOidc(BuildContext context, String tenant, TenantOidc existing) async {
     final l = context.l10n;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -64,9 +64,10 @@ class _SsoScreenState extends ConsumerState<SsoScreen> with SingleTickerProvider
     );
     if (confirmed != true || !context.mounted) return;
     final ok = await runAction<bool>(context, ref, () async {
-      await ref.read(apiProvider).deleteTenantOidc(tenant);
+      await ref.read(apiProvider).deleteTenantOidc(tenant, etag: existing.etag);
       return true;
     });
+    if (ok != true && context.mounted) ref.invalidate(tenantOidcProvider(tenant));
     if (ok == true && context.mounted) {
       showSnack(context, l.ssoDeleted);
       ref.invalidate(tenantOidcProvider(tenant));
@@ -96,7 +97,7 @@ class _SsoScreenState extends ConsumerState<SsoScreen> with SingleTickerProvider
             if (onOidcTab && oidc != null) ...[
               OutlinedButton.icon(
                 key: const Key('sso_delete'),
-                onPressed: () => _deleteOidc(context, tenant),
+                onPressed: () => _deleteOidc(context, tenant, oidc),
                 icon: const Icon(Icons.delete_outline),
                 label: Text(l.actionDelete),
               ),
@@ -303,12 +304,9 @@ class _SamlTab extends ConsumerWidget {
         final entityId = (existing?.entityId.isNotEmpty ?? false) ? existing!.entityId : defaultMetadataUrl;
         final acsUrl = (existing?.acsUrl.isNotEmpty ?? false) ? existing!.acsUrl : defaultAcsUrl;
         final metadataUrl = (existing?.metadataUrl.isNotEmpty ?? false) ? existing!.metadataUrl : defaultMetadataUrl;
-        final formKeyId = existing == null
-            ? 'none'
-            : '${existing.idpEntityId}|${existing.idpMetadataUrl}|${existing.idpMetadataXml.length}|${existing.groupAttribute}|${existing.groupRoles.entries.map((e) => '${e.key}=${e.value}').join(',')}';
-
         return _SamlTabBody(
-          key: ValueKey('saml-body-$tenant-$formKeyId'),
+          // A new version fills the form again: otherwise it would keep sending the old ETag.
+          key: ValueKey('saml-body-$tenant-${existing?.etag}'),
           tenant: tenant,
           existing: existing,
           entityId: entityId,
@@ -347,6 +345,7 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
   late final TextEditingController _metadataXml;
   late final TextEditingController _groupAttribute;
   final _rows = <_GroupRoleRow>[];
+  late String _etag;
   bool _busy = false;
   String? _errorBanner;
 
@@ -354,6 +353,7 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
   void initState() {
     super.initState();
     final ex = widget.existing;
+    _etag = ex?.etag ?? '';
     _source = (ex != null && ex.idpMetadataUrl.isEmpty && ex.idpMetadataXml.isNotEmpty) ? 'xml' : 'url';
     _metadataUrl = TextEditingController(text: ex?.idpMetadataUrl ?? '');
     _metadataXml = TextEditingController(text: ex?.idpMetadataXml ?? '');
@@ -481,12 +481,13 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
       idpMetadataXml: _source == 'xml' ? _metadataXml.text.trim() : '',
       groupAttribute: _groupAttribute.text.trim(),
       groupRoles: groupRoles,
-    );
+    )..etag = _etag;
 
     setState(() => _busy = true);
     try {
-      await ref.read(apiProvider).putTenantSaml(widget.tenant, req);
+      final saved = await ref.read(apiProvider).putTenantSaml(widget.tenant, req);
       if (mounted) {
+        _etag = saved.etag;
         showSnack(context, l.samlSaved);
         ref.invalidate(tenantSamlProvider(widget.tenant));
       }
@@ -534,7 +535,7 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
     if (confirmed != true || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(apiProvider).deleteTenantSaml(widget.tenant);
+      await ref.read(apiProvider).deleteTenantSaml(widget.tenant, etag: _etag);
       if (mounted) {
         showSnack(context, l.samlDeleted);
         ref.invalidate(tenantSamlProvider(widget.tenant));
@@ -755,6 +756,7 @@ class _SamlTabBodyState extends ConsumerState<_SamlTabBody> {
                               flex: 2,
                               child: DropdownButtonFormField<String>(
                                 key: Key('saml_role_$i'),
+                                isExpanded: true,
                                 initialValue: _rows[i].role,
                                 decoration: const InputDecoration(
                                   border: OutlineInputBorder(),
@@ -848,10 +850,12 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
   bool _obscureSecret = true;
   bool _busy = false;
   final _rows = <_GroupRoleRow>[];
+  late final String _etag;
 
   @override
   void initState() {
     super.initState();
+    _etag = widget.existing?.etag ?? '';
     _issuer = TextEditingController(text: widget.existing?.issuer ?? '');
     _clientId = TextEditingController(text: widget.existing?.clientId ?? '');
     if (widget.existing != null && widget.existing!.groupRoles.isNotEmpty) {
@@ -916,7 +920,11 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
 
     setState(() => _busy = true);
     try {
-      final oidc = TenantOidc(issuer: _issuer.text.trim(), clientId: _clientId.text.trim(), groupRoles: groupRoles);
+      final oidc = TenantOidc(
+        issuer: _issuer.text.trim(),
+        clientId: _clientId.text.trim(),
+        groupRoles: groupRoles,
+      )..etag = _etag;
       final secret = _clientSecret.text.trim();
       await ref.read(apiProvider).putTenantOidc(widget.tenant, oidc, clientSecret: secret.isEmpty ? null : secret);
       if (mounted) {
@@ -931,6 +939,8 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
         ref.read(sessionProvider.notifier).logout();
       } else {
         showSnack(context, e.status == 409 ? l.ssoConflictRemoveSaml : errorText(e));
+        // The next edit starts from the current configuration; this form keeps its text and ETag.
+        if (e.status == 412) ref.invalidate(tenantOidcProvider(widget.tenant));
       }
     } on Object catch (e) {
       if (mounted) showSnack(context, errorText(e));
@@ -1000,7 +1010,7 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(l.ssoGroupRoles, style: Theme.of(context).textTheme.titleSmall),
+                    Expanded(child: Text(l.ssoGroupRoles, style: Theme.of(context).textTheme.titleSmall)),
                     TextButton.icon(
                       key: const Key('sso_add_group'),
                       onPressed: _addRow,
@@ -1034,6 +1044,7 @@ class _SsoEditDialogState extends ConsumerState<_SsoEditDialog> {
                           flex: 2,
                           child: DropdownButtonFormField<String>(
                             key: Key('sso_role_$i'),
+                            isExpanded: true,
                             initialValue: _rows[i].role,
                             decoration: const InputDecoration(
                               border: OutlineInputBorder(),

@@ -20,6 +20,8 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
+| [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md) and [hardware device keys](adr/0067-hardware-bound-device-key.md) | 🚧 In progress | Designs accepted; next steps in their rollout sections |
+| [Post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 📋 To do | Proposal only: decide after the review of the post-quantum key handling ([#117](https://github.com/yuky2020/opensase/issues/117)) |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
@@ -71,6 +73,7 @@ changes a state ([how to update](#how-to-update)).
 | Read-only browsing | ✅ Done | 1.1 rc.2 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
 | Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
+| AI agent tools (MCP), log mode | ✅ Done | next | Design in ADR-0069 |
 | Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
@@ -82,6 +85,7 @@ changes a state ([how to update](#how-to-update)).
 | Portal roles, tenant tokens, tamper-evident audit | ✅ Done | 1.0 | [ADR-0016](adr/0016-tenant-admin-tokens.md), [0027](adr/0027-tenant-roles.md), [0028](adr/0028-audit-hash-chain.md) |
 | OIDC sign-in | ✅ Done | 1.0 | [ADR-0031](adr/0031-portal-oidc-sign-in.md) |
 | SCIM user sync | ✅ Done | 1.0 | [Article](kb/sync-users-with-scim.md) |
+| Security events from the identity provider, recording only | ✅ Done | next | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
 | SAML 2.0 sign-in | ✅ Done | 1.1 rc.1 | [ADR-0047](adr/0047-saml.md) |
 | Data retention per tenant | ✅ Done | 1.0 | [ADR-0039](adr/0039-per-tenant-retention.md) |
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |
@@ -106,7 +110,7 @@ changes a state ([how to update](#how-to-update)).
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067, [Guide](operations/device-keys.md); the Control Plane checks the keys, the app does not use them yet; next: a tenant requirement, a test on a real phone |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
-| Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
+| Linux packages for more distributions | 📋 To do | | NixOS [#211](https://github.com/yuky2020/opensase/issues/211), Flatpak for the app [#212](https://github.com/yuky2020/opensase/issues/212) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |
 | macOS app | 💤 Deferred | | |
 

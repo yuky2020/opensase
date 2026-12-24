@@ -25,6 +25,8 @@ var b64 = base64.RawURLEncoding.Strict()
 
 const maxTokenBytes = 64 * 1024
 
+var errUnknownKey = errors.New("unknown kid: matching key not found in JWKS")
+
 type jwkKey struct {
 	Kty string `json:"kty"`
 	Use string `json:"use,omitempty"`
@@ -156,9 +158,30 @@ func (p *Provider) getKey(ctx context.Context, kid, alg string) (*jwkKey, error)
 	}
 
 	if key == nil {
-		return nil, errors.New("unknown kid: matching key not found in JWKS")
+		return nil, errUnknownKey
 	}
 	return key, nil
+}
+
+// rsaPublicKey returns an RSA key of at least 2048 bits.
+func (k *jwkKey) rsaPublicKey() (*rsa.PublicKey, error) {
+	nBytes, err := b64.DecodeString(k.N)
+	if err != nil {
+		return nil, errors.New("invalid RSA modulus encoding")
+	}
+	eBytes, err := b64.DecodeString(k.E)
+	if err != nil {
+		return nil, errors.New("invalid RSA exponent encoding")
+	}
+	modulus := new(big.Int).SetBytes(nBytes)
+	if modulus.BitLen() < 2048 {
+		return nil, errors.New("RSA modulus must be at least 2048 bits")
+	}
+	exponent := new(big.Int).SetBytes(eBytes)
+	if !exponent.IsInt64() || exponent.Int64() <= 0 {
+		return nil, errors.New("invalid RSA public exponent")
+	}
+	return &rsa.PublicKey{N: modulus, E: int(exponent.Int64())}, nil
 }
 
 // VerifyIDToken verifies a compact JWS ID token against the provider's JWKS and configuration.
@@ -205,25 +228,9 @@ func (p *Provider) VerifyIDToken(ctx context.Context, raw, nonce string) (*Claim
 		if key.Kty != "RSA" {
 			return nil, errors.New("key type must be RSA for RS256")
 		}
-		nBytes, err := b64.DecodeString(key.N)
+		rsaPub, err := key.rsaPublicKey()
 		if err != nil {
-			return nil, errors.New("invalid RSA modulus encoding")
-		}
-		eBytes, err := b64.DecodeString(key.E)
-		if err != nil {
-			return nil, errors.New("invalid RSA exponent encoding")
-		}
-		modulus := new(big.Int).SetBytes(nBytes)
-		if modulus.BitLen() < 2048 {
-			return nil, errors.New("RSA modulus must be at least 2048 bits")
-		}
-		exponent := new(big.Int).SetBytes(eBytes)
-		if !exponent.IsInt64() || exponent.Int64() <= 0 {
-			return nil, errors.New("invalid RSA public exponent")
-		}
-		rsaPub := &rsa.PublicKey{
-			N: modulus,
-			E: int(exponent.Int64()),
+			return nil, err
 		}
 		if err := rsa.VerifyPKCS1v15(rsaPub, crypto.SHA256, hash[:], sigBytes); err != nil {
 			return nil, errors.New("invalid signature")

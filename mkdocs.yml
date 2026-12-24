@@ -126,6 +126,7 @@ nav:
               - "Set up OpenID Connect sign-in": kb/set-up-oidc-sign-in.md
               - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
               - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
+              - "Receive security events from your identity provider": kb/receive-identity-provider-events.md
               - "Give someone admin access": kb/give-admin-access.md
               - "Create and manage local users": kb/create-local-users.md
               - "Create a provisioning key": kb/create-a-provisioning-key.md
@@ -283,6 +284,10 @@ nav:
           - "0063 DNS zones through a Connector": adr/0063-dns-zones-through-a-connector.md
           - "0064 Terraform provider": adr/0064-terraform-provider.md
           - "0065 Client updates from the console": adr/0065-client-updates-from-the-console.md
+          - "0066 React to identity provider security signals": adr/0066-shared-signals-receiver.md
+          - "0067 Device key in the security hardware": adr/0067-hardware-bound-device-key.md
+          - "0068 Hybrid post-quantum signatures on Policy Snapshots": adr/0068-hybrid-snapshot-signatures.md
+          - "0069 Control of AI agent tools (MCP)": adr/0069-mcp-tool-control.md
   - What's new:
       - Highlights: whats-new.md
       - Full changelog: changelog.md

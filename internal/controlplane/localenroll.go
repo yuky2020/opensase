@@ -226,7 +226,7 @@ func (s *Server) handleEnrollLocal(w http.ResponseWriter, r *http.Request) {
 			writeOIDCErrorPage(w, http.StatusBadRequest, "Invalid Request", "The sign-in request is invalid or has expired. Start again from the app.")
 			return
 		}
-		s.finishReauthSSO(w, r, reauthReq, tenant, subject, u.Email, s.now(), "")
+		s.finishReauthSSO(w, r, reauthReq, tenant, store.UserIdentity{}, subject, u.Email, s.now(), "")
 		return
 	}
 	// Keep the user's groups: a local sign-in carries none, and other sources (SCIM, an
@@ -236,5 +236,5 @@ func (s *Server) handleEnrollLocal(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "user groups", err)
 		return
 	}
-	s.finishEnrollSSO(w, r, tenant, pending.ReturnTo, pending.ClientState, method, subject, u.Email, u.Name, groups, s.now(), "")
+	s.finishEnrollSSO(w, r, tenant, pending.ReturnTo, pending.ClientState, method, store.UserIdentity{}, subject, u.Email, u.Name, groups, s.now(), "")
 }

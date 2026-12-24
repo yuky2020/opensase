@@ -27,6 +27,23 @@ func aadSAMLKey(tenantID string) string     { return "saml-sp-key:" + tenantID }
 func aadExportAuth(destID string) string    { return "export-auth:" + destID }
 func aadExportSigning(destID string) string { return "export-signing:" + destID }
 
+func aadSignalsSecret(tenantID string) string { return "signals-client-secret:" + tenantID }
+
+// clientSecrets are the tables with one OAuth client secret per tenant.
+var clientSecrets = []struct {
+	list, update string
+	aad          func(tenantID string) string
+}{
+	{
+		`SELECT tenant_id, client_secret FROM tenant_oidc WHERE client_secret != '' ORDER BY tenant_id`,
+		`UPDATE tenant_oidc SET client_secret = ? WHERE tenant_id = ?`, aadOIDCSecret,
+	},
+	{
+		`SELECT tenant_id, client_secret FROM tenant_signals WHERE client_secret != '' ORDER BY tenant_id`,
+		`UPDATE tenant_signals SET client_secret = ? WHERE tenant_id = ?`, aadSignalsSecret,
+	},
+}
+
 func sealText(sl Sealer, aad, v string) (string, error) {
 	if v == "" || sl == nil {
 		return v, nil
@@ -86,7 +103,7 @@ func openBytes(sl Sealer, aad string, v []byte) ([]byte, error) {
 }
 
 // SealLegacySecrets seals every non-empty plaintext secret left in tenant_oidc,
-// export_destinations and tenant_saml in one transaction and returns how many values were
+// tenant_signals, export_destinations and tenant_saml in one transaction and returns how many values were
 // sealed. Without a sealer configured it does nothing and returns 0, nil.
 func (s *Store) SealLegacySecrets(ctx context.Context) (int, error) {
 	if s.sealer == nil {
@@ -104,13 +121,15 @@ func (s *Store) SealLegacySecrets(ctx context.Context) (int, error) {
 	}
 	var total int
 	err := s.tx(ctx, func(tx *txh) error {
-		n, err := sealLegacyOIDC(ctx, tx, s.sealer)
-		if err != nil {
-			return err
+		for _, c := range clientSecrets {
+			n, err := sealLegacyClientSecrets(ctx, tx, c.list, c.update, c.aad, s.sealer)
+			if err != nil {
+				return err
+			}
+			total += n
 		}
-		total += n
 
-		n, err = sealLegacyExport(ctx, tx, s.sealer)
+		n, err := sealLegacyExport(ctx, tx, s.sealer)
 		if err != nil {
 			return err
 		}
@@ -129,16 +148,16 @@ func (s *Store) SealLegacySecrets(ctx context.Context) (int, error) {
 	return total, nil
 }
 
-func sealLegacyOIDC(ctx context.Context, tx *txh, sl Sealer) (int, error) {
+func sealLegacyClientSecrets(ctx context.Context, tx *txh, list, update string, aadOf func(string) string, sl Sealer) (int, error) {
 	type row struct {
 		tenantID string
 		secret   string
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT tenant_id, client_secret FROM tenant_oidc WHERE client_secret != '' ORDER BY tenant_id`)
+	rows, err := tx.QueryContext(ctx, list)
 	if err != nil {
 		return 0, err
 	}
-	var list []row
+	var found []row
 	for rows.Next() {
 		var r row
 		if err := rows.Scan(&r.tenantID, &r.secret); err != nil {
@@ -146,7 +165,7 @@ func sealLegacyOIDC(ctx context.Context, tx *txh, sl Sealer) (int, error) {
 			return 0, err
 		}
 		if !strings.HasPrefix(r.secret, sealedPrefix) {
-			list = append(list, r)
+			found = append(found, r)
 		}
 	}
 	err = rows.Err()
@@ -158,12 +177,12 @@ func sealLegacyOIDC(ctx context.Context, tx *txh, sl Sealer) (int, error) {
 		return 0, closeErr
 	}
 	var n int
-	for _, r := range list {
-		sealed, err := sealText(sl, aadOIDCSecret(r.tenantID), r.secret)
+	for _, r := range found {
+		sealed, err := sealText(sl, aadOf(r.tenantID), r.secret)
 		if err != nil {
 			return 0, err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE tenant_oidc SET client_secret = ? WHERE tenant_id = ?`, sealed, r.tenantID); err != nil {
+		if _, err := tx.ExecContext(ctx, update, sealed, r.tenantID); err != nil {
 			return 0, err
 		}
 		n++
@@ -290,7 +309,7 @@ func (s *Store) TruncateWAL(ctx context.Context) error {
 
 // RekeySecrets re-seals every stored secret from from to to in one transaction: CA private
 // keys (via rekeyCA), local account TOTP seeds (raw sealed bytes with AAD "totp:<user_id>"),
-// and the OIDC, SAML and export destination secrets (accepting legacy plaintext). It returns
+// and the OIDC, event stream, SAML and export destination secrets (accepting legacy plaintext). It returns
 // how many values were updated; any error rolls back the entire transaction.
 func (s *Store) RekeySecrets(ctx context.Context, from, to Sealer, rekeyCA func(tenantID, kind string, sealed []byte) ([]byte, error)) (int, error) {
 	if to == nil {
@@ -310,11 +329,13 @@ func (s *Store) RekeySecrets(ctx context.Context, from, to Sealer, rekeyCA func(
 		}
 		total += n
 
-		n, err = rekeyOIDC(ctx, tx, from, to)
-		if err != nil {
-			return err
+		for _, c := range clientSecrets {
+			n, err := rekeyClientSecrets(ctx, tx, c.list, c.update, c.aad, from, to)
+			if err != nil {
+				return err
+			}
+			total += n
 		}
-		total += n
 
 		n, err = rekeyExport(ctx, tx, from, to)
 		if err != nil {
@@ -450,23 +471,23 @@ func rekeyTOTP(ctx context.Context, tx *txh, from, to Sealer) (int, error) {
 	return n, nil
 }
 
-func rekeyOIDC(ctx context.Context, tx *txh, from, to Sealer) (int, error) {
+func rekeyClientSecrets(ctx context.Context, tx *txh, list, update string, aadOf func(string) string, from, to Sealer) (int, error) {
 	type row struct {
 		tenantID string
 		secret   string
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT tenant_id, client_secret FROM tenant_oidc WHERE client_secret != '' ORDER BY tenant_id`)
+	rows, err := tx.QueryContext(ctx, list)
 	if err != nil {
 		return 0, err
 	}
-	var list []row
+	var found []row
 	for rows.Next() {
 		var r row
 		if err := rows.Scan(&r.tenantID, &r.secret); err != nil {
 			_ = rows.Close()
 			return 0, err
 		}
-		list = append(list, r)
+		found = append(found, r)
 	}
 	err = rows.Err()
 	closeErr := rows.Close()
@@ -477,8 +498,8 @@ func rekeyOIDC(ctx context.Context, tx *txh, from, to Sealer) (int, error) {
 		return 0, closeErr
 	}
 	var n int
-	for _, r := range list {
-		aad := aadOIDCSecret(r.tenantID)
+	for _, r := range found {
+		aad := aadOf(r.tenantID)
 		pt, err := openText(from, aad, r.secret)
 		if err != nil {
 			return 0, err
@@ -487,7 +508,7 @@ func rekeyOIDC(ctx context.Context, tx *txh, from, to Sealer) (int, error) {
 		if err != nil {
 			return 0, err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE tenant_oidc SET client_secret = ? WHERE tenant_id = ?`, ct, r.tenantID); err != nil {
+		if _, err := tx.ExecContext(ctx, update, ct, r.tenantID); err != nil {
 			return 0, err
 		}
 		n++

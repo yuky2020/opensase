@@ -76,7 +76,8 @@ type discoveryDoc struct {
 	ScopesSupported []string `json:"scopes_supported"`
 }
 
-func isAllowedEndpoint(rawURL string) bool {
+// AllowedEndpoint reports whether a provider's endpoint uses https, or http on loopback.
+func AllowedEndpoint(rawURL string) bool {
 	if rawURL == "" {
 		return false
 	}
@@ -136,13 +137,13 @@ func Discover(ctx context.Context, hc *http.Client, cfg Config) (*Provider, erro
 		return nil, errors.New("discovery issuer mismatch")
 	}
 
-	if !isAllowedEndpoint(doc.AuthorizationEndpoint) {
+	if !AllowedEndpoint(doc.AuthorizationEndpoint) {
 		return nil, fmt.Errorf("unsupported or disallowed authorization_endpoint: %s", doc.AuthorizationEndpoint)
 	}
-	if !isAllowedEndpoint(doc.TokenEndpoint) {
+	if !AllowedEndpoint(doc.TokenEndpoint) {
 		return nil, fmt.Errorf("unsupported or disallowed token_endpoint: %s", doc.TokenEndpoint)
 	}
-	if !isAllowedEndpoint(doc.JwksURI) {
+	if !AllowedEndpoint(doc.JwksURI) {
 		return nil, fmt.Errorf("unsupported or disallowed jwks_uri: %s", doc.JwksURI)
 	}
 
@@ -165,6 +166,9 @@ func Discover(ctx context.Context, hc *http.Client, cfg Config) (*Provider, erro
 		now:        time.Now,
 	}, nil
 }
+
+// TokenURL returns the provider's token endpoint.
+func (p *Provider) TokenURL() string { return p.endpoints.tokenURL }
 
 // AuthRequest contains the authorization URL and generated parameters.
 type AuthRequest struct {

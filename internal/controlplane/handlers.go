@@ -439,12 +439,15 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				dropped++
 				continue
 			}
-			origAlert, egress, fwdRule := rec.Alert, rec.Egress, rec.ForwardRule
+			origAlert, egress, fwdRule, origMCP := rec.Alert, rec.Egress, rec.ForwardRule, rec.MCP
 			rec = sanitizeFlow(rec, now)
 			// Only an Edge knows where a flow left the network (ADR-0060).
 			rec.Egress, rec.ForwardRule = truncate(egress, maxStringLen), truncate(fwdRule, maxRuleIDLen)
 			if rec.Decision.Layer == policy.LayerIPS && origAlert != nil {
 				rec.Alert = sanitizeAlert(origAlert)
+			}
+			if rec.Decision.Layer == "web" && origMCP != nil {
+				rec.MCP = sanitizeMCP(origMCP)
 			}
 			s.tagCategories(&rec)
 			if rec.Where != "isolation" { // the remote browser's own requests (ADR-0059)
@@ -822,6 +825,9 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	}
 	normalizePrivateApps(tp.PrivateApps)
 	err := validateTenantPolicy(tp)
+	if err == nil {
+		err = refuseMCPEnforce(tp.Web.MCP)
+	}
 	if err == nil {
 		err = s.validateCategories("categories", tp.Categories)
 	}

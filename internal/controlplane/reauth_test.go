@@ -460,6 +460,11 @@ func TestDeviceReauthOIDCFlow(t *testing.T) {
 		t.Fatalf("updated snapshot AuthAt = %v, want %v", updatedSnap.AuthAt, wantAuth)
 	}
 
+	// The user's identity at the provider is stored (ADR-0066).
+	if id, err := e.s.cfg.Store.GetUserIdentity(context.Background(), "acme", er.UserID); err != nil || id.Issuer != idp.server.URL || id.Subject == "" {
+		t.Fatalf("stored identity %+v %v", id, err)
+	}
+
 	// Replaying the same callback is refused (take-once).
 	replayResp, _ := e.do(cli, http.MethodGet, "/v1/device/reauth/callback?"+rawQuery, nil, nil)
 	if replayResp.StatusCode != http.StatusBadRequest {

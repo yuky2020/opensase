@@ -115,6 +115,20 @@ opensasectl flows [-tenant ID] [-limit N] [-json]
 | `-limit N` | `50` | Maximum number of records to return. |
 | `-json` | `false` | Output raw JSON instead of a formatted table. |
 
+#### `mcp`
+
+Lists the MCP servers and tools that AI agents used, from the newest 10,000 flow records of the
+tenant ([AI agent tools](../admin/web-security.md#ai-agent-tools-mcp)). `WOULD BLOCK` counts the
+calls that the rules would refuse. A row without a tool counts the other messages of a server.
+
+```bash
+opensasectl mcp [-tenant ID]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+
 #### `devices`
 
 Lists all enrolled devices belonging to a tenant.
@@ -629,6 +643,64 @@ opensasectl oidc delete [-tenant ID]
 |---|---|---|
 | `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
 
+#### `signals get`
+
+Prints the identity provider event stream configuration and poll status for a tenant (ADR-0066).
+
+```bash
+opensasectl signals get [-tenant ID] [-json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-json` | `false` | Output raw JSON. |
+
+#### `signals set`
+
+Configures or updates the identity provider event stream for a tenant (ADR-0066).
+
+```bash
+opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-issuer URL` | | HTTPS issuer URL of the identity provider. Required. |
+| `-client-id ID` | | Client ID registered with the identity provider. Required. |
+| `-client-secret-file FILE` | | Path to file containing the client secret with mode `0600`. |
+| `-stream-id ID` | | Stream ID. Needed only if the client has several poll streams. |
+| `-token-url URL` | | OAuth token endpoint URL. Needed only if the issuer has no OpenID discovery document. |
+| `-match-email` | `false` | Also match users by email address. |
+
+#### `signals delete`
+
+Removes the identity provider event stream configuration for a tenant.
+
+```bash
+opensasectl signals delete [-tenant ID]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+
+#### `signals events`
+
+Lists security events received from the tenant's identity provider, newest first (ADR-0066).
+
+```bash
+opensasectl signals events [-tenant ID] [-limit N] [-before ID] [-json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-limit N` | `100` | Maximum number of events to return (`1` to `500`). |
+| `-before ID` | | Return events with an ID smaller than this. |
+| `-json` | `false` | Output raw JSON. |
+
 #### `saml get`
 
 Prints the SAML identity provider configuration of a tenant ([ADR-0047](../adr/0047-saml.md)). `saml delete` removes it.
@@ -864,7 +936,7 @@ opensasectl store migrate -from DB_FILE [-to POSTGRES_URL]
 
 #### `store rotate-kek`
 
-Re-seals every stored secret in the database (CA private keys, local account TOTP seeds, OIDC client secrets, SAML service provider private keys, and log export credentials) with a new installation key in one transaction ([ADR-0062](../adr/0062-sealed-secrets-and-admin-guessing-limit.md)). Stop every Control Plane replica first.
+Re-seals every stored secret in the database (CA private keys, local account TOTP seeds, OIDC client secrets, event stream client secrets, SAML service provider private keys, and log export credentials) with a new installation key in one transaction ([ADR-0062](../adr/0062-sealed-secrets-and-admin-guessing-limit.md)). Stop every Control Plane replica first.
 
 ```bash
 opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY

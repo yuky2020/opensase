@@ -130,6 +130,11 @@
 //	GET  /v1/admin/tenants/{t}/oidc       -> TenantOIDC (HasSecret, RedirectURL; secret omitted)
 //	PUT  /v1/admin/tenants/{t}/oidc       TenantOIDC -> TenantOIDC (admin role only)
 //	DELETE /v1/admin/tenants/{t}/oidc     -> 204 | 404 (admin role only)
+//	GET  /v1/admin/tenants/{t}/signals    -> SignalStream (every tenant role; secret omitted; ADR-0066)
+//	PUT  /v1/admin/tenants/{t}/signals    SignalStream -> SignalStream (admin role only; audited)
+//	DELETE /v1/admin/tenants/{t}/signals  -> 204 | 404 (admin role only; audited)
+//	GET  /v1/admin/tenants/{t}/signals/events?before=ID&limit=N -> []SignalEvent, the last received first
+//	                                      (every tenant role; N 1..500, default 100)
 //	GET  /v1/auth/oidc/{tenant}/login     -> 302 to IdP authorize URL (no auth)
 //	GET  /v1/auth/oidc/callback?state=&code= -> 303 to /admin/#/oidc-signin?token=... (no auth)
 //	GET  /v1/admin/tenants/{t}/saml       -> TenantSAML (every tenant role; ADR-0047)
@@ -497,6 +502,22 @@ type FlowRecord struct {
 	Egress string `json:"egress,omitempty"`
 	// ForwardRule is the ID of the forwarding rule that matched.
 	ForwardRule string `json:"forwardRule,omitempty"`
+	// MCP describes a message to an MCP server (ADR-0069). The Control Plane keeps it only on
+	// web records sent with an edge cert.
+	MCP *FlowMCP `json:"mcp,omitempty"`
+}
+
+// FlowMCP is one message that an AI agent sent to an MCP server. It never holds arguments,
+// results, session IDs or resource URIs.
+type FlowMCP struct {
+	Server  string `json:"server,omitempty"`  // MCPServer.ID; empty for a server that is not in the policy
+	Version string `json:"version,omitempty"` // MCP-Protocol-Version header, as sent
+	// Method is the JSON-RPC method, "response" for an answer to the server, or the HTTP method
+	// of a request without a message.
+	Method string `json:"method,omitempty"`
+	Tool   string `json:"tool,omitempty"` // tools/call only
+	// WouldBlock is set in log mode on what enforce mode would refuse.
+	WouldBlock bool `json:"wouldBlock,omitempty"`
 }
 
 // FlowAlert is a Suricata alert attached to a flow record (ADR-0046).
@@ -844,13 +865,23 @@ type AdminUser struct {
 // UserExport is everything the Control Plane stores about one user, for a data subject
 // access request (ADR-0036). Admin audit entries are not included: they record admin actions.
 type UserExport struct {
-	ExportedAt time.Time            `json:"exportedAt"`
-	User       AdminUser            `json:"user"`
-	Groups     []string             `json:"groups"`
-	Devices    []ExportedDevice     `json:"devices"`
-	Rules      *UserRules           `json:"rules,omitempty"` // personal rule layer, if ever set
-	Flows      []FlowRecord         `json:"flows"`           // flow records of the user's devices, oldest first
-	Experience []ExportedExperience `json:"experience"`      // experience samples of the user's devices
+	ExportedAt time.Time        `json:"exportedAt"`
+	User       AdminUser        `json:"user"`
+	Groups     []string         `json:"groups"`
+	Devices    []ExportedDevice `json:"devices"`
+	Rules      *UserRules       `json:"rules,omitempty"` // personal rule layer, if ever set
+	// Identity is who the user is at the tenant's OpenID provider, Signals the security events
+	// about them (ADR-0066).
+	Identity   *UserIdentity        `json:"identity,omitempty"`
+	Signals    []SignalEvent        `json:"signals,omitempty"`
+	Flows      []FlowRecord         `json:"flows"`      // flow records of the user's devices, oldest first
+	Experience []ExportedExperience `json:"experience"` // experience samples of the user's devices
+}
+
+// UserIdentity is a user's issuer and subject at an OpenID provider.
+type UserIdentity struct {
+	Issuer  string `json:"issuer"`
+	Subject string `json:"subject"`
 }
 
 // ExportedDevice is a device of a UserExport, with its latest posture report if any.
@@ -1333,6 +1364,54 @@ type TenantOIDC struct {
 	HasSecret    bool              `json:"hasSecret,omitempty"`
 	GroupRoles   map[string]string `json:"groupRoles"`
 	RedirectURL  string            `json:"redirectUrl,omitempty"`
+}
+
+// SignalStream configures the stream of security events (OpenID Shared Signals Framework) that
+// the Control Plane polls at the tenant's identity provider (ADR-0066). The stream must exist at
+// the provider, with poll delivery (RFC 8936). Received events are recorded and change nothing
+// else yet.
+type SignalStream struct {
+	Issuer string `json:"issuer"`
+	// StreamID is needed only if the client has several streams with poll delivery.
+	StreamID string `json:"streamId,omitempty"`
+	// TokenURL is the provider's OAuth token endpoint; empty means the one in the issuer's
+	// OpenID discovery document.
+	TokenURL string `json:"tokenUrl,omitempty"`
+	ClientID string `json:"clientId"`
+	// ClientSecret is omitted on GET. On PUT it can be left out to keep the stored one, if Issuer
+	// and TokenURL stay the same.
+	ClientSecret string `json:"clientSecret,omitempty"`
+	HasSecret    bool   `json:"hasSecret,omitempty"`
+	// MatchEmail also accepts events that name a user by email address. Without it only issuer
+	// and subject count, which are stored at the user's sign-in with OpenID Connect.
+	MatchEmail bool                `json:"matchEmail,omitempty"`
+	Status     *SignalStreamStatus `json:"status,omitempty"` // read only
+}
+
+// SignalStreamStatus is the state of a SignalStream since its settings were saved.
+type SignalStreamStatus struct {
+	LastPollAt    time.Time `json:"lastPollAt,omitzero"`
+	LastSuccessAt time.Time `json:"lastSuccessAt,omitzero"`
+	LastError     string    `json:"lastError,omitempty"` // of the last poll; empty if it succeeded
+	Refused       int64     `json:"refused"`             // event tokens that failed the checks
+	LastRefusedAt time.Time `json:"lastRefusedAt,omitzero"`
+	LastRefused   string    `json:"lastRefused,omitempty"` // why
+}
+
+// SignalEvent is a security event from the identity provider (ADR-0066).
+type SignalEvent struct {
+	ID int64 `json:"id"`
+	// Type is "session-revoked", "credential-change", "device-compliance-change",
+	// "risk-level-change", "verification", "stream-updated" or "other".
+	Type string `json:"type"`
+	// Detail tells events of one type apart: the kind of credential change, the new compliance
+	// status or the new risk level.
+	Detail string `json:"detail,omitempty"`
+	// Result is "recorded" (about a known user), "no-user" or "ignored" (a type with no use here).
+	Result     string      `json:"result"`
+	Users      []AdminUser `json:"users,omitempty"`
+	EventAt    time.Time   `json:"eventAt"`
+	ReceivedAt time.Time   `json:"receivedAt"`
 }
 
 // TenantSAML configures SAML 2.0 sign-in for tenant admins and device enrollment (ADR-0047).

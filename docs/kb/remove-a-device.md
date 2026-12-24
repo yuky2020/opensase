@@ -67,10 +67,11 @@ The commands below remove the app and its service. Each guide has the full insta
 
     `apt remove` keeps `/var/lib/opensase` (the device enrollment). Run `sudo opensase unenroll -yes` first, or use `sudo apt purge opensase` to delete the state and the `opensase` group as well. See [How to install the Linux client](install-the-linux-client.md).
 
-- **Fedora (`.rpm`):**
+- **Fedora, openSUSE (`.rpm`):**
 
     ```sh
-    sudo dnf remove opensase
+    sudo dnf remove opensase       # Fedora
+    sudo zypper remove opensase    # openSUSE
     ```
 
     The package keeps `/var/lib/opensase`. Run `sudo opensase unenroll -yes` before removing it, or delete the folder afterwards. See [How to install the Linux client](install-the-linux-client.md).

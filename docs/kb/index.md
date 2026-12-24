@@ -19,6 +19,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to set up OpenID Connect sign-in](set-up-oidc-sign-in.md)
 - [How to set up SAML 2.0 sign-in](set-up-saml-sign-in.md)
 - [How to sync users and groups with SCIM 2.0](sync-users-with-scim.md)
+- [Receive security events from your identity provider](receive-identity-provider-events.md)
 - [How to give someone admin access](give-admin-access.md)
 - [How to create and manage local users](create-local-users.md)
 - [How to create a provisioning key](create-a-provisioning-key.md)

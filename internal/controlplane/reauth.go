@@ -304,7 +304,7 @@ func (s *Server) completeOIDCReauth(w http.ResponseWriter, r *http.Request, pend
 		return
 	}
 
-	s.finishReauthSSO(w, r, reauthReq, pending.TenantID, claims.Subject, claims.Email, claims.AuthTime, "")
+	s.finishReauthSSO(w, r, reauthReq, pending.TenantID, oidcIdentity(claims), claims.Subject, claims.Email, claims.AuthTime, "")
 }
 
 func (s *Server) finishReauthSAML(w http.ResponseWriter, r *http.Request, tenantID, reauthID, subject, email string, authnInstant time.Time, auditExtra string) {
@@ -318,13 +318,13 @@ func (s *Server) finishReauthSAML(w http.ResponseWriter, r *http.Request, tenant
 		writeSAMLForbidden(w)
 		return
 	}
-	s.finishReauthSSO(w, r, reauthReq, tenantID, subject, email, authnInstant, auditExtra)
+	s.finishReauthSSO(w, r, reauthReq, tenantID, store.UserIdentity{}, subject, email, authnInstant, auditExtra)
 }
 
 // finishReauthSSO validates the re-authenticated user and sign-in time, updates the
 // device's auth_at timestamp, compiles and pushes a new Policy Snapshot for the device,
 // writes the device.reauth audit entry, and redirects to ReturnTo?result=ok|denied.
-func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthReq store.ReauthRequest, tenantID, subject, rawEmail string, authTime time.Time, auditExtra string) {
+func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthReq store.ReauthRequest, tenantID string, identity store.UserIdentity, subject, rawEmail string, authTime time.Time, auditExtra string) {
 	ctx := r.Context()
 	if !validReauthReturnTo(reauthReq.ReturnTo) {
 		writeOIDCErrorPage(w, http.StatusBadRequest, "Invalid Request", "The sign-in request has an invalid return address.")
@@ -368,6 +368,10 @@ func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthR
 	authAt := authTime.UTC().Truncate(time.Second)
 	if err := s.cfg.Store.SetDeviceAuthAt(ctx, dev.ID, authAt); err != nil {
 		s.internalErr(w, r, "set device auth_at", err)
+		return
+	}
+	if err := s.saveIdentity(ctx, tenantID, dev.UserID, identity); err != nil {
+		s.internalErr(w, r, "user identity", err)
 		return
 	}
 	dev.AuthAt = authAt

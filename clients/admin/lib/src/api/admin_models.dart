@@ -964,12 +964,14 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     this.failOpenUninspected = false,
+    List<dynamic>? mcp,
   }) : malware = malware ?? MalwarePolicy(),
        categoryRules = categoryRules ?? [],
        bypass = bypass ?? [],
        rules = rules ?? [],
        headers = headers ?? [],
-       dlp = dlp ?? [];
+       dlp = dlp ?? [],
+       mcp = mcp ?? [];
 
   /// Decrypt TLS at the Edge. Without it, rules and headers apply to plain HTTP only.
   bool inspect;
@@ -995,6 +997,9 @@ class WebPolicy {
 
   /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
   bool failOpenUninspected;
+
+  /// MCP rules as raw JSON, kept as received until the portal has an editor for them.
+  List<dynamic> mcp;
 
   /// Categories with the read-only outcome.
   List<String> get readOnlyCategories => [
@@ -1023,7 +1028,8 @@ class WebPolicy {
       dlp.isEmpty &&
       malware.isEmpty &&
       categoryRules.isEmpty &&
-      !failOpenUninspected;
+      !failOpenUninspected &&
+      mcp.isEmpty;
 
   factory WebPolicy.fromJson(Json j) => WebPolicy(
     inspect: boolean(j, 'inspect'),
@@ -1035,6 +1041,7 @@ class WebPolicy {
     malware: MalwarePolicy.fromJson(objOrEmpty(j, 'malware')),
     categoryRules: objList(j, 'categoryRules', CategoryRule.fromJson),
     failOpenUninspected: boolean(j, 'failOpenUninspected'),
+    mcp: j['mcp'] is List ? List<dynamic>.from(j['mcp'] as List) : <dynamic>[],
   );
 
   Json toJson() {
@@ -1048,6 +1055,7 @@ class WebPolicy {
     if (!malware.isEmpty) j['malware'] = malware.toJson();
     putOmit(j, 'categoryRules', [for (final r in categoryRules) r.toJson()]);
     if (failOpenUninspected) j['failOpenUninspected'] = true;
+    putOmit(j, 'mcp', mcp);
     return j;
   }
 
@@ -1061,6 +1069,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     bool? failOpenUninspected,
+    List<dynamic>? mcp,
   }) => WebPolicy(
     inspect: inspect ?? this.inspect,
     blockEch: blockEch ?? this.blockEch,
@@ -1071,6 +1080,7 @@ class WebPolicy {
     malware: malware ?? this.malware,
     categoryRules: categoryRules ?? this.categoryRules,
     failOpenUninspected: failOpenUninspected ?? this.failOpenUninspected,
+    mcp: mcp ?? this.mcp,
   );
 }
 

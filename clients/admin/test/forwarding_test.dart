@@ -752,7 +752,9 @@ void main() {
 
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/flows', {
+      ..json('GET /v1/admin/tenants/acme/devices', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/users', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/flows/search', {
         'records': [
           record(domain: 'one.example', egress: 'edge', forwardRule: 'rule-edge'),
           record(domain: 'two.example', egress: 'connector:abc', forwardRule: 'rule-conn'),

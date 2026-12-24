@@ -535,8 +535,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get flowsBytes => 'Bytes out/in';
 
   @override
-  String flowsShown(int shown, int total) {
-    return '$shown of $total flows';
+  String flowsShown(int shown, int loaded) {
+    return '$shown of $loaded loaded events';
   }
 
   @override
@@ -941,7 +941,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secEventsHelp =>
-      'Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, from the tenant\'s recent flows. The matched data itself is never recorded.';
+      'Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection. The matched data itself is never recorded.';
 
   @override
   String secAll(int n) {
@@ -949,7 +949,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get secEmpty => 'No security events in the recent flows.';
+  String get secEmpty => 'No security events in this period.';
 
   @override
   String get secFieldKind => 'Kind';
@@ -2936,4 +2936,87 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get postureMinClientVersionWarning =>
       'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.';
+
+  @override
+  String get flowPeriod => 'Period';
+
+  @override
+  String get flowPeriodLastHour => 'Last hour';
+
+  @override
+  String get flowPeriodLast24Hours => 'Last 24 hours';
+
+  @override
+  String get flowPeriodLast7Days => 'Last 7 days';
+
+  @override
+  String get flowPeriodAll => 'All';
+
+  @override
+  String get flowPeriodCustom => 'Custom range';
+
+  @override
+  String get flowPeriodCustomTitle => 'Custom range';
+
+  @override
+  String get flowPeriodFrom => 'From (local time)';
+
+  @override
+  String get flowPeriodTo => 'To (local time)';
+
+  @override
+  String get flowPeriodDateHint => 'YYYY-MM-DD HH:MM';
+
+  @override
+  String get flowPeriodInvalidDate => 'Use YYYY-MM-DD HH:MM';
+
+  @override
+  String get flowPeriodFromBeforeTo => 'Start must be before end';
+
+  @override
+  String get flowPeriodPickDateTime => 'Pick date and time';
+
+  @override
+  String get flowPeriodApply => 'Apply';
+
+  @override
+  String get flowsSecurityEvent => 'Security event';
+
+  @override
+  String get flowsKindAnyEvent => 'Any event';
+
+  @override
+  String get flowsKindSecurityEvents => 'Security events';
+
+  @override
+  String get flowsUser => 'User';
+
+  @override
+  String get flowsDomain => 'Domain';
+
+  @override
+  String get flowsDomainHelp => 'Includes subdomains';
+
+  @override
+  String get flowsFilterLoaded => 'Filter the loaded events';
+
+  @override
+  String get flowSearchLoadMore => 'Load more';
+
+  @override
+  String get flowSearchNoOlder => 'No older events in this period';
+
+  @override
+  String get flowSearchAuditNotice => 'Searches about a person or a device are recorded in the audit log.';
+
+  @override
+  String flowSearchCompleteFromNotice(String when) {
+    return 'Older events are still being indexed. Results are complete from $when.';
+  }
+
+  @override
+  String get flowSearchErrorTooSlow => 'The search took too long. Choose a shorter period or add a filter.';
+
+  @override
+  String get flowSearchErrorTooMany => 'Too many searches at once. Try again in a moment.';
 }

@@ -92,9 +92,17 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
     final devices = tenant == null ? null : ref.watch(devicesProvider(tenant));
     final connectors = tenant == null ? null : ref.watch(connectorsProvider(tenant));
     final flows = tenant == null ? null : ref.watch(flowsProvider(tenant));
+    final blocksHour = tenant == null ? null : ref.watch(blocksLastHourProvider(tenant));
 
     String count<T>(AsyncValue<List<T>>? v, int Function(List<T>) f) =>
         v?.value == null ? (v?.hasError ?? false ? '!' : '…') : '${f(v!.value as List<T>)}';
+
+    String intValue(AsyncValue<int>? v) {
+      if (v == null) return '…';
+      if (v.isLoading) return v.hasValue ? '${v.value}' : '…';
+      if (v.hasError) return '!';
+      return v.hasValue ? '${v.value}' : '…';
+    }
 
     final tiles = [
       _StatTile(
@@ -121,7 +129,7 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
         key: const Key('stat_blocks'),
         icon: Icons.block,
         label: l.overviewBlocksHour,
-        value: count<FlowRecord>(flows, (f) => blocksSince(f, now)),
+        value: intValue(blocksHour),
       ),
     ];
 
@@ -129,6 +137,7 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
       title: l.navOverview,
       actions: [
         IconButton(
+          key: const Key('overview_refresh'),
           tooltip: l.actionRefresh,
           icon: const Icon(Icons.refresh),
           onPressed: () {
@@ -137,7 +146,8 @@ class _OverviewScreenState extends ConsumerState<OverviewScreen> {
               ref
                 ..invalidate(devicesProvider(tenant))
                 ..invalidate(connectorsProvider(tenant))
-                ..invalidate(flowsProvider(tenant));
+                ..invalidate(flowsProvider(tenant))
+                ..invalidate(blocksLastHourProvider(tenant));
             }
           },
         ),

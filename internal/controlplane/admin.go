@@ -298,8 +298,9 @@ func (a adminScope) actor() string {
 }
 
 // auditAdmin records every admin write (anything but GET and HEAD) with its actor, route
-// tenant and outcome, after the handler ran. Reads are not recorded. A failed audit write is
-// logged but does not fail the request, which has already been answered.
+// tenant and outcome, after the handler ran. Reads are not recorded, except the event searches
+// about a person or a device (auditFlowSearch). A failed audit write is logged but does not
+// fail the request, which has already been answered.
 func (s *Server) auditAdmin(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet || r.Method == http.MethodHead {

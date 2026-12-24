@@ -23,11 +23,13 @@ OpenSASE collects flow records, security detections, digital experience probes, 
 ## Retention and privacy
 - **Per-tenant retention:** Flow records and experience samples default to the Control Plane `-flow-retention` setting (7 days). Tenant admins can override both independently from 1 to 365 days (`0` uses the server default) via **Settings > Data retention**, `GET`/`PUT /v1/admin/tenants/{t}/retention`, or `opensasectl retention`. The leader replica deletes expired rows every 10 minutes.
 - **Audit retention:** Admin audit entries are kept for 365 days by default (`DefaultAuditRetention`).
+- **Audited searches:** Event searches about a person or a device are recorded in the audit log with who searched, whose events and which period, without the domain ([ADR-0070](../adr/0070-event-search.md)).
 - **No payload storage:** DLP and malware flow records record the matched rule or detector metadata, never the inspected file contents or matched text.
 - **Rate limits and bounds:** The Control Plane accepts up to `-flow-rate` flow records per device per minute (default `1000`, max `2000` per batch), clamps timestamps to `[now-24h, now+5m]`, and caps strings and byte counters. On the Edge, unsent flow records are buffered in memory up to `20000` records and flushed in batches of `1000`.
 
 ## Security considerations
 - Flow and experience queries are strictly scoped to the caller's tenant.
+- Event searches run apart from the devices' requests (on SQLite, on their own read-only connections), stop after 5 seconds, and are limited to 4 at once per admin credential.
 - Sensitive credentials for log export (`authorization`, `signingSecret`) are write-only, never returned by the API or logged, and stored encrypted with the installation key (`ca-kek.key`).
 - Keep `-ops-listen` bound to a private interface or localhost so only operator monitoring can reach `/metrics`, `/healthz`, and `/readyz`.
 

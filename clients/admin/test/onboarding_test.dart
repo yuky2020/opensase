@@ -259,6 +259,7 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/policy', {'defaultAction': 'allow', 'rules': [], 'dns': {}})
       ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}})
       ..json('GET /v1/admin/tenants/acme/connectors', [])
       ..json('GET /v1/admin/tenants/acme/oidc', {'error': 'not configured'}, status: 404)
       ..json('GET /v1/admin/blocklists', [])

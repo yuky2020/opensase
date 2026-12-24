@@ -155,7 +155,9 @@ void main() {
   testWidgets('Flows screen renders IPS alert shield, signature, severity and filters with IPS alerts chip', (t) async {
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/flows', {
+      ..json('GET /v1/admin/tenants/acme/devices', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/users', const <Object>[])
+      ..json('GET /v1/admin/tenants/acme/flows/search', {
         'records': [
           {
             'start': '2026-12-07T15:55:00Z',

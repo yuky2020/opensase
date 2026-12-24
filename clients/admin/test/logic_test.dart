@@ -142,7 +142,6 @@ void main() {
       rec('allow', 'tenant', dev: 'd2', domain: 'example.com'),
       rec('allow', 'default'),
     ];
-    test('blocks in the last hour', () => expect(blocksSince(flows, now), 1));
     test('verdicts by layer', () {
       final m = verdictsByLayer(flows);
       expect(m.keys, ['tenant', 'dns', 'default']);
@@ -150,8 +149,8 @@ void main() {
       expect(m['tenant']!.block, 1);
     });
     test('filters', () {
-      expect(filterFlows(flows, const FlowFilter(verdict: 'block')).length, 2);
-      expect(filterFlows(flows, const FlowFilter(layer: 'tenant', device: 'd2')).length, 1);
+      expect(filterFlows(flows, const FlowFilter(layer: 'tenant')).length, 2);
+      expect(filterFlows(flows, const FlowFilter(layer: 'tenant', text: 'EXAMPLE')).length, 1);
       expect(filterFlows(flows, const FlowFilter(text: 'EXAMPLE')).length, 1);
       expect(filterFlows(flows, const FlowFilter(where: 'edge')), isEmpty);
     });

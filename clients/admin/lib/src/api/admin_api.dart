@@ -186,6 +186,28 @@ class AdminApi {
     return v == null ? FlowBatch() : FlowBatch.fromJson(obj(v, 'flows'));
   }
 
+  /// Searches stored flow records (ADR-0070). Only set parameters are sent.
+  Future<FlowPage> searchFlows(String tenant, FlowQuery query, {String? after}) async {
+    final params = query.toSearchParams(after: after);
+    final v = await _send(
+      'GET',
+      '/v1/admin/tenants/${_seg(tenant)}/flows/search',
+      query: params.isEmpty ? null : params,
+    );
+    return FlowPage.fromJson(_lenientObject(v));
+  }
+
+  /// Counts stored flow records matching [query] (ADR-0070). Only count parameters are sent.
+  Future<FlowCounts> countFlows(String tenant, FlowQuery query) async {
+    final params = query.toCountParams();
+    final v = await _send(
+      'GET',
+      '/v1/admin/tenants/${_seg(tenant)}/flows/counts',
+      query: params.isEmpty ? null : params,
+    );
+    return FlowCounts.fromJson(_lenientObject(v));
+  }
+
   // --- digital experience (issue #76) ---
 
   Future<List<ExperienceSummary>> experience(String tenant, {DateTime? since, String? device}) async {
@@ -337,11 +359,7 @@ class AdminApi {
   }
 
   Future<void> deleteTenantOidc(String tenant, {String etag = ''}) async {
-    await _sendH(
-      'DELETE',
-      '/v1/admin/tenants/${_seg(tenant)}/oidc',
-      headers: etag.isEmpty ? null : {'If-Match': etag},
-    );
+    await _sendH('DELETE', '/v1/admin/tenants/${_seg(tenant)}/oidc', headers: etag.isEmpty ? null : {'If-Match': etag});
   }
 
   // --- SAML (ADR-0047) ---
@@ -378,11 +396,7 @@ class AdminApi {
   }
 
   Future<void> deleteTenantSaml(String tenant, {String etag = ''}) async {
-    await _sendH(
-      'DELETE',
-      '/v1/admin/tenants/${_seg(tenant)}/saml',
-      headers: etag.isEmpty ? null : {'If-Match': etag},
-    );
+    await _sendH('DELETE', '/v1/admin/tenants/${_seg(tenant)}/saml', headers: etag.isEmpty ? null : {'If-Match': etag});
   }
 
   // --- Retention (ADR-0039) ---

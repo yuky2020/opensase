@@ -88,6 +88,7 @@ changes a state ([how to update](#how-to-update)).
 | Security events from the identity provider, recording only | ✅ Done | next | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
 | SAML 2.0 sign-in | ✅ Done | 1.1 rc.1 | [ADR-0047](adr/0047-saml.md) |
 | Data retention per tenant | ✅ Done | 1.0 | [ADR-0039](adr/0039-per-tenant-retention.md) |
+| Search of every stored event | 🚧 In progress | | Written, for the release after 1.4: [ADR-0070](adr/0070-event-search.md) |
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |
 | PostgreSQL and several Control Plane replicas | ✅ Done | 1.0 | [ADR-0033](adr/0033-postgresql-and-replicas.md) |
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |

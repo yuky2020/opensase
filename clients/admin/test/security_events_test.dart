@@ -27,16 +27,4 @@ void main() {
       expect(securityKind(rec(rule)), isNull, reason: rule);
     }
   });
-
-  test('events are counted per kind, newest first', () {
-    final ev = SecurityEvents([
-      rec('dlp:pci', minute: 1),
-      rec('block-smtp', minute: 2),
-      rec('cat:gambling', minute: 3),
-      rec('dlp:mail', action: 'allow', minute: 4),
-    ]);
-    expect(ev.events.length, 3);
-    expect(ev.counts[SecurityKind.dlp], 2);
-    expect(ev.events.first.record.decision.ruleId, 'dlp:mail');
-  });
 }

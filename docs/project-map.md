@@ -103,6 +103,7 @@ changes a state ([how to update](#how-to-update)).
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
 | Client updates started from the console, install from the app on Linux and Android | 🚧 In progress | | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
+| Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067 (proposal); key storage without attestation, not used by the app yet |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | [#116](https://github.com/yuky2020/opensase/issues/116) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |

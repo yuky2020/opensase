@@ -2,8 +2,8 @@ package mobile
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -110,7 +110,7 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 	if err := checkCertValid(id.enrollment, time.Now()); err != nil {
 		return err
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := e.newDeviceKey(id.cert.Load().PrivateKey)
 	if err != nil {
 		return err
 	}
@@ -141,6 +141,12 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 	if err := saveRenewedCert(e.stateDir, key, cert.Certificate); err != nil {
 		return fmt.Errorf("renew: persist: %w", err)
 	}
+	if _, ok := key.(*hardwareKey); ok {
+		// The bundle replaces these files; do not leave an earlier software key behind.
+		if err := removeFiles(e.stateDir, fileDeviceKey, fileDeviceCert); err != nil {
+			e.log.Warn("old device key file not deleted", "err", err)
+		}
+	}
 	id.cert.Store(cert)
 	id.tr.swap(pqTransport(mtlsConfig(id.enrollment, pki.ServerControlPlane, ""), e.protect, e.hosts, true))
 	e.log.Info("device certificate renewed", "notAfter", cert.Leaf.NotAfter.UTC().Format(time.RFC3339))
@@ -150,14 +156,14 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 // checkRenewResponse verifies that the renewed certificate is for key, carries the same
 // device identity as old, chains to the trusted tenant CA (roots from enrollment, not
 // from the response) and does not expire before old.
-func checkRenewResponse(r *api.RenewResponse, key *ecdsa.PrivateKey, old *x509.Certificate, roots *x509.CertPool, now time.Time) (*tls.Certificate, error) {
+func checkRenewResponse(r *api.RenewResponse, key crypto.Signer, old *x509.Certificate, roots *x509.CertPool, now time.Time) (*tls.Certificate, error) {
 	certs, err := pki.ParseCertsPEM([]byte(r.CertificatePEM))
 	if err != nil {
 		return nil, fmt.Errorf("renew: %w", err)
 	}
 	leaf := certs[0]
 	pub, ok := leaf.PublicKey.(*ecdsa.PublicKey)
-	if !ok || !pub.Equal(&key.PublicKey) {
+	if !ok || !pub.Equal(key.Public()) {
 		return nil, errors.New("renew: certificate is not for the new key")
 	}
 	inter := x509.NewCertPool()

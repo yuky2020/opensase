@@ -11,6 +11,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
   client-updates request`, and see the client version and the update state of every device. Clients
   that act on a request come with the next release.
+- **Client core:** the device key can be created in the security hardware of the device and stays
+  there across renewals. The Android app does not use it yet.
 
 ### Fixed
 

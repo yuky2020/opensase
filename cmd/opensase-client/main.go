@@ -131,6 +131,19 @@ func (stubPlatform) PackagesForUID(int) string                            { retu
 func (stubPlatform) Protect(fd int) bool {
 	return clientnet.MarkSocket(fd, clientnet.MeshMark) == nil
 }
+
+// Device keys (ADR-0067): no security hardware here, so the core keeps the key in a file.
+
+func (stubPlatform) CreateDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (stubPlatform) SignWithDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (stubPlatform) DeleteDeviceKey(string) error { return nil }
+
 func (p stubPlatform) OnEvent(kind, payload string) {
 	if kind == "snapshot" && p.onSnapshot != nil {
 		p.onSnapshot()

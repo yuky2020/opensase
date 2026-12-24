@@ -252,7 +252,7 @@ func TestLoadEnrollmentParsesRootCA(t *testing.T) {
 			if err := saveEnrollment(dir, key, resp); err != nil {
 				t.Fatalf("saveEnrollment: %v", err)
 			}
-			en, err := loadEnrollment(dir)
+			en, err := loadEnrollment(dir, nil)
 			if err != nil {
 				t.Fatalf("loadEnrollment: %v", err)
 			}

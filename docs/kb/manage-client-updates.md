@@ -7,7 +7,7 @@ See which OpenSASE version each device runs, ask devices to update, and set a wi
 
 - Check that your Control Plane runs a release build (development builds do not advertise a default version unless you set one).
 - If you host client packages on an internal mirror, ask your operator to set `-client-release-url` on `controlplane`.
-- Devices must reach the release address (GitHub, or your mirror) and Sigstore. If your policy blocks or inspects `github.com`, `githubusercontent.com` or `sigstore.dev`, updates fail.
+- Devices must reach the release address (GitHub, or your mirror) and Sigstore. If your policy blocks or inspects `github.com`, `*.githubusercontent.com` or `*.sigstore.dev`, updates fail.
 - To block outdated clients rather than only notifying users, also set **Minimum client version** under [device posture](check-device-posture.md), and add those hosts to the remediation domains.
 
 ## Ask devices to update

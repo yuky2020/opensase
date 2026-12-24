@@ -12,6 +12,9 @@
 //	policy history   list kept versions of the tenant policy (ADR-0071)
 //	policy diff      compare two versions of the tenant policy
 //	policy restore   restore an earlier version of the tenant policy
+//	policy pending   show the policy change waiting for confirmation (ADR-0072)
+//	policy confirm   confirm a waiting policy change so it is not undone
+//	policy revert    undo a waiting policy change now
 //	flows            list recent flow records of a tenant
 //	mcp              list the MCP servers and tools that AI agents used (ADR-0069)
 //	devices          list devices of a tenant
@@ -157,11 +160,14 @@ commands:
   pki init -dir DIR [-edge-id ID] [-session-url URL] [-wg-endpoint HOST:PORT] [-broker-addr HOST:PORT] [-backbone-endpoint HOST:PORT] [-region R]
   pki export-ca [-o FILE]
   bootstrap -tenant ID [-tenant-name N] -user-id ID -email E [-name N] [-max-uses N] [-valid-for DUR] [-control-url URL]
-  policy set -tenant ID -f FILE [-note TEXT]
+  policy set -tenant ID -f FILE [-note TEXT] [-confirm-within DUR]
   policy get -tenant ID
   policy history -tenant ID [-limit N] [-json]
   policy diff -tenant ID [-from N] [-to N] [-json]
-  policy restore -tenant ID -version N [-note TEXT] [-yes]
+  policy restore -tenant ID -version N [-note TEXT] [-confirm-within DUR] [-yes]
+  policy pending -tenant ID [-json]
+  policy confirm -tenant ID [-version N]
+  policy revert -tenant ID [-version N]
   flows -tenant ID [-limit N] [-json]
   mcp -tenant ID
   devices -tenant ID
@@ -258,6 +264,12 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return policyDiff(ctx, g, rest, os.Stdout, os.Stderr)
 	case "policy restore":
 		return policyRestore(ctx, g, rest, os.Stdout, os.Stderr)
+	case "policy pending":
+		return policyPending(ctx, g, rest, os.Stdout, os.Stderr)
+	case "policy confirm":
+		return policyConfirm(ctx, g, rest, os.Stdout, os.Stderr)
+	case "policy revert":
+		return policyRevert(ctx, g, rest, os.Stdout, os.Stderr)
 	case "flows":
 		return flows(ctx, g, rest)
 	case "mcp":
@@ -642,11 +654,16 @@ func runPolicySet(ctx context.Context, g policyDoer, args []string, stderr io.Wr
 	tenant := tenantFlag(fs)
 	file := fs.String("f", "", "policy JSON file (api.TenantPolicy)")
 	note := fs.String("note", "", "short note kept in the policy history")
+	confirmWithin := fs.Duration("confirm-within", 0, "undo the change unless confirmed within this time (0 = off, 1m to 1h)")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if *file == "" {
 		return errors.New("-f is required")
+	}
+	confirmSec, err := confirmWithinSeconds(*confirmWithin)
+	if err != nil {
+		return err
 	}
 	raw, err := os.ReadFile(*file) //nolint:gosec // G304: policy file path is an operator-supplied flag
 	if err != nil {
@@ -658,14 +675,34 @@ func runPolicySet(ctx context.Context, g policyDoer, args []string, stderr io.Wr
 	if err := dec.Decode(&tp); err != nil {
 		return fmt.Errorf("parse %s: %w", *file, err)
 	}
-	path := policyPath(*tenant)
+	q := url.Values{}
 	if *note != "" {
-		path += "?note=" + url.QueryEscape(*note)
+		q.Set("note", *note)
+	}
+	if confirmSec > 0 {
+		q.Set("confirmWithin", strconv.Itoa(confirmSec))
+	}
+	path := policyPath(*tenant)
+	if len(q) > 0 {
+		path += "?" + q.Encode()
 	}
 	if err := g.do(ctx, http.MethodPut, path, tp, nil); err != nil {
 		return err
 	}
+	if confirmSec == 0 {
+		fmt.Fprintf(stderr, "policy applied to tenant %s (%d rules); device snapshots recompiled\n", *tenant, len(tp.Rules))
+		return nil
+	}
+	var p api.PolicyPending
+	if err := g.do(ctx, http.MethodGet, policyPath(*tenant)+"/pending", nil, &p); err != nil {
+		return fmt.Errorf("policy saved, but reading pending state failed: %w", err)
+	}
+	if p.Version == 0 {
+		fmt.Fprintln(stderr, "policy did not change; nothing waits for confirmation")
+		return nil
+	}
 	fmt.Fprintf(stderr, "policy applied to tenant %s (%d rules); device snapshots recompiled\n", *tenant, len(tp.Rules))
+	writePendingNotice(stderr, *tenant, p)
 	return nil
 }
 

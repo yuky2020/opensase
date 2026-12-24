@@ -5773,6 +5773,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Direct links'**
   String get policySectionMeshDirectLinks;
+
+  /// No description provided for @policySaveWithOptions.
+  ///
+  /// In en, this message translates to:
+  /// **'Save with options'**
+  String get policySaveWithOptions;
+
+  /// No description provided for @policyConfirmSwitchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo unless I confirm within 10 minutes'**
+  String get policyConfirmSwitchTitle;
+
+  /// No description provided for @policyConfirmSwitchSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'If the change cuts off access, the previous policy comes back by itself.'**
+  String get policyConfirmSwitchSubtitle;
+
+  /// No description provided for @policyPendingCountdown.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} is undone in {time} unless it is confirmed'**
+  String policyPendingCountdown(int version, String time);
+
+  /// No description provided for @policyPendingCountdownSemantic.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} waits for confirmation'**
+  String policyPendingCountdownSemantic(int version);
+
+  /// No description provided for @policyPendingUndoing.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} is being undone'**
+  String policyPendingUndoing(int version);
+
+  /// No description provided for @policyPendingConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm'**
+  String get policyPendingConfirm;
+
+  /// No description provided for @policyPendingRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo now'**
+  String get policyPendingRevert;
+
+  /// No description provided for @policyPendingConfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} confirmed'**
+  String policyPendingConfirmed(int version);
+
+  /// No description provided for @policyPendingUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} undone'**
+  String policyPendingUndone(int version);
+
+  /// No description provided for @policyPendingAlreadySettled.
+  ///
+  /// In en, this message translates to:
+  /// **'This change was already confirmed or undone'**
+  String get policyPendingAlreadySettled;
+
+  /// No description provided for @policyPendingWasUndone.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version} was undone'**
+  String policyPendingWasUndone(int version);
+
+  /// No description provided for @policyPendingSaveDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm or undo the change that waits first'**
+  String get policyPendingSaveDisabled;
+
+  /// No description provided for @policyHistoryRevertedTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undone, back to version {version}'**
+  String policyHistoryRevertedTo(int version);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

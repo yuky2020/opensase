@@ -107,8 +107,8 @@ In `pkg/api/types.go`:
 
 ## Not included
 
-- **Automatic revert when a change is not confirmed:** reverting a policy on its own if an
-  administrator does not confirm it within a time window is left for a later step.
+- **Automatic revert when a change is not confirmed:** now covered in
+  [ADR-0072](0072-confirm-policy-changes.md).
 - **Staged rollout on a pilot group:** testing a new policy version on a subset of devices before
   applying it to the whole tenant is not part of this change.
 

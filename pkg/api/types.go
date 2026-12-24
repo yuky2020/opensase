@@ -60,10 +60,13 @@
 //	POST /v1/admin/tenants              AdminTenant -> AdminTenant
 //	POST /v1/admin/tenants/{t}/users    AdminUser -> AdminUser
 //	POST /v1/admin/tenants/{t}/provisioning-keys   ProvisioningKeyRequest -> ProvisioningKey
-//	PUT  /v1/admin/tenants/{t}/policy?note=   TenantPolicy -> 204 (recompiles all device snapshots; the optional note is kept in the history)
+//	PUT  /v1/admin/tenants/{t}/policy?note=&confirmWithin=   TenantPolicy -> 204 (recompiles all device snapshots; the optional note is kept in the history; confirmWithin, 60 to 3600 seconds, undoes the change unless it is confirmed) | 409 (another change waits for confirmation)
+//	GET  /v1/admin/tenants/{t}/policy/pending -> PolicyPending (every tenant role; ADR-0072)
+//	POST /v1/admin/tenants/{t}/policy/versions/{v}/confirm -> 204 (tenant roles admin and policy-editor; audited) | 409 (version v does not wait)
+//	POST /v1/admin/tenants/{t}/policy/versions/{v}/revert -> PolicyVersion (undoes version v now; same roles; audited) | 409
 //	GET  /v1/admin/tenants/{t}/policy/versions?before=&limit= -> PolicyVersions (every tenant role; newest first; ADR-0071)
 //	GET  /v1/admin/tenants/{t}/policy/diff?from=&to=  -> PolicyDiff (every tenant role) | 404 | 410 (content erased)
-//	POST /v1/admin/tenants/{t}/policy/versions/{v}/restore PolicyRestore -> PolicyVersion (tenant roles admin and policy-editor; audited; accepts If-Match like PUT policy; the old policy is validated again) | 400 | 404 | 410 | 412
+//	POST /v1/admin/tenants/{t}/policy/versions/{v}/restore PolicyRestore -> PolicyVersion (tenant roles admin and policy-editor; audited; accepts If-Match like PUT policy; the old policy is validated again) | 400 | 404 | 409 | 410 | 412
 //	GET  /v1/admin/tenants/{t}/flows?limit=   -> FlowBatch
 //	GET  /v1/admin/tenants/{t}/experience?since=<unix seconds, default 24 h ago>&device=<id> -> []ExperienceSummary (issue #76)
 //	GET  /v1/admin/tenants/{t}/policy  -> TenantPolicy
@@ -921,6 +924,7 @@ type UserErased struct {
 const (
 	PolicyOriginSave     = "save"
 	PolicyOriginRestore  = "restore"
+	PolicyOriginRevert   = "revert"   // a change that waited for confirmation was undone (ADR-0072)
 	PolicyOriginBaseline = "baseline" // in force when the history started; the author is unknown
 )
 
@@ -948,6 +952,20 @@ type PolicyVersions struct {
 // PolicyRestore is the body of a restore.
 type PolicyRestore struct {
 	Note string `json:"note,omitempty"`
+	// ConfirmWithin, in seconds (60 to 3600), undoes the restore unless it is confirmed in time.
+	ConfirmWithin int `json:"confirmWithin,omitempty"`
+}
+
+// PolicyPending is a policy change that is undone at Deadline unless an administrator confirms
+// it (ADR-0072). Version 0: no change waits.
+type PolicyPending struct {
+	Version  uint64    `json:"version"`
+	RevertTo uint64    `json:"revertTo,omitempty"` // the version that was in force before
+	Deadline time.Time `json:"deadline,omitzero"`
+	// Seconds is the time left when the answer was made, for clients whose clock is wrong.
+	Seconds int    `json:"seconds,omitempty"`
+	Actor   string `json:"actor,omitempty"` // who made the change
+	Note    string `json:"note,omitempty"`
 }
 
 // Kinds of PolicyDiffEntry.

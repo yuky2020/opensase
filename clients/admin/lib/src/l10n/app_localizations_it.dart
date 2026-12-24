@@ -3145,4 +3145,60 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get policySectionMeshDirectLinks => 'Collegamenti diretti';
+
+  @override
+  String get policySaveWithOptions => 'Salva con opzioni';
+
+  @override
+  String get policyConfirmSwitchTitle => 'Annulla se non confermo entro 10 minuti';
+
+  @override
+  String get policyConfirmSwitchSubtitle => 'Se la modifica blocca l\'accesso, la policy precedente torna da sola.';
+
+  @override
+  String policyPendingCountdown(int version, String time) {
+    return 'La versione $version viene annullata tra $time se non viene confermata';
+  }
+
+  @override
+  String policyPendingCountdownSemantic(int version) {
+    return 'La versione $version attende conferma';
+  }
+
+  @override
+  String policyPendingUndoing(int version) {
+    return 'La versione $version sta per essere annullata';
+  }
+
+  @override
+  String get policyPendingConfirm => 'Conferma';
+
+  @override
+  String get policyPendingRevert => 'Annulla subito';
+
+  @override
+  String policyPendingConfirmed(int version) {
+    return 'Versione $version confermata';
+  }
+
+  @override
+  String policyPendingUndone(int version) {
+    return 'Versione $version annullata';
+  }
+
+  @override
+  String get policyPendingAlreadySettled => 'Questa modifica è già stata confermata o annullata';
+
+  @override
+  String policyPendingWasUndone(int version) {
+    return 'La versione $version è stata annullata';
+  }
+
+  @override
+  String get policyPendingSaveDisabled => 'Prima conferma o annulla la modifica in attesa';
+
+  @override
+  String policyHistoryRevertedTo(int version) {
+    return 'Annullata, di nuovo la versione $version';
+  }
 }

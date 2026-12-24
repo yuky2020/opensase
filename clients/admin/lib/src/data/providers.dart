@@ -30,6 +30,11 @@ final hasPolicyHistoryProvider = Provider<bool>(
   (ref) => ref.watch(adminInfoProvider).value?.features.contains('policy-history') ?? false,
 );
 
+/// Whether the Control Plane exposes the policy confirmation endpoints (ADR-0072).
+final hasPolicyConfirmProvider = Provider<bool>(
+  (ref) => ref.watch(adminInfoProvider).value?.features.contains('policy-confirm') ?? false,
+);
+
 /// The control URL for enrollment QR codes: the admin's setting if any, else the pinned URL the
 /// Control Plane reports.
 final effectiveControlUrlProvider = Provider<String>((ref) {

@@ -2075,5 +2075,71 @@
   "policySectionWebMcp": "MCP",
   "policySectionMesh": "Mesh",
   "policySectionMeshRules": "Mesh rules",
-  "policySectionMeshDirectLinks": "Direct links"
+  "policySectionMeshDirectLinks": "Direct links",
+  "policySaveWithOptions": "Save with options",
+  "policyConfirmSwitchTitle": "Undo unless I confirm within 10 minutes",
+  "policyConfirmSwitchSubtitle": "If the change cuts off access, the previous policy comes back by itself.",
+  "policyPendingCountdown": "Version {version} is undone in {time} unless it is confirmed",
+  "@policyPendingCountdown": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "policyPendingCountdownSemantic": "Version {version} waits for confirmation",
+  "@policyPendingCountdownSemantic": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyPendingUndoing": "Version {version} is being undone",
+  "@policyPendingUndoing": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyPendingConfirm": "Confirm",
+  "policyPendingRevert": "Undo now",
+  "policyPendingConfirmed": "Version {version} confirmed",
+  "@policyPendingConfirmed": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyPendingUndone": "Version {version} undone",
+  "@policyPendingUndone": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyPendingAlreadySettled": "This change was already confirmed or undone",
+  "policyPendingWasUndone": "Version {version} was undone",
+  "@policyPendingWasUndone": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "policyPendingSaveDisabled": "Confirm or undo the change that waits first",
+  "policyHistoryRevertedTo": "Undone, back to version {version}",
+  "@policyHistoryRevertedTo": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  }
 }

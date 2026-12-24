@@ -32,7 +32,11 @@ type PolicyChange struct {
 	Actor        string    // as in AuditEntry
 	Note         string
 	Origin       string // api.PolicyOrigin*; "" is api.PolicyOriginSave
-	RestoredFrom uint64 // with api.PolicyOriginRestore
+	RestoredFrom uint64 // with api.PolicyOriginRestore and api.PolicyOriginRevert
+
+	// ConfirmBy, if set, undoes the change at that time unless ConfirmPolicy is called
+	// (ADR-0072). It is not part of the metadata of a version.
+	ConfirmBy time.Time
 }
 
 // PolicyVersion is the metadata of one version of a tenant policy.
@@ -140,6 +144,7 @@ func (s *Store) RecordPolicyBaselines(ctx context.Context) error {
 // its version, in one transaction (issue #66). exists is false when no policy was set; cur is
 // then the zero policy. An error from update aborts the write and is returned unchanged. If
 // the policy does not change, nothing is written and the current version is returned.
+// While a change waits for confirmation, another one is refused with ErrPolicyPending.
 //
 // The transaction takes the database write lock when it begins (the DSN sets
 // _txlock=immediate), so two Control Plane replicas cannot interleave a read and a write:
@@ -187,18 +192,42 @@ func (s *Store) UpdateTenantPolicy(ctx context.Context, tenantID string, change 
 			out, err = policyVersion(ctx, tx, tenantID, uint64(version)) //nolint:gosec // G115: counter
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `INSERT INTO tenant_policy(tenant_id, policy, updated_at, version) VALUES (?, ?, ?, 1)
-			ON CONFLICT(tenant_id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at, version = tenant_policy.version + 1
-			RETURNING version`, tenantID, string(b), change.At.Unix()).Scan(&version); err != nil {
-			return mapErr(err)
+		if _, err := policyPendingTx(ctx, tx, tenantID); err == nil {
+			return ErrPolicyPending
+		} else if !errors.Is(err, ErrNotFound) {
+			return err
 		}
-		out, err = s.addPolicyVersion(ctx, tx, tenantID, uint64(version), b, change) //nolint:gosec // G115: counter
-		return err
+		if !change.ConfirmBy.IsZero() && !exists {
+			return ErrNoPreviousPolicy
+		}
+		// A row left behind by a replica that does not know this table.
+		if n, err := execCount(ctx, tx, `DELETE FROM policy_pending WHERE tenant_id = ? AND reverted = 0`, tenantID); err != nil {
+			return err
+		} else if n > 0 {
+			if err := dropPolicyContentTx(ctx, tx, tenantID); err != nil {
+				return err
+			}
+		}
+		if out, err = s.writePolicyTx(ctx, tx, tenantID, b, change); err != nil || change.ConfirmBy.IsZero() {
+			return err
+		}
+		return s.addPolicyPendingTx(ctx, tx, tenantID, out.Version, uint64(version), []byte(raw), change.ConfirmBy) //nolint:gosec // G115: counter
 	})
 	if err != nil {
 		return PolicyVersion{}, err
 	}
 	return out, nil
+}
+
+// writePolicyTx puts raw in force as a new version.
+func (s *Store) writePolicyTx(ctx context.Context, tx *txh, tenantID string, raw []byte, change PolicyChange) (PolicyVersion, error) {
+	var version int64
+	if err := tx.QueryRowContext(ctx, `INSERT INTO tenant_policy(tenant_id, policy, updated_at, version) VALUES (?, ?, ?, 1)
+		ON CONFLICT(tenant_id) DO UPDATE SET policy = excluded.policy, updated_at = excluded.updated_at, version = tenant_policy.version + 1
+		RETURNING version`, tenantID, string(raw), change.At.Unix()).Scan(&version); err != nil {
+		return PolicyVersion{}, mapErr(err)
+	}
+	return s.addPolicyVersion(ctx, tx, tenantID, uint64(version), raw, change) //nolint:gosec // G115: counter
 }
 
 const policyVersionCols = `v.version, v.at, v.actor, v.note, v.origin, v.restored_from, v.sha256, v.erased,
@@ -258,17 +287,26 @@ func (s *Store) GetPolicyVersion(ctx context.Context, tenantID string, version u
 	if v.Erased {
 		return v, p, ErrPolicyErased
 	}
-	raw, err := unpackPolicy(s.sealer, tenantID, version, content)
+	raw, err := s.readPolicyContent(tenantID, version, content, v.SHA256)
 	if err != nil {
 		return v, p, err
-	}
-	if sum := sha256.Sum256(raw); !bytes.Equal(sum[:], v.SHA256) {
-		return v, p, fmt.Errorf("store: policy version %d does not match its fingerprint", version)
 	}
 	if err := json.Unmarshal(raw, &p); err != nil {
 		return v, p, fmt.Errorf("store: decode policy version %d: %w", version, err)
 	}
 	return v, p, nil
+}
+
+// readPolicyContent opens the content of a version and checks it against the fingerprint.
+func (s *Store) readPolicyContent(tenantID string, version uint64, content, fingerprint []byte) ([]byte, error) {
+	raw, err := unpackPolicy(s.sealer, tenantID, version, content)
+	if err != nil {
+		return nil, err
+	}
+	if sum := sha256.Sum256(raw); !bytes.Equal(sum[:], fingerprint) {
+		return nil, fmt.Errorf("store: policy version %d does not match its fingerprint", version)
+	}
+	return raw, nil
 }
 
 // PrunePolicyVersions deletes the versions saved before t, and always keeps the newest keep
@@ -384,7 +422,14 @@ func (s *Store) erasePolicyVersionsTx(ctx context.Context, tx *txh, tenantID str
 		if err == nil && !n.inJSON(doc) {
 			continue
 		}
-		c, err := execCount(ctx, tx, `UPDATE policy_versions SET erased = 1, content = ? WHERE tenant_id = ? AND version = ?`, []byte{}, tenantID, r.version)
+		// A version that a waiting change goes back to is erased for every reader, but keeps its
+		// content until the change is confirmed or undone.
+		c, err := execCount(ctx, tx, `UPDATE policy_versions SET erased = ? WHERE tenant_id = ? AND version = ?
+			AND EXISTS (SELECT 1 FROM policy_pending w WHERE w.tenant_id = policy_versions.tenant_id AND w.revert_to = policy_versions.version AND w.reverted = 0)`,
+			policyErasedLay, tenantID, r.version)
+		if err == nil && c == 0 {
+			c, err = execCount(ctx, tx, `UPDATE policy_versions SET erased = ?, content = ? WHERE tenant_id = ? AND version = ?`, policyErased, []byte{}, tenantID, r.version)
+		}
 		if err != nil {
 			return 0, err
 		}
@@ -398,7 +443,7 @@ func rekeyPolicyVersions(ctx context.Context, tx *txh, from, to Sealer) (int, er
 		tenantID string
 		version  int64
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT tenant_id, version FROM policy_versions WHERE erased = 0 ORDER BY tenant_id, version`)
+	rows, err := tx.QueryContext(ctx, `SELECT tenant_id, version FROM policy_versions WHERE erased <> ? ORDER BY tenant_id, version`, policyErased)
 	if err != nil {
 		return 0, err
 	}

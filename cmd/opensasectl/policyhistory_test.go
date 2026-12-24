@@ -124,6 +124,19 @@ func TestPolicyHistory(t *testing.T) {
 			wantOut:     []string{`"versions": []`},
 		},
 		{
+			name: "revert origin shows target version",
+			args: []string{"-tenant", "acme"},
+			resp: api.PolicyVersions{
+				Versions: []api.PolicyVersion{
+					{Version: 5, At: t1, Actor: "system", Origin: api.PolicyOriginRevert, RestoredFrom: 2, Current: true},
+					{Version: 4, At: t2, Actor: "super", Origin: api.PolicyOriginRevert},
+				},
+			},
+			wantPath:    "/v1/admin/tenants/acme/policy/versions?limit=20",
+			expectCalls: 1,
+			wantOut:     []string{"5*", "system", "revert (to 2)", "4", "super", "revert"},
+		},
+		{
 			name: "escape sequences in actor origin and note",
 			args: []string{"-tenant", "acme"},
 			resp: api.PolicyVersions{

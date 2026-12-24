@@ -514,6 +514,14 @@ func (s *Server) handleExportUser(w http.ResponseWriter, r *http.Request) {
 		}
 		out.Devices = append(out.Devices, e)
 	}
+	if d.Identity != nil {
+		out.Identity = &api.UserIdentity{Issuer: d.Identity.Issuer, Subject: d.Identity.Subject}
+	}
+	for _, ev := range d.Signals {
+		// Another user can share the event: their data is not part of this export.
+		ev.Users = nil
+		out.Signals = append(out.Signals, toAPISignalEvent(ev))
+	}
 	// The two long lists are the last fields: everything before them is sent as it is.
 	head, err := json.Marshal(out)
 	const lists = `[],"experience":[]}`

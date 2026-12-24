@@ -123,14 +123,14 @@ func (s *Server) finishEnrollOIDC(w http.ResponseWriter, r *http.Request, pendin
 	if authAt.IsZero() {
 		authAt = claims.IssuedAt
 	}
-	s.finishEnrollSSO(w, r, pending.TenantID, pending.ReturnTo, pending.ClientState, "oidc.enroll", claims.Subject, claims.Email, claims.Name, claims.Groups, authAt, "")
+	s.finishEnrollSSO(w, r, pending.TenantID, pending.ReturnTo, pending.ClientState, "oidc.enroll", oidcIdentity(claims), claims.Subject, claims.Email, claims.Name, claims.Groups, authAt, "")
 }
 
 // finishEnrollSSO completes an IdP-authenticated device enrolment (OIDC or SAML): upserts
 // the user, updates their groups, mints a single-use provisioning key valid for
 // enrollGrantTTL (carrying the IdP sign-in time authAt for ADR-0048), records the audit
-// entry, and redirects to returnTo.
-func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantID, returnTo, clientState, method, subject, rawEmail, name string, rawGroups []string, authAt time.Time, auditExtra string) {
+// entry, and redirects to returnTo. identity is empty unless an OpenID provider signed the user in.
+func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantID, returnTo, clientState, method string, identity store.UserIdentity, subject, rawEmail, name string, rawGroups []string, authAt time.Time, auditExtra string) {
 	ctx := r.Context()
 	email := strings.TrimSpace(rawEmail)
 	if email == "" {
@@ -157,6 +157,10 @@ func (s *Server) finishEnrollSSO(w http.ResponseWriter, r *http.Request, tenantI
 	slices.Sort(groups)
 	if err := s.cfg.Store.SetUserGroups(ctx, tenantID, u.ID, slices.Compact(groups)); err != nil {
 		s.internalErr(w, r, "user groups", err)
+		return
+	}
+	if err := s.saveIdentity(ctx, tenantID, u.ID, identity); err != nil {
+		s.internalErr(w, r, "user identity", err)
 		return
 	}
 	raw := make([]byte, 32)

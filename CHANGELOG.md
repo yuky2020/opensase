@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Windows client:** when an administrator asks for an update, the app shows the request and its
   deadline, with **Update now** and **Later**. At the deadline the service installs the update by
   itself and reports the result to the Control Plane.
+- **Control Plane:** receive security events, such as a revoked session, from an identity provider
+  that supports the OpenID Shared Signals Framework (`opensasectl signals`, ADR-0066). Events are
+  only recorded for now: they sign nobody out.
 - **Linux client:** devices installed from the `.deb`, `.rpm`, Arch or Alpine package install updates
   too, with **Update now** in the app, on request or in the maintenance window. A separate system
   service checks the release signature and calls the package manager. **After this upgrade, a tenant

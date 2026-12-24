@@ -29,7 +29,7 @@ Answer GDPR-style data subject access requests by exporting all data the Control
 
     `opensasectl` writes the file with mode `0600` (or prints to stdout if `-out` is omitted).
 
-The export contains the user record, groups, devices with their latest posture report, personal rule layer, flow records, and experience samples stored in the Control Plane database.
+The export contains the user record, groups, devices with their latest posture report, personal rule layer, identity at the OpenID provider, security events from the identity provider, flow records, and experience samples stored in the Control Plane database.
 
 ### Erase a user and all their data
 
@@ -47,6 +47,7 @@ The export contains the user record, groups, devices with their latest posture r
 
 ## What stays after erasure
 
+- **Security events** from the identity provider ([article](receive-identity-provider-events.md)) stay until they are 8 days old, without any link to the user.
 - **Admin audit entries** are kept for accountability (365 days global retention) because they record admin actions and are part of the tamper-evident hash chain. Both export (`POST`) and erasure (`DELETE`) are recorded in the admin audit log.
 - **Edges** hold flow records only in memory until they forward them to the Control Plane and keep no per-user database.
 

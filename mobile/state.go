@@ -2,7 +2,7 @@ package mobile
 
 import (
 	"bytes"
-	"crypto/ecdsa"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -19,7 +19,7 @@ import (
 
 // Files in stateDir. All are written with mode 0600 via write-to-temp + rename.
 const (
-	fileDeviceKey     = "device.key"      // PKCS#8 PEM, ECDSA P-256
+	fileDeviceKey     = "device.key"      // PEM: ECDSA P-256 in PKCS#8, or the reference to a hardware key
 	fileDeviceCert    = "device.crt"      // PEM
 	fileDeviceBundle  = "device.pem"      // renewed key + cert chain in one file (one atomic rename); preferred over key/crt
 	fileEnrollment    = "enrollment.json" // api.EnrollResponse
@@ -87,13 +87,11 @@ func readStateFile(dir, name string) ([]byte, error) {
 	return b, err
 }
 
-func saveEnrollment(dir string, key *ecdsa.PrivateKey, resp *api.EnrollResponse) error {
-	der, err := x509.MarshalPKCS8PrivateKey(key)
+func saveEnrollment(dir string, key crypto.Signer, resp *api.EnrollResponse) error {
+	keyPEM, err := encodeDeviceKey(key)
 	if err != nil {
 		return err
 	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	clear(der)
 	defer clear(keyPEM)
 	js, err := json.Marshal(resp)
 	if err != nil {
@@ -117,7 +115,8 @@ func saveEnrollment(dir string, key *ecdsa.PrivateKey, resp *api.EnrollResponse)
 	return writeFileAtomic(dir, fileEnrollment, js)
 }
 
-func loadEnrollment(dir string) (*enrollment, error) {
+// loadEnrollment reads the identity from dir. keys is where a hardware key is, or nil.
+func loadEnrollment(dir string, keys keyStore) (*enrollment, error) {
 	js, err := readStateFile(dir, fileEnrollment)
 	if err != nil {
 		return nil, err
@@ -128,7 +127,7 @@ func loadEnrollment(dir string) (*enrollment, error) {
 	}
 	var keyPEM, certPEM []byte
 	if b, berr := readStateFile(dir, fileDeviceBundle); berr == nil {
-		keyPEM, certPEM = b, b // tls.X509KeyPair skips blocks of the other kind
+		keyPEM, certPEM = b, b // loadKeyPair skips blocks of the other kind
 	} else if !errors.Is(berr, os.ErrNotExist) {
 		return nil, berr
 	} else {
@@ -141,7 +140,7 @@ func loadEnrollment(dir string) (*enrollment, error) {
 		}
 	}
 	defer clear(keyPEM)
-	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	cert, err := loadKeyPair(certPEM, keyPEM, keys)
 	if err != nil {
 		return nil, fmt.Errorf("mobile: device key pair: %w", err)
 	}
@@ -173,13 +172,11 @@ func parseRootCA(caPEM []byte) (*x509.Certificate, error) {
 
 // saveRenewedCert persists a renewed key and certificate chain as one file, written
 // atomically, so a crash never leaves a key that does not match its certificate.
-func saveRenewedCert(dir string, key *ecdsa.PrivateKey, chain [][]byte) error {
-	der, err := x509.MarshalPKCS8PrivateKey(key)
+func saveRenewedCert(dir string, key crypto.Signer, chain [][]byte) error {
+	keyPEM, err := encodeDeviceKey(key)
 	if err != nil {
 		return err
 	}
-	keyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
-	clear(der)
 	var certs []byte
 	for _, c := range chain {
 		certs = append(certs, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: c})...)
@@ -193,8 +190,13 @@ func saveRenewedCert(dir string, key *ecdsa.PrivateKey, chain [][]byte) error {
 }
 
 func removeState(dir string) error {
+	return removeFiles(dir, fileEnrollment, fileDeviceBundle, fileDeviceCert, fileDeviceKey, fileSnapshot, fileUserRules, fileEdges)
+}
+
+// removeFiles deletes files of dir; missing ones are fine.
+func removeFiles(dir string, names ...string) error {
 	var errs []error
-	for _, n := range []string{fileEnrollment, fileDeviceBundle, fileDeviceCert, fileDeviceKey, fileSnapshot, fileUserRules, fileEdges} {
+	for _, n := range names {
 		if err := os.Remove(filepath.Join(dir, n)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}

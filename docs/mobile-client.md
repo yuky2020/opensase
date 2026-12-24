@@ -137,6 +137,7 @@ The `payload` parameter is always a JSON document:
   ```
   `pq` is true and `kex` is present only when the live session-setup TLS connection was verified to use X25519MLKEM768; the UI must show the quantum-safe badge only in that case. `lastHandshake` is the WireGuard handshake time (unix seconds, omitted before the first handshake).
   `certExpiresAt` is the device certificate expiry (RFC 3339, UTC). `state` is never `connected` while the last WireGuard handshake is older than 3 minutes: it is then `connecting` with `error` `"no WireGuard handshake for <duration>"`. When the device certificate has expired, `state` is `error` with `error` `"certificate expired, re-enrollment required"`; the app must offer re-enrollment (unenroll, then enroll).
+  `deviceKey` (when enrolled): `"hardware"` when the device key is in the security hardware of the device, else `"software"` (ADR-0067). It is what the client knows about itself, not a proof.
   `transport` (while running): `"udp"`, or `"tcp"` when WireGuard runs over TLS on the Edge session port because UDP is blocked or "always TCP" is set (ADR-0056).
 - `setTransport(mode)` / `transport()`: `"auto"` (default: UDP first; TCP on the Edge session port after 5 s without a handshake, or after 135 s of silence on a UDP path that worked; UDP probed again after 5 minutes, then up to every 30 minutes) or `"tcp"` (always TCP). Saved in the state directory (`transport`), applied at once to a running tunnel. A network change (`setNetworkType`) or a new session starts again from UDP.
 - `appStats()`: array, busiest first:
@@ -159,6 +160,7 @@ The `payload` parameter is always a JSON document:
 ## Security
 - Server identity: every TLS connection checks the server leaf's SPIFFE URI SAN after chain verification (`pki.ExpectServer`): the Control Plane must be `spiffe://opensase/controlplane` (also on the enrollment bootstrap, CA file or `#sha256=` pin), an Edge session URL must be `spiffe://opensase/edge/<EdgeInfo.ID>`. Snapshot signing keys are refreshed from `GET /v1/pki/ca` only over a connection that proved the Control Plane identity.
 - Certificate renewal: at 50% of the device certificate lifetime (immediately at start if more than 50% has elapsed) the core generates a new ECDSA P-256 key and CSR and calls `POST /v1/renew` with mTLS. The new certificate must be for the new key, have a new serial, carry the same device SPIFFE URI, chain to the enrolled tenant CA (roots from enrollment, never from the response) and not expire earlier than the current one. It is stored atomically in `device.pem` and used at once for the Control Plane and for the next Edge session setup. A failed renewal never stops the tunnel while the current certificate is valid: it is reported (`error` event, op `"renew"`) and retried with backoff (from 30 s, at most 10 min). An expired certificate cannot be renewed: re-enrollment is required.
+- Device key (ADR-0067): if the host app offers a key store (create, sign, delete), the core creates the device key there and never sees the private key; it only sends SHA-256 digests to sign and checks each signature. Enrolment uses a software key when there is no usable hardware. A software key moves to hardware at the next renewal. A renewal never replaces a hardware key with a software key: it fails and is retried. Two key names are used in turn, so a failed renewal leaves the current key usable. The Control Plane does not verify yet that a key is in hardware. The WireGuard session key stays in software. No released app offers the key store yet.
 - TCP fallback (ADR-0056): the TCP tunnel is a separate TLS connection to the session URL's host and port with ALPN `opensase-wg/1`, the same `pqsession.Harden` restriction and the device certificate; the socket is protected like the WireGuard socket. WireGuard, its handshake and the PSK are unchanged. The Edge accepts it only while the device has a session there with that certificate.
 - Session recovery: if a PSK rotation fails (HTTP 409 because the Edge already moved to the next epoch, a lost response, a timeout), the core sets up a new session at epoch 0 with a new WireGuard key and reconfigures WireGuard completely. A liveness check every 30 s does the same when the last WireGuard handshake is older than 3 minutes.
 
@@ -195,9 +197,9 @@ All files are mode 0600 and written atomically:
 
 | File | Content | Notes |
 |---|---|---|
-| `device.key` | ECDSA P-256 private key (PKCS#8 PEM) | Generated on device, never leaves it. |
+| `device.key` | ECDSA P-256 private key (PKCS#8 PEM), or only the name of a hardware key | Generated on device, never leaves it. Deleted by the first renewal with a hardware key. |
 | `device.crt` | Device certificate | Used for mTLS. |
-| `device.pem` | Renewed private key + certificate chain (PEM) | Written by certificate renewal in one atomic rename; preferred over `device.key`/`device.crt` when present. |
+| `device.pem` | Renewed private key (or the name of the hardware key) + certificate chain (PEM) | Written by certificate renewal in one atomic rename; preferred over `device.key`/`device.crt` when present. |
 | `enrollment.json` | `api.EnrollResponse` | Contains tenant CA, edges, snapshot signing keys, control URL. |
 | `snapshot.json` | Last verified signed snapshot envelope | Used offline at startup. |
 | `user_rules.json` | Last user layer sent with `setUserRules` | Local record of user-defined policies. |

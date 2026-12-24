@@ -192,6 +192,18 @@ func (p daemonPlatform) OnEvent(kind, payload string) {
 	}
 }
 
+// Device keys (ADR-0067): no security hardware here, so the core keeps the key in a file.
+
+func (daemonPlatform) CreateDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (daemonPlatform) SignWithDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (daemonPlatform) DeleteDeviceKey(string) error { return nil }
+
 // reapplyNetwork re-applies routes and kill switch when a new snapshot changes the local
 // networks or the kill switch setting (ADR-0054). The tunnel and its session stay up, and so
 // does the block outside the tunnel. If the new settings cannot be installed, the old ones are

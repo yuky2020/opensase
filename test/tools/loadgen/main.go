@@ -92,6 +92,18 @@ func (p noopPlatform) OnEvent(kind, _ string) {
 	}
 }
 
+// Device keys (ADR-0067): no security hardware here, so the core keeps the key in a file.
+
+func (noopPlatform) CreateDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (noopPlatform) SignWithDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+
+func (noopPlatform) DeleteDeviceKey(string) error { return nil }
+
 type zeroReader struct{}
 
 func (zeroReader) Read(p []byte) (int, error) {

@@ -16,6 +16,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"log/slog"
 	"math/big"
 	"net"
@@ -554,6 +555,13 @@ func (p *recPlatform) OnEvent(kind, payload string) {
 	p.events = append(p.events, kind+" "+payload)
 	p.mu.Unlock()
 }
+func (p *recPlatform) CreateDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+func (p *recPlatform) SignWithDeviceKey(string, []byte) ([]byte, error) {
+	return nil, errors.ErrUnsupported
+}
+func (p *recPlatform) DeleteDeviceKey(string) error { return nil }
 func (p *recPlatform) has(prefix string) bool {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -27,8 +27,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   too, with **Update now** in the app, on request or in the maintenance window. A separate system
   service checks the release signature and calls the package manager. **After this upgrade, a tenant
   that already has a maintenance window also updates its Linux devices in it.**
-- **Client core:** the device key can be created in the security hardware of the device and stays
-  there across renewals. The Android app does not use it yet.
+- **Android app:** the device key is created in the security hardware of the phone and stays there
+  across renewals. Enrolled phones move to it at the next certificate renewal; a phone without usable
+  hardware keeps its key in a file. **After that, going back to an older app version needs a new
+  enrolment.**
 - **Android app:** **Update now** downloads the new version, checks the release signature and installs
   it. The first time, Android asks for the permission to install apps; you can also download the file
   instead. An update that an administrator asks for shows a notification and never starts by itself.

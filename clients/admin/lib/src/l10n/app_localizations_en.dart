@@ -1933,7 +1933,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clientUpdatesHelp =>
-      'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows.';
+      'Choose the OpenSASE client release recommended to devices and the automatic update window for Windows and Linux.';
 
   @override
   String clientUpdatesEffective(String version) {
@@ -1953,7 +1953,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get clientUpdatesRecommendedVersionHelp => 'Leave empty to use this Control Plane\'s version.';
 
   @override
-  String get clientUpdatesAutoUpdate => 'Automatic updates (Windows)';
+  String get clientUpdatesAutoUpdate => 'Automatic updates (Windows and Linux)';
 
   @override
   String get clientUpdatesAutoOff => 'Off';
@@ -1969,7 +1969,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get clientUpdatesWindowHelp =>
-      'Device local time (24-hour clock). Windows devices install updates automatically within this window.';
+      'Device local time (24-hour clock). Windows and Linux devices install updates automatically within this window.';
 
   @override
   String get clientUpdatesErrorVersion => 'Enter a valid version (e.g. 1.2.0) or leave empty';
@@ -2815,4 +2815,125 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get discardChangesBody => 'Reloading from the server will discard your unsaved edits.';
+
+  @override
+  String get fieldVersion => 'Version';
+
+  @override
+  String get fieldUpdate => 'Update';
+
+  @override
+  String deviceUpdateInstallsBy(String when) {
+    return 'Installs by $when';
+  }
+
+  @override
+  String get deviceUpdateWaitingForUser => 'Waiting for the user';
+
+  @override
+  String get deviceUpdateUpdating => 'Updating…';
+
+  @override
+  String get deviceUpdateFailed => 'Failed';
+
+  @override
+  String deviceUpdateFailedWithError(String error) {
+    return 'Failed: $error';
+  }
+
+  @override
+  String get deviceUpdateRequested => 'Requested';
+
+  @override
+  String get deviceUpdateByHand => 'Update by hand';
+
+  @override
+  String get deviceUpdateUpToDate => 'Up to date';
+
+  @override
+  String get deviceUpdateUnknown => 'Unknown';
+
+  @override
+  String get deviceUpdateAvailable => 'Update available';
+
+  @override
+  String deviceUpdatesUpdateSelected(int count) {
+    return 'Update selected ($count)';
+  }
+
+  @override
+  String get deviceUpdatesSelectAllShown => 'Select all shown by the filter';
+
+  @override
+  String get deviceUpdatesClearSelection => 'Clear selection';
+
+  @override
+  String get deviceUpdatesFilterNotUpToDate => 'Not up to date';
+
+  @override
+  String get deviceUpdateDialogTitle => 'Request client update';
+
+  @override
+  String get deviceUpdateDialogVersion => 'Version';
+
+  @override
+  String deviceUpdateDialogVersionHelp(String version) {
+    return 'Leave empty to use $version.';
+  }
+
+  @override
+  String get deviceUpdateDialogVersionHelpEmpty => 'Leave empty to use the tenant\'s effective version.';
+
+  @override
+  String deviceUpdateDialogDeviceCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices selected.',
+      one: '1 device selected.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deviceUpdateDialogByHandCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count devices must be updated by hand.',
+      one: '1 device must be updated by hand.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deviceUpdateDialogUserImpact =>
+      'Windows and Linux users can wait up to 24 hours. Then the update installs by itself and the connection drops for a few seconds. Android users must tap Update now.';
+
+  @override
+  String get deviceUpdateDialogConfirm => 'Update';
+
+  @override
+  String deviceUpdatesResult(int requested, int upToDate) {
+    return 'Update requested: $requested. Already up to date: $upToDate.';
+  }
+
+  @override
+  String get deviceUpdateCancel => 'Cancel update';
+
+  @override
+  String deviceUpdateCancelTitle(String name) {
+    return 'Cancel update for $name?';
+  }
+
+  @override
+  String get deviceUpdateCancelBody =>
+      'The open update request will be cancelled. An installation that already started goes on.';
+
+  @override
+  String get deviceUpdateCancelled => 'Update request cancelled';
+
+  @override
+  String get postureMinClientVersionWarning =>
+      'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.';
 }

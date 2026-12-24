@@ -221,6 +221,7 @@ If any check fails, the downloaded files are deleted and nothing is installed. D
 ### Manual and scheduled installation
 
 - **Manual ("Update now")**: When a newer version is recommended, the Windows desktop app shows an **Update now** button in the update banner on the Home screen. Any local interactive user can start the update and follow its progress (`Downloading…`, `Verifying…`, `Installing…`).
+- **Request from your administrator**: The app shows that an update was requested and when it installs. **Later** hides the message for 4 hours. After 24 hours the service installs the update by itself, also with the app closed ([ADR-0065](../adr/0065-client-updates-from-the-console.md)).
 - **Maintenance window**: Your administrator can configure an automatic local-time maintenance window (`HH:MM-HH:MM`, which may wrap across midnight; `off` by default) in the tenant's client update settings. During that window, the service checks every 10 minutes and attempts each new version at most once per day (retrying after a failure no sooner than 6 hours later).
 - **Service restart**: The service launches `msiexec.exe /i <msi> /qn /norestart` detached so the upgrade can stop and restart the `OpenSASE` service cleanly without rebooting Windows. Once the updated service starts, the tunnel reconnects automatically.
 - **Development builds**: Builds without a release semantic version (development builds) never download or install updates.

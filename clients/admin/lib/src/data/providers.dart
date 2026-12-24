@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api/admin_api.dart';
 import '../api/admin_models.dart';
 import 'session.dart';
 
@@ -65,6 +66,21 @@ final devicesProvider = FutureProvider.family<List<AdminDevice>, String>(
 final devicePostureProvider = FutureProvider.family<DevicePosture?, (String, String)>(
   (ref, arg) => ref.watch(apiProvider).getDevicePosture(arg.$1, arg.$2),
 );
+
+/// Per-device client update state of a tenant (ADR-0065); null on an older Control Plane
+/// without the endpoint. Other errors propagate, so a failed refresh keeps the last value.
+final deviceUpdatesProvider = FutureProvider.family<Map<String, ClientUpdateDevice>?, String>((ref, t) async {
+  try {
+    final list = await ref.watch(apiProvider).listClientUpdateDevices(t);
+    return {for (final d in list) d.deviceId: d};
+  } on ApiException catch (e) {
+    if (e.status == 404 || e.status == 405) return null;
+    rethrow;
+  }
+});
+
+/// Refresh period of the Devices screen while an update request is open; null disables the timer (tests).
+final deviceUpdatesRefreshPeriodProvider = Provider<Duration?>((ref) => const Duration(seconds: 30));
 
 final connectorsProvider = FutureProvider.family<List<AdminConnector>, String>(
   (ref, t) => ref.watch(apiProvider).listConnectors(t),

@@ -70,10 +70,12 @@ See [Troubleshooting — DNS not resolving](operations/troubleshooting.md#4-dns-
 
 ## How do I update clients without re-enrolling?
 
-Install the new release over the existing installation: device keys, certificates, and cached
-policy snapshots stay intact.
+Click **Update now** in the app, or ask an administrator to
+[request the update from the console](kb/manage-client-updates.md). You can also install the new
+release over the existing installation. In all cases device keys, certificates, and cached policy
+snapshots stay intact.
 
-- **Linux:** `sudo apt install ./opensase_<version>_amd64.deb`, then `sudo systemctl restart opensased`.
+- **Linux:** `sudo apt install ./opensase_<version>_amd64.deb`.
 - **Windows:** run the updated `.msi` installer as an administrator (`C:\ProgramData\OpenSASE` is kept).
 - **Android:** install the release APK over the existing app (`adb install -r opensase-<version>-android.apk`).
 

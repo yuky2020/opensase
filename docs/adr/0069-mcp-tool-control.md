@@ -1,4 +1,4 @@
-# ADR-0065: Control of AI agent tools (MCP)
+# ADR-0069: Control of AI agent tools (MCP)
 
 Status: Proposed (2026-12-24). Nothing is implemented. The contract changes below need the lead's
 approval. Builds on [ADR-0018](0018-tls-inspection.md) (TLS inspection),

@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-24
+
+Upgrade the Control Plane first, then the Edges and the clients. On Windows and Linux, the app and
+its service come in one package and are updated together.
+
+Known limits: reconnection after sleep and the TCP 443 fallback are not tested yet on a physical
+Windows PC. The fix for isolated sites opened over IPv6 has automated tests only.
+
 ### Added
 
 - **Android:** scan the enrolment QR code from inside the app. The app asks for the camera only when
@@ -581,7 +589,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/yuky2020/opensase/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/yuky2020/opensase/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/yuky2020/opensase/compare/v1.0.4...v1.1.0
 [1.1.0-rc.3]: https://github.com/yuky2020/opensase/compare/v1.1.0-rc.2...v1.1.0-rc.3

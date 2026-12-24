@@ -6,7 +6,8 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
-| [**1.2.0**](#120) | 2026-12-23 | Current stable release: clients follow a change of network, portal search, many fixes |
+| [**1.3.0**](#130) | 2026-12-24 | Current stable release: QR scanner, company rules on the desktop, safer sign-in settings |
+| [1.2.0](#120) | 2026-12-23 | Clients follow a change of network, portal search, many fixes |
 | [1.1.0](#110) | 2026-12-23 | Branch offices, isolated browser, local users |
 | [1.1.0-rc.3](#110-rc3) | 2026-12-22 | Local users, encrypted secrets, safer sign-in |
 | [1.1.0-rc.2](#110-rc2) | 2026-12-21 | Isolated browser, choice of the exit, TCP 443 fallback |
@@ -16,6 +17,32 @@ comes next.
 | [0.9.0](#090) and earlier | 2026-11-24 to 11-29 | Pre-releases |
 
 *rc* means release candidate: a test version published before the final one.
+
+## 1.3.0 { #130 }
+
+2026-12-24 · Easier daily use and more reliable sign-in. Nothing to change before you upgrade from 1.2.0.
+Update the Control Plane first, then the Edges and the clients.
+
+**Clients**
+
+- **Android: scan the QR code inside the app** to enrol a device.
+- **Android: a notice when Private DNS stops websites from opening,** with a button to the setting.
+- **Windows and Linux: the app shows the company's rules, apps and DNS settings.**
+
+**Administration**
+
+- **SAML keeps working when the identity provider changes its certificate.** The Control Plane reads
+  the metadata address again every 6 hours, and **Test** checks it before you save.
+- **Two admins no longer overwrite each other's sign-in settings.** The second one gets a message.
+- **Sign out everywhere** ends all portal sessions of a local user.
+
+**Protection and logs**
+
+- With TLS inspection on, plain HTTP sites get SafeSearch and the page blocks even without a web rule.
+- Web categories and country rules load on slow lines too.
+- The traffic log keeps the last connections of a device that disconnects.
+
+Not tested yet on a physical Windows PC: reconnection after sleep and the TCP 443 fallback.
 
 ## 1.2.0 { #120 }
 

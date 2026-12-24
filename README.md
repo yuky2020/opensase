@@ -97,7 +97,7 @@ docker run -d --name opensase --restart unless-stopped \
   -p 9443:9443 -p 8443:8443 -p 8444:8444 -p 51820:51820/udp \
   -e OPENSASE_PUBLIC_HOST=<host-or-ip> \
   -v opensase-data:/data \
-  ghcr.io/yuky2020/opensase-quickstart:1.2.0
+  ghcr.io/yuky2020/opensase-quickstart:1.3.0
 ```
 
 Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
@@ -205,7 +205,7 @@ flowchart LR
 | **CLI** | Admin and diagnostics (`opensasectl`, including `pq-check`) | `cmd/opensasectl` |
 
 > [!NOTE]
-> **Stable release (`1.2.0`, 2026-12-23).**
+> **Stable release (`1.3.0`, 2026-12-24).**
 > Every release is tested against CI and the [manual release checklist](docs/testing/manual-checklist.md).
 > Only the latest release is supported with fixes and security updates ([ADR-0038](docs/adr/0038-release-and-support-policy.md), [`SECURITY.md`](SECURITY.md)).
 
@@ -357,7 +357,7 @@ Everything below is also published as a searchable site at
 
 ## Roadmap
 
-Version 1.2.0 is the stable release. The
+Version 1.3.0 is the stable release. The
 [project map](docs/project-map.md) lists every feature and what comes next;
 [What's new](docs/whats-new.md) explains each version. Known issues are tracked as
 [GitHub issues](https://github.com/yuky2020/opensase/issues), for example:

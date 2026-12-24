@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-23 · **Stable release:** 1.2.0
+**Last update:** 2026-12-24 · **Stable release:** 1.3.0
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -19,7 +19,8 @@ changes a state ([how to update](#how-to-update)).
 
 | Work | State | Next step |
 |---|---|---|
-| Plan 1.3 | 📋 To do | Turn the lower-priority findings of the December review and the deferred rows below into issues |
+| Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
+| Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
 
@@ -88,7 +89,7 @@ changes a state ([how to update](#how-to-update)).
 | Helm charts | ✅ Done | 1.0 | [Article](kb/deploy-on-kubernetes.md) |
 | Local users with password and TOTP, portal limits by network and country | ✅ Done | 1.1 rc.3 | [ADR-0061](adr/0061-local-users.md) |
 | Encrypt every stored secret with the installation key, and rotate that key | ✅ Done | 1.1 rc.3 | [ADR-0062](adr/0062-sealed-secrets-and-admin-guessing-limit.md) |
-| Terraform provider | 📋 To do | | [ADR-0064](adr/0064-terraform-provider.md) |
+| Terraform provider (policy, sites, retention, OIDC, SAML) | 🚧 In progress | | Works from source, not in a registry yet: [repository](https://github.com/yuky2020/terraform-provider-opensase), [ADR-0064](adr/0064-terraform-provider.md) |
 | One operator view over many tenants (MSP) | 💤 Deferred | | |
 
 ## Client apps

@@ -296,3 +296,20 @@ func TestIsolateUninspected(t *testing.T) {
 		}
 	}
 }
+
+// The media relay has an IPv4 address only: the media of a page opened over IPv6 comes from the
+// device's IPv4 tunnel address.
+func TestIsolationMediaAddr(t *testing.T) {
+	d := &device{ip4: netip.MustParseAddr("100.64.0.5"), ip6: netip.MustParseAddr("fd7a:5a5e::5")}
+	for src, want := range map[string]string{
+		"100.64.0.5":        "100.64.0.5",
+		"::ffff:100.64.0.5": "100.64.0.5",
+		"fd7a:5a5e::5":      "100.64.0.5",
+		"10.1.2.3":          "10.1.2.3", // a host behind a gateway
+	} {
+		w := &webFlow{d: d, src: netip.AddrPortFrom(netip.MustParseAddr(src), 1234)}
+		if got := w.mediaAddr(); got.String() != want {
+			t.Errorf("media address of %s = %s, want %s", src, got, want)
+		}
+	}
+}

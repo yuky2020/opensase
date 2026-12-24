@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/oidc"
+	"github.com/yuky2020/opensase/pkg/store"
 )
 
 type fakeIDP struct {
@@ -579,5 +581,28 @@ func TestOIDCCallbackProviderError(t *testing.T) {
 		if resp.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), want) || strings.Contains(string(body), "555") {
 			t.Errorf("error %q: status %d, body %s", idpErr, resp.StatusCode, body)
 		}
+	}
+}
+
+// A secret saved through another replica takes effect here at once: nothing evicts this cache.
+func TestOIDCProviderCacheFollowsSecret(t *testing.T) {
+	idp := newFakeIDP(t)
+	e := newEnv(t)
+	cfg := store.TenantOIDC{TenantID: "acme", Issuer: idp.server.URL, ClientID: "portal-app", ClientSecret: "one"}
+	get := func() *oidc.Provider {
+		t.Helper()
+		p, err := e.s.getOIDCProvider(t.Context(), "acme", cfg, "https://cp.example/callback")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	first := get()
+	if get() != first {
+		t.Error("an unchanged configuration was not cached")
+	}
+	cfg.ClientSecret = "two"
+	if get() == first {
+		t.Error("the provider with the old secret is still in use")
 	}
 }

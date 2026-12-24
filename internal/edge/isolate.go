@@ -10,6 +10,7 @@ import (
 	"errors"
 	"html/template"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -323,6 +324,15 @@ const (
 	minViewerH, maxViewerH = 240, 2160
 )
 
+// mediaAddr is the address that the device sends its session media from. The relay has an IPv4
+// address only, so that is the IPv4 tunnel address, also for a page opened over IPv6.
+func (w *webFlow) mediaAddr() netip.Addr {
+	if src := w.src.Addr().Unmap(); src != w.d.ip6 {
+		return src
+	}
+	return w.d.ip4
+}
+
 // serveIsolateSession redeems the viewer's ticket and starts a remote browser session:
 // {ticket, offer, width, height} -> {session, answer}; 503 without capacity, 504 when the node
 // does not answer in time.
@@ -359,7 +369,7 @@ func (w *webFlow) serveIsolateSession(rw http.ResponseWriter, r *http.Request) {
 			cmd.InspectionRoot = ca.rootPEM()
 		}
 	}
-	id, answer, err := w.e.iso.start(r.Context(), cmd, w.src.Addr(), claims.Rule, w.host)
+	id, answer, err := w.e.iso.start(r.Context(), cmd, w.mediaAddr(), claims.Rule, w.host)
 	switch {
 	case errors.Is(err, errNoCapacity):
 		w.record(policy.ActionBlock, ruleIsolateNoCapacity)

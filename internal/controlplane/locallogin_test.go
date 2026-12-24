@@ -595,3 +595,32 @@ func TestLocalLoginBusy(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// The longest password that the setup accepts is 128 characters of 4 bytes.
+func TestLocalLoginLongestPassword(t *testing.T) {
+	t.Parallel()
+	e, c := newLocalEnv(t)
+	seed := addLocalUser(t, e, "u1", "ana@acme.example", nil)
+	c.add(30 * time.Second)
+	pw := strings.Repeat("\U0001F512", 128)
+	if err := localauth.ValidPassword(pw, "ana@acme.example"); err != nil {
+		t.Fatal(err)
+	}
+	st := e.s.cfg.Store
+	a, err := st.LocalAccountByUser(t.Context(), "u1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.PasswordHash, err = localauth.HashPassword(pw); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteLocalAccount(t.Context(), "acme", "u1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.CreateLocalAccount(t.Context(), a); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, b := localLogin(t, e, "ana@acme.example", pw, codeNow(e, seed)); code != http.StatusOK {
+		t.Fatalf("login: %d %s", code, b)
+	}
+}

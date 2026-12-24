@@ -131,12 +131,19 @@ final tenantSamlProvider = FutureProvider.family<TenantSaml?, String>(
   (ref, t) => ref.watch(apiProvider).getTenantSaml(t),
 );
 
-/// Number of flow records the Activity and Overview screens fetch.
+/// Number of flow records fetched by the SaaS, Categories and Overview chart views.
 const flowLimit = 500;
 
 final flowsProvider = FutureProvider.family<List<FlowRecord>, String>(
   (ref, t) async => (await ref.watch(apiProvider).listFlows(t, limit: flowLimit)).records,
 );
+
+/// Blocked flows in the last hour for the Overview tile (ADR-0070).
+final blocksLastHourProvider = FutureProvider.autoDispose.family<int, String>((ref, t) async {
+  final since = ref.watch(clockProvider)().subtract(const Duration(hours: 1));
+  final counts = await ref.watch(apiProvider).countFlows(t, FlowQuery(since: since));
+  return counts.blocked;
+});
 
 /// Refresh period of the Experience screen; null disables the timer (tests).
 final experienceRefreshPeriodProvider = Provider<Duration?>((ref) => const Duration(seconds: 60));

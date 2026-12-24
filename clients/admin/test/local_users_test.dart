@@ -95,7 +95,8 @@ void main() {
       ..json('GET /v1/admin/edges', [])
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
-      ..json('GET /v1/admin/tenants/acme/flows', {'records': []});
+      ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}});
 
     await _pumpApp(t, cp, tab: tab, persistent: persistent);
 
@@ -230,6 +231,7 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
       ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}})
       ..json('GET /v1/admin/tenants/acme/users', [
         {'id': 'u1', 'email': 'bob@example.com', 'name': 'Bob'},
       ]);
@@ -259,6 +261,7 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
       ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}})
       ..json('GET /v1/admin/tenants/acme/users', [])
       ..json('GET /v1/admin/tenants/acme/local-users', [
         {
@@ -359,6 +362,7 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
       ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}})
       ..json('GET /v1/admin/tenants/acme/users', [])
       ..json('GET /v1/admin/tenants/acme/local-users', [
         {
@@ -426,6 +430,7 @@ void main() {
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
       ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}})
       ..json('GET /v1/admin/tenants/acme/users', [])
       ..json('GET /v1/admin/tenants/acme/local-users', [
         {

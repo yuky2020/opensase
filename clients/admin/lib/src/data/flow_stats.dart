@@ -1,28 +1,19 @@
 import '../api/admin_models.dart';
 
-/// Filters of the Activity screen. Empty string = any.
+/// Local filters applied to the loaded records of the Activity screen. Empty string = any.
 class FlowFilter {
-  const FlowFilter({this.verdict = '', this.layer = '', this.where = '', this.device = '', this.text = ''});
+  const FlowFilter({this.layer = '', this.where = '', this.text = ''});
 
-  final String verdict;
   final String layer;
   final String where;
-  final String device;
   final String text;
 
-  FlowFilter copyWith({String? verdict, String? layer, String? where, String? device, String? text}) => FlowFilter(
-    verdict: verdict ?? this.verdict,
-    layer: layer ?? this.layer,
-    where: where ?? this.where,
-    device: device ?? this.device,
-    text: text ?? this.text,
-  );
+  FlowFilter copyWith({String? layer, String? where, String? text}) =>
+      FlowFilter(layer: layer ?? this.layer, where: where ?? this.where, text: text ?? this.text);
 
   bool matches(FlowRecord r) {
-    if (verdict.isNotEmpty && r.decision.action != verdict) return false;
     if (layer.isNotEmpty && r.decision.layer != layer) return false;
     if (where.isNotEmpty && r.where != where) return false;
-    if (device.isNotEmpty && r.deviceId != device) return false;
     if (text.isNotEmpty) {
       final q = text.toLowerCase();
       final f = r.flow;
@@ -69,10 +60,4 @@ Map<String, LayerCounts> verdictsByLayer(Iterable<FlowRecord> flows) {
     }
   }
   return out;
-}
-
-/// Blocked flows that started within [window] before [now].
-int blocksSince(Iterable<FlowRecord> flows, DateTime now, {Duration window = const Duration(hours: 1)}) {
-  final since = now.subtract(window);
-  return flows.where((r) => r.decision.action == 'block' && r.start != null && r.start!.isAfter(since)).length;
 }

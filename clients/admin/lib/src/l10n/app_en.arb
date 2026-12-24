@@ -229,13 +229,13 @@
   "flowsApp": "App",
   "flowsRule": "Rule",
   "flowsBytes": "Bytes out/in",
-  "flowsShown": "{shown} of {total} flows",
+  "flowsShown": "{shown} of {loaded} loaded events",
   "@flowsShown": {
     "placeholders": {
       "shown": {
         "type": "int"
       },
-      "total": {
+      "loaded": {
         "type": "int"
       }
     }
@@ -462,9 +462,9 @@
     }
   },
   "navSecurityEvents": "Security events",
-  "secEventsHelp": "Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, from the tenant's recent flows. The matched data itself is never recorded.",
+  "secEventsHelp": "Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection. The matched data itself is never recorded.",
   "secAll": "All · {n}",
-  "secEmpty": "No security events in the recent flows.",
+  "secEmpty": "No security events in this period.",
   "secFieldKind": "Kind",
   "secFieldRule": "Rule",
   "secFieldHost": "Host",
@@ -1955,5 +1955,39 @@
   },
   "deviceUpdateCancelBody": "The open update request will be cancelled. An installation that already started goes on.",
   "deviceUpdateCancelled": "Update request cancelled",
-  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev."
+  "postureMinClientVersionWarning": "Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.",
+  "flowPeriod": "Period",
+  "flowPeriodLastHour": "Last hour",
+  "flowPeriodLast24Hours": "Last 24 hours",
+  "flowPeriodLast7Days": "Last 7 days",
+  "flowPeriodAll": "All",
+  "flowPeriodCustom": "Custom range",
+  "flowPeriodCustomTitle": "Custom range",
+  "flowPeriodFrom": "From (local time)",
+  "flowPeriodTo": "To (local time)",
+  "flowPeriodDateHint": "YYYY-MM-DD HH:MM",
+  "flowPeriodInvalidDate": "Use YYYY-MM-DD HH:MM",
+  "flowPeriodFromBeforeTo": "Start must be before end",
+  "flowPeriodPickDateTime": "Pick date and time",
+  "flowPeriodApply": "Apply",
+  "flowsSecurityEvent": "Security event",
+  "flowsKindAnyEvent": "Any event",
+  "flowsKindSecurityEvents": "Security events",
+  "flowsUser": "User",
+  "flowsDomain": "Domain",
+  "flowsDomainHelp": "Includes subdomains",
+  "flowsFilterLoaded": "Filter the loaded events",
+  "flowSearchLoadMore": "Load more",
+  "flowSearchNoOlder": "No older events in this period",
+  "flowSearchAuditNotice": "Searches about a person or a device are recorded in the audit log.",
+  "flowSearchCompleteFromNotice": "Older events are still being indexed. Results are complete from {when}.",
+  "@flowSearchCompleteFromNotice": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "flowSearchErrorTooSlow": "The search took too long. Choose a shorter period or add a filter.",
+  "flowSearchErrorTooMany": "Too many searches at once. Try again in a moment."
 }

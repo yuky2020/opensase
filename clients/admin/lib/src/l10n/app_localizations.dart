@@ -1091,8 +1091,8 @@ abstract class AppLocalizations {
   /// No description provided for @flowsShown.
   ///
   /// In en, this message translates to:
-  /// **'{shown} of {total} flows'**
-  String flowsShown(int shown, int total);
+  /// **'{shown} of {loaded} loaded events'**
+  String flowsShown(int shown, int loaded);
 
   /// No description provided for @overviewDevices.
   ///
@@ -1811,7 +1811,7 @@ abstract class AppLocalizations {
   /// No description provided for @secEventsHelp.
   ///
   /// In en, this message translates to:
-  /// **'Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection, from the tenant\'s recent flows. The matched data itself is never recorded.'**
+  /// **'Blocks and detections from DLP, malware scanning, URL rules, web categories, SafeSearch, SaaS control and TLS inspection. The matched data itself is never recorded.'**
   String get secEventsHelp;
 
   /// No description provided for @secAll.
@@ -1823,7 +1823,7 @@ abstract class AppLocalizations {
   /// No description provided for @secEmpty.
   ///
   /// In en, this message translates to:
-  /// **'No security events in the recent flows.'**
+  /// **'No security events in this period.'**
   String get secEmpty;
 
   /// No description provided for @secFieldKind.
@@ -5467,6 +5467,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.'**
   String get postureMinClientVersionWarning;
+
+  /// No description provided for @flowPeriod.
+  ///
+  /// In en, this message translates to:
+  /// **'Period'**
+  String get flowPeriod;
+
+  /// No description provided for @flowPeriodLastHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Last hour'**
+  String get flowPeriodLastHour;
+
+  /// No description provided for @flowPeriodLast24Hours.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 24 hours'**
+  String get flowPeriodLast24Hours;
+
+  /// No description provided for @flowPeriodLast7Days.
+  ///
+  /// In en, this message translates to:
+  /// **'Last 7 days'**
+  String get flowPeriodLast7Days;
+
+  /// No description provided for @flowPeriodAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get flowPeriodAll;
+
+  /// No description provided for @flowPeriodCustom.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom range'**
+  String get flowPeriodCustom;
+
+  /// No description provided for @flowPeriodCustomTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Custom range'**
+  String get flowPeriodCustomTitle;
+
+  /// No description provided for @flowPeriodFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From (local time)'**
+  String get flowPeriodFrom;
+
+  /// No description provided for @flowPeriodTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To (local time)'**
+  String get flowPeriodTo;
+
+  /// No description provided for @flowPeriodDateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'YYYY-MM-DD HH:MM'**
+  String get flowPeriodDateHint;
+
+  /// No description provided for @flowPeriodInvalidDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Use YYYY-MM-DD HH:MM'**
+  String get flowPeriodInvalidDate;
+
+  /// No description provided for @flowPeriodFromBeforeTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Start must be before end'**
+  String get flowPeriodFromBeforeTo;
+
+  /// No description provided for @flowPeriodPickDateTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick date and time'**
+  String get flowPeriodPickDateTime;
+
+  /// No description provided for @flowPeriodApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply'**
+  String get flowPeriodApply;
+
+  /// No description provided for @flowsSecurityEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Security event'**
+  String get flowsSecurityEvent;
+
+  /// No description provided for @flowsKindAnyEvent.
+  ///
+  /// In en, this message translates to:
+  /// **'Any event'**
+  String get flowsKindAnyEvent;
+
+  /// No description provided for @flowsKindSecurityEvents.
+  ///
+  /// In en, this message translates to:
+  /// **'Security events'**
+  String get flowsKindSecurityEvents;
+
+  /// No description provided for @flowsUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User'**
+  String get flowsUser;
+
+  /// No description provided for @flowsDomain.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain'**
+  String get flowsDomain;
+
+  /// No description provided for @flowsDomainHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Includes subdomains'**
+  String get flowsDomainHelp;
+
+  /// No description provided for @flowsFilterLoaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Filter the loaded events'**
+  String get flowsFilterLoaded;
+
+  /// No description provided for @flowSearchLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get flowSearchLoadMore;
+
+  /// No description provided for @flowSearchNoOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'No older events in this period'**
+  String get flowSearchNoOlder;
+
+  /// No description provided for @flowSearchAuditNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Searches about a person or a device are recorded in the audit log.'**
+  String get flowSearchAuditNotice;
+
+  /// No description provided for @flowSearchCompleteFromNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Older events are still being indexed. Results are complete from {when}.'**
+  String flowSearchCompleteFromNotice(String when);
+
+  /// No description provided for @flowSearchErrorTooSlow.
+  ///
+  /// In en, this message translates to:
+  /// **'The search took too long. Choose a shorter period or add a filter.'**
+  String get flowSearchErrorTooSlow;
+
+  /// No description provided for @flowSearchErrorTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many searches at once. Try again in a moment.'**
+  String get flowSearchErrorTooMany;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

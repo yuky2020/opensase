@@ -72,7 +72,8 @@ void main() {
       ..json('GET /v1/admin/edges', [])
       ..json('GET /v1/admin/tenants/acme/devices', [])
       ..json('GET /v1/admin/tenants/acme/connectors', [])
-      ..json('GET /v1/admin/tenants/acme/flows', {'records': []});
+      ..json('GET /v1/admin/tenants/acme/flows', {'records': []})
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {'blocked': 0, 'kinds': {}});
 
     await t.pumpWidget(
       ProviderScope(

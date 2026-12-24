@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:opensase_admin/src/data/browser_storage.dart';
 import 'package:opensase_admin/src/data/providers.dart';
@@ -461,15 +462,23 @@ void main() {
       'where': 'edge',
       'deviceId': 'd1',
     };
+    final dlpFlow = flow('dlp:pci', 'upload.example', 'block');
+    final catFlow = flow('cat:gambling', 'casino.example', 'block');
     final cp = FakeControlPlane()
       ..json('GET /v1/admin/whoami', {'role': 'super'})
-      ..json('GET /v1/admin/tenants/acme/flows', {
-        'records': [
-          flow('dlp:pci', 'upload.example', 'block'),
-          flow('cat:gambling', 'casino.example', 'block'),
-          flow('block-smtp', 'smtp.example', 'block'),
-        ],
+      ..json('GET /v1/admin/tenants/acme/flows/counts', {
+        'blocked': 2,
+        'kinds': {'dlp': 1, 'category': 1},
       });
+    cp.routes['GET /v1/admin/tenants/acme/flows/search'] = (r) {
+      final kind = r.url.queryParameters['kind'];
+      final records = switch (kind) {
+        'dlp' => [dlpFlow],
+        'category' => [catFlow],
+        _ => [dlpFlow, catFlow],
+      };
+      return http.Response(jsonEncode({'records': records}), 200, headers: {'content-type': 'application/json'});
+    };
     await _pump(t, cp, const SecurityEventsScreen());
     expect(find.text('upload.example'), findsOneWidget);
     expect(find.text('casino.example'), findsOneWidget);

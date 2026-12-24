@@ -2393,13 +2393,7 @@ class ClientUpdateStatus {
 
 /// api.PendingClientUpdate: open update request of a device (ADR-0065).
 class PendingClientUpdate {
-  PendingClientUpdate({
-    this.id = '',
-    this.version = '',
-    this.requestedBy = '',
-    this.createdAt,
-    this.expiresAt,
-  });
+  PendingClientUpdate({this.id = '', this.version = '', this.requestedBy = '', this.createdAt, this.expiresAt});
 
   String id;
   String version;
@@ -2418,13 +2412,7 @@ class PendingClientUpdate {
 
 /// api.ClientUpdateDevice: update state of one non-revoked device (ADR-0065).
 class ClientUpdateDevice {
-  ClientUpdateDevice({
-    this.deviceId = '',
-    this.clientVersion = '',
-    this.upToDate = false,
-    this.request,
-    this.status,
-  });
+  ClientUpdateDevice({this.deviceId = '', this.clientVersion = '', this.upToDate = false, this.request, this.status});
 
   String deviceId;
   String clientVersion;
@@ -2476,5 +2464,175 @@ class ClientUpdateRequestResult {
     version: _lenientStr(j, 'version'),
     requested: _lenientStrList(j, 'requested'),
     upToDate: _lenientStrList(j, 'upToDate'),
+  );
+}
+
+int _lenientInt(Json j, String key) {
+  final v = j[key];
+  if (v is int) return v;
+  if (v is num && v == v.roundToDouble()) return v.toInt();
+  return 0;
+}
+
+Map<String, int> _lenientIntMap(Json j, String key) {
+  final m = _lenientMap(j[key]);
+  if (m == null) return <String, int>{};
+  final out = <String, int>{};
+  for (final e in m.entries) {
+    final v = e.value;
+    if (v is int) {
+      out[e.key] = v;
+    } else if (v is num && v == v.roundToDouble()) {
+      out[e.key] = v.toInt();
+    }
+  }
+  return out;
+}
+
+List<FlowRecord> _lenientFlowRecords(Json j, String key) {
+  final v = j[key];
+  if (v is! List) return <FlowRecord>[];
+  final out = <FlowRecord>[];
+  for (final e in v) {
+    final m = _lenientMap(e);
+    if (m == null) continue;
+    try {
+      out.add(FlowRecord.fromJson(m));
+    } on FormatException {
+      // Skip malformed entries so one bad record never fails the whole page.
+    }
+  }
+  return out;
+}
+
+/// Wire names of security event kinds used by `/flows/search` and `/flows/counts`.
+abstract final class FlowKinds {
+  static const any = 'any';
+  static const dlp = 'dlp';
+  static const malware = 'malware';
+  static const url = 'url';
+  static const category = 'category';
+  static const safeSearch = 'safesearch';
+  static const saas = 'saas';
+  static const inspection = 'inspection';
+  static const all = [dlp, malware, url, category, safeSearch, saas, inspection];
+}
+
+/// Filter parameters for `/flows/search` and `/flows/counts` (ADR-0070).
+class FlowQuery {
+  const FlowQuery({
+    this.since,
+    this.until,
+    this.device = '',
+    this.user = '',
+    this.domain = '',
+    this.blocked,
+    this.kind = '',
+  });
+
+  static const _unset = Object();
+
+  final DateTime? since;
+  final DateTime? until;
+  final String device;
+  final String user;
+  final String domain;
+  final bool? blocked;
+
+  /// '', 'any', or one of the server [FlowKinds] values.
+  final String kind;
+
+  /// True when the search filters on a device or a user (audited by the server).
+  bool get hasSubject => device.isNotEmpty || user.isNotEmpty;
+
+  FlowQuery copyWith({
+    Object? since = _unset,
+    Object? until = _unset,
+    String? device,
+    String? user,
+    String? domain,
+    Object? blocked = _unset,
+    String? kind,
+  }) => FlowQuery(
+    since: identical(since, _unset) ? this.since : since as DateTime?,
+    until: identical(until, _unset) ? this.until : until as DateTime?,
+    device: device ?? this.device,
+    user: user ?? this.user,
+    domain: domain ?? this.domain,
+    blocked: identical(blocked, _unset) ? this.blocked : blocked as bool?,
+    kind: kind ?? this.kind,
+  );
+
+  /// Query parameters accepted by `/flows/counts` (never sends blocked, kind or after).
+  Map<String, String> toCountParams() {
+    final q = <String, String>{};
+    if (since != null) q['since'] = '${since!.millisecondsSinceEpoch ~/ 1000}';
+    if (until != null) q['until'] = '${until!.millisecondsSinceEpoch ~/ 1000}';
+    if (device.isNotEmpty) q['device'] = device;
+    if (user.isNotEmpty) q['user'] = user;
+    final d = domain.trim();
+    if (d.isNotEmpty) q['domain'] = d;
+    return q;
+  }
+
+  /// Query parameters accepted by `/flows/search`, including [after] when set.
+  Map<String, String> toSearchParams({String? after}) {
+    final q = toCountParams();
+    if (blocked != null) q['blocked'] = blocked! ? 'true' : 'false';
+    if (kind.isNotEmpty) q['kind'] = kind;
+    if (after != null && after.isNotEmpty) q['after'] = after;
+    return q;
+  }
+
+  static int? _sec(DateTime? t) => t == null ? null : t.millisecondsSinceEpoch ~/ 1000;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is FlowQuery &&
+          runtimeType == other.runtimeType &&
+          _sec(since) == _sec(other.since) &&
+          _sec(until) == _sec(other.until) &&
+          device == other.device &&
+          user == other.user &&
+          domain == other.domain &&
+          blocked == other.blocked &&
+          kind == other.kind;
+
+  @override
+  int get hashCode => Object.hash(_sec(since), _sec(until), device, user, domain, blocked, kind);
+}
+
+/// api.FlowPage: one page of the flow search (ADR-0070), newest first.
+class FlowPage {
+  FlowPage({List<FlowRecord>? records, this.next = '', this.completeFrom}) : records = records ?? <FlowRecord>[];
+
+  final List<FlowRecord> records;
+  final String next;
+  final DateTime? completeFrom;
+
+  bool get hasMore => next.isNotEmpty;
+
+  factory FlowPage.fromJson(Json j) => FlowPage(
+    records: _lenientFlowRecords(j, 'records'),
+    next: _lenientStr(j, 'next'),
+    completeFrom: _lenientTime(j, 'completeFrom'),
+  );
+}
+
+/// api.FlowCounts: counts of flow records matching a query (ADR-0070).
+class FlowCounts {
+  FlowCounts({this.blocked = 0, Map<String, int>? kinds, this.completeFrom}) : kinds = kinds ?? <String, int>{};
+
+  final int blocked;
+  final Map<String, int> kinds;
+  final DateTime? completeFrom;
+
+  int get totalSecurityEvents => kinds.values.fold(0, (a, b) => a + b);
+
+  factory FlowCounts.fromJson(Json j) => FlowCounts(
+    blocked: _lenientInt(j, 'blocked'),
+    kinds: _lenientIntMap(j, 'kinds'),
+    completeFrom: _lenientTime(j, 'completeFrom'),
   );
 }

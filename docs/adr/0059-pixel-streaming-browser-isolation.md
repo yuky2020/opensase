@@ -49,5 +49,6 @@ on-prem apps and privileged sessions comes later and must not be made harder.
 
 - Isolation needs TLS inspection, an operator-run node and a Chromium image rebuilt about every
   two weeks; the admin portal warns when the image is older than 21 days.
-- Downloads, uploads, copy-out and audio are off in this version.
+- Downloads, uploads, copy-out and audio are off in this version. Downloads as a safe copy:
+  [ADR-0073](0073-safe-copy-of-isolated-downloads.md).
 - Threat model: T26–T31.

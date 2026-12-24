@@ -59,6 +59,7 @@ type smokeAgent struct {
 	targets chan string
 	served  chan string // requests read over TLS: Chromium trusted the inspection root
 	tls     *tls.Config
+	handler http.Handler // serves the origin instead of smokePage when set
 }
 
 func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
@@ -109,6 +110,10 @@ func (a *smokeAgent) stream(_ context.Context, h streamHeader, c net.Conn) {
 		a.targets <- h.Target
 		if h.Target != "origin.test:443" {
 			return // the only origin: like the Edge, the stream carries TLS to the inspected path
+		}
+		if a.handler != nil {
+			serveStream(bc, a.tls, a.handler)
+			return
 		}
 		tc := tls.Server(bc, a.tls)
 		defer func() { _ = tc.Close() }()

@@ -5521,6 +5521,144 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.'**
   String get postureMinClientVersionWarning;
+
+  /// No description provided for @webMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'AI agent tools (MCP)'**
+  String get webMcp;
+
+  /// No description provided for @webMcpHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Which tools AI agents may call on remote MCP servers. Rules are checked in order and the first match decides. Start in log mode, look at the recorded calls, then enforce.'**
+  String get webMcpHelp;
+
+  /// No description provided for @webMcpNeedsInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on TLS inspection first.'**
+  String get webMcpNeedsInspect;
+
+  /// No description provided for @webAddMcp.
+  ///
+  /// In en, this message translates to:
+  /// **'Add MCP server'**
+  String get webAddMcp;
+
+  /// No description provided for @webMcpLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Log only'**
+  String get webMcpLog;
+
+  /// No description provided for @webMcpEnforce.
+  ///
+  /// In en, this message translates to:
+  /// **'Enforced'**
+  String get webMcpEnforce;
+
+  /// No description provided for @webMcpDefaultBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'tools without a rule: blocked'**
+  String get webMcpDefaultBlock;
+
+  /// No description provided for @webMcpDefaultAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'tools without a rule: allowed'**
+  String get webMcpDefaultAllow;
+
+  /// No description provided for @webMcpDefaultField.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools without a rule (block or allow)'**
+  String get webMcpDefaultField;
+
+  /// No description provided for @webMcpEnforceTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Block calls instead of only recording them'**
+  String get webMcpEnforceTooltip;
+
+  /// No description provided for @webMcpEnforceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Start blocking?'**
+  String get webMcpEnforceTitle;
+
+  /// No description provided for @webMcpEnforceConfirmBlock.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the tools with an allow rule will work. Messages that the Edge cannot read are refused. It applies when you save the policy.'**
+  String get webMcpEnforceConfirmBlock;
+
+  /// No description provided for @webMcpEnforceConfirmAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tools with a block rule will stop working. Messages that the Edge cannot read are refused. It applies when you save the policy.'**
+  String get webMcpEnforceConfirmAllow;
+
+  /// No description provided for @webMcpEnforceAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Start blocking'**
+  String get webMcpEnforceAction;
+
+  /// No description provided for @webMcpOldEdge.
+  ///
+  /// In en, this message translates to:
+  /// **'Edge {edge} is too old for these rules: it blocks nothing and records nothing. Upgrade it.'**
+  String webMcpOldEdge(String edge);
+
+  /// No description provided for @webMcpEdgesUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not check whether every Edge applies these rules.'**
+  String get webMcpEdgesUnknown;
+
+  /// No description provided for @webMcpAddTool.
+  ///
+  /// In en, this message translates to:
+  /// **'Add tool rule'**
+  String get webMcpAddTool;
+
+  /// No description provided for @webMcpToolNames.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool names (comma-separated)'**
+  String get webMcpToolNames;
+
+  /// No description provided for @webMcpNamesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Names are case-sensitive. End a name with * to match every tool that starts with it, for example get_*.'**
+  String get webMcpNamesHelp;
+
+  /// No description provided for @webMcpStartsInLog.
+  ///
+  /// In en, this message translates to:
+  /// **'A new server starts in log mode: nothing is blocked.'**
+  String get webMcpStartsInLog;
+
+  /// No description provided for @webMcpMoveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get webMcpMoveUp;
+
+  /// No description provided for @webMcpIdInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'1 to 48 characters, no spaces or colons, not used yet'**
+  String get webMcpIdInvalid;
+
+  /// No description provided for @webMcpNameInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Names of 1 to 128 characters, * only at the end'**
+  String get webMcpNameInvalid;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

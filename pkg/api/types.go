@@ -86,6 +86,7 @@
 //	GET  /v1/admin/edges/{edge}/egress  -> EdgeEgress (super-admin; ADR-0045)
 //	PUT  /v1/admin/edges/{edge}/egress  EdgeEgress -> EdgeEgress (super-admin; audited)
 //	GET  /v1/admin/tenants/{t}/egress   -> TenantEgress (every tenant role; ADR-0045)
+//	GET  /v1/admin/tenants/{t}/edge-features -> TenantEdgeFeatures (every tenant role; ADR-0069)
 //	POST /v1/admin/edges/{e}/revoke     -> 204 | 404
 //	POST /v1/admin/tenants/{t}/connectors              AdminConnectorRequest -> AdminConnectorCreated (one-time provisioning key)
 //	GET  /v1/admin/tenants/{t}/connectors              -> []AdminConnector
@@ -1073,6 +1074,26 @@ type EdgeSessions struct {
 	IPS string `json:"ips,omitempty"`
 	// Isolation reports the isolation nodes connected to this Edge (ADR-0059).
 	Isolation []EdgeIsolationReport `json:"isolation,omitempty"`
+	// Features lists what this Edge can enforce (EdgeFeature...). An Edge ignores policy fields
+	// that it does not know, so the Control Plane has to tell the admin (ADR-0069).
+	Features []string `json:"features,omitempty"`
+}
+
+// EdgeFeatureMCP means that the Edge applies WebPolicy.MCP (ADR-0069).
+const EdgeFeatureMCP = "mcp"
+
+// TenantEdgeFeatures is the reply to GET /v1/admin/tenants/{t}/edge-features: what the Edges
+// that serve the tenant can enforce.
+type TenantEdgeFeatures struct {
+	Edges []EdgeFeatures `json:"edges"`
+}
+
+// EdgeFeatures is one Edge in TenantEdgeFeatures.
+type EdgeFeatures struct {
+	EdgeID    string   `json:"edgeId"`
+	Region    string   `json:"region,omitempty"`
+	Reporting bool     `json:"reporting"` // false: no report in the last 5 minutes, Features is unknown
+	Features  []string `json:"features"`
 }
 
 // EdgeEgress is the body of GET and PUT /v1/admin/edges/{edge}/egress (ADR-0045): the
@@ -1424,8 +1445,8 @@ type TenantOIDC struct {
 
 // SignalStream configures the stream of security events (OpenID Shared Signals Framework) that
 // the Control Plane polls at the tenant's identity provider (ADR-0066). The stream must exist at
-// the provider, with poll delivery (RFC 8936). Received events are recorded and change nothing
-// else yet.
+// the provider, with poll delivery (RFC 8936). Received events are recorded, and those in SignInOn
+// also require a new sign-in.
 type SignalStream struct {
 	Issuer string `json:"issuer"`
 	// StreamID is needed only if the client has several streams with poll delivery.
@@ -1440,8 +1461,13 @@ type SignalStream struct {
 	HasSecret    bool   `json:"hasSecret,omitempty"`
 	// MatchEmail also accepts events that name a user by email address. Without it only issuer
 	// and subject count, which are stored at the user's sign-in with OpenID Connect.
-	MatchEmail bool                `json:"matchEmail,omitempty"`
-	Status     *SignalStreamStatus `json:"status,omitempty"` // read only
+	MatchEmail bool `json:"matchEmail,omitempty"`
+	// SignInOn lists the event types after which the user's devices keep only restricted access
+	// until the user signs in again: "session-revoked", and "credential-change" (only when a
+	// credential was revoked or deleted). Empty: events are only recorded. Removing the last one
+	// also releases the devices that wait for a sign-in.
+	SignInOn []string            `json:"signInOn,omitempty"`
+	Status   *SignalStreamStatus `json:"status,omitempty"` // read only
 }
 
 // SignalStreamStatus is the state of a SignalStream since its settings were saved.
@@ -1452,6 +1478,9 @@ type SignalStreamStatus struct {
 	Refused       int64     `json:"refused"`             // event tokens that failed the checks
 	LastRefusedAt time.Time `json:"lastRefusedAt,omitzero"`
 	LastRefused   string    `json:"lastRefused,omitempty"` // why
+	// PausedAt is set when events asked too many users for a new sign-in within an hour. From
+	// then on they have no effect (result "held") until an admin saves the stream again.
+	PausedAt time.Time `json:"pausedAt,omitzero"`
 }
 
 // SignalEvent is a security event from the identity provider (ADR-0066).
@@ -1463,7 +1492,9 @@ type SignalEvent struct {
 	// Detail tells events of one type apart: the kind of credential change, the new compliance
 	// status or the new risk level.
 	Detail string `json:"detail,omitempty"`
-	// Result is "recorded" (about a known user), "no-user" or "ignored" (a type with no use here).
+	// Result is "sign-in-required" (at least one device needs a new sign-in), "held" (it would,
+	// but reactions are paused), "recorded" (about a known user, access did not change),
+	// "no-user" or "ignored" (a type with no use here).
 	Result     string      `json:"result"`
 	Users      []AdminUser `json:"users,omitempty"`
 	EventAt    time.Time   `json:"eventAt"`

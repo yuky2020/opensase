@@ -826,9 +826,6 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 	normalizePrivateApps(tp.PrivateApps)
 	err := validateTenantPolicy(tp)
 	if err == nil {
-		err = refuseMCPEnforce(tp.Web.MCP)
-	}
-	if err == nil {
 		err = s.validateCategories("categories", tp.Categories)
 	}
 	if err == nil {
@@ -997,6 +994,9 @@ type AdminDevice struct {
 	Platform  string    `json:"platform"`
 	Revoked   bool      `json:"revoked"`
 	CreatedAt time.Time `json:"createdAt"`
+	// SignInRequiredSince is the time of the identity provider event after which the owner has
+	// not signed in again yet (ADR-0066). Until then the device has restricted access.
+	SignInRequiredSince time.Time `json:"signInRequiredSince,omitzero"`
 	api.DeviceKeyInfo
 }
 
@@ -1023,7 +1023,11 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		} else {
 			info = keyInfo(nil)
 		}
-		out = append(out, AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt, DeviceKeyInfo: info})
+		ad := AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt, DeviceKeyInfo: info}
+		if d.SignInRequired() {
+			ad.SignInRequiredSince = d.SignInSince
+		}
+		out = append(out, ad)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

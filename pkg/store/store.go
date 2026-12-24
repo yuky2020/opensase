@@ -365,9 +365,18 @@ type Device struct {
 	// AuthAt is the device owner's last identity provider sign-in time (ADR-0048); zero
 	// when unknown (for example, enrolled with a static provisioning key).
 	AuthAt time.Time
+	// SignInSince is the time of the last identity provider event that requires a new sign-in
+	// on the device (ADR-0066); zero if there was none. See SignInRequired.
+	SignInSince time.Time
 	// Key, set by the Enroll callback, is what was verified about the device's key; nil if
 	// nothing was (ADR-0067). DeviceKeys reads it back.
 	Key *DeviceKey
+}
+
+// SignInRequired reports whether the owner has to sign in again before the device gets its
+// normal access back: only a sign-in later than the event counts.
+func (d Device) SignInRequired() bool {
+	return !d.SignInSince.IsZero() && !d.AuthAt.After(d.SignInSince)
 }
 
 // nextTunnelOffset returns the next unassigned tunnel offset. Offsets only grow, so a
@@ -478,14 +487,14 @@ func (s *Store) Enroll(ctx context.Context, hash []byte, now time.Time, mkDevice
 	return d, mapErr(err)
 }
 
-const deviceCols = `id, tenant_id, user_id, name, platform, cert_serial, prev_cert_serial, revoked, created_at, tunnel_offset, auth_at`
+const deviceCols = `id, tenant_id, user_id, name, platform, cert_serial, prev_cert_serial, revoked, created_at, tunnel_offset, auth_at, signin_since`
 
 func scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
-	var ts, authAt int64
-	err := sc.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.PrevCertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt)
+	var ts, authAt, signIn int64
+	err := sc.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.PrevCertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt, &signIn)
 	d.CreatedAt = time.Unix(ts, 0)
-	d.AuthAt = timeFromUnix(authAt)
+	d.AuthAt, d.SignInSince = timeFromUnix(authAt), timeFromUnix(signIn)
 	return d, err
 }
 
@@ -720,7 +729,7 @@ func (s *Store) ActiveSnapshotsForTenant(ctx context.Context, tenantID string) (
 // activeSnapshots runs the ActiveSnapshots query with the given WHERE/ORDER BY tail
 // (a constant; values go through args).
 func (s *Store) activeSnapshots(ctx context.Context, tail string, args ...any) ([]ActiveSnapshot, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.tenant_id, d.user_id, d.name, d.platform, d.cert_serial, d.revoked, d.created_at, d.tunnel_offset, d.auth_at,
+	rows, err := s.db.QueryContext(ctx, `SELECT d.id, d.tenant_id, d.user_id, d.name, d.platform, d.cert_serial, d.revoked, d.created_at, d.tunnel_offset, d.auth_at, d.signin_since,
 			sv.version, sv.envelope, sv.issued_at, sv.expires_at
 		FROM devices d JOIN snapshot_versions sv ON sv.version =
 			(SELECT MAX(version) FROM snapshot_versions WHERE device_id = d.id AND envelope IS NOT NULL)
@@ -732,14 +741,14 @@ func (s *Store) activeSnapshots(ctx context.Context, tail string, args ...any) (
 	var out []ActiveSnapshot
 	for rows.Next() {
 		var a ActiveSnapshot
-		var ts, authAt, iss, exp int64
+		var ts, authAt, signIn, iss, exp int64
 		d := &a.Device
-		if err := rows.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt,
+		if err := rows.Scan(&d.ID, &d.TenantID, &d.UserID, &d.Name, &d.Platform, &d.CertSerial, &d.Revoked, &ts, &d.TunnelOffset, &authAt, &signIn,
 			&a.Snapshot.Version, &a.Snapshot.Envelope, &iss, &exp); err != nil {
 			return nil, err
 		}
 		d.CreatedAt = time.Unix(ts, 0)
-		d.AuthAt = timeFromUnix(authAt)
+		d.AuthAt, d.SignInSince = timeFromUnix(authAt), timeFromUnix(signIn)
 		a.Snapshot.DeviceID = d.ID
 		a.Snapshot.IssuedAt, a.Snapshot.ExpiresAt = time.Unix(iss, 0), time.Unix(exp, 0)
 		out = append(out, a)

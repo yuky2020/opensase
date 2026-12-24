@@ -111,6 +111,12 @@ final isolationStatusProvider = FutureProvider.family<IsolationStatus, String>((
   }
 });
 
+/// Features reported by the Edges serving the tenant (ADR-0069). Errors reach the UI so it can
+/// warn that Edge coverage could not be checked.
+final edgeFeaturesProvider = FutureProvider.family<List<EdgeFeatures>, String>(
+  (ref, t) => ref.watch(apiProvider).edgeFeatures(t),
+);
+
 final auditProvider = FutureProvider.family<List<AuditEntry>, String>((ref, t) => ref.watch(apiProvider).listAudit(t));
 final auditVerifyProvider = FutureProvider<AuditVerification>((ref) => ref.watch(apiProvider).verifyAudit());
 final statusProvider = FutureProvider<AdminStatus>((ref) => ref.watch(apiProvider).status());

@@ -2,7 +2,7 @@
 
 The Control Plane polls your identity provider's OpenID Shared Signals Framework (SSF) stream every 30 seconds over outbound HTTPS using poll delivery (RFC 8936). It checks each event token and records the event.
 
-For now, events are only recorded. They do not sign anyone out and do not change access. A later version will be able to ask users for a new sign-in.
+You choose what follows. By default events are only recorded. With `-sign-in-on`, a revoked session also takes access away from the user's devices until the user signs in again.
 
 **Who:** Tenant admin (role: `admin`) or Operator (super-admin)
 
@@ -30,15 +30,48 @@ For now, events are only recorded. They do not sign anyone out and do not change
     - `-stream-id <id>`: needed only if the client has several poll streams.
     - `-token-url <url>`: needed only if the issuer has no OpenID discovery document.
     - `-match-email`: also accept events that name a user by email address (see below).
+    - `-sign-in-on <events>`: require a new sign-in after these events (see below).
 
 To change the settings later, run `signals set` again with all the flags. You can leave out
 `-client-secret-file` to keep the stored secret, if the issuer and the token URL stay the same.
+If you leave out `-sign-in-on`, events are only recorded again, and devices that wait for a sign-in
+get their access back.
 
 To remove the stream later:
 
 ```sh
 opensasectl signals delete -tenant <tenant>
 ```
+
+## Require a new sign-in
+
+Start with recording only for some days, and look at the events that arrive. A provider may also send `session-revoked` when a user signs out normally. Then add the events that should have an effect:
+
+```sh
+opensasectl signals set -tenant <tenant> \
+  -issuer https://idp.example.com \
+  -client-id <client-id> \
+  -sign-in-on session-revoked,credential-change
+```
+
+| Event | What it does with `-sign-in-on` |
+|---|---|
+| `session-revoked` | Requires a new sign-in on all devices of the user. |
+| `credential-change` | The same, but only when a credential was revoked or deleted. A new passkey has no effect. |
+
+The tenant must use [OpenID Connect](set-up-oidc-sign-in.md) or [SAML](set-up-saml-sign-in.md) sign-in.
+
+**What the user sees.** Within about a minute the device can reach only DNS, the Control Plane, the sign-in page of the identity provider and the remediation domains of the [device posture](../operations/posture.md) settings. Open connections to anything else are cut, also at the Edge. The app asks the user to sign in, and a sign-in later than the event restores access on that device. Each device needs its own sign-in.
+
+**What is left out.** Site connectors and gateways keep working, because a whole network depends on them and nobody signs in there. Local users are never matched.
+
+**Pages from other hosts.** Only the host of the issuer (OpenID Connect) or of the sign-in address (SAML) is open. If your provider loads parts of its sign-in page from other hosts, add those to the remediation domains first, or users cannot sign in.
+
+### When reactions pause
+
+If the events of one hour would reach more than 20 % of the tenant's active users, and at least 5 users, OpenSASE stops reacting, so that a mistake at the provider does not lock everyone out. Further events are kept with the result `held`. `opensasectl signals get` shows `PAUSED`, and the audit log has an entry `signals.paused`.
+
+Look at the events. To continue, run `signals set` again with all the flags. This does not apply the held events: if they were real, [revoke the devices](revoke-a-device.md) of those users.
 
 ## How users are matched
 
@@ -68,7 +101,9 @@ Each event has one of these results:
 
 | Result | Meaning |
 |---|---|
-| `recorded` | The event matched a known user and was recorded. |
+| `recorded` | The event matched a known user. Access did not change. |
+| `sign-in-required` | At least one device of the user needs a new sign-in. |
+| `held` | It would need one, but reactions are paused. |
 | `no-user` | The event was valid, but no tenant user matched it. |
 | `ignored` | The event type has no use in OpenSASE. |
 
@@ -84,7 +119,7 @@ OpenSASE recognizes these security event types:
 ## Limits
 
 - Recorded events are kept for 8 days.
-- If the identity provider is down or refuses the connection, nothing changes for users. The Control Plane retries with growing pauses up to 5 minutes.
+- If the identity provider is down or refuses the connection, nothing changes for users: they keep the access they have. The Control Plane retries with growing pauses up to 5 minutes.
 - A refused event token is reported back to the provider and counted under `refused tokens` in `opensasectl signals get`.
 
 ## If something goes wrong

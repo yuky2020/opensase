@@ -8,10 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- **Web inspection:** record which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069).
-  Only log mode is accepted for now, so nothing is blocked and records show what rules would allow
-  or block; `opensasectl mcp -tenant ID` lists the servers and tools seen in recent flows. Tool
-  arguments, results and resource addresses are never recorded.
+- **Web inspection:** control which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069),
+  in the portal under **Web security**. A server starts in log mode, where records show what the rules
+  would block; you turn on blocking per server. **Upgrade every Edge first:** an older Edge ignores
+  these rules, and the portal names it. `opensasectl mcp -tenant ID` lists the servers and tools seen
+  in recent flows. Tool arguments, results and resource addresses are never recorded.
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
   client-updates request`, and see the client version and the update state of every device.
 - **Admin portal:** **Devices** shows the client version and the update state of every device. Select
@@ -22,7 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself and reports the result to the Control Plane.
 - **Control Plane:** receive security events, such as a revoked session, from an identity provider
   that supports the OpenID Shared Signals Framework (`opensasectl signals`, ADR-0066). Events are
-  only recorded for now: they sign nobody out.
+  only recorded, unless you choose with `-sign-in-on` that a revoked session or credential requires
+  a new sign-in on the user's devices. The reactions pause if they would reach too many users.
+- **Edge:** a policy change now also cuts open connections that the firewall rules no longer allow,
+  or whose private app is gone. Before, only the client did this.
 - **Linux client:** devices installed from the `.deb`, `.rpm`, Arch or Alpine package install updates
   too, with **Update now** in the app, on request or in the maintenance window. A separate system
   service checks the release signature and calls the package manager. **After this upgrade, a tenant

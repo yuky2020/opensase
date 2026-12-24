@@ -984,7 +984,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     this.failOpenUninspected = false,
-    List<dynamic>? mcp,
+    List<McpServer>? mcp,
   }) : malware = malware ?? MalwarePolicy(),
        categoryRules = categoryRules ?? [],
        bypass = bypass ?? [],
@@ -1018,8 +1018,8 @@ class WebPolicy {
   /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
   bool failOpenUninspected;
 
-  /// MCP rules as raw JSON, kept as received until the portal has an editor for them.
-  List<dynamic> mcp;
+  /// Remote MCP servers and the rules for their tools (ADR-0069).
+  List<McpServer> mcp;
 
   /// Categories with the read-only outcome.
   List<String> get readOnlyCategories => [
@@ -1061,7 +1061,7 @@ class WebPolicy {
     malware: MalwarePolicy.fromJson(objOrEmpty(j, 'malware')),
     categoryRules: objList(j, 'categoryRules', CategoryRule.fromJson),
     failOpenUninspected: boolean(j, 'failOpenUninspected'),
-    mcp: j['mcp'] is List ? List<dynamic>.from(j['mcp'] as List) : <dynamic>[],
+    mcp: objList(j, 'mcp', McpServer.fromJson),
   );
 
   Json toJson() {
@@ -1075,7 +1075,7 @@ class WebPolicy {
     if (!malware.isEmpty) j['malware'] = malware.toJson();
     putOmit(j, 'categoryRules', [for (final r in categoryRules) r.toJson()]);
     if (failOpenUninspected) j['failOpenUninspected'] = true;
-    putOmit(j, 'mcp', mcp);
+    putOmit(j, 'mcp', [for (final m in mcp) m.toJson()]);
     return j;
   }
 
@@ -1089,7 +1089,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     bool? failOpenUninspected,
-    List<dynamic>? mcp,
+    List<McpServer>? mcp,
   }) => WebPolicy(
     inspect: inspect ?? this.inspect,
     blockEch: blockEch ?? this.blockEch,
@@ -1138,6 +1138,89 @@ class WebRule {
     putOmit(j, 'methods', methods);
     return j;
   }
+}
+
+/// policy.MCPToolRule: allows or blocks MCP tools by name (ADR-0069).
+class McpToolRule {
+  McpToolRule({required this.id, List<String>? names, this.action = 'allow'}) : names = names ?? [];
+
+  String id;
+  List<String> names;
+
+  /// allow | block.
+  String action;
+
+  factory McpToolRule.fromJson(Json j) =>
+      McpToolRule(id: str(j, 'id'), names: strList(j, 'names'), action: str(j, 'action'));
+
+  Json toJson() => {'id': id, 'names': names, 'action': action};
+}
+
+/// policy.MCPServer: a remote MCP server and the rules for its tools (ADR-0069).
+class McpServer {
+  McpServer({
+    required this.id,
+    List<String>? domains,
+    List<String>? pathPrefixes,
+    this.mode = 'log',
+    this.defaultAction = 'block',
+    List<McpToolRule>? tools,
+  }) : domains = domains ?? [],
+       pathPrefixes = pathPrefixes ?? [],
+       tools = tools ?? [];
+
+  String id;
+  List<String> domains;
+  List<String> pathPrefixes;
+
+  /// log | enforce.
+  String mode;
+
+  /// Tools without a rule: block | allow.
+  String defaultAction;
+  List<McpToolRule> tools;
+
+  bool get enforce => mode == 'enforce';
+
+  factory McpServer.fromJson(Json j) {
+    final m = str(j, 'mode');
+    final d = str(j, 'default');
+    return McpServer(
+      id: str(j, 'id'),
+      domains: strList(j, 'domains'),
+      pathPrefixes: strList(j, 'pathPrefixes'),
+      mode: m.isEmpty ? 'log' : m,
+      defaultAction: d.isEmpty ? 'block' : d,
+      tools: objList(j, 'tools', McpToolRule.fromJson),
+    );
+  }
+
+  Json toJson() {
+    final j = <String, dynamic>{'id': id, 'domains': domains, 'mode': mode, 'default': defaultAction};
+    putOmit(j, 'pathPrefixes', pathPrefixes);
+    putOmit(j, 'tools', [for (final t in tools) t.toJson()]);
+    return j;
+  }
+}
+
+/// api.EdgeFeatures: features reported by one Edge serving a tenant (ADR-0069).
+class EdgeFeatures {
+  EdgeFeatures({required this.edgeId, this.region = '', this.reporting = false, List<String>? features})
+    : features = features ?? [];
+
+  String edgeId;
+  String region;
+  bool reporting;
+  List<String> features;
+
+  bool get tooOldForMcp => reporting && !features.contains('mcp');
+
+  factory EdgeFeatures.fromJson(Json j) => EdgeFeatures(
+    edgeId: str(j, 'edgeId'),
+    region: str(j, 'region'),
+    reporting: boolean(j, 'reporting'),
+    features: strList(j, 'features'),
+  );
 }
 
 /// policy.WebHeader: a request header the Edge sets for matching hosts.

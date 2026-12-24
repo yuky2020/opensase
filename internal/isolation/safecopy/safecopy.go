@@ -30,11 +30,11 @@ type Type string
 
 // The types of the first version.
 const (
-	PDF  Type = "pdf"
-	PNG  Type = "png"
-	JPEG Type = "jpeg"
-	GIF  Type = "gif"
-	WebP Type = "webp"
+	TypePDF  Type = "pdf"
+	TypePNG  Type = "png"
+	TypeJPEG Type = "jpeg"
+	TypeGIF  Type = "gif"
+	TypeWebP Type = "webp"
 )
 
 // Sniff returns the type of b from its content, "" when it cannot be converted. Readers accept
@@ -42,15 +42,15 @@ const (
 func Sniff(b []byte) Type {
 	switch {
 	case bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")):
-		return PNG
+		return TypePNG
 	case bytes.HasPrefix(b, []byte("\xff\xd8\xff")):
-		return JPEG
+		return TypeJPEG
 	case bytes.HasPrefix(b, []byte("GIF87a")), bytes.HasPrefix(b, []byte("GIF89a")):
-		return GIF
+		return TypeGIF
 	case len(b) >= 12 && string(b[:4]) == "RIFF" && string(b[8:12]) == "WEBP":
-		return WebP
+		return TypeWebP
 	case bytes.Contains(b[:min(len(b), 1024)], []byte("%PDF-")):
-		return PDF
+		return TypePDF
 	}
 	return ""
 }

@@ -186,6 +186,7 @@ type Edge struct {
 	insp          *inspector                                                                                       // TLS inspection (ADR-0018); nil when InspectListen is off
 	tickets       *ticketSigner                                                                                    // isolation viewer tickets (ADR-0059); nil without inspection
 	iso           *isolationHub                                                                                    // isolation nodes and sessions (ADR-0059); nil without inspection
+	copies        *copyStore                                                                                       // files of isolation sessions (ADR-0073); nil without inspection
 	isoResolve    func(ctx context.Context, tenant, host string) (addrs []netip.Addr, aliases []string, err error) // session egress lookups (tests stub it)
 	isoAddrOK     func(netip.Addr) bool                                                                            // session egress destinations (tests stub it)
 	av            scanner                                                                                          // malware scanner (ADR-0020)
@@ -279,7 +280,11 @@ func newEdge(ctx context.Context, cfg Config, cp controlPlane) (*Edge, error) {
 		relay := newMediaRelay(EdgeIPv4, lo, hi)
 		relay.metric = e.obs.reg.NewCounter("opensase_isolation_relay_dropped_total", "Isolation media datagrams dropped by the Edge relay (wrong source address).")
 		e.iso = newIsolationHub(cfg.Logger, relay)
-		e.iso.onEnd = e.recordIsolationSession
+		e.copies = newCopyStore()
+		e.iso.onEnd = func(s *isoSession, reason string) {
+			e.copies.drop(s.id)
+			e.recordIsolationSession(s, reason)
+		}
 		e.iso.egress = e.isolationEgress
 		e.isoResolve = e.resolveIsolation
 		e.isoAddrOK = isolationEgressAddrOK

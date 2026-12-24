@@ -119,13 +119,13 @@ func TestSniff(t *testing.T) {
 		in   string
 		want Type
 	}{
-		{"%PDF-1.7\n", PDF},
-		{"junk before\n%PDF-1.4", PDF},
+		{"%PDF-1.7\n", TypePDF},
+		{"junk before\n%PDF-1.4", TypePDF},
 		{string(make([]byte, 1100)) + "%PDF-1.4", ""},
-		{"\x89PNG\r\n\x1a\nrest", PNG},
-		{"\xff\xd8\xff\xe0", JPEG},
-		{"GIF89a", GIF},
-		{"RIFF\x00\x00\x00\x00WEBPVP8 ", WebP},
+		{"\x89PNG\r\n\x1a\nrest", TypePNG},
+		{"\xff\xd8\xff\xe0", TypeJPEG},
+		{"GIF89a", TypeGIF},
+		{"RIFF\x00\x00\x00\x00WEBPVP8 ", TypeWebP},
 		{"RIFF\x00\x00\x00\x00WAVE", ""},
 		{"MZ\x90\x00", ""},
 		{"PK\x03\x04", ""},

@@ -56,6 +56,7 @@ type isoNode struct {
 	hello      api.IsolationHello
 	pending    int  // starts sent since the last hello (the node's Free does not count them yet)
 	attached   bool // an attach stream is open
+	converting int  // safe copies being made (ADR-0073)
 	cmds       chan api.IsolationCommand
 	sessions   map[string]*isoSession
 	nc         net.Conn
@@ -95,6 +96,12 @@ type isolationHub struct {
 	nodes    map[string]*isoNode
 	sessions map[string]*isoSession
 	refused  map[string]time.Time // tenant -> last refusal (fairness)
+
+	// Safe copies (ADR-0073).
+	convertTimeout time.Duration
+	converting     int
+	conversions    map[string]*conversion // waiting for their node to ask for the file
+	convDevices    map[string]bool        // tenant and device with a conversion running
 }
 
 func newIsolationHub(log *slog.Logger, relay *mediaRelay) *isolationHub {
@@ -102,6 +109,7 @@ func newIsolationHub(log *slog.Logger, relay *mediaRelay) *isolationHub {
 		log: log, relay: relay, answerTimeout: defaultAnswerTimeout, now: time.Now,
 		allowed: map[string]api.EdgeIsolationNode{}, nodes: map[string]*isoNode{},
 		sessions: map[string]*isoSession{}, refused: map[string]time.Time{},
+		convertTimeout: conversionTimeout, conversions: map[string]*conversion{}, convDevices: map[string]bool{},
 	}
 }
 
@@ -394,6 +402,40 @@ func (h *isolationHub) owned(id, deviceID string) bool {
 	return ok && s.deviceID == deviceID
 }
 
+// sessionOf returns the session id when it belongs to the device and was opened on host.
+func (h *isolationHub) sessionOf(id, deviceID, host string) *isoSession {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if s := h.sessions[id]; s != nil && s.deviceID == deviceID && s.host == host {
+		return s
+	}
+	return nil
+}
+
+func (h *isolationHub) live(id string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.sessions[id] != nil
+}
+
+// lockConversion allows one conversion at a time per device.
+func (h *isolationHub) lockConversion(s *isoSession) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	k := s.tenant + "\x00" + s.deviceID
+	if h.convDevices[k] {
+		return false
+	}
+	h.convDevices[k] = true
+	return true
+}
+
+func (h *isolationHub) unlockConversion(s *isoSession) {
+	h.mu.Lock()
+	delete(h.convDevices, s.tenant+"\x00"+s.deviceID)
+	h.mu.Unlock()
+}
+
 // reap ends the sessions of devices that are no longer connected to this Edge.
 func (h *isolationHub) reap(alive func(deviceID string) bool) {
 	h.mu.Lock()
@@ -428,7 +470,7 @@ func (h *isolationHub) reports() []api.EdgeIsolationReport {
 			continue
 		}
 		r := api.EdgeIsolationReport{NodeID: n.id, Slots: n.hello.Slots, InUse: max(0, n.hello.Slots-n.free()),
-			Version: n.hello.Version, ChromiumVersion: n.hello.ChromiumVersion, ChromiumBuilt: n.hello.ChromiumBuilt}
+			Version: n.hello.Version, ChromiumVersion: n.hello.ChromiumVersion, ChromiumBuilt: n.hello.ChromiumBuilt, Convert: n.hello.Convert}
 		for _, s := range n.sessions {
 			if r.PerTenant == nil {
 				r.PerTenant = map[string]int{}
@@ -479,6 +521,8 @@ func (h *isolationHub) nodeHandler(n *isoNode) http.Handler {
 			}
 			h.setHello(n, hello, false)
 			w.WriteHeader(http.StatusNoContent)
+		case strings.HasPrefix(r.URL.Path, "/v1/isolation/conversions/"):
+			h.serveConversion(n, strings.TrimPrefix(r.URL.Path, "/v1/isolation/conversions/"), w, r)
 		case strings.HasPrefix(r.URL.Path, "/v1/isolation/sessions/"):
 			id, op, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/v1/isolation/sessions/"), "/")
 			s := h.nodeSession(n, id)

@@ -51,7 +51,8 @@
 #  17. Browser isolation (ADR-0059), only with an isolation node (ISOLATION=1 ./bootstrap.sh):
 #      isolated.test (an isolate rule) opens in the headless WebRTC viewer isolation-check over
 #      the tunnel: viewer headers and ticket, subresource refusal, decoded video frames, end of
-#      session; flow records isolate:url and where "isolation"; blocked.test stays blocked in
+#      session, takes a safe copy of a PDF (ADR-0073);
+#      flow records isolate:url and where "isolation"; blocked.test stays blocked in
 #      the remote browser; no session container is left.
 #  19. Client updates (ADR-0065), in e2e-client-update.sh: an administrator's request reaches the
 #      desktop service, which answers with its deadline and later with the outcome; the kill
@@ -1318,7 +1319,7 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
   ctl inspection-ca -tenant "$TENANT" >.e2e-inspect.crt
   cexec sh -c 'cat >/tmp/inspect.crt' <.e2e-inspect.crt
   rm -f .e2e-inspect.crt
-  jq '.web = {inspect: true, rules: [{id: "e2e-iso", domains: ["isolated.test"], action: "isolate"}, {id: "e2e-iso-block", domains: ["blocked.test"], action: "block"}]}' \
+  jq '.web = {inspect: true, isolation: {downloads: "safe-copy"}, rules: [{id: "e2e-iso", domains: ["isolated.test"], action: "isolate"}, {id: "e2e-iso-block", domains: ["blocked.test"], action: "block"}]}' \
     policy.example.json >.e2e-policy-iso.json
   ctl policy set -tenant "$TENANT" -f /work/.e2e-policy-iso.json
   i=0
@@ -1347,6 +1348,12 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
     case "$out" in *"image request to the isolated host refused"*) ok "isolation: subresource request to the isolated host refused" ;; *) ko "isolation: subresource request not refused" ;; esac
     case "$out" in *"video frames decoded"*) ok "isolation: $(printf '%s\n' "$out" | sed -n 's/^ok \([0-9]* video frames decoded.*\)/\1/p')" ;; *) ko "isolation: no video frames" ;; esac
     case "$out" in *"session ended by the viewer"*) ok "isolation: session ended by the viewer" ;; *) ko "isolation: session not ended" ;; esac
+    # Safe copy (ADR-0073): the page downloads a PDF with a script in it; the viewer gets pictures.
+    out="$(cexec isolation-check -url https://isolated.test/file -safe-copy -connect "$ORIGIN:443" -iface "$TUN" -ca /tmp/inspect.crt -timeout 120s 2>&1 || true)"
+    printf '%s\n' "$out" | sed 's/^/    /' >&2
+    case "$out" in *'file offered: "report.pdf" from isolated.test'*) ok "isolation: the download is offered in the viewer" ;; *) ko "isolation: download not offered" ;; esac
+    case "$out" in *"safe copy received"*) ok "isolation: the safe copy is a rebuilt PDF" ;; *) ko "isolation: no safe copy" ;; esac
+    case "$out" in *"the ticket works once"*) ok "isolation: the ticket of a safe copy works once" ;; *) ko "isolation: safe copy ticket not checked" ;; esac
   else
     ko "isolation: building isolation-check failed"
   fi
@@ -1354,7 +1361,7 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
   i=0
   while :; do
     f="$(ctl flows -tenant "$TENANT" -limit 500 -json 2>/dev/null || true)"
-    has "$f" '"ruleId": "isolate:url:e2e-iso"' && has "$f" '"where": "isolation"' && break
+    has "$f" '"ruleId": "isolate:url:e2e-iso"' && has "$f" '"where": "isolation"' && has "$f" '"outcome": "delivered"' && break
     i=$((i + 1))
     [ "$i" -ge 10 ] && break
     sleep 3
@@ -1365,6 +1372,11 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
     ok "isolation: blocked.test stays blocked inside the session (url:e2e-iso-block)"
   else
     ko "isolation: no block for blocked.test from the session"
+  fi
+  if printf '%s' "$f" | jq -e '[.records[] | select(.where == "isolation" and .decision.ruleId == "isolate:safe-copy" and .file.type == "pdf" and .file.outcome == "delivered" and (.file.sha256 | length) == 64)] | length > 0' >/dev/null 2>&1; then
+    ok "isolation: the safe copy is recorded (isolate:safe-copy, delivered)"
+  else
+    ko "isolation: no flow record of the safe copy"
   fi
   # The node's roots directory is empty (bootstrap.sh): the root must come from the Edge (#143).
   if docker compose --profile isolation logs --since "$ISO_T0" isolation 2>/dev/null | grep -q 'HTTPS will fail in this session'; then

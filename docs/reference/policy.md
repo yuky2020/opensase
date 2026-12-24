@@ -157,6 +157,9 @@ Configures TLS inspection on Edge proxies:
 - `rules`: HTTP URL inspection rules (`id`, `domains`, `pathPrefixes`, `methods`, `action`). The action is `allow`, `block`, `readonly` or `isolate`.
 - `categoryRules`: The action `readonly` or `isolate` for a whole web category (`category`, `action`).
 - `failOpenUninspected`: When `true`, sites with such an action open normally, and are recorded, if the Edge cannot inspect them. Default: they are blocked.
+- `isolation`: `downloads` is `off` (default) or `safe-copy`. With `safe-copy` a user of an isolated
+  site can get a PDF rebuilt from pictures of a file's pages, never the original file
+  ([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)). `inspect` must be `true`.
 - `mcp`: Remote MCP servers and tool rules (`id`, `domains`, `pathPrefixes`, `mode`, `default`,
   `tools`) that record which tools AI agents call on the inspected path (ADR-0069). Each tool rule
   has `id`, `names` (exact or `prefix*`) and `action` (`allow` or `block`); unmatched tools use

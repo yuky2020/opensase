@@ -541,6 +541,8 @@ func sanitizeFlow(rec api.FlowRecord, now time.Time) api.FlowRecord {
 	rec.Egress, rec.ForwardRule = "", ""
 	// And the MCP messages, which only the Edge reads (ADR-0069).
 	rec.MCP = nil
+	// And the files of isolated sites (ADR-0073).
+	rec.File = nil
 	return rec
 }
 

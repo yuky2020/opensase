@@ -290,6 +290,9 @@ func (w *webFlow) serveIsolateAsset(rw http.ResponseWriter, r *http.Request) {
 		case "end":
 			w.serveIsolateEnd(rw, r)
 			return
+		case "files", "files/copy", "files/dismiss", "files/take":
+			w.serveIsolateFiles(rw, r, strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, isolatePrefix+"files"), "/"))
+			return
 		}
 	}
 	var file, ctype string

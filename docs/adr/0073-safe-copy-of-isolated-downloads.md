@@ -53,7 +53,8 @@ frame) and WebP.
 delivers nothing.
 
 With `safe-copy` and malware scanning of downloads on, a file that could not be scanned is not
-offered, whatever `blockUnscanned` says. DLP rules keep their own `blockUnscanned`.
+offered, whatever `blockUnscanned` says. DLP rules keep their own `blockUnscanned`. A host on which
+the user is read-only (ADR-0057) gives no files, so no copies either.
 
 ### Limits
 

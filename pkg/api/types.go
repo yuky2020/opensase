@@ -506,6 +506,20 @@ type FlowRecord struct {
 	// MCP describes a message to an MCP server (ADR-0069). The Control Plane keeps it only on
 	// web records sent with an edge cert.
 	MCP *FlowMCP `json:"mcp,omitempty"`
+	// File describes a file that an isolated site offered (ADR-0073). The Control Plane keeps
+	// it only on "isolation" web records sent with an edge cert.
+	File *FlowFile `json:"file,omitempty"`
+}
+
+// FlowFile is a file for which the user of an isolated site wanted a safe copy. The file name
+// is never recorded: it is often personal data.
+type FlowFile struct {
+	SHA256 string `json:"sha256,omitempty"` // of the original, hex; empty when it was not read whole
+	Size   int64  `json:"size,omitempty"`   // of the original, bytes
+	Type   string `json:"type,omitempty"`   // from the content: "pdf" | "png" | "jpeg" | "gif" | "webp"
+	// Outcome is "delivered" (the user got the copy), "expired" (nobody fetched it), or why
+	// there is none: "unsupported" | "too-large" | "password" | "unscanned" | "busy" | "failed".
+	Outcome string `json:"outcome"`
 }
 
 // FlowMCP is one message that an AI agent sent to an MCP server. It never holds arguments,
@@ -1105,6 +1119,7 @@ type AdminIsolationNode struct {
 	Version         string    `json:"version,omitempty"`
 	ChromiumVersion string    `json:"chromiumVersion,omitempty"`
 	ChromiumBuilt   time.Time `json:"chromiumBuilt,omitzero"`
+	SafeCopies      bool      `json:"safeCopies,omitempty"` // has the converter (ADR-0073)
 }
 
 // IsolationStatus is the reply to GET /v1/admin/tenants/{t}/isolation.
@@ -1115,6 +1130,8 @@ type IsolationStatus struct {
 	Sessions int `json:"sessions"`
 	// OldClients counts the tenant's devices whose client is too old for isolate (they get block).
 	OldClients int `json:"oldClients"`
+	// SafeCopies is true when such a node can also make safe copies of downloads (ADR-0073).
+	SafeCopies bool `json:"safeCopies"`
 }
 
 // IsolationEnrollRequest is the body of POST /v1/isolation/enroll.
@@ -1159,6 +1176,7 @@ type EdgeIsolationReport struct {
 	ChromiumVersion string         `json:"chromiumVersion,omitempty"`
 	ChromiumBuilt   time.Time      `json:"chromiumBuilt,omitzero"`
 	PerTenant       map[string]int `json:"perTenant,omitempty"` // open sessions per tenant
+	Convert         bool           `json:"convert,omitempty"`   // makes safe copies (ADR-0073)
 }
 
 // IsolationHello is the body of POST /v1/isolation/attach and /v1/isolation/capacity.

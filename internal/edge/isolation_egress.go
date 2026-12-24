@@ -14,6 +14,7 @@ import (
 	"github.com/miekg/dns"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/packet"
 	"github.com/yuky2020/opensase/pkg/policy"
 )
 
@@ -143,7 +144,9 @@ func (e *Edge) isolationEgress(ctx context.Context, s *isoSession, host string, 
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		e.webConnFrom(ctx, a, src, netip.AddrPortFrom(dst, port), originIsolation, host)
+		to := netip.AddrPortFrom(dst, port)
+		key := packet.FlowKey{Proto: packet.ProtoTCP, Src: src.Addr(), Dst: dst, SrcPort: src.Port(), DstPort: port}
+		e.webConnKeyed(ctx, a, src, to, originIsolation, host, key, "", s)
 		_ = a.Close()
 	}()
 	pipeStream(ctx, b, r.Body, w, rc)

@@ -40,6 +40,7 @@ type compiledWeb struct {
 	malware       MalwarePolicy
 	categoryRules compiledCategoryRules
 	mcp           []MCPTarget
+	safeCopies    bool // of downloads from isolated sites (ADR-0073)
 }
 
 type compiledDLP struct {
@@ -185,8 +186,22 @@ func compileWeb(w *WebPolicy) (*compiledWeb, error) {
 	if cw.mcp, err = compileMCP(w); err != nil {
 		return nil, err
 	}
+	switch w.Isolation.Downloads {
+	case "", IsolationDownloadsOff:
+	case IsolationDownloadsSafeCopy:
+		if !w.Inspect {
+			return nil, verr("web.isolation.downloads", "safe copies require web.inspect")
+		}
+		cw.safeCopies = true
+	default:
+		return nil, verr("web.isolation.downloads", "must be %q or %q", IsolationDownloadsOff, IsolationDownloadsSafeCopy)
+	}
 	return cw, nil
 }
+
+// SafeCopies reports whether users may take safe copies of files out of isolated sites
+// (ADR-0073).
+func (c *Compiled) SafeCopies() bool { return c != nil && c.web != nil && c.web.safeCopies }
 
 // Malware returns the malware scanning policy (ADR-0020).
 func (c *Compiled) Malware() MalwarePolicy {

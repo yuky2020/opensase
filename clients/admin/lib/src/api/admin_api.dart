@@ -157,17 +157,22 @@ class AdminApi {
 
   /// Saves the policy with `If-Match: [p.etag]`, so the server refuses (412) if someone else
   /// changed the policy since it was read. Throws [StateError] if [p.etag] is empty (the policy
-  /// was never loaded from the server). Sends [note] as query parameter `note` only when not empty.
-  Future<void> putPolicy(String tenant, TenantPolicy p, {String? note}) async {
+  /// was never loaded from the server). Sends [note] as query parameter `note` only when not empty,
+  /// and [confirmWithin] as query parameter `confirmWithin` only when greater than 0.
+  Future<void> putPolicy(String tenant, TenantPolicy p, {String? note, int confirmWithin = 0}) async {
     if (p.etag.isEmpty) {
       throw StateError('policy was not loaded from the server');
     }
     final trimmedNote = (note ?? '').trim();
+    final query = <String, String>{
+      if (trimmedNote.isNotEmpty) 'note': trimmedNote,
+      if (confirmWithin > 0) 'confirmWithin': '$confirmWithin',
+    };
     final (_, h) = await _sendH(
       'PUT',
       '/v1/admin/tenants/${_seg(tenant)}/policy',
       body: p.toJson(),
-      query: trimmedNote.isEmpty ? null : {'note': trimmedNote},
+      query: query.isEmpty ? null : query,
       headers: {'If-Match': p.etag},
     );
     p.etag = h['etag'] ?? '';
@@ -191,14 +196,41 @@ class AdminApi {
   }
 
   /// Restores policy [version] of [tenant] as a new version, sending `If-Match: [etag]` (ADR-0071).
-  Future<PolicyVersion> restorePolicy(String tenant, int version, {String? note, required String etag}) async {
+  /// Sends [confirmWithin] in the body only when greater than 0 (ADR-0072).
+  Future<PolicyVersion> restorePolicy(
+    String tenant,
+    int version, {
+    String? note,
+    required String etag,
+    int confirmWithin = 0,
+  }) async {
     final trimmedNote = (note ?? '').trim();
     final (v, _) = await _sendH(
       'POST',
       '/v1/admin/tenants/${_seg(tenant)}/policy/versions/$version/restore',
-      body: <String, dynamic>{if (trimmedNote.isNotEmpty) 'note': trimmedNote},
+      body: <String, dynamic>{
+        if (trimmedNote.isNotEmpty) 'note': trimmedNote,
+        if (confirmWithin > 0) 'confirmWithin': confirmWithin,
+      },
       headers: {'If-Match': etag},
     );
+    return PolicyVersion.fromJson(_lenientObject(v));
+  }
+
+  /// Returns the policy change waiting for confirmation for [tenant], or version 0 if none waits (ADR-0072).
+  Future<PolicyPending> policyPending(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/policy/pending');
+    return PolicyPending.fromJson(_lenientObject(v));
+  }
+
+  /// Confirms pending policy [version] for [tenant] (ADR-0072).
+  Future<void> confirmPolicy(String tenant, int version) async {
+    await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/policy/versions/$version/confirm');
+  }
+
+  /// Undoes pending policy [version] for [tenant] now and returns the resulting version (ADR-0072).
+  Future<PolicyVersion> revertPolicy(String tenant, int version) async {
+    final v = await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/policy/versions/$version/revert');
     return PolicyVersion.fromJson(_lenientObject(v));
   }
 

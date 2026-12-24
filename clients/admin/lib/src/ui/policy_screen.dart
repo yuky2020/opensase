@@ -13,6 +13,7 @@ import 'device_updates.dart';
 import 'forwarding_tab.dart';
 import 'policy_dialogs.dart';
 import 'policy_history.dart';
+import 'policy_pending.dart';
 
 final policyProvider = FutureProvider.family<TenantPolicy, String>((ref, t) => ref.watch(apiProvider).getPolicy(t));
 
@@ -42,17 +43,19 @@ class PolicyEditorView extends ConsumerStatefulWidget {
 
 class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
   late final PolicyEditor _editor = PolicyEditor(widget.initial);
+  final _pendingRefresh = ValueNotifier<int>(0);
   List<PolicyIssue> _issues = const [];
   String? _serverError;
   bool _saving = false;
 
   @override
   void dispose() {
+    _pendingRefresh.dispose();
     _editor.dispose();
     super.dispose();
   }
 
-  Future<void> _save({String? note}) async {
+  Future<void> _save({String? note, int confirmWithin = 0}) async {
     final issues = _editor.validate();
     setState(() {
       _issues = issues;
@@ -61,13 +64,19 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     if (issues.isNotEmpty) return;
     setState(() => _saving = true);
     try {
-      await ref.read(apiProvider).putPolicy(widget.tenant, _editor.policy, note: note);
+      await ref.read(apiProvider).putPolicy(widget.tenant, _editor.policy, note: note, confirmWithin: confirmWithin);
       _editor.markSaved();
+      if (confirmWithin > 0) {
+        _pendingRefresh.value++;
+      }
       if (mounted) showSnack(context, context.l10n.msgSaved);
     } on ApiException catch (e) {
       if (e.status == 401) {
         ref.read(sessionProvider.notifier).logout();
       } else if (mounted) {
+        if (e.status == 409 && ref.read(hasPolicyConfirmProvider)) {
+          _pendingRefresh.value++;
+        }
         setState(
           () => _serverError = context.l10n.policyServerError(e.field.isEmpty ? e.message : '${e.field}: ${e.message}'),
         );
@@ -80,9 +89,31 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
   }
 
   Future<void> _saveWithNote() async {
-    final note = await showDialog<String>(context: context, builder: (_) => const PolicySaveNoteDialog());
-    if (note == null || !mounted) return;
-    await _save(note: note);
+    final result = await showDialog<({String note, int confirmWithin})>(
+      context: context,
+      builder: (_) => const PolicySaveNoteDialog(),
+    );
+    if (result == null || !mounted) return;
+    await _save(note: result.note, confirmWithin: result.confirmWithin);
+  }
+
+  Future<void> _onPendingSettled({required bool reverted}) async {
+    if (!reverted || _editor.dirty) return;
+    try {
+      final p = await ref.read(apiProvider).getPolicy(widget.tenant);
+      if (!mounted || _editor.dirty) return;
+      _editor.reset(p);
+      setState(() {
+        _issues = const [];
+        _serverError = null;
+      });
+    } on ApiException catch (e) {
+      if (e.status == 401 && mounted) {
+        ref.read(sessionProvider.notifier).logout();
+      }
+    } on Object {
+      // The draft keeps its old ETag, so saving it is refused (412) and Reload gets the policy.
+    }
   }
 
   Future<void> _openHistory() async {
@@ -96,7 +127,11 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
         ),
       ),
     );
-    if (!mounted || !restored) return;
+    if (!mounted) return;
+    if (ref.read(hasPolicyConfirmProvider)) {
+      _pendingRefresh.value++;
+    }
+    if (!restored) return;
     try {
       final p = await ref.read(policyProvider(widget.tenant).future);
       if (!mounted) return;
@@ -132,6 +167,9 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
     final siteSubnets = <String>{for (final s in sites) ...s.subnets}.toList()..sort();
     final identity = ref.watch(identityProvider).value;
     final hasPolicyHistory = ref.watch(hasPolicyHistoryProvider);
+    final hasPolicyConfirm = ref.watch(hasPolicyConfirmProvider);
+    final hasPending = hasPolicyConfirm && hasPendingPolicy(ref, widget.tenant);
+    final saveMenuLabel = hasPolicyConfirm ? l.policySaveWithOptions : l.policySaveWithNote;
     final canEditIps =
         identity == null || identity.isSuper || identity.tenantRole == 'admin' || identity.tenantRole.isEmpty;
     final showIpsAdminOnly = identity != null && !canEditIps;
@@ -160,24 +198,27 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
             Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                FilledButton.icon(
-                  key: const Key('policy_save'),
-                  onPressed: _saving ? null : _save,
-                  icon: const Icon(Icons.save),
-                  label: Text(l.actionSave),
+                Tooltip(
+                  message: hasPending ? l.policyPendingSaveDisabled : '',
+                  child: FilledButton.icon(
+                    key: const Key('policy_save'),
+                    onPressed: _saving || hasPending ? null : _save,
+                    icon: const Icon(Icons.save),
+                    label: Text(l.actionSave),
+                  ),
                 ),
-                if (hasPolicyHistory)
+                if (hasPolicyHistory || hasPolicyConfirm)
                   PopupMenuButton<String>(
                     key: const Key('policy_save_note'),
-                    enabled: !_saving,
-                    tooltip: l.policySaveWithNote,
+                    enabled: !_saving && !hasPending,
+                    tooltip: hasPending ? l.policyPendingSaveDisabled : saveMenuLabel,
                     icon: const Icon(Icons.arrow_drop_down),
                     onSelected: (_) => _saveWithNote(),
                     itemBuilder: (_) => [
                       PopupMenuItem<String>(
                         key: const Key('policy_save_note_item'),
                         value: 'note',
-                        child: Text(l.policySaveWithNote),
+                        child: Text(saveMenuLabel),
                       ),
                     ],
                   ),
@@ -187,6 +228,7 @@ class _PolicyEditorViewState extends ConsumerState<PolicyEditorView> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              PolicyPendingBanner(tenant: widget.tenant, refresh: _pendingRefresh, onSettled: _onPendingSettled),
               if (_serverError != null)
                 _Banner(key: const Key('policy_server_error'), color: scheme.errorContainer, text: _serverError!),
               if (_issues.isNotEmpty)

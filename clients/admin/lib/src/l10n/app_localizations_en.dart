@@ -3115,4 +3115,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get policySectionMeshDirectLinks => 'Direct links';
+
+  @override
+  String get policySaveWithOptions => 'Save with options';
+
+  @override
+  String get policyConfirmSwitchTitle => 'Undo unless I confirm within 10 minutes';
+
+  @override
+  String get policyConfirmSwitchSubtitle => 'If the change cuts off access, the previous policy comes back by itself.';
+
+  @override
+  String policyPendingCountdown(int version, String time) {
+    return 'Version $version is undone in $time unless it is confirmed';
+  }
+
+  @override
+  String policyPendingCountdownSemantic(int version) {
+    return 'Version $version waits for confirmation';
+  }
+
+  @override
+  String policyPendingUndoing(int version) {
+    return 'Version $version is being undone';
+  }
+
+  @override
+  String get policyPendingConfirm => 'Confirm';
+
+  @override
+  String get policyPendingRevert => 'Undo now';
+
+  @override
+  String policyPendingConfirmed(int version) {
+    return 'Version $version confirmed';
+  }
+
+  @override
+  String policyPendingUndone(int version) {
+    return 'Version $version undone';
+  }
+
+  @override
+  String get policyPendingAlreadySettled => 'This change was already confirmed or undone';
+
+  @override
+  String policyPendingWasUndone(int version) {
+    return 'Version $version was undone';
+  }
+
+  @override
+  String get policyPendingSaveDisabled => 'Confirm or undo the change that waits first';
+
+  @override
+  String policyHistoryRevertedTo(int version) {
+    return 'Undone, back to version $version';
+  }
 }

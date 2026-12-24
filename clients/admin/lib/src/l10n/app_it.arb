@@ -946,5 +946,19 @@
   "policySectionWebMcp": "MCP",
   "policySectionMesh": "Mesh",
   "policySectionMeshRules": "Regole mesh",
-  "policySectionMeshDirectLinks": "Collegamenti diretti"
+  "policySectionMeshDirectLinks": "Collegamenti diretti",
+  "policySaveWithOptions": "Salva con opzioni",
+  "policyConfirmSwitchTitle": "Annulla se non confermo entro 10 minuti",
+  "policyConfirmSwitchSubtitle": "Se la modifica blocca l'accesso, la policy precedente torna da sola.",
+  "policyPendingCountdown": "La versione {version} viene annullata tra {time} se non viene confermata",
+  "policyPendingCountdownSemantic": "La versione {version} attende conferma",
+  "policyPendingUndoing": "La versione {version} sta per essere annullata",
+  "policyPendingConfirm": "Conferma",
+  "policyPendingRevert": "Annulla subito",
+  "policyPendingConfirmed": "Versione {version} confermata",
+  "policyPendingUndone": "Versione {version} annullata",
+  "policyPendingAlreadySettled": "Questa modifica è già stata confermata o annullata",
+  "policyPendingWasUndone": "La versione {version} è stata annullata",
+  "policyPendingSaveDisabled": "Prima conferma o annulla la modifica in attesa",
+  "policyHistoryRevertedTo": "Annullata, di nuovo la versione {version}"
 }

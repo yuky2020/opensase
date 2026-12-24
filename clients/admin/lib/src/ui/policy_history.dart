@@ -8,19 +8,21 @@ import '../data/policy_history.dart';
 import '../data/providers.dart';
 import '../data/session.dart';
 import 'common.dart';
+import 'policy_pending.dart';
 import 'policy_screen.dart' show policyProvider;
 import 'theme.dart';
 
-/// Dialog that asks for an optional single-line note before saving the policy.
-class PolicySaveNoteDialog extends StatefulWidget {
+/// Dialog that asks for an optional single-line note and confirmation option before saving.
+class PolicySaveNoteDialog extends ConsumerStatefulWidget {
   const PolicySaveNoteDialog({super.key});
 
   @override
-  State<PolicySaveNoteDialog> createState() => _PolicySaveNoteDialogState();
+  ConsumerState<PolicySaveNoteDialog> createState() => _PolicySaveNoteDialogState();
 }
 
-class _PolicySaveNoteDialogState extends State<PolicySaveNoteDialog> {
+class _PolicySaveNoteDialogState extends ConsumerState<PolicySaveNoteDialog> {
   final _note = TextEditingController();
+  bool _requireConfirm = false;
 
   @override
   void dispose() {
@@ -28,27 +30,51 @@ class _PolicySaveNoteDialogState extends State<PolicySaveNoteDialog> {
     super.dispose();
   }
 
-  void _submit() => Navigator.of(context).pop(cleanPolicyNote(_note.text));
+  void _submit() {
+    final hasConfirm = ref.read(hasPolicyConfirmProvider);
+    Navigator.of(context).pop((
+      note: cleanPolicyNote(_note.text),
+      confirmWithin: hasConfirm && _requireConfirm ? policyConfirmWithinSeconds : 0,
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
+    final hasConfirm = ref.watch(hasPolicyConfirmProvider);
     return AlertDialog(
       key: const Key('policy_save_note_dialog'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      title: Text(l.policySaveWithNote),
+      title: Text(hasConfirm ? l.policySaveWithOptions : l.policySaveWithNote),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: SingleChildScrollView(
-          child: TextField(
-            key: const Key('policy_save_note_field'),
-            controller: _note,
-            autofocus: true,
-            maxLength: maxPolicyNoteLength,
-            maxLines: 1,
-            inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
-            decoration: InputDecoration(labelText: l.policyHistoryNoteLabel, border: const OutlineInputBorder()),
-            onSubmitted: (_) => _submit(),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('policy_save_note_field'),
+                controller: _note,
+                autofocus: true,
+                maxLength: maxPolicyNoteLength,
+                maxLines: 1,
+                inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+                decoration: InputDecoration(labelText: l.policyHistoryNoteLabel, border: const OutlineInputBorder()),
+                onSubmitted: (_) => _submit(),
+              ),
+              if (hasConfirm) ...[
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  key: const Key('policy_confirm_switch'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l.policyConfirmSwitchTitle),
+                  subtitle: Text(l.policyConfirmSwitchSubtitle),
+                  value: _requireConfirm,
+                  onChanged: (v) => setState(() => _requireConfirm = v),
+                ),
+              ],
+            ],
           ),
         ),
       ),
@@ -97,6 +123,7 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
   bool _noPrevious = false;
   bool _restored = false;
 
+  final _pendingRefresh = ValueNotifier<int>(0);
   int _listRequestId = 0;
   int _diffRequestId = 0;
 
@@ -104,6 +131,28 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
   void initState() {
     super.initState();
     Future.microtask(_loadInitial);
+  }
+
+  @override
+  void dispose() {
+    _pendingRefresh.dispose();
+    super.dispose();
+  }
+
+  void _onPendingSettled({required bool reverted}) {
+    if (reverted) {
+      _restored = true;
+      widget.onRestored?.call();
+      ref.invalidate(policyProvider(widget.tenant));
+    }
+    _loadInitial();
+  }
+
+  void _refreshAll() {
+    if (ref.read(hasPolicyConfirmProvider)) {
+      _pendingRefresh.value++;
+    }
+    _loadInitial();
   }
 
   Future<void> _loadInitial() async {
@@ -300,15 +349,23 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
       final discard = await confirmDiscardChanges(context);
       if (!discard || !mounted) return;
     }
+    var pendingCreated = false;
     final created = await showDialog<PolicyVersion>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => PolicyRestoreDialog(tenant: widget.tenant, targetVersion: version.version),
+      builder: (_) => PolicyRestoreDialog(
+        tenant: widget.tenant,
+        targetVersion: version.version,
+        onPendingCreated: () => pendingCreated = true,
+      ),
     );
     if (created == null || !mounted) return;
     _restored = true;
     widget.onRestored?.call();
     ref.invalidate(policyProvider(widget.tenant));
+    if (pendingCreated) {
+      _pendingRefresh.value++;
+    }
     showSnack(context, context.l10n.policyRestoreSuccess(version.version, created.version));
     await _loadInitial();
   }
@@ -321,6 +378,7 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
     final author = formatPolicyActor(v.actor, tokenNames, l);
     final originText = switch (v.origin) {
       PolicyVersion.originRestore => l.policyHistoryRestoredFrom(v.restoredFrom),
+      PolicyVersion.originRevert => l.policyHistoryRevertedTo(v.restoredFrom),
       PolicyVersion.originBaseline => l.policyHistoryBaseline,
       _ => '',
     };
@@ -431,7 +489,12 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
     );
   }
 
-  Widget _buildDetailPane(BuildContext context, {required bool narrow, required bool canEditPolicy}) {
+  Widget _buildDetailPane(
+    BuildContext context, {
+    required bool narrow,
+    required bool canEditPolicy,
+    required bool hasPending,
+  }) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
     final tt = Theme.of(context).textTheme;
@@ -551,11 +614,14 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
                     ),
                   ),
                   if (showRestore)
-                    FilledButton.icon(
-                      key: const Key('policy_history_restore'),
-                      onPressed: () => _startRestore(selected),
-                      icon: const Icon(Icons.restore),
-                      label: Text(l.policyHistoryRestore),
+                    Tooltip(
+                      message: hasPending ? l.policyPendingSaveDisabled : '',
+                      child: FilledButton.icon(
+                        key: const Key('policy_history_restore'),
+                        onPressed: hasPending ? null : () => _startRestore(selected),
+                        icon: const Icon(Icons.restore),
+                        label: Text(l.policyHistoryRestore),
+                      ),
                     ),
                 ],
               ),
@@ -581,6 +647,8 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
     });
     final identity = ref.watch(identityProvider).value;
     final canEditPolicy = identity == null || identity.isSuper || identity.tenantRole != 'viewer';
+    final hasPolicyConfirm = ref.watch(hasPolicyConfirmProvider);
+    final hasPending = hasPolicyConfirm && hasPendingPolicy(ref, widget.tenant);
     final tokenNames = {
       for (final t in ref.watch(adminTokensProvider(widget.tenant)).value ?? const <AdminToken>[]) t.id: t.name,
     };
@@ -621,12 +689,14 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
               children: [
                 SizedBox(width: 360, child: _buildListPane(context, tokenNames)),
                 const VerticalDivider(width: 1),
-                Expanded(child: _buildDetailPane(context, narrow: false, canEditPolicy: canEditPolicy)),
+                Expanded(
+                  child: _buildDetailPane(context, narrow: false, canEditPolicy: canEditPolicy, hasPending: hasPending),
+                ),
               ],
             );
           }
           if (_selected != null) {
-            return _buildDetailPane(context, narrow: true, canEditPolicy: canEditPolicy);
+            return _buildDetailPane(context, narrow: true, canEditPolicy: canEditPolicy, hasPending: hasPending);
           }
           return _buildListPane(context, tokenNames);
         },
@@ -641,12 +711,23 @@ class _PolicyHistoryScreenState extends ConsumerState<PolicyHistoryScreen> {
           IconButton(
             key: const Key('policy_history_refresh'),
             tooltip: l.actionRefresh,
-            onPressed: _loadingInitial ? null : _loadInitial,
+            onPressed: _loadingInitial ? null : _refreshAll,
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
-      body: body,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PolicyPendingBanner(
+            tenant: widget.tenant,
+            refresh: _pendingRefresh,
+            onSettled: _onPendingSettled,
+            margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+          ),
+          Expanded(child: body),
+        ],
+      ),
     );
   }
 }
@@ -991,10 +1072,13 @@ class _DiffEntryRowState extends State<_DiffEntryRow> {
 
 /// Confirmation dialog that loads the current etag, version in force and diff before restoring.
 class PolicyRestoreDialog extends ConsumerStatefulWidget {
-  const PolicyRestoreDialog({super.key, required this.tenant, required this.targetVersion});
+  const PolicyRestoreDialog({super.key, required this.tenant, required this.targetVersion, this.onPendingCreated});
 
   final String tenant;
   final int targetVersion;
+
+  /// Called right before closing when the restore was sent with confirmWithin.
+  final VoidCallback? onPendingCreated;
 
   @override
   ConsumerState<PolicyRestoreDialog> createState() => _PolicyRestoreDialogState();
@@ -1002,6 +1086,7 @@ class PolicyRestoreDialog extends ConsumerStatefulWidget {
 
 class _PolicyRestoreDialogState extends ConsumerState<PolicyRestoreDialog> {
   final _note = TextEditingController();
+  bool _requireConfirm = false;
   bool _loading = true;
   bool _restoring = false;
   String _etag = '';
@@ -1085,10 +1170,20 @@ class _PolicyRestoreDialogState extends ConsumerState<PolicyRestoreDialog> {
       _actionError = null;
     });
     try {
+      final confirmWithin = ref.read(hasPolicyConfirmProvider) && _requireConfirm ? policyConfirmWithinSeconds : 0;
       final created = await ref
           .read(apiProvider)
-          .restorePolicy(widget.tenant, widget.targetVersion, note: cleanPolicyNote(_note.text), etag: _etag);
+          .restorePolicy(
+            widget.tenant,
+            widget.targetVersion,
+            note: cleanPolicyNote(_note.text),
+            etag: _etag,
+            confirmWithin: confirmWithin,
+          );
       if (!mounted) return;
+      if (confirmWithin > 0) {
+        widget.onPendingCreated?.call();
+      }
       Navigator.of(context).pop(created);
     } on ApiException catch (e) {
       if (!mounted) return;
@@ -1130,6 +1225,7 @@ class _PolicyRestoreDialogState extends ConsumerState<PolicyRestoreDialog> {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final scheme = Theme.of(context).colorScheme;
+    final hasConfirm = ref.watch(hasPolicyConfirmProvider);
     final hasDifferences = _diff != null && (_diff!.changes.isNotEmpty || _diff!.omitted > 0);
     final canRestore = !_loading && !_restoring && _loadError == null && !_restoreBlocked && hasDifferences;
 
@@ -1184,6 +1280,17 @@ class _PolicyRestoreDialogState extends ConsumerState<PolicyRestoreDialog> {
             inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
             decoration: InputDecoration(labelText: l.policyHistoryNoteLabel, border: const OutlineInputBorder()),
           ),
+          if (hasConfirm) ...[
+            const SizedBox(height: 8),
+            SwitchListTile(
+              key: const Key('policy_confirm_switch'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(l.policyConfirmSwitchTitle),
+              subtitle: Text(l.policyConfirmSwitchSubtitle),
+              value: _requireConfirm,
+              onChanged: _restoring ? null : (v) => setState(() => _requireConfirm = v),
+            ),
+          ],
         ],
       );
     }

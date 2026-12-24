@@ -2490,6 +2490,7 @@ class PolicyVersion {
 
   static const originSave = 'save';
   static const originRestore = 'restore';
+  static const originRevert = 'revert';
   static const originBaseline = 'baseline';
 
   int version;
@@ -2542,6 +2543,30 @@ class PolicyVersions {
           if (_lenientMap(e) case final m?) PolicyVersion.fromJson(m),
     ];
     return PolicyVersions(versions: list, next: _lenientInt(j, 'next'));
+  }
+}
+
+/// api.PolicyPending: a policy change waiting for confirmation (ADR-0072). Version 0 means nothing waits.
+class PolicyPending {
+  PolicyPending({this.version = 0, this.revertTo = 0, this.seconds = 0, this.actor = '', this.note = ''});
+
+  int version;
+  int revertTo;
+  int seconds;
+  String actor;
+  String note;
+
+  bool get isPending => version > 0;
+
+  factory PolicyPending.fromJson(Json j) {
+    final secs = _lenientInt(j, 'seconds');
+    return PolicyPending(
+      version: _lenientInt(j, 'version'),
+      revertTo: _lenientInt(j, 'revertTo'),
+      seconds: secs < 0 ? 0 : secs,
+      actor: _lenientStr(j, 'actor'),
+      note: _lenientStr(j, 'note'),
+    );
   }
 }
 

@@ -162,12 +162,17 @@ func (s *Server) handleRestorePolicy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	confirmBy, err := s.confirmBy(req.ConfirmWithin)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	_, tp, err := s.cfg.Store.GetPolicyVersion(r.Context(), t, version)
 	if err != nil {
 		s.writePolicyVersionErr(w, r, version, err)
 		return
 	}
-	v, ok := s.savePolicy(w, r, t, tp, store.PolicyChange{Note: note, Origin: api.PolicyOriginRestore, RestoredFrom: version})
+	v, ok := s.savePolicy(w, r, t, tp, store.PolicyChange{Note: note, Origin: api.PolicyOriginRestore, RestoredFrom: version, ConfirmBy: confirmBy})
 	if !ok {
 		return
 	}

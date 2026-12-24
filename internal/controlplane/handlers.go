@@ -821,7 +821,19 @@ func (s *Server) handlePutPolicy(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if _, ok := s.savePolicy(w, r, t, tp, store.PolicyChange{Note: note}); ok {
+	var within int
+	if v := r.URL.Query().Get("confirmWithin"); v != "" {
+		if within, err = strconv.Atoi(v); err != nil || within == 0 {
+			writeErr(w, http.StatusBadRequest, errConfirmWithin.Error())
+			return
+		}
+	}
+	confirmBy, err := s.confirmBy(within)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if _, ok := s.savePolicy(w, r, t, tp, store.PolicyChange{Note: note, ConfirmBy: confirmBy}); ok {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -909,25 +921,40 @@ func (s *Server) savePolicy(w http.ResponseWriter, r *http.Request, t string, tp
 		writeErr(w, http.StatusPreconditionFailed, "the policy changed since it was read; reload it and apply the change again")
 		return v, false
 	}
-	if err != nil {
+	switch {
+	case errors.Is(err, store.ErrPolicyPending):
+		writeErr(w, http.StatusConflict, "another policy change waits for confirmation: confirm or undo it first")
+		return v, false
+	case errors.Is(err, store.ErrNoPreviousPolicy):
+		writeErr(w, http.StatusBadRequest, "confirmWithin needs an earlier policy to go back to")
+		return v, false
+	case err != nil:
 		s.internalErr(w, r, "store policy", err)
 		return v, false
 	}
-	setAuditDetail(r, url.Values{"version": {strconv.FormatUint(v.Version, 10)}, "sha256": {hex.EncodeToString(v.SHA256)}})
+	setAuditDetail(r, policyAuditDetail(v))
 	w.Header().Set("ETag", policyETag(tp))
-	s.invalidateDecide(t)
-	s.kickLists()                        // download lists the policy added (issue #63)
-	s.wake(r.Context(), notifyTenant(t)) // connector configs (ADR-0013)
-	devs, err := s.cfg.Store.ListDevices(r.Context(), store.DeviceFilter{TenantID: t})
-	if err != nil {
-		s.internalErr(w, r, "list devices", err)
-		return v, false
-	}
-	if _, err := s.compileDevices(r.Context(), t, devs); err != nil {
+	if err := s.applyPolicy(r.Context(), t); err != nil {
 		s.internalErr(w, r, "recompile", err)
 		return v, false
 	}
 	return v, true
+}
+
+func policyAuditDetail(v store.PolicyVersion) url.Values {
+	q := url.Values{"version": {strconv.FormatUint(v.Version, 10)}, "sha256": {hex.EncodeToString(v.SHA256)}}
+	if !v.ConfirmBy.IsZero() {
+		q.Set("confirmBy", v.ConfirmBy.UTC().Format(time.RFC3339))
+	}
+	return q
+}
+
+// applyPolicy sends the stored policy of a tenant to everything that uses it.
+func (s *Server) applyPolicy(ctx context.Context, t string) error {
+	s.invalidateDecide(t)
+	s.kickLists()                // download lists the policy added (issue #63)
+	s.wake(ctx, notifyTenant(t)) // connector configs (ADR-0013)
+	return s.recompileTenant(ctx, t)
 }
 
 func (s *Server) handleGetPolicy(w http.ResponseWriter, r *http.Request) {
@@ -967,7 +994,7 @@ func (s *Server) handleAdminInfo(w http.ResponseWriter, _ *http.Request) {
 	if s.categoryState() != nil {
 		info.Features = append(info.Features, "categories")
 	}
-	info.Features = append(info.Features, "tenant-roles", "policy-etag", "signin-etag", "policy-history")
+	info.Features = append(info.Features, "tenant-roles", "policy-etag", "signin-etag", "policy-history", "policy-confirm")
 	writeJSON(w, http.StatusOK, info)
 }
 

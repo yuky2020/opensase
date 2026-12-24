@@ -16,6 +16,7 @@ var copyTables = []struct{ name, identity, order string }{
 	{"provisioning_keys", "", "key_hash"},
 	{"tenant_policy", "", "tenant_id"},
 	{"policy_versions", "", "tenant_id, version"},
+	{"policy_pending", "", "tenant_id"},
 	{"user_rules", "", "user_id"},
 	{"snapshot_versions", "version", "version"},
 	{"flows", "id", "id"},

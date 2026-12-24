@@ -386,6 +386,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/policy", s.handleGetPolicy)
 			r.Get("/policy/versions", s.handleListPolicyVersions)
 			r.Get("/policy/diff", s.handlePolicyDiff)
+			r.Get("/policy/pending", s.handlePolicyPending)
+			r.Post("/policy/versions/{v}/confirm", s.handleConfirmPolicy) // policy editors too (roleAllows)
+			r.Post("/policy/versions/{v}/revert", s.handleRevertPolicy)   // policy editors too (roleAllows)
 			r.Post("/policy/versions/{v}/restore", s.handleRestorePolicy) // policy editors too (roleAllows)
 			r.Get("/isolation", s.handleIsolationStatus)                  // read only: every role
 			r.Post("/policy-test", s.handlePolicyTest)                    // read only: every role (roleAllows)
@@ -500,6 +503,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 		return err
 	}
 	go s.maintain(ctx)
+	go s.policyConfirmLoop(ctx)
 	go s.refreshCAs(ctx)
 	go s.backupLoop(ctx)
 	go s.cfg.Store.KeepLeadership(ctx, func(leader bool) { s.log.Info("leadership changed", "leader", leader) })

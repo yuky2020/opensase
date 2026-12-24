@@ -183,20 +183,19 @@ func roleAllows(role, method, path, tenant string) bool {
 		return true
 	case api.TenantRolePolicyEditor:
 		return read || method == http.MethodPut && path == "/v1/admin/tenants/"+tenant+"/policy" ||
-			method == http.MethodPost && isPolicyRestore(path, tenant)
+			method == http.MethodPost && isPolicyVersionAction(path, tenant)
 	case api.TenantRoleViewer:
 		return read
 	}
 	return false // unknown role: nothing
 }
 
-// isPolicyRestore reports whether path is /v1/admin/tenants/{tenant}/policy/versions/{v}/restore.
-func isPolicyRestore(path, tenant string) bool {
-	v, ok := strings.CutPrefix(path, "/v1/admin/tenants/"+tenant+"/policy/versions/")
-	if ok {
-		v, ok = strings.CutSuffix(v, "/restore")
-	}
-	return ok && v != "" && strings.Trim(v, "0123456789") == ""
+// isPolicyVersionAction reports whether path is /v1/admin/tenants/{tenant}/policy/versions/{v}/
+// followed by restore, confirm or revert.
+func isPolicyVersionAction(path, tenant string) bool {
+	rest, ok := strings.CutPrefix(path, "/v1/admin/tenants/"+tenant+"/policy/versions/")
+	v, action, _ := strings.Cut(rest, "/")
+	return ok && v != "" && strings.Trim(v, "0123456789") == "" && (action == "restore" || action == "confirm" || action == "revert")
 }
 
 func validTenantRole(r string) bool {

@@ -901,6 +901,9 @@ func (c *Compiled) PrivateApp(name string) (PrivateApp, bool) {
 	return PrivateApp{}, false
 }
 
+// HasPrivateApps reports whether the snapshot entitles its device to any private app.
+func (c *Compiled) HasPrivateApps() bool { return len(c.privateApps) > 0 }
+
 // PrivateAppAccess is PrivateApp restricted to apps that also list port in Ports: the most
 // specific matching pattern whose apps include one with the port wins. An app with empty
 // Ports never grants access. The returned value must not be modified.

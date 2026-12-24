@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"slices"
@@ -186,8 +187,8 @@ func TestSignalEventMatching(t *testing.T) {
 				if tc.ignored {
 					ev.Result = SignalIgnored
 				}
-				if added, err := s.AddSignalEvent(ctx, c.Revision, ev, tc.subj); err != nil || !added {
-					t.Fatalf("added %v %v", added, err)
+				if out, err := s.AddSignalEvent(ctx, c.Revision, ev, tc.subj); err != nil || out != (SignalOutcome{Added: true, Result: tc.result}) {
+					t.Fatalf("outcome %+v %v", out, err)
 				}
 				l, err := s.ListSignalEvents(ctx, "acme", "", 0, 1)
 				if err != nil || len(l) != 1 || l[0].JTI != ev.JTI || l[0].Result != tc.result {
@@ -219,13 +220,13 @@ func TestSignalEvents(t *testing.T) {
 		}
 		add := func(tenant, issuer, jti string, at time.Time) bool {
 			t.Helper()
-			added, err := s.AddSignalEvent(ctx, rev[tenant], SignalEvent{
+			out, err := s.AddSignalEvent(ctx, rev[tenant], SignalEvent{
 				TenantID: tenant, Issuer: issuer, JTI: jti, Type: "session-revoked", EventAt: at, ReceivedAt: at,
 			}, SignalSubject{Identity: alice})
 			if err != nil {
 				t.Fatal(err)
 			}
-			return added
+			return out.Added
 		}
 		old := signalNow.Add(-9 * 24 * time.Hour)
 		if !add("acme", "https://idp", "e1", old) || add("acme", "https://idp", "e1", signalNow) {
@@ -266,4 +267,177 @@ func TestSignalEvents(t *testing.T) {
 			t.Fatalf("identity after erasure: %v", err)
 		}
 	})
+}
+
+func TestSignalReaction(t *testing.T) {
+	runOnBothEngines(t, func(t *testing.T, s *Store) {
+		ctx := context.Background()
+		seedTwoTenants(t, s)
+		const users = 30 // with u1: 31 active users, so the brake allows 6
+		for i := range users {
+			id := fmt.Sprintf("p%02d", i)
+			if err := s.CreateUser(ctx, User{ID: id, TenantID: "acme", Email: id + "@acme"}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SetUserIdentity(ctx, "acme", id, UserIdentity{Issuer: "https://idp", Subject: id}, signalNow); err != nil {
+				t.Fatal(err)
+			}
+			for _, dev := range []string{"a", "b"} {
+				addSignalDevice(ctx, t, s, id+dev, id, signalNow.Add(-time.Hour))
+			}
+		}
+		save := func(session, credential bool) string {
+			t.Helper()
+			c, err := s.UpdateSignalStream(ctx, "acme", func(*SignalStream) (SignalStream, error) {
+				return SignalStream{Issuer: "https://idp", ClientID: "c", ClientSecret: "x", UpdatedAt: signalNow, ReactSession: session, ReactCredential: credential}, nil
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return c.Revision
+		}
+		n := 0
+		add := func(rev, typ, detail, sub string, at time.Time) SignalOutcome {
+			t.Helper()
+			n++
+			out, err := s.AddSignalEvent(ctx, rev, SignalEvent{
+				TenantID: "acme", Issuer: "https://idp", JTI: fmt.Sprint("r", n), Type: typ, Detail: detail, EventAt: at, ReceivedAt: signalNow,
+			}, SignalSubject{Identity: UserIdentity{Issuer: "https://idp", Subject: sub}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return out
+		}
+		since := func(dev string) time.Time {
+			t.Helper()
+			d, err := s.GetDevice(ctx, dev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.SignInRequired() != (!d.SignInSince.IsZero() && !d.AuthAt.After(d.SignInSince)) {
+				t.Fatalf("device %+v", d)
+			}
+			return d.SignInSince
+		}
+
+		// Which events have an effect.
+		event := signalNow.Add(-time.Minute)
+		if out := add(save(false, false), "session-revoked", "", "p00", event); out.Result != SignalRecorded || !since("p00a").IsZero() {
+			t.Fatalf("reaction without a setting: %+v", out)
+		}
+		if out := add(save(true, false), "credential-change", "revoke", "p00", event); out.Result != SignalRecorded {
+			t.Fatalf("credential event: %+v", out)
+		}
+		both := save(true, true)
+		for _, tc := range []struct{ typ, detail, want string }{
+			{"credential-change", "create", SignalRecorded}, {"risk-level-change", "high", SignalRecorded},
+			{"device-compliance-change", "not-compliant", SignalRecorded}, {"credential-change", "delete", SignalSignIn},
+		} {
+			if out := add(both, tc.typ, tc.detail, "p00", event); out.Result != tc.want {
+				t.Errorf("%s %s: %+v, want %s", tc.typ, tc.detail, out, tc.want)
+			}
+		}
+		if !since("p00a").Equal(event) || !since("p00b").Equal(event) || !since("p01a").IsZero() {
+			t.Fatal("not exactly the devices of the user need a sign-in")
+		}
+
+		// A sign-in later than the event wins; an event from the future counts from now; a
+		// site connector and a gateway stay as they are.
+		if err := s.SetDeviceAuthAt(ctx, "p01a", event.Add(time.Second)); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.db.ExecContext(ctx, `INSERT INTO device_routes(tenant_id, device_id, cidr) VALUES ('acme', 'p02a', '10.9.0.0/24')`); err != nil {
+			t.Fatal(err)
+		}
+		add(both, "session-revoked", "", "p01", event)
+		add(both, "session-revoked", "", "p02", signalNow.Add(24*time.Hour))
+		if !since("p01a").IsZero() || !since("p01b").Equal(event) || !since("p02a").IsZero() || !since("p02b").Equal(signalNow) {
+			t.Fatalf("since %v %v %v %v", since("p01a"), since("p01b"), since("p02a"), since("p02b"))
+		}
+
+		// Pending until compiled, and again if it changed meanwhile.
+		pending := func() []Device {
+			t.Helper()
+			l, err := s.PendingSignIns(ctx, "acme")
+			if err != nil {
+				t.Fatal(err)
+			}
+			return l
+		}
+		l := pending()
+		if len(l) != 4 {
+			t.Fatalf("pending %+v", l)
+		}
+		add(both, "session-revoked", "", "p00", event.Add(time.Second))
+		for _, d := range l {
+			if err := s.SignInCompiled(ctx, d); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if l = pending(); len(l) != 2 || l[0].ID != "p00a" {
+			t.Fatalf("pending %+v, want the two devices that changed again", l)
+		}
+
+		// The safety brake: 6 of 31 users are under 20 %, the 7th is not. Users count once.
+		both = save(true, true)
+		for i := 10; i < 16; i++ {
+			for range 2 {
+				if out := add(both, "session-revoked", "", fmt.Sprintf("p%02d", i), event.Add(time.Duration(n)*time.Second/100)); out.Paused || out.Result == SignalHeld {
+					t.Fatalf("user %d: %+v", i, out)
+				}
+			}
+		}
+		if out := add(both, "session-revoked", "", "p16", event); out != (SignalOutcome{Added: true, Result: SignalHeld, Paused: true}) || !since("p16a").IsZero() {
+			t.Fatalf("over the limit: %+v", out)
+		}
+		if out := add(both, "session-revoked", "", "p17", event); out != (SignalOutcome{Added: true, Result: SignalHeld}) {
+			t.Fatalf("while paused: %+v", out)
+		}
+		if c, err := s.GetSignalStream(ctx, "acme"); err != nil || !c.Status.PausedAt.Equal(signalNow) {
+			t.Fatalf("status %+v %v", c.Status, err)
+		}
+		both = save(true, true) // the admin decided
+		if out := add(both, "session-revoked", "", "p17", event); out.Result != SignalSignIn || since("p16a").Equal(event) {
+			t.Fatalf("after the pause: %+v", out)
+		}
+
+		// The audit log has every reaction and stays a valid chain.
+		entries, err := s.ListAudit(ctx, AuditFilter{TenantID: "acme", Limit: 500})
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := map[string]int{}
+		for _, e := range entries {
+			count[e.Method]++
+		}
+		if count["signals.paused"] != 1 || count["signals.sign-in-required"] < 9 {
+			t.Fatalf("audit %v", count)
+		}
+		if v, err := s.VerifyAudit(ctx); err != nil || v.BadID != 0 {
+			t.Fatalf("audit chain %+v %v", v, err)
+		}
+
+		// No reactions any more: the devices are released, and their snapshots are due.
+		for _, d := range pending() {
+			_ = s.SignInCompiled(ctx, d)
+		}
+		save(false, false)
+		if !since("p00a").IsZero() || len(pending()) < 9 {
+			t.Fatalf("not released: %v, %d pending", since("p00a"), len(pending()))
+		}
+	})
+}
+
+func addSignalDevice(ctx context.Context, t *testing.T, s *Store, id, user string, authAt time.Time) {
+	t.Helper()
+	sum := sha256.Sum256([]byte(id))
+	hash := sum[:]
+	if err := s.CreateProvisioningKey(ctx, ProvisioningKey{Hash: hash, TenantID: "acme", UserID: user, MaxUses: 1, ExpiresAt: signalNow.Add(time.Hour), AuthAt: authAt}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Enroll(ctx, hash, signalNow, func(Enrollment) (Device, error) {
+		return Device{ID: id, Name: id, Platform: "linux", CertSerial: id}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

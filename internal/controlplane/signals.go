@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -106,6 +107,7 @@ func (s *Server) signalsLoop(ctx context.Context) {
 
 // pollSignals starts one goroutine per tenant that is due and does not wait for them.
 func (s *Server) pollSignals(ctx context.Context, wg *sync.WaitGroup) {
+	s.compileSignIns(ctx, "") // left over from a leader that stopped, or a failed compilation
 	tenants, err := s.cfg.Store.SignalTenants(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
@@ -228,17 +230,58 @@ func (s *Server) recordSignal(ctx context.Context, cfg store.SignalStream, ev ss
 	case "verification", "stream-updated": // about the stream, not a user
 		rec.Result = store.SignalIgnored
 	}
-	added, err := s.cfg.Store.AddSignalEvent(ctx, cfg.Revision, rec, store.SignalSubject{
+	out, err := s.cfg.Store.AddSignalEvent(ctx, cfg.Revision, rec, store.SignalSubject{
 		Identity: store.UserIdentity{Issuer: ev.Subject.Issuer, Subject: ev.Subject.Subject}, Email: ev.Subject.Email,
 	})
 	if err != nil {
 		return fmt.Errorf("store security event: %w", err)
 	}
-	if added {
-		s.log.InfoContext(ctx, "security event received", "tenant", cfg.TenantID, "type", rec.Type, "detail", rec.Detail)
+	if out.Added {
+		s.log.InfoContext(ctx, "security event received", "tenant", cfg.TenantID, "type", rec.Type, "detail", rec.Detail, "result", out.Result)
+	}
+	if out.Paused {
+		s.log.WarnContext(ctx, "events asked too many users for a new sign-in: reactions are paused until an admin saves the event stream again", "tenant", cfg.TenantID)
+	}
+	if out.Result == store.SignalSignIn {
+		s.compileSignIns(ctx, cfg.TenantID)
 	}
 	return nil
 }
+
+// compileSignIns gives the devices whose required sign-in started or ended their new snapshot.
+// tenantID "" means every tenant. After an error the devices stay pending for the next poll.
+func (s *Server) compileSignIns(ctx context.Context, tenantID string) {
+	devs, err := s.cfg.Store.PendingSignIns(ctx, tenantID)
+	if err != nil {
+		if ctx.Err() == nil {
+			s.log.WarnContext(ctx, "list devices with a changed sign-in requirement failed", "err", err)
+		}
+		return
+	}
+	for len(devs) > 0 {
+		t := devs[0].TenantID
+		n := slices.IndexFunc(devs, func(d store.Device) bool { return d.TenantID != t })
+		if n < 0 {
+			n = len(devs)
+		}
+		_, err := s.compileDevices(ctx, t, devs[:n])
+		for _, d := range devs[:n] {
+			if err == nil {
+				err = s.cfg.Store.SignInCompiled(ctx, d)
+			}
+		}
+		if err != nil && ctx.Err() == nil {
+			s.log.WarnContext(ctx, "compile snapshots after a changed sign-in requirement failed", "tenant", t, "err", err)
+		}
+		devs = devs[n:]
+	}
+}
+
+// Event types that can require a new sign-in, as in api.SignalStream.SignInOn.
+const (
+	signInOnSession    = "session-revoked"
+	signInOnCredential = "credential-change" //nolint:gosec // G101: an event type
+)
 
 // signalErrText is the text of a failed poll for the tenant's admins: no address, token or
 // internal error.
@@ -262,12 +305,21 @@ func signalErrText(err error) string {
 }
 
 func toAPISignalStream(c store.SignalStream) api.SignalStream {
+	var signInOn []string
+	if c.ReactSession {
+		signInOn = append(signInOn, signInOnSession)
+	}
+	if c.ReactCredential {
+		signInOn = append(signInOn, signInOnCredential)
+	}
 	return api.SignalStream{
-		Issuer: c.Issuer, StreamID: c.StreamID, TokenURL: c.TokenURL, ClientID: c.ClientID,
+		SignInOn: signInOn,
+		Issuer:   c.Issuer, StreamID: c.StreamID, TokenURL: c.TokenURL, ClientID: c.ClientID,
 		HasSecret: c.ClientSecret != "", MatchEmail: c.MatchEmail,
 		Status: &api.SignalStreamStatus{
 			LastPollAt: c.Status.LastPollAt, LastSuccessAt: c.Status.LastSuccessAt, LastError: c.Status.LastError,
 			Refused: c.Status.Refused, LastRefusedAt: c.Status.LastRefusedAt, LastRefused: c.Status.LastRefused,
+			PausedAt: c.Status.PausedAt,
 		},
 	}
 }
@@ -338,9 +390,30 @@ func (s *Server) handlePutSignals(w http.ResponseWriter, r *http.Request) {
 	case len(next.StreamID) > signalMaxField || len(next.ClientSecret) > signalMaxSecret:
 		err = errors.New("streamId or clientSecret is too long")
 	}
+	for _, typ := range req.SignInOn {
+		switch typ {
+		case signInOnSession:
+			next.ReactSession = true
+		case signInOnCredential:
+			next.ReactCredential = true
+		default:
+			err = errors.Join(err, fmt.Errorf("signInOn must contain only %q and %q", signInOnSession, signInOnCredential))
+		}
+	}
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
+	}
+	if len(req.SignInOn) > 0 {
+		// Without a sign-in at the provider nobody could get their access back.
+		switch ok, err := s.hasIdentityProvider(r.Context(), t); {
+		case err != nil:
+			s.internalErr(w, r, "get sign-in settings", err)
+			return
+		case !ok:
+			writeErr(w, http.StatusConflict, "signInOn needs OpenID Connect or SAML sign-in for this tenant")
+			return
+		}
 	}
 	row, err := s.cfg.Store.UpdateSignalStream(r.Context(), t, func(cur *store.SignalStream) (store.SignalStream, error) {
 		revision := ""
@@ -363,6 +436,7 @@ func (s *Server) handlePutSignals(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err == nil:
+		s.compileSignIns(r.Context(), t)
 		w.Header().Set("ETag", revisionETag(row.Revision))
 		writeJSON(w, http.StatusOK, toAPISignalStream(row))
 	case writeSignInChanged(w, err):
@@ -373,6 +447,18 @@ func (s *Server) handlePutSignals(w http.ResponseWriter, r *http.Request) {
 	default:
 		s.internalErr(w, r, "store event stream", err)
 	}
+}
+
+// hasIdentityProvider reports whether the tenant's users can sign in with OpenID Connect or SAML.
+func (s *Server) hasIdentityProvider(ctx context.Context, tenantID string) (bool, error) {
+	_, err := s.cfg.Store.GetTenantOIDC(ctx, tenantID)
+	if errors.Is(err, store.ErrNotFound) {
+		_, err = s.cfg.Store.GetTenantSAML(ctx, tenantID)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 func (s *Server) handleDeleteSignals(w http.ResponseWriter, r *http.Request) {
@@ -396,6 +482,7 @@ func (s *Server) handleDeleteSignals(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		s.internalErr(w, r, "delete event stream", err)
 	default:
+		s.compileSignIns(r.Context(), t)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

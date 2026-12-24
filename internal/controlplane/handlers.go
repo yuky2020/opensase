@@ -983,6 +983,9 @@ type AdminDevice struct {
 	Platform  string    `json:"platform"`
 	Revoked   bool      `json:"revoked"`
 	CreatedAt time.Time `json:"createdAt"`
+	// SignInRequiredSince is the time of the identity provider event after which the owner has
+	// not signed in again yet (ADR-0066). Until then the device has restricted access.
+	SignInRequiredSince time.Time `json:"signInRequiredSince,omitzero"`
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
@@ -997,7 +1000,11 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]AdminDevice, 0, len(devs))
 	for _, d := range devs {
-		out = append(out, AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt})
+		ad := AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt}
+		if d.SignInRequired() {
+			ad.SignInRequiredSince = d.SignInSince
+		}
+		out = append(out, ad)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

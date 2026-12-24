@@ -964,12 +964,14 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     this.failOpenUninspected = false,
+    List<dynamic>? mcp,
   }) : malware = malware ?? MalwarePolicy(),
        categoryRules = categoryRules ?? [],
        bypass = bypass ?? [],
        rules = rules ?? [],
        headers = headers ?? [],
-       dlp = dlp ?? [];
+       dlp = dlp ?? [],
+       mcp = mcp ?? [];
 
   /// Decrypt TLS at the Edge. Without it, rules and headers apply to plain HTTP only.
   bool inspect;
@@ -995,6 +997,9 @@ class WebPolicy {
 
   /// Let hosts whose outcome needs inspection through when the Edge cannot inspect them.
   bool failOpenUninspected;
+
+  /// MCP rules as raw JSON, kept as received until the portal has an editor for them.
+  List<dynamic> mcp;
 
   /// Categories with the read-only outcome.
   List<String> get readOnlyCategories => [
@@ -1023,7 +1028,8 @@ class WebPolicy {
       dlp.isEmpty &&
       malware.isEmpty &&
       categoryRules.isEmpty &&
-      !failOpenUninspected;
+      !failOpenUninspected &&
+      mcp.isEmpty;
 
   factory WebPolicy.fromJson(Json j) => WebPolicy(
     inspect: boolean(j, 'inspect'),
@@ -1035,6 +1041,7 @@ class WebPolicy {
     malware: MalwarePolicy.fromJson(objOrEmpty(j, 'malware')),
     categoryRules: objList(j, 'categoryRules', CategoryRule.fromJson),
     failOpenUninspected: boolean(j, 'failOpenUninspected'),
+    mcp: j['mcp'] is List ? List<dynamic>.from(j['mcp'] as List) : <dynamic>[],
   );
 
   Json toJson() {
@@ -1048,6 +1055,7 @@ class WebPolicy {
     if (!malware.isEmpty) j['malware'] = malware.toJson();
     putOmit(j, 'categoryRules', [for (final r in categoryRules) r.toJson()]);
     if (failOpenUninspected) j['failOpenUninspected'] = true;
+    putOmit(j, 'mcp', mcp);
     return j;
   }
 
@@ -1061,6 +1069,7 @@ class WebPolicy {
     MalwarePolicy? malware,
     List<CategoryRule>? categoryRules,
     bool? failOpenUninspected,
+    List<dynamic>? mcp,
   }) => WebPolicy(
     inspect: inspect ?? this.inspect,
     blockEch: blockEch ?? this.blockEch,
@@ -1071,6 +1080,7 @@ class WebPolicy {
     malware: malware ?? this.malware,
     categoryRules: categoryRules ?? this.categoryRules,
     failOpenUninspected: failOpenUninspected ?? this.failOpenUninspected,
+    mcp: mcp ?? this.mcp,
   );
 }
 
@@ -1784,13 +1794,13 @@ class TenantClientUpdates {
     this.releaseUrl = '',
   });
 
-  /// Value of [autoUpdate] when automatic Windows self-updates are turned off.
+  /// Value of [autoUpdate] when automatic self-updates are turned off.
   static const autoUpdateOff = 'off';
 
   /// Recommended semver without leading `"v"`; empty means the Control Plane's own version.
   String recommendedVersion;
 
-  /// Windows automatic update schedule: `"off"` or `"HH:MM-HH:MM"` (device local time).
+  /// Windows and Linux automatic update schedule: `"off"` or `"HH:MM-HH:MM"` (device local time).
   String autoUpdate;
 
   /// Effective client version currently advertised to devices (read-only).
@@ -2301,4 +2311,170 @@ class SamlTestResult {
   final String entityId;
   final String ssoUrl;
   final List<({String subject, DateTime? notAfter, bool expired})> certificates;
+}
+
+// Lenient JSON readers for client update responses so missing or odd values never throw.
+String _lenientStr(Json j, String key) {
+  final v = j[key];
+  return v is String ? v : '';
+}
+
+bool _lenientBool(Json j, String key) {
+  final v = j[key];
+  return v is bool ? v : false;
+}
+
+DateTime? _lenientTime(Json j, String key) {
+  final v = j[key];
+  if (v is! String || v.isEmpty) return null;
+  final t = DateTime.tryParse(v);
+  if (t == null || t.toUtc().year <= 1) return null;
+  return t.toUtc();
+}
+
+Json? _lenientMap(Object? v) {
+  if (v is Map<String, dynamic>) return v;
+  if (v is Map) {
+    return <String, dynamic>{
+      for (final e in v.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+  }
+  return null;
+}
+
+List<String> _lenientStrList(Json j, String key) {
+  final v = j[key];
+  if (v is! List) return <String>[];
+  return [
+    for (final e in v)
+      if (e is String) e,
+  ];
+}
+
+/// api.ClientUpdateStatus: last update report of a device (ADR-0065).
+class ClientUpdateStatus {
+  ClientUpdateStatus({
+    this.requestId = '',
+    this.version = '',
+    this.phase = '',
+    this.error = '',
+    this.canInstall = false,
+    this.installBy,
+    this.reportedAt,
+  });
+
+  static const phaseIdle = 'idle';
+  static const phaseWaiting = 'waiting';
+  static const phaseDownloading = 'downloading';
+  static const phaseVerifying = 'verifying';
+  static const phaseInstalling = 'installing';
+  static const phaseDone = 'done';
+  static const phaseFailed = 'failed';
+
+  String requestId;
+  String version;
+  String phase;
+  String error;
+  bool canInstall;
+  DateTime? installBy;
+  DateTime? reportedAt;
+
+  factory ClientUpdateStatus.fromJson(Json j) => ClientUpdateStatus(
+    requestId: _lenientStr(j, 'requestId'),
+    version: _lenientStr(j, 'version'),
+    phase: _lenientStr(j, 'phase'),
+    error: _lenientStr(j, 'error'),
+    canInstall: _lenientBool(j, 'canInstall'),
+    installBy: _lenientTime(j, 'installBy'),
+    reportedAt: _lenientTime(j, 'reportedAt'),
+  );
+}
+
+/// api.PendingClientUpdate: open update request of a device (ADR-0065).
+class PendingClientUpdate {
+  PendingClientUpdate({
+    this.id = '',
+    this.version = '',
+    this.requestedBy = '',
+    this.createdAt,
+    this.expiresAt,
+  });
+
+  String id;
+  String version;
+  String requestedBy;
+  DateTime? createdAt;
+  DateTime? expiresAt;
+
+  factory PendingClientUpdate.fromJson(Json j) => PendingClientUpdate(
+    id: _lenientStr(j, 'id'),
+    version: _lenientStr(j, 'version'),
+    requestedBy: _lenientStr(j, 'requestedBy'),
+    createdAt: _lenientTime(j, 'createdAt'),
+    expiresAt: _lenientTime(j, 'expiresAt'),
+  );
+}
+
+/// api.ClientUpdateDevice: update state of one non-revoked device (ADR-0065).
+class ClientUpdateDevice {
+  ClientUpdateDevice({
+    this.deviceId = '',
+    this.clientVersion = '',
+    this.upToDate = false,
+    this.request,
+    this.status,
+  });
+
+  String deviceId;
+  String clientVersion;
+  bool upToDate;
+  PendingClientUpdate? request;
+  ClientUpdateStatus? status;
+
+  factory ClientUpdateDevice.fromJson(Json j) {
+    final reqMap = _lenientMap(j['request']);
+    final stMap = _lenientMap(j['status']);
+    return ClientUpdateDevice(
+      deviceId: _lenientStr(j, 'deviceId'),
+      clientVersion: _lenientStr(j, 'clientVersion'),
+      upToDate: _lenientBool(j, 'upToDate'),
+      request: reqMap == null ? null : PendingClientUpdate.fromJson(reqMap),
+      status: stMap == null ? null : ClientUpdateStatus.fromJson(stMap),
+    );
+  }
+}
+
+/// api.ClientUpdateRequestCreate: body of POST .../client-updates/requests (ADR-0065).
+class ClientUpdateRequestCreate {
+  ClientUpdateRequestCreate({required this.deviceIds, this.version = ''});
+
+  /// Maximum device IDs accepted per API call.
+  static const maxDevicesPerCall = 500;
+
+  List<String> deviceIds;
+  String version;
+
+  Json toJson() {
+    final j = <String, dynamic>{'deviceIds': deviceIds};
+    putOmit(j, 'version', version);
+    return j;
+  }
+}
+
+/// api.ClientUpdateRequestResult: reply to POST .../client-updates/requests (ADR-0065).
+class ClientUpdateRequestResult {
+  ClientUpdateRequestResult({this.version = '', List<String>? requested, List<String>? upToDate})
+    : requested = requested ?? <String>[],
+      upToDate = upToDate ?? <String>[];
+
+  String version;
+  List<String> requested;
+  List<String> upToDate;
+
+  factory ClientUpdateRequestResult.fromJson(Json j) => ClientUpdateRequestResult(
+    version: _lenientStr(j, 'version'),
+    requested: _lenientStrList(j, 'requested'),
+    upToDate: _lenientStrList(j, 'upToDate'),
+  );
 }

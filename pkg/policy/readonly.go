@@ -55,15 +55,20 @@ func checkInspectedRule(r *WebRule, i int, w *WebPolicy) error {
 	if !w.Inspect {
 		return verr(fmt.Sprintf("web.rules[%d].action", i), "%s requires inspect", r.Action)
 	}
+	return checkNotBypassed(fmt.Sprintf("web.rules[%d]", i), r.Domains, w)
+}
+
+// checkNotBypassed refuses domains of the entry at field that are also a Bypass pattern.
+func checkNotBypassed(field string, domains []string, w *WebPolicy) error {
 	bypassed := map[string]bool{}
 	for _, b := range w.Bypass {
 		if name, wild, err := normalizePattern(b); err == nil {
 			bypassed[fmt.Sprint(wild, name)] = true
 		}
 	}
-	for j, d := range r.Domains {
+	for j, d := range domains {
 		if name, wild, err := normalizePattern(d); err == nil && bypassed[fmt.Sprint(wild, name)] {
-			return verr(fmt.Sprintf("web.rules[%d].domains[%d]", i, j), "%q is also in web.bypass: it could never be inspected", d)
+			return verr(fmt.Sprintf("%s.domains[%d]", field, j), "%q is also in web.bypass: it could never be inspected", d)
 		}
 	}
 	return nil

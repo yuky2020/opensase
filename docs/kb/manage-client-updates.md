@@ -1,67 +1,90 @@
 # How to manage client updates
 
-Choose the OpenSASE client release recommended to your tenant's devices and configure an automatic update maintenance window for Windows devices.
+See which OpenSASE version each device runs, ask devices to update, and set a window for automatic updates.
 
-**Who:** Tenant admin (role: `admin`) or Operator (super-admin)
+**Who:** Tenant admin (role: `admin`) or Operator (super-admin). The other roles can look but not change.
 **Before you start:**
 
 - Check that your Control Plane runs a release build (development builds do not advertise a default version unless you set one).
 - If you host client packages on an internal mirror, ask your operator to set `-client-release-url` on `controlplane`.
-- To block outdated clients rather than only notifying users, also set **Minimum client version** under [device posture](check-device-posture.md).
+- Devices must reach the release address (GitHub, or your mirror) and Sigstore. If your policy blocks or inspects `github.com`, `*.githubusercontent.com` or `*.sigstore.dev`, updates fail.
+- To block outdated clients rather than only notifying users, also set **Minimum client version** under [device posture](check-device-posture.md), and add those hosts to the remediation domains.
 
-## Steps
+## Ask devices to update
 
 === "Portal"
 
-    1. Open **Settings** in the navigation menu and scroll to the **Client updates** card.
-    2. Review the current status line (`Devices are told to run OpenSASE <version>`).
-    3. Enter **Recommended version** as a semantic version without `v` (for example `1.2.0`), or leave it empty to use the Control Plane's own version.
-    4. Under **Automatic updates (Windows)**, choose:
-        - **Off:** Windows devices show the update banner and install only when a user clicks **Update now**.
-        - **Maintenance window:** Enter **Start (HH:MM)** and **End (HH:MM)** in 24-hour device local time (for example `02:00` to `04:00`; windows may wrap across midnight).
-    5. Click **Save**.
+    1. Open **Devices**. The **Version** and **Update** columns show what each device runs and how its last update went.
+    2. Select the devices. **Not up to date** shows only those that need an update.
+    3. Click **Update selected**, check the version and confirm.
+    4. Follow the **Update** column. To take a request back, choose **Cancel update** on the device. An installation that already started goes on.
 
 === "CLI"
 
-    View current settings:
+    ```sh
+    opensasectl client-updates devices -tenant <tenant>
+    opensasectl client-updates request -tenant <tenant> -device <id>,<id>
+    opensasectl client-updates cancel -tenant <tenant> -id <request-id>
+    ```
+
+    Add `-version` to `request` to try another version on a few devices without changing the recommendation.
+
+A connected device receives the request within about 2 minutes, the others when they next connect. A request stays open for 30 days.
+
+### What users see
+
+| Platform | What happens |
+|---|---|
+| Windows, Linux | The app shows that you asked for an update and when it installs, with **Update now** and **Later**. After 24 hours it installs by itself, also with the app closed. The connection drops for a few seconds. |
+| Android | A notification and a message in the app. The user must tap **Update now**: on Android an update never starts by itself. |
+
+On Windows the kill switch is off for the few seconds in which the service restarts. On Linux it stays on.
+
+On Linux this works for devices installed from a `.deb`, `.rpm`, Arch or Alpine package. Devices with loose binaries, and all clients up to 1.3.0, show **Update by hand**.
+
+## Set the recommended version and the update window
+
+=== "Portal"
+
+    1. Open **Settings** and scroll to the **Client updates** card.
+    2. Enter **Recommended version** without `v` (for example `1.4.0`), or leave it empty to use the Control Plane's own version.
+    3. Under **Automatic updates (Windows and Linux)**, choose:
+        - **Off:** users see the notice and install when they choose.
+        - **Maintenance window:** enter **Start (HH:MM)** and **End (HH:MM)** in the device's local time (for example `02:00` to `04:00`; a window may pass midnight).
+    4. Click **Save**.
+
+=== "CLI"
 
     ```sh
     opensasectl client-updates get -tenant <tenant>
+    opensasectl client-updates set -tenant <tenant> -version 1.4.0 -auto-update 02:00-04:00
     ```
 
-    Set a recommended version and a Windows maintenance window:
-
-    ```sh
-    opensasectl client-updates set -tenant <tenant> \
-      -version 1.2.0 \
-      -auto-update 02:00-04:00
-    ```
-
-    To follow the Control Plane version and disable automatic Windows updates:
+    To follow the Control Plane version and turn automatic updates off:
 
     ```sh
     opensasectl client-updates set -tenant <tenant> -version "" -auto-update off
     ```
 
-### What users see
-
-- Devices receive the recommended version and schedule when they refresh `GET /v1/edges`.
-- **Android and Linux:** When a newer version is recommended, the app shows a dismissible banner **OpenSASE \<version\> is available** with **Download** and **Dismiss** buttons. Linux devices update through their system package manager; Android users download the APK.
-- **Windows:** The desktop app shows **OpenSASE \<version\> is available** with **Update now** and **Dismiss**. The `OpenSASE` Windows service verifies the keyless Sigstore signature (`SHA256SUMS.sigstore.json`) and SHA-256 checksum of `opensase-<version>-x64.msi` before running `msiexec.exe /i <msi> /qn /norestart`. During a maintenance window, the service checks every 10 minutes and retries failed attempts after 6 hours. The tunnel reconnects after the restart. The kill switch is off for the few seconds in which the service restarts.
+The window installs updates on Windows and Linux, not on Android.
 
 ## Check that it works
 
-1. Run `opensasectl client-updates get -tenant <tenant>` and verify `Effective version`, `Release URL`, and `Auto-update`.
-2. On a device running an older release, confirm the update banner appears on the **Home** screen.
+1. In **Devices**, the updated device shows the new version and **Up to date**.
+2. With the command line, run `opensasectl client-updates devices -tenant <tenant>`.
 
 ## If something goes wrong
 
-- **Fields are read-only in Settings:** Only the tenant `admin` role or super-admin can change client update settings (`policy-editor` and `viewer` have read-only access).
-- **"Devices are not currently told to update (development build)":** Enter an explicit **Recommended version** or upgrade the Control Plane to a tagged release build.
-- **Windows self-update fails or does nothing:** Self-update refuses downgrades, same-version reinstalls, development builds, and releases signed with the legacy cosign bundle format (versions up to `1.0.3`). Check that the device can reach the release URL over HTTPS.
+- **The update shows "Failed":** the text comes from the device. Usually it could not reach the release address or Sigstore, or another package operation was running. The device tries again after 6 hours, three times in all. After that, send a new request.
+- **"Requested" does not change:** the device is off or not connected.
+- **You cannot select devices or save settings:** only the tenant `admin` role and the super-admin can.
+- **"Devices are not currently told to update (development build)":** enter a **Recommended version**, or upgrade the Control Plane to a release build.
+- **Nothing installs:** devices refuse older versions, the version they already run, and releases up to `1.0.3`. Development builds never update.
+
+Every download is checked against the signature of the OpenSASE release process before it is installed.
 
 ## Related
 
 - [How to check device posture](check-device-posture.md)
-- [Windows client guide](../user/windows.md)
-- [ADR-0043: Client update notice and Windows self-update](../adr/0043-client-updates.md)
+- Client guides: [Windows](../user/windows.md#automatic-updates), [Linux](../user/linux.md#updates), [Android](../user/android.md#updates)
+- [ADR-0065: Client updates from the console and from the app](../adr/0065-client-updates-from-the-console.md)

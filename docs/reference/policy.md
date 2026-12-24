@@ -157,6 +157,11 @@ Configures TLS inspection on Edge proxies:
 - `rules`: HTTP URL inspection rules (`id`, `domains`, `pathPrefixes`, `methods`, `action`). The action is `allow`, `block`, `readonly` or `isolate`.
 - `categoryRules`: The action `readonly` or `isolate` for a whole web category (`category`, `action`).
 - `failOpenUninspected`: When `true`, sites with such an action open normally, and are recorded, if the Edge cannot inspect them. Default: they are blocked.
+- `mcp`: Remote MCP servers and tool rules (`id`, `domains`, `pathPrefixes`, `mode`, `default`,
+  `tools`) that record which tools AI agents call on the inspected path (ADR-0069). Each tool rule
+  has `id`, `names` (exact or `prefix*`) and `action` (`allow` or `block`); unmatched tools use
+  `default` (`block` by default). Only `mode` `"log"` is accepted for now, and `inspect` must be
+  `true`.
 - `headers`: Custom HTTP headers injected into outbound requests (`domains`, `name`, `value`).
 - `dlp`: Data loss prevention scanning rules ([ADR-0019](../adr/0019-dlp-request-bodies.md), [ADR-0021](../adr/0021-dlp-documents-downloads.md)).
 - `malware`: Antivirus scanning controls for uploads and downloads ([ADR-0020](../adr/0020-malware-scanning.md)).

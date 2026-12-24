@@ -502,6 +502,22 @@ type FlowRecord struct {
 	Egress string `json:"egress,omitempty"`
 	// ForwardRule is the ID of the forwarding rule that matched.
 	ForwardRule string `json:"forwardRule,omitempty"`
+	// MCP describes a message to an MCP server (ADR-0069). The Control Plane keeps it only on
+	// web records sent with an edge cert.
+	MCP *FlowMCP `json:"mcp,omitempty"`
+}
+
+// FlowMCP is one message that an AI agent sent to an MCP server. It never holds arguments,
+// results, session IDs or resource URIs.
+type FlowMCP struct {
+	Server  string `json:"server,omitempty"`  // MCPServer.ID; empty for a server that is not in the policy
+	Version string `json:"version,omitempty"` // MCP-Protocol-Version header, as sent
+	// Method is the JSON-RPC method, "response" for an answer to the server, or the HTTP method
+	// of a request without a message.
+	Method string `json:"method,omitempty"`
+	Tool   string `json:"tool,omitempty"` // tools/call only
+	// WouldBlock is set in log mode on what enforce mode would refuse.
+	WouldBlock bool `json:"wouldBlock,omitempty"`
 }
 
 // FlowAlert is a Suricata alert attached to a flow record (ADR-0046).

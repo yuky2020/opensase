@@ -115,6 +115,20 @@ opensasectl flows [-tenant ID] [-limit N] [-json]
 | `-limit N` | `50` | Maximum number of records to return. |
 | `-json` | `false` | Output raw JSON instead of a formatted table. |
 
+#### `mcp`
+
+Lists the MCP servers and tools that AI agents used, from the newest 10,000 flow records of the
+tenant ([AI agent tools](../admin/web-security.md#ai-agent-tools-mcp)). `WOULD BLOCK` counts the
+calls that the rules would refuse. A row without a tool counts the other messages of a server.
+
+```bash
+opensasectl mcp [-tenant ID]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+
 #### `devices`
 
 Lists all enrolled devices belonging to a tenant.
@@ -759,7 +773,7 @@ opensasectl client-updates get [-tenant ID] [-json]
 
 #### `client-updates set`
 
-Sets the client version recommended to devices and the update window for Windows.
+Sets the client version recommended to devices and the update window for Windows and Linux.
 
 ```bash
 opensasectl client-updates set [-tenant ID] [-version V] [-auto-update off|HH:MM-HH:MM]

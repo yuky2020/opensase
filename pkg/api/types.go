@@ -26,6 +26,7 @@
 //	GET  /v1/self/rules                 -> UserRules (the stored user layer, unmerged) (mTLS)
 //	PUT  /v1/self/rules                 UserRules -> policy.Envelope (new snapshot) ; 403 if tenant disallows user rules (mTLS)
 //	POST /v1/posture                    Posture -> 204 (mTLS device; ADR-0035; a changed result issues a new snapshot)
+//	POST /v1/update-status              ClientUpdateStatus -> 204 (mTLS device; ADR-0065)
 //	POST /v1/device/reauth              ReauthRequest -> ReauthResponse (mTLS device; ADR-0048 step-up: identity
 //	                                    provider URL with forced sign-in; 409 if the tenant has no OIDC/SAML or the
 //	                                    device has no owning user)
@@ -166,6 +167,9 @@
 //	POST /v1/admin/tenants/{t}/exports/{id}/test -> ExportTestResult (tenant admin role; audited)
 //	GET  /v1/admin/tenants/{t}/client-updates -> TenantClientUpdates (every tenant role; ADR-0043)
 //	PUT  /v1/admin/tenants/{t}/client-updates TenantClientUpdates -> TenantClientUpdates (tenant admin role; audited)
+//	GET  /v1/admin/tenants/{t}/client-updates/devices -> []ClientUpdateDevice (every tenant role; ADR-0065)
+//	POST /v1/admin/tenants/{t}/client-updates/requests ClientUpdateRequestCreate -> ClientUpdateRequestResult (tenant admin role; audited)
+//	DELETE /v1/admin/tenants/{t}/client-updates/requests/{id} -> 204 | 404 (tenant admin role; audited)
 //
 // Admin portal: the Control Plane serves the static Flutter web build at /admin/ (flag -portal-dir).
 //
@@ -308,6 +312,72 @@ type ClientUpdate struct {
 	Version    string `json:"version"`              // semver without "v", e.g. "1.1.0"
 	ReleaseURL string `json:"releaseUrl"`           // base URL of the release files, ends with "/"
 	AutoUpdate string `json:"autoUpdate,omitempty"` // "" or "off" | "HH:MM-HH:MM" (device local time)
+	// Request is set when an administrator asked this device to install Version (ADR-0065).
+	Request *ClientUpdateRequest `json:"request,omitempty"`
+}
+
+// ClientUpdateRequest is an administrator's request to update one device (ADR-0065). The user
+// can postpone it for PostponeHours from the moment the device first receives it; then the
+// Windows and Linux services install the update. Android always waits for the user.
+type ClientUpdateRequest struct {
+	ID            string `json:"id"`
+	PostponeHours int    `json:"postponeHours"`
+}
+
+// Phases of a ClientUpdateStatus.
+const (
+	UpdatePhaseIdle        = "idle"    // no request and no attempt; reported to announce CanInstall
+	UpdatePhaseWaiting     = "waiting" // the user can still postpone, until InstallBy
+	UpdatePhaseDownloading = "downloading"
+	UpdatePhaseVerifying   = "verifying"
+	UpdatePhaseInstalling  = "installing"
+	UpdatePhaseDone        = "done"
+	UpdatePhaseFailed      = "failed"
+)
+
+// ClientUpdateStatus is what a device reports about its updates (POST /v1/update-status).
+// It is advisory, like Posture. ReportedAt is filled in by the Control Plane.
+type ClientUpdateStatus struct {
+	RequestID  string    `json:"requestId,omitempty"` // "" for an update the user or the window started
+	Version    string    `json:"version,omitempty"`   // the version being installed
+	Phase      string    `json:"phase"`
+	Error      string    `json:"error,omitempty"` // at most 200 bytes, shown as plain text
+	CanInstall bool      `json:"canInstall"`      // false: this device must be updated by hand
+	InstallBy  time.Time `json:"installBy,omitzero"`
+	ReportedAt time.Time `json:"reportedAt,omitzero"`
+}
+
+// ClientUpdateRequestCreate asks devices to update (ADR-0065). Version "" means the tenant's
+// effective version. At most 500 devices.
+type ClientUpdateRequestCreate struct {
+	DeviceIDs []string `json:"deviceIds"`
+	Version   string   `json:"version,omitempty"`
+}
+
+// ClientUpdateRequestResult tells which devices got a request and which already run Version
+// or a newer one.
+type ClientUpdateRequestResult struct {
+	Version   string   `json:"version"`
+	Requested []string `json:"requested"` // device IDs
+	UpToDate  []string `json:"upToDate"`  // device IDs
+}
+
+// PendingClientUpdate is the open update request of a device.
+type PendingClientUpdate struct {
+	ID          string    `json:"id"`
+	Version     string    `json:"version"`
+	RequestedBy string    `json:"requestedBy"` // the audit log's name of the administrator
+	CreatedAt   time.Time `json:"createdAt"`
+	ExpiresAt   time.Time `json:"expiresAt"`
+}
+
+// ClientUpdateDevice is the update state of one device that is not revoked (ADR-0065).
+type ClientUpdateDevice struct {
+	DeviceID      string               `json:"deviceId"`
+	ClientVersion string               `json:"clientVersion"` // "" until the device reports it
+	UpToDate      bool                 `json:"upToDate"`      // runs its target version or a newer one
+	Request       *PendingClientUpdate `json:"request,omitempty"`
+	Status        *ClientUpdateStatus  `json:"status,omitempty"` // nil: never reported (clients up to 1.3.0)
 }
 
 // TenantClientUpdates is the body of GET and PUT /v1/admin/tenants/{t}/client-updates
@@ -808,6 +878,8 @@ type ExportedDevice struct {
 	Revoked    bool           `json:"revoked"`
 	CreatedAt  time.Time      `json:"createdAt"`
 	Posture    *DevicePosture `json:"posture,omitempty"`
+	// UpdateStatus is the device's last report about its updates (ADR-0065).
+	UpdateStatus *ClientUpdateStatus `json:"updateStatus,omitempty"`
 }
 
 // ExportedExperience is an experience sample of a UserExport with its device.

@@ -44,8 +44,11 @@
 //	saml delete      remove tenant SAML 2.0 configuration
 //	retention get    print tenant data retention settings
 //	retention set    configure tenant data retention (0 = Control Plane default)
-//	client-updates get  print tenant client update settings (ADR-0043)
-//	client-updates set  configure tenant recommended client version and auto-update window
+//	client-updates get      print tenant client update settings (ADR-0043)
+//	client-updates set      configure tenant recommended client version and auto-update window
+//	client-updates devices  list devices with their client version and update state (ADR-0065)
+//	client-updates request  request a client update on chosen devices
+//	client-updates cancel   cancel an open client update request
 //	export list      list log export destinations of a tenant (ADR-0042)
 //	export add       add a log export destination (syslog or webhook)
 //	export rm        remove a log export destination
@@ -197,6 +200,9 @@ commands:
   retention set -tenant ID [-flows N] [-experience N]   (0 = Control Plane default, 1-365 days; ADR-0039)
   client-updates get -tenant ID [-json]
   client-updates set -tenant ID [-version V] [-auto-update off|HH:MM-HH:MM]   ("" = Control Plane version; ADR-0043)
+  client-updates devices -tenant ID [-json]
+  client-updates request -tenant ID -device ID[,ID...] [-version V]
+  client-updates cancel -tenant ID -id ID
   export list -tenant ID [-json]
   export add -tenant ID -name N -kind syslog|webhook -streams flows,audit [-address host:port] [-ca-file PEM] [-url URL] [-authorization-file F] [-signing-secret-file F] [-disabled]
   export rm -tenant ID -id ID
@@ -1645,35 +1651,43 @@ func printRetention(r api.TenantRetention) {
 	fmt.Printf("Admin audit: %d days (global)\n", r.AuditDays)
 }
 
-// clientUpdatesCmd manages per-tenant client update settings (ADR-0043).
+// clientUpdatesCmd manages per-tenant client update settings and update requests (ADR-0043, ADR-0065).
 func clientUpdatesCmd(ctx context.Context, g *globals, args []string) error {
+	return runClientUpdatesCmd(ctx, g, args, os.Stdout, os.Stderr)
+}
+
+func runClientUpdatesCmd(ctx context.Context, g apiDoer, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
-		return errors.New("client-updates get|set")
+		return errors.New("client-updates get|set|devices|request|cancel")
 	}
 	sub, args := args[0], args[1:]
-	fs := flag.NewFlagSet("client-updates "+sub, flag.ExitOnError)
+	fs := flag.NewFlagSet("client-updates "+sub, flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	tenant := tenantFlag(fs)
 	switch sub {
 	case "get":
 		asJSON := fs.Bool("json", false, "print JSON")
-		_ = fs.Parse(args)
-		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/client-updates"
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
 		var u api.TenantClientUpdates
-		if err := g.do(ctx, http.MethodGet, path, nil, &u); err != nil {
+		if err := g.do(ctx, http.MethodGet, clientUpdatesPath(*tenant), nil, &u); err != nil {
 			return err
 		}
 		if *asJSON {
-			enc := json.NewEncoder(os.Stdout)
+			enc := json.NewEncoder(stdout)
 			enc.SetIndent("", "  ")
 			return enc.Encode(u)
 		}
-		printClientUpdates(u)
+		printClientUpdates(stdout, u)
 		return nil
 
 	case "set":
 		ver := fs.String("version", "", `recommended client version (semver, or "" for the Control Plane version)`)
 		autoUpdate := fs.String("auto-update", "", "Windows auto-update window: off or HH:MM-HH:MM (device local time)")
-		_ = fs.Parse(args)
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
 
 		var setVersion, setAutoUpdate bool
 		fs.Visit(func(f *flag.Flag) {
@@ -1688,7 +1702,7 @@ func clientUpdatesCmd(ctx context.Context, g *globals, args []string) error {
 			return errors.New("at least one of -version or -auto-update is required")
 		}
 
-		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/client-updates"
+		path := clientUpdatesPath(*tenant)
 		var cur api.TenantClientUpdates
 		if err := g.do(ctx, http.MethodGet, path, nil, &cur); err != nil {
 			return err
@@ -1707,13 +1721,116 @@ func clientUpdatesCmd(ctx context.Context, g *globals, args []string) error {
 		if err := g.do(ctx, http.MethodPut, path, req, &out); err != nil {
 			return err
 		}
-		printClientUpdates(out)
+		printClientUpdates(stdout, out)
+		return nil
+
+	case "devices":
+		asJSON := fs.Bool("json", false, "print JSON")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		var ds []api.ClientUpdateDevice
+		if err := g.do(ctx, http.MethodGet, clientUpdatesPath(*tenant)+"/devices", nil, &ds); err != nil {
+			return err
+		}
+		if *asJSON {
+			if ds == nil {
+				ds = []api.ClientUpdateDevice{}
+			}
+			enc := json.NewEncoder(stdout)
+			enc.SetIndent("", "  ")
+			return enc.Encode(ds)
+		}
+		tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
+		fmt.Fprintln(tw, "DEVICE\tVERSION\tUPDATE")
+		for _, d := range ds {
+			fmt.Fprintf(tw, "%s\t%s\t%s\n", d.DeviceID, dash(printable(d.ClientVersion)), clientUpdateText(d))
+		}
+		return tw.Flush()
+
+	case "request":
+		rawDevices := fs.String("device", "", "comma-separated device IDs")
+		ver := fs.String("version", "", "target client version (default: tenant effective version)")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		deviceIDs := parseCSV(*rawDevices)
+		if len(deviceIDs) == 0 {
+			return errors.New("-device is required")
+		}
+		req := api.ClientUpdateRequestCreate{
+			DeviceIDs: deviceIDs,
+			Version:   *ver,
+		}
+		var res api.ClientUpdateRequestResult
+		if err := g.do(ctx, http.MethodPost, clientUpdatesPath(*tenant)+"/requests", req, &res); err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "Version:    %s\n", res.Version)
+		fmt.Fprintf(stdout, "Requested:  %s\n", dash(strings.Join(res.Requested, ", ")))
+		fmt.Fprintf(stdout, "Up to date: %s\n", dash(strings.Join(res.UpToDate, ", ")))
+		return nil
+
+	case "cancel":
+		id := fs.String("id", "", "update request ID")
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		if *id == "" {
+			return errors.New("-id is required")
+		}
+		path := clientUpdatesPath(*tenant) + "/requests/" + url.PathEscape(*id)
+		if err := g.do(ctx, http.MethodDelete, path, nil, nil); err != nil {
+			return err
+		}
+		fmt.Fprintf(stderr, "update request %s cancelled\n", *id)
 		return nil
 	}
 	return fmt.Errorf("unknown client-updates command %q", sub)
 }
 
-func printClientUpdates(u api.TenantClientUpdates) {
+func clientUpdatesPath(tenant string) string {
+	return "/v1/admin/tenants/" + url.PathEscape(tenant) + "/client-updates"
+}
+
+// printable quotes text a device reported when it could change the terminal or the table.
+func printable(s string) string {
+	if strings.ContainsFunc(s, func(r rune) bool { return !strconv.IsPrint(r) }) {
+		return strconv.Quote(s)
+	}
+	return s
+}
+
+func clientUpdateText(d api.ClientUpdateDevice) string {
+	if d.UpToDate {
+		return "up to date"
+	}
+	if d.Status == nil || !d.Status.CanInstall {
+		if d.Request != nil {
+			return fmt.Sprintf("by hand (requested %s)", d.Request.Version)
+		}
+		return "by hand"
+	}
+	switch d.Status.Phase {
+	case api.UpdatePhaseFailed:
+		if d.Status.Error == "" {
+			return "failed"
+		}
+		return fmt.Sprintf("failed: %q", d.Status.Error)
+	case api.UpdatePhaseWaiting:
+		if !d.Status.InstallBy.IsZero() {
+			return "installs by " + d.Status.InstallBy.Format(time.RFC3339)
+		}
+	case api.UpdatePhaseDownloading, api.UpdatePhaseVerifying, api.UpdatePhaseInstalling:
+		return d.Status.Phase
+	}
+	if d.Request != nil {
+		return "requested " + d.Request.Version
+	}
+	return "-"
+}
+
+func printClientUpdates(w io.Writer, u api.TenantClientUpdates) {
 	rec := u.RecommendedVersion
 	if rec == "" {
 		if u.EffectiveVersion != "" {
@@ -1730,10 +1847,10 @@ func printClientUpdates(u api.TenantClientUpdates) {
 	if releaseURL == "" {
 		releaseURL = "(none)"
 	}
-	fmt.Printf("Recommended version: %s\n", rec)
-	fmt.Printf("Effective version:   %s\n", eff)
-	fmt.Printf("Release URL:         %s\n", releaseURL)
-	fmt.Printf("Auto-update:         %s\n", u.AutoUpdate)
+	fmt.Fprintf(w, "Recommended version: %s\n", rec)
+	fmt.Fprintf(w, "Effective version:   %s\n", eff)
+	fmt.Fprintf(w, "Release URL:         %s\n", releaseURL)
+	fmt.Fprintf(w, "Auto-update:         %s\n", u.AutoUpdate)
 }
 
 // exportCmd manages per-tenant log export destinations (ADR-0042).

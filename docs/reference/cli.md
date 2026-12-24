@@ -726,6 +726,46 @@ opensasectl client-updates set [-tenant ID] [-version V] [-auto-update off|HH:MM
 | `-version V` | | Recommended version; `""` means the version of the Control Plane. |
 | `-auto-update WINDOW` | | `off`, or a window in the device's local time. |
 
+#### `client-updates devices`
+
+Lists the devices of a tenant with their client version and update state.
+
+```bash
+opensasectl client-updates devices [-tenant ID] [-json]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-json` | `false` | Output raw JSON. |
+
+#### `client-updates request`
+
+Requests a client update on chosen devices. Prints the version, the requested devices and those already up to date.
+
+```bash
+opensasectl client-updates request [-tenant ID] -device ID[,ID...] [-version V]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-device ID[,ID...]` | | Comma-separated device identifiers (required). |
+| `-version V` | | Target client version. Empty uses the tenant's effective version. |
+
+#### `client-updates cancel`
+
+Cancels an open client update request.
+
+```bash
+opensasectl client-updates cancel [-tenant ID] -id ID
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-id ID` | | Update request identifier (required). |
+
 #### `export list`
 
 Lists the log export destinations of a tenant ([ADR-0042](../adr/0042-log-export-siem.md)). `export rm -id ID` deletes one, and `export test -id ID` tests one.

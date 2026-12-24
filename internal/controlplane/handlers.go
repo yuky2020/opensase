@@ -668,7 +668,7 @@ func (s *Server) backbonePeers(ctx context.Context, edge store.Edge) ([]api.Back
 }
 
 // handleDeviceEdges returns the Edges the calling device may use (issue #71) and any
-// recommended client update (ADR-0043).
+// recommended or requested client update (ADR-0043, ADR-0065).
 func (s *Server) handleDeviceEdges(w http.ResponseWriter, r *http.Request) {
 	p, _ := peerFrom(r.Context())
 	edges, err := s.edgesFor(r.Context(), p.device.TenantID, false)
@@ -676,7 +676,7 @@ func (s *Server) handleDeviceEdges(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edges", err)
 		return
 	}
-	update, err := s.deviceClientUpdate(r.Context(), p.device.TenantID)
+	update, err := s.deviceClientUpdate(r.Context(), p.device)
 	if err != nil {
 		s.internalErr(w, r, "client updates", err)
 		return

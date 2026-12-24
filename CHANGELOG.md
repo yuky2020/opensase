@@ -12,6 +12,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   Only log mode is accepted for now, so nothing is blocked and records show what rules would allow
   or block; `opensasectl mcp -tenant ID` lists the servers and tools seen in recent flows. Tool
   arguments, results and resource addresses are never recorded.
+- **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
+  client-updates request`, and see the client version and the update state of every device. Clients
+  that act on a request come with the next release.
 
 ### Fixed
 

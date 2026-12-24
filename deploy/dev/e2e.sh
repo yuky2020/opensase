@@ -1328,6 +1328,7 @@ if [ -n "$(docker compose --profile isolation ps -q --status running isolation 2
     sleep 2
   done
   if [ "$i" -lt 30 ]; then ok "isolation node enrolled and connected to edge-1"; else ko "isolation node not connected to edge-1"; ctl isolation-nodes list >&2 || true; fi
+  if docker compose --profile isolation logs isolation 2>/dev/null | grep -q '"safeCopies":true'; then ok "isolation node has the converter for safe copies"; else ko "isolation node without the converter"; fi
   ISO_BIN="$(mktemp)"
   if (cd ../.. && CGO_ENABLED=0 go build -o "$ISO_BIN" ./deploy/dev/isolation-check); then
     docker compose --profile e2e cp "$ISO_BIN" client:/usr/local/bin/isolation-check >/dev/null 2>&1

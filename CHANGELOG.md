@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Isolation node:** `-converter-image` turns files into pictures of their pages, in one container
+  per file, for safe copies of downloads from isolated sites (ADR-0073). Nothing uses it yet.
 - **Web inspection:** record which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069).
   Only log mode is accepted for now, so nothing is blocked and records show what rules would allow
   or block; `opensasectl mcp -tenant ID` lists the servers and tools seen in recent flows. Tool

@@ -1112,6 +1112,7 @@ OpenSASE ships no list data for `-nrd-url` or `-popular-url`: WhoisDS allows com
 | `-state-dir DIR` | `/var/lib/opensase-isolation` | State directory. |
 | `-sessions N` | `2` | Sessions at the same time; each needs about 1 vCPU and 1 GB. |
 | `-image IMAGE` | | Container image of a session. |
+| `-converter-image IMAGE` | | Container image that makes safe copies of downloads ([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)). Without it the node makes none. |
 | `-container-cli NAME` | `podman` | `podman` or `docker`. |
 | `-runtime NAME` | | OCI runtime; `runsc` (gVisor) is recommended. |
 | `-seccomp FILE` | *(the runtime's)* | Seccomp profile for the sessions. |

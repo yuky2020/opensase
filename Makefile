@@ -6,8 +6,9 @@ FLUTTER ?= $(shell command -v flutter 2>/dev/null || echo $(HOME)/opt/flutter/bi
 AAR := clients/mobile/android/app/libs/opensase-core.aar
 
 ISOLATION_IMAGE ?= opensase/isolation-session:dev
+CONVERTER_IMAGE ?= opensase/isolation-converter:dev
 
-.PHONY: isolation-image isolation-smoke apk-release test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
+.PHONY: isolation-image isolation-converter-image isolation-converter-smoke isolation-smoke apk-release test vet lint aar apk app-test portal portal-test bins dev-up dev-down e2e fmt sectest sectest-unit docs docs-serve
 
 test:
 	go test -race ./...
@@ -86,3 +87,10 @@ isolation-image:
 
 isolation-smoke:
 	OPENSASE_SESSION_IMAGE=$(ISOLATION_IMAGE) deploy/isolation/smoke.sh
+
+# Converter image for safe copies of downloads (ADR-0073), rebuilt without cache like the above.
+isolation-converter-image:
+	docker build --pull --no-cache -t $(CONVERTER_IMAGE) -f deploy/isolation/Dockerfile.converter .
+
+isolation-converter-smoke:
+	OPENSASE_CONVERTER_IMAGE=$(CONVERTER_IMAGE) go test -count=1 -tags isolationsmoke -run TestConverter -v ./internal/isolation

@@ -371,6 +371,7 @@ services:
         condition: service_started
     command: ["-control-url", "https://controlplane:9443#sha256=${OPENSASE_ROOT_SHA256:-}", "-provisioning-key-file", "/run/secrets/isolation_key",
       "-state-dir", "${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}/state", "-image", "${OPENSASE_SESSION_IMAGE:-opensase/isolation-session:dev}",
+      "-converter-image", "${OPENSASE_CONVERTER_IMAGE:-opensase/isolation-converter:dev}",
       "-container-cli", "docker", "-seccomp", "/etc/opensase/seccomp-chromium.json", "-inspection-roots", "${OPENSASE_ISOLATION_DIR:-/tmp/opensase-isolation}/roots"]
 
   ctl:

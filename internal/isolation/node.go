@@ -39,6 +39,7 @@ type Config struct {
 	Image           string // session image
 	OCIRuntime      string // "" or "runsc"
 	Seccomp         string // seccomp profile for session containers ("" runtime default)
+	ConverterImage  string // image for safe copies of downloads (ADR-0073; "" none)
 	// InspectionRoots is a directory of <tenant>.pem web inspection roots that sessions of
 	// that tenant trust (from `opensasectl inspection-ca`). Without one, HTTPS fails in sessions.
 	InspectionRoots string
@@ -124,8 +125,15 @@ func (n *Node) Run(ctx context.Context) error {
 			n.log.Warn("isolation: session image labels unreadable", "err", err)
 		}
 	}
+	if n.cfg.ConverterImage != "" {
+		if c, err := newConverter(ctx, n.cfg.Runtime, n.cfg.ConverterImage, n.cfg.OCIRuntime); err == nil {
+			n.a.convert = c
+		} else {
+			n.log.Warn("isolation: no safe copies of downloads: converter image not usable", "err", err)
+		}
+	}
 	n.log.Info("isolation node starting", "node", n.id.nodeID, "control", n.base, "sessions", n.cfg.Sessions,
-		"chromium", n.a.chromium, "certNotAfter", n.id.leaf().NotAfter.UTC().Format(time.RFC3339))
+		"chromium", n.a.chromium, "safeCopies", n.a.convert != nil, "certNotAfter", n.id.leaf().NotAfter.UTC().Format(time.RFC3339))
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

@@ -213,6 +213,7 @@ if [ "${ISOLATION:-0}" = "1" ]; then
   if [ "${OPENSASE_SKIP_BUILD:-0}" != "1" ]; then
     log "building the isolation session image (Chromium) and node"
     ../isolation/build.sh opensase/isolation-session:dev
+    docker build -t opensase/isolation-converter:dev -f ../isolation/Dockerfile.converter ../..
     docker compose --profile isolation build isolation
   fi
   # The Edge sends each tenant's inspection root with the session (#143). The roots

@@ -109,6 +109,7 @@ type fakeEdge struct {
 	ended    map[string]string
 	connects []string // "<session> <target>"
 	conns    []net.Conn
+	convert  http.HandlerFunc // serves conversions when set
 }
 
 func newFakeEdge(t *testing.T) *fakeEdge {
@@ -153,6 +154,8 @@ func (e *fakeEdge) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case e.convert != nil && strings.HasPrefix(r.URL.Path, "/v1/isolation/conversions/"):
+		e.convert(w, r)
 	case r.URL.Path == "/v1/isolation/attach":
 		var h api.IsolationHello
 		_ = json.NewDecoder(r.Body).Decode(&h)

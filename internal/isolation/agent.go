@@ -69,6 +69,7 @@ type agent struct {
 	chromium    string
 	chromiumAt  time.Time
 	dial        func(ctx context.Context, e api.IsolationEdge) (net.Conn, error)
+	convert     *converter // nil without a converter image (ADR-0073)
 
 	mu       sync.Mutex
 	links    map[string]*edgeLink // edge ID|addr
@@ -186,7 +187,7 @@ func (a *agent) hello() api.IsolationHello {
 	n := len(a.sessions)
 	a.mu.Unlock()
 	return api.IsolationHello{Slots: a.slots, Free: max(0, a.slots-n), Version: a.version,
-		ChromiumVersion: a.chromium, ChromiumBuilt: a.chromiumAt}
+		ChromiumVersion: a.chromium, ChromiumBuilt: a.chromiumAt, Convert: a.convert != nil}
 }
 
 // setEdges starts links to new Edges and stops links to Edges no longer listed.
@@ -298,6 +299,15 @@ func (a *agent) serveLink(ctx context.Context, l *edgeLink, nc net.Conn) error {
 			}()
 		case "stop":
 			a.end(ctx, c.SessionID, "stopped", true)
+		case "convert":
+			if a.convert == nil || !validSessionID(c.SessionID) {
+				continue // the Edge gives up on its own
+			}
+			a.wg.Add(1)
+			go func() {
+				defer a.wg.Done()
+				a.convertFile(ctx, l, c.SessionID)
+			}()
 		}
 	}
 }

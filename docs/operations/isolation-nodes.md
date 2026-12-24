@@ -103,6 +103,30 @@ the Chromium sandbox is on and that input arrives:
 make isolation-smoke ISOLATION_IMAGE=registry.example.com/opensase/isolation-session:2026-12-19
 ```
 
+## Converter image for safe copies
+
+!!! note "Not usable yet"
+    The node can already convert files, but the Edge and the policy setting that use it come in a
+    later step ([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)).
+
+A safe copy is a PDF rebuilt from pictures of a file's pages. The pictures come from a second
+image, which reads PDF, PNG, JPEG, GIF and WebP files:
+
+```sh
+make isolation-converter-image CONVERTER_IMAGE=registry.example.com/opensase/isolation-converter:2026-12-24
+make isolation-converter-smoke CONVERTER_IMAGE=registry.example.com/opensase/isolation-converter:2026-12-24
+```
+
+The smoke test also gives it hostile files. Rebuild this image whenever you rebuild the session
+image: the PDF reader in it handles untrusted files too. Pull or load it on the node host, then
+start the node with `-converter-image`. The node does not pull it, and without it logs
+*no safe copies of downloads* and serves sessions as before.
+
+Each file gets a container of its own, with the runtime set by `-runtime`: no network, no mounts,
+a read-only root, no capabilities, 768 MB of memory, 1 CPU, 64 processes and 60 seconds. At most
+two run at the same time. They do not use session slots, so plan for another 1.5 GB and 2 vCPU on
+a node that makes safe copies.
+
 ## Enrol a node
 
 1. In the admin portal (super-admin), open **Isolation nodes** and select **New isolation node**.
@@ -131,6 +155,7 @@ it on its own. You can then delete the key file. Once its Edges report it, the n
 |---|---|---|
 | `-sessions` | `2` | Concurrent sessions. |
 | `-image` | | Session image. Required. |
+| `-converter-image` | | Converter image for [safe copies of downloads](#converter-image-for-safe-copies). Without it the node makes none. |
 | `-container-cli` | `podman` | `podman` or `docker`. |
 | `-runtime` | | `runsc` for gVisor. |
 | `-seccomp` | runtime default | Use `deploy/isolation/seccomp-chromium.json`. Docker's default profile blocks the user namespaces that Chromium's sandbox needs. |

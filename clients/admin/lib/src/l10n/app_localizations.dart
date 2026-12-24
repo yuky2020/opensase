@@ -4616,6 +4616,12 @@ abstract class AppLocalizations {
   /// **'Versions'**
   String get isoNodesVersions;
 
+  /// No description provided for @isoNodesSafeCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'safe copies'**
+  String get isoNodesSafeCopies;
+
   /// No description provided for @isoNodesNotEnrolled.
   ///
   /// In en, this message translates to:
@@ -4699,6 +4705,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open sessions: {count}'**
   String webIsolateSessions(int count);
+
+  /// No description provided for @webSafeCopies.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow safe copies of files'**
+  String get webSafeCopies;
+
+  /// No description provided for @webSafeCopiesHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Users can get a PDF or picture from an isolated site as a new PDF made from images of its pages. The original file never reaches the device.'**
+  String get webSafeCopiesHelp;
+
+  /// No description provided for @webSafeCopiesUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'No connected isolation node can make safe copies'**
+  String get webSafeCopiesUnavailable;
 
   /// No description provided for @policyTabForwarding.
   ///

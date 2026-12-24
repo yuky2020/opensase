@@ -165,8 +165,8 @@ Browser isolation opens chosen sites in a disposable remote browser
 ([ADR-0059](../adr/0059-pixel-streaming-browser-isolation.md)). The user's browser shows a
 viewer page from the Edge with a live video of the site, and the user's clicks, scrolling and
 typing are sent to the remote browser. The site's code, scripts and files never reach the
-device. Downloads, uploads, printing and copying text out of the page are off; pasting text
-into it works.
+device. Uploads, printing and copying text out of the page are off; pasting text into it works.
+Downloads are off unless you allow safe copies of files.
 
 It needs an [isolation node](../operations/isolation-nodes.md), run by whoever operates the
 deployment. Isolation is an outcome, like read-only:
@@ -176,6 +176,7 @@ deployment. Isolation is an outcome, like read-only:
 | **URL rules** | Set the action of a rule to `isolate`. A visit to the rule's domains opens the viewer. |
 | **Isolated categories** | Web categories on the **Browser isolation** card (`web.categoryRules` with action `isolate`), for example `newly-registered` and `unknown`. Among categories, block wins over isolate, and isolate over read-only. A URL rule for the whole host decides before its category. |
 | **Allow sites that cannot be inspected** | The same `web.failOpenUninspected` setting as read-only. Off by default: an isolated site the Edge cannot inspect is blocked (rule `isolate:uninspected`). |
+| **Allow safe copies of files** | `web.isolation.downloads`, off by default (`off`). When set to `safe-copy`, users can download a rebuilt PDF of supported files from isolated sites. See below. |
 
 The **Browser isolation** card says whether isolation can be used. The admin portal refuses the
 `isolate` action with the reason when no isolation node is available for the tenant, or when
@@ -197,6 +198,34 @@ viewer says *No isolation capacity right now* and the flow is recorded with rule
 
 Flows record the visit with rule `isolate:url:<rule id>` or `isolate:cat:<category>`. The
 remote browser's requests appear with **Where** `isolation`.
+
+#### Safe copies of files
+
+When **Allow safe copies of files** (`web.isolation.downloads: "safe-copy"`) is on, users can
+take PDF, PNG, JPEG, GIF and WebP files out of an isolated site, up to 20 MiB and 100 pages
+([ADR-0073](../adr/0073-safe-copy-of-isolated-downloads.md)). The Edge captures the file,
+converts each page into an image on an isolation node, and rebuilds a new PDF. The original
+file never reaches the device.
+
+When a supported file arrives, the viewer bar shows its name and **Get a safe copy**. The user
+clicks **Get a safe copy** and the browser downloads the new PDF. Because the copy contains
+only page images, selectable text, links and digital signatures are lost, and screen readers
+cannot read the text.
+
+Security checks still apply before the Edge offers a file:
+
+- A file that malware scanning refused or could not check is never offered.
+- DLP download rules apply to the file.
+- Read-only sites give no files.
+- Office files, programs, archives and password-protected files are refused with a message in
+  the viewer bar.
+
+Flows record each safe copy with rule `isolate:safe-copy` and **Where** `isolation`. The record
+includes the file's type, size, SHA-256 and outcome, but not its name.
+
+Safe copies are off by default. Turning the setting on needs **Inspect TLS** and at least one
+connected isolation node running the
+[converter image](../operations/isolation-nodes.md#converter-image-for-safe-copies).
 
 !!! note "Read-only browsing or isolation"
     Read-only browsing keeps the site on the device but stops anything from being sent to it.

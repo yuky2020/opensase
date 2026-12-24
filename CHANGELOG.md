@@ -10,7 +10,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **Browser isolation:** `web.isolation.downloads: "safe-copy"` lets users take a safe copy of a PDF
   or picture out of an isolated site: a new PDF that the Edge builds from pictures of the pages,
-  never the original file. Off by default (ADR-0073).
+  never the original file. Off by default; the switch is on the **Browser isolation** card of the
+  admin portal (ADR-0073).
 - **Isolation node:** `-converter-image` turns files into pictures of their pages, in one container
   per file, for safe copies of downloads from isolated sites (ADR-0073).
 - **Web inspection:** record which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069).

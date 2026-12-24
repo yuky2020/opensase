@@ -1553,6 +1553,30 @@ abstract class AppLocalizations {
   /// **'Update failed: {error}'**
   String updatePhaseFailed(String error);
 
+  /// Title of the update notice when an administrator requested the update
+  ///
+  /// In en, this message translates to:
+  /// **'Your administrator requested an update to OpenSASE {version}'**
+  String updateRequestTitle(String version);
+
+  /// Deadline message shown on an administrator update request when the app can install updates
+  ///
+  /// In en, this message translates to:
+  /// **'It installs by itself on {date} at {time}. The connection drops for a few seconds.'**
+  String updateRequestDeadline(String date, String time);
+
+  /// Message shown on an administrator update request after automatic installation attempts failed
+  ///
+  /// In en, this message translates to:
+  /// **'The automatic update did not work. Try again or contact your administrator.'**
+  String get updateRequestFailed;
+
+  /// Action button on an administrator update request that hides the notice for 4 hours
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get updateLater;
+
   /// Banner shown when an allow rule requires a more recent identity provider sign-in
   ///
   /// In en, this message translates to:

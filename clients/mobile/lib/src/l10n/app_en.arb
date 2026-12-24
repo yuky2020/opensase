@@ -441,6 +441,35 @@
       }
     }
   },
+  "updateRequestTitle": "Your administrator requested an update to OpenSASE {version}",
+  "@updateRequestTitle": {
+    "description": "Title of the update notice when an administrator requested the update",
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRequestDeadline": "It installs by itself on {date} at {time}. The connection drops for a few seconds.",
+  "@updateRequestDeadline": {
+    "description": "Deadline message shown on an administrator update request when the app can install updates",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "updateRequestFailed": "The automatic update did not work. Try again or contact your administrator.",
+  "@updateRequestFailed": {
+    "description": "Message shown on an administrator update request after automatic installation attempts failed"
+  },
+  "updateLater": "Later",
+  "@updateLater": {
+    "description": "Action button on an administrator update request that hides the notice for 4 hours"
+  },
   "stepUpPrompt": "Sign in again to open {target}",
   "@stepUpPrompt": {
     "description": "Banner shown when an allow rule requires a more recent identity provider sign-in",

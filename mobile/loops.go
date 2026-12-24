@@ -200,6 +200,7 @@ func (e *Engine) installEnvelope(id *identity, env *policy.Envelope, persist boo
 	if rs := e.running.Load(); rs != nil {
 		rs.fw.SetPolicy(c, s.Firewall.DefaultAction)
 		rs.notifyMesh()
+		rs.notifyEdges()
 	}
 	if persist {
 		if b, err := json.Marshal(env); err == nil {

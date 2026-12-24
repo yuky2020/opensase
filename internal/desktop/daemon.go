@@ -24,6 +24,7 @@ import (
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/posture"
 	"github.com/yuky2020/opensase/mobile"
+	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/version"
 )
 
@@ -54,6 +55,7 @@ type Engine interface {
 	StartReauth(returnTo string) (string, error)
 	Transport() string
 	SetTransport(mode string) error
+	ReportUpdate(statusJSON string) error
 }
 
 // NetworkManager abstracts TUN creation and network/route configuration.
@@ -136,14 +138,24 @@ type Daemon struct {
 	subscribers map[chan Event]struct{}
 	activeSubs  int
 
-	updateMu        sync.Mutex
-	updateRunning   bool
-	activeUpdateVer string
-	updateCancel    context.CancelFunc
-	lastAutoVersion string
-	lastAutoDay     string
-	lastFailVersion string
-	lastFailAt      time.Time
+	updateMu           sync.Mutex
+	updateRunning      bool
+	activeUpdateVer    string
+	updateCancel       context.CancelFunc
+	updateDone         chan struct{}
+	lastAutoVersion    string
+	lastAutoDay        string
+	lastFailVersion    string
+	lastFailAt         time.Time
+	reqState           updateRequestState // persisted in update-request.json (ADR-0065)
+	installStartedAt   time.Time          // when the current detached installer started in this process
+	installTimedOut    bool               // true once a detached installer stayed stuck for 15 minutes
+	stuckInstallVer    string
+	stuckInstallErr    string
+	lastReportJSON     string
+	lastReportedPhase  string
+	updateStartupDone  bool
+	updatePollInterval time.Duration
 }
 
 type daemonPlatform struct {
@@ -241,19 +253,20 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 	}
 
 	d := &Daemon{
-		cfg:            cfg,
-		netMgr:         cfg.NetworkManager,
-		log:            cfg.Logger,
-		group:          cfg.SocketGroup,
-		tunName:        cfg.TUNName,
-		netType:        cfg.NetworkType,
-		updater:        cfg.Updater,
-		currentVersion: curVer,
-		nowFn:          cfg.Now,
-		events:         newRingBuffer(eventRingCap),
-		subscribers:    make(map[chan Event]struct{}),
-		netSettle:      netSettle,
-		netRetry:       netRetry,
+		cfg:                cfg,
+		netMgr:             cfg.NetworkManager,
+		log:                cfg.Logger,
+		group:              cfg.SocketGroup,
+		tunName:            cfg.TUNName,
+		netType:            cfg.NetworkType,
+		updater:            cfg.Updater,
+		currentVersion:     curVer,
+		nowFn:              cfg.Now,
+		events:             newRingBuffer(eventRingCap),
+		subscribers:        make(map[chan Event]struct{}),
+		netSettle:          netSettle,
+		netRetry:           netRetry,
+		updatePollInterval: defaultUpdatePollInterval,
 	}
 
 	if cfg.Engine != nil {
@@ -273,6 +286,8 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 			d.log.Warn("leftover kill switch not removed", "err", err)
 		}
 	}
+
+	d.reqState = loadUpdateRequestState(d.updateRequestPath(), d.now(), d.log)
 
 	return d, nil
 }
@@ -806,7 +821,12 @@ func (d *Daemon) Serve(ctx context.Context, ln net.Listener) error {
 
 	go d.watchNetwork(ctx)
 
-	if d.updater != nil {
+	if d.updater == nil {
+		// Report once at start so the Control Plane knows this device cannot install updates (ADR-0065).
+		d.reportUpdate(api.ClientUpdateStatus{Phase: api.UpdatePhaseIdle})
+	} else {
+		// Report any outcome from a previous install at start before running periodic checks (ADR-0065).
+		d.reconcileUpdateStartup()
 		go d.autoUpdateLoop(ctx)
 	}
 

@@ -602,7 +602,7 @@ func (s *Server) handleEraseUser(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "erase user", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, api.UserErased{Devices: append([]string{}, e.Devices...), Flows: e.Flows, Experience: e.Experience})
+	writeJSON(w, http.StatusOK, api.UserErased{Devices: append([]string{}, e.Devices...), Flows: e.Flows, Experience: e.Experience, PolicyVersions: e.PolicyVersions})
 }
 
 // eraseUser is shared by the admin API and SCIM deprovisioning.
@@ -614,6 +614,6 @@ func (s *Server) eraseUser(ctx context.Context, tenantID, userID string) (store.
 	for _, id := range e.Devices {
 		s.wake(ctx, id)
 	}
-	s.log.InfoContext(ctx, "user erased", "tenant", tenantID, "user", userID, "devices", len(e.Devices), "flows", e.Flows, "experience", e.Experience)
+	s.log.InfoContext(ctx, "user erased", "tenant", tenantID, "user", userID, "devices", len(e.Devices), "flows", e.Flows, "experience", e.Experience, "policyVersions", e.PolicyVersions)
 	return e, nil
 }

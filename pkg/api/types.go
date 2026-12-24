@@ -60,7 +60,10 @@
 //	POST /v1/admin/tenants              AdminTenant -> AdminTenant
 //	POST /v1/admin/tenants/{t}/users    AdminUser -> AdminUser
 //	POST /v1/admin/tenants/{t}/provisioning-keys   ProvisioningKeyRequest -> ProvisioningKey
-//	PUT  /v1/admin/tenants/{t}/policy   TenantPolicy -> 204 (recompiles all device snapshots)
+//	PUT  /v1/admin/tenants/{t}/policy?note=   TenantPolicy -> 204 (recompiles all device snapshots; the optional note is kept in the history)
+//	GET  /v1/admin/tenants/{t}/policy/versions?before=&limit= -> PolicyVersions (every tenant role; newest first; ADR-0071)
+//	GET  /v1/admin/tenants/{t}/policy/diff?from=&to=  -> PolicyDiff (every tenant role) | 404 | 410 (content erased)
+//	POST /v1/admin/tenants/{t}/policy/versions/{v}/restore PolicyRestore -> PolicyVersion (tenant roles admin and policy-editor; audited; accepts If-Match like PUT policy; the old policy is validated again) | 400 | 404 | 410 | 412
 //	GET  /v1/admin/tenants/{t}/flows?limit=   -> FlowBatch
 //	GET  /v1/admin/tenants/{t}/experience?since=<unix seconds, default 24 h ago>&device=<id> -> []ExperienceSummary (issue #76)
 //	GET  /v1/admin/tenants/{t}/policy  -> TenantPolicy
@@ -909,6 +912,79 @@ type UserErased struct {
 	Devices    []string `json:"devices"`
 	Flows      int64    `json:"flows"`
 	Experience int64    `json:"experience"`
+	// PolicyVersions counts the versions of the policy history whose content was removed
+	// because they named the user or one of their devices (ADR-0071).
+	PolicyVersions int64 `json:"policyVersions,omitempty"`
+}
+
+// How a policy version came to be (ADR-0071).
+const (
+	PolicyOriginSave     = "save"
+	PolicyOriginRestore  = "restore"
+	PolicyOriginBaseline = "baseline" // in force when the history started; the author is unknown
+)
+
+// PolicyVersion describes one version of a tenant policy. Its content is shown only as a
+// comparison (PolicyDiff), because it can hold secrets.
+type PolicyVersion struct {
+	Version      uint64    `json:"version"`
+	At           time.Time `json:"at"`
+	Actor        string    `json:"actor,omitempty"` // as in AuditEntry
+	Note         string    `json:"note,omitempty"`
+	Origin       string    `json:"origin"`
+	RestoredFrom uint64    `json:"restoredFrom,omitempty"`
+	SHA256       string    `json:"sha256"` // hex, of the JSON form of the policy; also in the audit log
+	Current      bool      `json:"current,omitempty"`
+	Erased       bool      `json:"erased,omitempty"` // content removed with a user it named; cannot be compared or restored
+}
+
+// PolicyVersions is one page of the policy history. Next is the "before" of the next page, 0
+// on the last one.
+type PolicyVersions struct {
+	Versions []PolicyVersion `json:"versions"`
+	Next     uint64          `json:"next,omitempty"`
+}
+
+// PolicyRestore is the body of a restore.
+type PolicyRestore struct {
+	Note string `json:"note,omitempty"`
+}
+
+// Kinds of PolicyDiffEntry.
+const (
+	PolicyDiffAdded     = "added"
+	PolicyDiffRemoved   = "removed"
+	PolicyDiffChanged   = "changed"
+	PolicyDiffReordered = "reordered" // same elements in another order, which can matter
+)
+
+// PolicyDiff lists what changes from one version of a policy to another.
+type PolicyDiff struct {
+	From    uint64            `json:"from"`
+	To      uint64            `json:"to"`
+	Changes []PolicyDiffEntry `json:"changes"`
+	// Omitted is how many further changes were left out of a very long comparison.
+	Omitted int `json:"omitted,omitempty"`
+}
+
+// PolicyDiffEntry is one change. Section is a path in TenantPolicy ("rules", "web.headers",
+// "lockdown"); ID names the element of a list or map in it; Field is the path inside the
+// element, empty if the change is about the whole element or value.
+type PolicyDiffEntry struct {
+	Section string `json:"section"`
+	ID      string `json:"id,omitempty"`
+	Field   string `json:"field,omitempty"`
+	Kind    string `json:"kind"`
+	// Old and New are JSON values. Secret values are never sent: Hidden is then set.
+	Old    json.RawMessage `json:"old,omitempty"`
+	New    json.RawMessage `json:"new,omitempty"`
+	Hidden bool            `json:"hidden,omitempty"`
+	// Lists of plain values report what was added and removed, up to 100 values each, with
+	// the full counts.
+	Added        []string `json:"added,omitempty"`
+	Removed      []string `json:"removed,omitempty"`
+	AddedCount   int      `json:"addedCount,omitempty"`
+	RemovedCount int      `json:"removedCount,omitempty"`
 }
 
 // ProvisioningKeyRequest asks for a device provisioning key for a user.

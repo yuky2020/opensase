@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/yuky2020/opensase/pkg/api"
@@ -186,19 +187,23 @@ type Erased struct {
 	Devices    []string // IDs of the deleted devices; their certificates no longer authenticate
 	Flows      int64
 	Experience int64
+	// PolicyVersions is how many versions in the policy history lost their content, because
+	// they named the user or one of their devices.
+	PolicyVersions int64
 }
 
 // EraseUser deletes a user and everything stored about them in one transaction: flow records
 // and experience samples of their devices (which have no foreign key and would otherwise
 // stay until retention removes them), then the user row, which cascades to devices, posture,
 // routes, mesh candidates, provisioning keys, groups, provider identity, the link to security
-// events and personal rules. ErrNotFound if the
-// user does not exist; nothing is deleted then.
+// events and personal rules. The versions of the policy history that name the user keep only
+// their metadata; the policy in force is not changed. ErrNotFound if the user does not exist;
+// nothing is deleted then.
 func (s *Store) EraseUser(ctx context.Context, tenantID, userID string) (Erased, error) {
 	var e Erased
 	err := s.tx(ctx, func(tx *txh) error {
-		var one int
-		if err := tx.QueryRowContext(ctx, `SELECT 1 FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID).Scan(&one); err != nil {
+		var email string
+		if err := tx.QueryRowContext(ctx, `SELECT email FROM users WHERE tenant_id = ? AND id = ?`, tenantID, userID).Scan(&email); err != nil {
 			if errors.Is(err, sql.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -223,6 +228,10 @@ func (s *Store) EraseUser(ctx context.Context, tenantID, userID string) (Erased,
 			return err
 		}
 		if e.Experience, err = execCount(ctx, tx, `DELETE FROM experience_samples WHERE tenant_id = ? AND device_id IN (`+userDevices+`)`, tenantID, tenantID, userID); err != nil {
+			return err
+		}
+		names := policyNames{email: strings.ToLower(email), ids: append([]string{userID}, e.Devices...)}
+		if e.PolicyVersions, err = s.erasePolicyVersionsTx(ctx, tx, tenantID, names); err != nil {
 			return err
 		}
 		if err := releaseDevicesTx(ctx, tx, e.Devices); err != nil {

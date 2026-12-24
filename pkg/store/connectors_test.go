@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"strconv"
 	"testing"
 	"time"
 
@@ -141,7 +142,7 @@ func TestTenantPolicyVersionAndLists(t *testing.T) {
 		t.Fatalf("no policy: %d %v", v, err)
 	}
 	for want := uint64(1); want <= 3; want++ {
-		if err := s.PutTenantPolicy(ctx, "acme", api.TenantPolicy{}); err != nil {
+		if err := s.PutTenantPolicy(ctx, "acme", api.TenantPolicy{Categories: []string{strconv.FormatUint(want, 10)}}); err != nil {
 			t.Fatal(err)
 		}
 		if v, _ := s.TenantPolicyVersion(ctx, "acme"); v != want {

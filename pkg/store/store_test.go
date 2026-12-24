@@ -439,7 +439,7 @@ func TestUpdateTenantPolicyConditional(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := api.TenantPolicy{Categories: []string{"malware"}}
-	if _, err := s.UpdateTenantPolicy(ctx, "acme", func(_ api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
+	if _, err := s.UpdateTenantPolicy(ctx, "acme", PolicyChange{}, func(_ api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
 		if exists {
 			t.Fatal("exists before the first write")
 		}
@@ -448,7 +448,7 @@ func TestUpdateTenantPolicyConditional(t *testing.T) {
 		t.Fatal(err)
 	}
 	boom := errors.New("boom")
-	_, err := s.UpdateTenantPolicy(ctx, "acme", func(cur api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
+	_, err := s.UpdateTenantPolicy(ctx, "acme", PolicyChange{}, func(cur api.TenantPolicy, exists bool) (api.TenantPolicy, error) {
 		if !exists || len(cur.Categories) != 1 || cur.Categories[0] != "malware" {
 			t.Fatalf("cur %+v exists %v", cur, exists)
 		}
@@ -460,7 +460,7 @@ func TestUpdateTenantPolicyConditional(t *testing.T) {
 	if v, _ := s.TenantPolicyVersion(ctx, "acme"); v != 1 {
 		t.Fatalf("version after aborted write: %d", v)
 	}
-	if _, err := s.UpdateTenantPolicy(ctx, "acme", func(api.TenantPolicy, bool) (api.TenantPolicy, error) { return api.TenantPolicy{}, nil }); err != nil {
+	if _, err := s.UpdateTenantPolicy(ctx, "acme", PolicyChange{}, func(api.TenantPolicy, bool) (api.TenantPolicy, error) { return api.TenantPolicy{}, nil }); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := s.TenantPolicyVersion(ctx, "acme"); v != 2 {

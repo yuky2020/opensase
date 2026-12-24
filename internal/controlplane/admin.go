@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -181,11 +182,21 @@ func roleAllows(role, method, path, tenant string) bool {
 	case api.TenantRoleAdmin:
 		return true
 	case api.TenantRolePolicyEditor:
-		return read || method == http.MethodPut && path == "/v1/admin/tenants/"+tenant+"/policy"
+		return read || method == http.MethodPut && path == "/v1/admin/tenants/"+tenant+"/policy" ||
+			method == http.MethodPost && isPolicyRestore(path, tenant)
 	case api.TenantRoleViewer:
 		return read
 	}
 	return false // unknown role: nothing
+}
+
+// isPolicyRestore reports whether path is /v1/admin/tenants/{tenant}/policy/versions/{v}/restore.
+func isPolicyRestore(path, tenant string) bool {
+	v, ok := strings.CutPrefix(path, "/v1/admin/tenants/"+tenant+"/policy/versions/")
+	if ok {
+		v, ok = strings.CutSuffix(v, "/restore")
+	}
+	return ok && v != "" && strings.Trim(v, "0123456789") == ""
 }
 
 func validTenantRole(r string) bool {
@@ -307,10 +318,21 @@ func (s *Server) auditAdmin(next http.Handler) http.Handler {
 			return
 		}
 		sw := &statusWriter{ResponseWriter: w}
+		r = r.WithContext(context.WithValue(r.Context(), auditDetailKey{}, new(string)))
 		// Deferred: a handler that cuts the connection halfway (a user export) is recorded too.
 		defer s.recordAdmin(r, sw)
 		next.ServeHTTP(sw, r)
 	})
+}
+
+// auditDetailKey holds the *string that a handler adds to the path of its audit entry.
+type auditDetailKey struct{}
+
+// setAuditDetail adds a query to the path of this request's audit entry.
+func setAuditDetail(r *http.Request, q url.Values) {
+	if d, ok := r.Context().Value(auditDetailKey{}).(*string); ok {
+		*d = "?" + q.Encode()
+	}
 }
 
 func (s *Server) recordAdmin(r *http.Request, sw *statusWriter) {
@@ -322,7 +344,11 @@ func (s *Server) recordAdmin(r *http.Request, sw *statusWriter) {
 	if rc := chi.RouteContext(r.Context()); rc != nil {
 		tenant = rc.URLParam("t")
 	}
-	e := store.AuditEntry{At: s.now(), Actor: adminFrom(r).actor(), TenantID: tenant, Method: r.Method, Path: r.URL.Path, Status: code}
+	path := r.URL.Path
+	if d, ok := r.Context().Value(auditDetailKey{}).(*string); ok {
+		path += *d
+	}
+	e := store.AuditEntry{At: s.now(), Actor: adminFrom(r).actor(), TenantID: tenant, Method: r.Method, Path: path, Status: code}
 	if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), e); err != nil {
 		s.log.ErrorContext(r.Context(), "admin audit write failed", "err", err, "method", e.Method, "path", e.Path, "actor", e.Actor)
 	}

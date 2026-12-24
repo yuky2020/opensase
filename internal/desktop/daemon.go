@@ -13,6 +13,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,7 +24,9 @@ import (
 
 	"github.com/yuky2020/opensase/internal/clientnet"
 	"github.com/yuky2020/opensase/internal/posture"
+	"github.com/yuky2020/opensase/internal/selfupdate"
 	"github.com/yuky2020/opensase/mobile"
+	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/version"
 )
 
@@ -54,6 +57,7 @@ type Engine interface {
 	StartReauth(returnTo string) (string, error)
 	Transport() string
 	SetTransport(mode string) error
+	ReportUpdate(statusJSON string) error
 }
 
 // NetworkManager abstracts TUN creation and network/route configuration.
@@ -61,6 +65,8 @@ type NetworkManager interface {
 	CreateTUN(name string, mtu int) (tun.Device, error)
 	Configure(ctx context.Context, dev tun.Device, c clientnet.Config, log *slog.Logger) (undo func(), err error)
 	HoldKillSwitch(ctx context.Context, c clientnet.Config, log *slog.Logger) (release func(), err error)
+	HoldForUpdate(ctx context.Context, dir string, c clientnet.Config, limit time.Duration, log *slog.Logger) error
+	ReleaseUpdateHold(ctx context.Context, dir string) error
 	ResolveBypass(ctx context.Context, hosts []string) []netip.Addr
 	Gateways(ctx context.Context, tunName string) clientnet.Gateways
 	WatchNetwork(ctx context.Context, changed func()) error
@@ -80,6 +86,14 @@ func (defaultNetworkManager) HoldKillSwitch(ctx context.Context, c clientnet.Con
 	return clientnet.HoldKillSwitch(ctx, c, log)
 }
 
+func (defaultNetworkManager) HoldForUpdate(ctx context.Context, dir string, c clientnet.Config, limit time.Duration, log *slog.Logger) error {
+	return clientnet.HoldForUpdate(ctx, dir, c, limit, log)
+}
+
+func (defaultNetworkManager) ReleaseUpdateHold(ctx context.Context, dir string) error {
+	return clientnet.ReleaseUpdateHold(ctx, dir)
+}
+
 func (defaultNetworkManager) ResolveBypass(ctx context.Context, hosts []string) []netip.Addr {
 	return clientnet.ResolveBypass(ctx, hosts)
 }
@@ -91,6 +105,9 @@ func (defaultNetworkManager) Gateways(ctx context.Context, tunName string) clien
 func (defaultNetworkManager) WatchNetwork(ctx context.Context, changed func()) error {
 	return clientnet.WatchNetwork(ctx, changed)
 }
+
+// updateHoldLimit bounds how long the kill switch outlives this process during an update.
+const updateHoldLimit = 2 * time.Minute
 
 // Config defines daemon parameters.
 type Config struct {
@@ -136,14 +153,24 @@ type Daemon struct {
 	subscribers map[chan Event]struct{}
 	activeSubs  int
 
-	updateMu        sync.Mutex
-	updateRunning   bool
-	activeUpdateVer string
-	updateCancel    context.CancelFunc
-	lastAutoVersion string
-	lastAutoDay     string
-	lastFailVersion string
-	lastFailAt      time.Time
+	updateMu           sync.Mutex
+	updateRunning      bool
+	activeUpdateVer    string
+	updateCancel       context.CancelFunc
+	updateDone         chan struct{}
+	lastAutoVersion    string
+	lastAutoDay        string
+	lastFailVersion    string
+	lastFailAt         time.Time
+	reqState           updateRequestState // persisted in update-request.json (ADR-0065)
+	installStartedAt   time.Time          // when the current detached installer started in this process
+	installTimedOut    bool               // true once a detached installer stayed stuck for 15 minutes
+	stuckInstallVer    string
+	stuckInstallErr    string
+	lastReportJSON     string
+	lastReportedPhase  string
+	updateStartupDone  bool
+	updatePollInterval time.Duration
 }
 
 type daemonPlatform struct {
@@ -229,19 +256,20 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 	}
 
 	d := &Daemon{
-		cfg:            cfg,
-		netMgr:         cfg.NetworkManager,
-		log:            cfg.Logger,
-		group:          cfg.SocketGroup,
-		tunName:        cfg.TUNName,
-		netType:        cfg.NetworkType,
-		updater:        cfg.Updater,
-		currentVersion: curVer,
-		nowFn:          cfg.Now,
-		events:         newRingBuffer(eventRingCap),
-		subscribers:    make(map[chan Event]struct{}),
-		netSettle:      netSettle,
-		netRetry:       netRetry,
+		cfg:                cfg,
+		netMgr:             cfg.NetworkManager,
+		log:                cfg.Logger,
+		group:              cfg.SocketGroup,
+		tunName:            cfg.TUNName,
+		netType:            cfg.NetworkType,
+		updater:            cfg.Updater,
+		currentVersion:     curVer,
+		nowFn:              cfg.Now,
+		events:             newRingBuffer(eventRingCap),
+		subscribers:        make(map[chan Event]struct{}),
+		netSettle:          netSettle,
+		netRetry:           netRetry,
+		updatePollInterval: defaultUpdatePollInterval,
 	}
 
 	if cfg.Engine != nil {
@@ -261,6 +289,8 @@ func NewDaemon(cfg Config) (*Daemon, error) {
 			d.log.Warn("leftover kill switch not removed", "err", err)
 		}
 	}
+
+	d.reqState = loadUpdateRequestState(d.updateRequestPath(), d.now(), d.log)
 
 	return d, nil
 }
@@ -392,6 +422,7 @@ func (d *Daemon) Connect(ctx context.Context) error {
 	d.netCfg = netCfg
 	d.gateways, d.netBroken = gateways, false
 	d.connected = true
+	d.releaseUpdateHold(ctx)
 	d.log.Info("tunnel connected", "dev", devName)
 	return nil
 }
@@ -405,11 +436,42 @@ func (d *Daemon) releaseHeld() {
 	}
 }
 
+func (d *Daemon) updateHoldDir() string {
+	return filepath.Join(d.cfg.StateDir, "updates", "hold")
+}
+
+// releaseUpdateHold removes the kill switch that the previous version left during an update.
+func (d *Daemon) releaseUpdateHold(ctx context.Context) {
+	if err := d.netMgr.ReleaseUpdateHold(ctx, d.updateHoldDir()); err != nil {
+		d.log.WarnContext(ctx, "kill switch of the update not removed; it ends by itself", "err", err)
+	}
+}
+
+// Shutdown disconnects because the process ends. When an installer is replacing this version,
+// the kill switch stays until the new one is connected, for updateHoldLimit at most (ADR-0065).
+func (d *Daemon) Shutdown() error {
+	d.connMu.Lock()
+	defer d.connMu.Unlock()
+
+	if d.connected && d.netCfg.KillSwitch && d.updater != nil && d.updater.State().Phase == selfupdate.PhaseInstalling {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := d.netMgr.HoldForUpdate(ctx, d.updateHoldDir(), d.netCfg, updateHoldLimit, d.log); err != nil {
+			d.log.Warn("kill switch not held during the update", "err", err)
+		}
+	}
+	return d.disconnectLocked()
+}
+
 // Disconnect stops the tunnel and undoes routing. It is idempotent.
 func (d *Daemon) Disconnect() error {
 	d.connMu.Lock()
 	defer d.connMu.Unlock()
+	d.releaseUpdateHold(context.Background())
+	return d.disconnectLocked()
+}
 
+func (d *Daemon) disconnectLocked() error {
 	if !d.connected {
 		d.releaseHeld()
 		return nil
@@ -565,7 +627,7 @@ func (d *Daemon) handleConnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) handleDisconnect(w http.ResponseWriter, _ *http.Request) {
-	if err := d.Disconnect(); err != nil {
+	if err := d.Disconnect(); err != nil { //nolint:contextcheck // must finish even if the request ends
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
 		return
 	}
@@ -619,7 +681,7 @@ func (d *Daemon) handleEnroll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (d *Daemon) handleUnenroll(w http.ResponseWriter, _ *http.Request) {
-	_ = d.Disconnect()
+	_ = d.Disconnect() //nolint:contextcheck // must finish even if the request ends
 
 	if err := d.eng.Unenroll(); err != nil {
 		writeJSONError(w, http.StatusInternalServerError, err.Error())
@@ -794,7 +856,12 @@ func (d *Daemon) Serve(ctx context.Context, ln net.Listener) error {
 
 	go d.watchNetwork(ctx)
 
-	if d.updater != nil {
+	if d.updater == nil {
+		// Report once at start so the Control Plane knows this device cannot install updates (ADR-0065).
+		d.reportUpdate(api.ClientUpdateStatus{Phase: api.UpdatePhaseIdle})
+	} else {
+		// Report any outcome from a previous install at start before running periodic checks (ADR-0065).
+		d.reconcileUpdateStartup()
 		go d.autoUpdateLoop(ctx)
 	}
 

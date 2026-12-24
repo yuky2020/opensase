@@ -20,7 +20,7 @@ changes a state ([how to update](#how-to-update)).
 | Work | State | Next step |
 |---|---|---|
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
-| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane part first |
+| Client updates from the console and the app | 🚧 In progress | [Design](https://github.com/yuky2020/opensase/blob/main/docs/superpowers/specs/2026-12-24-client-updates-from-console-design.md); Control Plane, Windows, Linux and Android parts done, console next |
 | Plan 1.4 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel

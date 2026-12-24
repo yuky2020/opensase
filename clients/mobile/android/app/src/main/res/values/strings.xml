@@ -19,4 +19,9 @@
     <string name="vpn_error_not_prepared">VPN permission not granted</string>
     <string name="vpn_error_consent_denied">VPN permission was denied</string>
     <string name="tile_label">OpenSASE</string>
+    <string name="update_channel_name">App updates</string>
+    <string name="update_notif_request_title">Update to OpenSASE %1$s</string>
+    <string name="update_notif_request_body">Your administrator requested an update. Tap to open OpenSASE.</string>
+    <string name="update_notif_confirm_title">Finish installing OpenSASE</string>
+    <string name="update_notif_confirm_body">Tap to confirm the update.</string>
 </resources>

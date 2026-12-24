@@ -28,6 +28,10 @@ const (
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "apply-update" {
+		os.Exit(runApplyUpdate())
+	}
+
 	var (
 		stateDir       string
 		socketPath     string
@@ -101,14 +105,19 @@ func main() {
 		}
 	}
 
-	d, err := desktop.NewDaemon(desktop.Config{
+	curVer := version.Release()
+	cfg := desktop.Config{
 		StateDir:       stateDir,
 		SocketGroup:    group,
 		TUNName:        tunName,
 		ControlURL:     controlURL,
 		Logger:         log,
-		CurrentVersion: version.Release(),
-	})
+		CurrentVersion: curVer,
+	}
+	if updater := newDesktopUpdater(curVer, log); updater != nil {
+		cfg.Updater = updater
+	}
+	d, err := desktop.NewDaemon(cfg)
 	if err != nil {
 		log.Error("initialize daemon failed", "err", err)
 		os.Exit(1)
@@ -138,11 +147,11 @@ func main() {
 	select {
 	case <-ctx.Done():
 		log.Info("shutting down opensased")
-		_ = d.Disconnect()
+		_ = d.Shutdown()
 	case err := <-serveErr:
 		if err != nil {
 			log.Error("daemon server terminated with error", "err", err)
-			_ = d.Disconnect()
+			_ = d.Shutdown()
 			os.Exit(1)
 		}
 	}

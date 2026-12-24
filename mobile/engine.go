@@ -111,6 +111,12 @@ type Engine struct {
 	postureMu sync.RWMutex
 	posture   *api.Posture
 
+	updateMu     sync.Mutex
+	updateStatus *api.ClientUpdateStatus
+	updateSeq    uint64
+
+	updateDownloading atomic.Bool
+
 	meshBypass   atomic.Pointer[meshBypassFunc]
 	localAddrs   atomic.Pointer[[]netip.Addr]
 	socketMark   atomic.Uint32 // SO_MARK for sockets the platform cannot protect (Linux); 0 = none
@@ -136,6 +142,16 @@ type Engine struct {
 	experienceProbeTimeout time.Duration
 	postureInterval        time.Duration
 	postureDelay           time.Duration
+	edgesRefresh           time.Duration
+	edgesMinGap            time.Duration
+	edgesJitter            time.Duration
+	updateRetryMin         time.Duration
+	updateRetryMax         time.Duration
+
+	// Test overrides for DownloadUpdate; empty or nil means the default.
+	updateVersion  string
+	updateHTTP     *http.Client
+	updateVerifier func(sums, bundle []byte, version string) error
 }
 
 type meshBypassFunc = func(addr netip.Addr, add bool) error
@@ -184,6 +200,11 @@ func NewEngine(stateDir string, platform Platform) (*Engine, error) {
 		experienceProbeTimeout: defaultExperienceProbeTimeout,
 		postureInterval:        defaultPostureInterval,
 		postureDelay:           defaultPostureDelay,
+		edgesRefresh:           defaultEdgesRefresh,
+		edgesMinGap:            defaultEdgesMinGap,
+		edgesJitter:            defaultEdgesJitter,
+		updateRetryMin:         defaultUpdateRetryFloor,
+		updateRetryMax:         defaultUpdateRetryCap,
 	}
 	if platform != nil {
 		e.protect = platform.Protect
@@ -590,6 +611,8 @@ type runState struct {
 	pendingSamples []api.ExperienceSample
 
 	postureNotify chan struct{}
+	edgesNotify   chan struct{}
+	updateNotify  chan struct{}
 
 	meshTUN    *meshTUN
 	edgeInject *tuninject.Device // nil without SetEdgeTap
@@ -700,6 +723,8 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		started:       now,
 		sessSince:     now,
 		postureNotify: make(chan struct{}, 1),
+		edgesNotify:   make(chan struct{}, 1),
+		updateNotify:  make(chan struct{}, 1),
 		meshNotify:    make(chan struct{}, 1),
 
 		transportNotify: make(chan struct{}, 1),
@@ -783,7 +808,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	e.lastFW.Store(rs.fw)
 	e.lastDNS.Store(rs.dns)
 
-	rs.wg.Add(10)
+	rs.wg.Add(11)
 	go e.transportLoop(rs)
 	go e.edgesLoop(rs)
 	go e.snapshotLoop(rs)
@@ -793,6 +818,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 	go e.renewLoop(rs)
 	go e.experienceLoop(rs)
 	go e.postureLoop(rs)
+	go e.updateStatusLoop(rs)
 	go e.meshLoop(rs)
 	e.setState(StateConnected, "")
 	e.log.Info("tunnel started", "edge", sess.edge.ID, "network", string(*e.network.Load()))

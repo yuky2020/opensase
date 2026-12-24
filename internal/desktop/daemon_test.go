@@ -39,29 +39,32 @@ func (f *fakeDevice) Close() error                           { f.closed = true; 
 func (f *fakeDevice) MTU() (int, error)                      { return 1420, nil }
 
 type fakeEngine struct {
-	mu           sync.Mutex
-	localNets    []netip.Prefix
-	enrolled     bool
-	statusJSON   string
-	flowsJSON    string
-	snapJSON     string
-	tcJSON       string
-	enrollCalls  int
-	lastURL      string
-	lastKey      string
-	lastName     string
-	enrollErr    error
-	startCalls   int
-	stopCalls    int
-	postureCalls int
-	lastPosture  string
-	postureErr   error
-	reauthCalls  int
-	lastReturnTo string
-	reauthURL    string
-	reauthErr    error
-	transport    string
-	netChanges   int
+	mu              sync.Mutex
+	localNets       []netip.Prefix
+	enrolled        bool
+	killSwitchOff   bool
+	statusJSON      string
+	flowsJSON       string
+	snapJSON        string
+	tcJSON          string
+	enrollCalls     int
+	lastURL         string
+	lastKey         string
+	lastName        string
+	enrollErr       error
+	startCalls      int
+	stopCalls       int
+	postureCalls    int
+	lastPosture     string
+	postureErr      error
+	reauthCalls     int
+	lastReturnTo    string
+	reauthURL       string
+	reauthErr       error
+	transport       string
+	netChanges      int
+	updateReports   []string
+	reportUpdateErr error
 }
 
 func (f *fakeEngine) Snapshot() string { return f.snapJSON }
@@ -158,7 +161,7 @@ func (f *fakeEngine) RecentFlows(limit int) string {
 	return f.flowsJSON
 }
 
-func (f *fakeEngine) KillSwitch() bool { return true }
+func (f *fakeEngine) KillSwitch() bool { return !f.killSwitchOff }
 
 func (f *fakeEngine) LocalNetworks() []netip.Prefix {
 	f.mu.Lock()
@@ -196,6 +199,27 @@ func (f *fakeEngine) StartReauth(returnTo string) (string, error) {
 	return "https://cp.example.com/v1/device/reauth/start?id=req-1", nil
 }
 
+func (f *fakeEngine) ReportUpdate(statusJSON string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.updateReports = append(f.updateReports, statusJSON)
+	return f.reportUpdateErr
+}
+
+func (f *fakeEngine) setStatus(statusJSON string) {
+	f.mu.Lock()
+	f.statusJSON = statusJSON
+	f.mu.Unlock()
+}
+
+func (f *fakeEngine) reportedUpdates() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]string, len(f.updateReports))
+	copy(out, f.updateReports)
+	return out
+}
+
 type fakeNetManager struct {
 	mu          sync.Mutex
 	createCalls int
@@ -206,6 +230,9 @@ type fakeNetManager struct {
 	failConfigs int // the next Configure calls that fail
 	holds       int // kill switch copies installed and not released
 	holdCalls   int
+	updateHolds []time.Duration // limits of HoldForUpdate, with undoCalls still at holdUndos
+	holdUndos   int
+	released    int // ReleaseUpdateHold calls
 	lastCfg     clientnet.Config
 	onUndo      func()
 	gateways    clientnet.Gateways
@@ -265,6 +292,21 @@ func (m *fakeNetManager) Configure(ctx context.Context, dev tun.Device, c client
 			onUndo()
 		}
 	}, nil
+}
+
+func (m *fakeNetManager) HoldForUpdate(_ context.Context, _ string, _ clientnet.Config, limit time.Duration, _ *slog.Logger) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.updateHolds = append(m.updateHolds, limit)
+	m.holdUndos = m.undoCalls
+	return nil
+}
+
+func (m *fakeNetManager) ReleaseUpdateHold(context.Context, string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.released++
+	return nil
 }
 
 func (m *fakeNetManager) HoldKillSwitch(context.Context, clientnet.Config, *slog.Logger) (func(), error) {

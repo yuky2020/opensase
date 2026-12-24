@@ -82,10 +82,10 @@ abstract class Engine {
   Future<String> transportMode();
   Future<void> setTransportMode(String mode);
 
-  /// Starts a verified self-update on platforms that support it (Windows desktop).
+  /// Starts a verified self-update on platforms that support it.
   Future<void> installUpdate();
 
-  /// Returns the current self-update phase and error reported by the local daemon.
+  /// Returns the current self-update phase and error.
   Future<UpdateState> updateState();
 
   /// Core events (kind + JSON payload) and `vpn` state changes.
@@ -137,11 +137,81 @@ class UserRulesForbiddenException extends EngineException {
   const UserRulesForbiddenException(super.message);
 }
 
+/// Android needs the "Install unknown apps" permission before installing an update.
+class InstallPermissionException extends EngineException {
+  const InstallPermissionException(super.message);
+}
+
+/// Optional capability for engines that can open the system screen to allow installing updates.
+abstract interface class InstallPermissionSettings {
+  Future<void> openInstallPermission();
+}
+
 enum VpnPhase { idle, connecting, running, failed }
+
+Map<String, dynamic>? _asStringMap(Object? raw) {
+  if (raw is Map<String, dynamic>) return raw;
+  if (raw is Map) {
+    return {
+      for (final e in raw.entries)
+        if (e.key is String) e.key as String: e.value,
+    };
+  }
+  return null;
+}
+
+int _parseInt(Object? raw, {int fallback = 0}) {
+  if (raw is int) return raw;
+  if (raw is num && raw.isFinite) return raw.toInt();
+  return fallback;
+}
+
+DateTime? _parseRfc3339(Object? raw) {
+  if (raw is! String || raw.isEmpty || raw.startsWith('0001-')) return null;
+  final dt = DateTime.tryParse(raw);
+  if (dt == null || dt.year <= 1) return null;
+  return dt;
+}
+
+/// Administrator update request attached to a [ClientUpdate] (ADR-0065).
+class ClientUpdateRequest {
+  const ClientUpdateRequest({required this.id, this.postponeHours = 0});
+
+  /// Unique request identifier assigned by the Control Plane.
+  final String id;
+
+  /// Hours the user may postpone before automatic installation.
+  final int postponeHours;
+
+  /// Parses a [ClientUpdateRequest] from a JSON map. Bad or missing values never throw.
+  factory ClientUpdateRequest.fromJson(Map<String, dynamic> j) => ClientUpdateRequest(
+    id: j['id'] is String ? j['id'] as String : '',
+    postponeHours: _parseInt(j['postponeHours']),
+  );
+
+  /// Parses [raw] when it is a JSON object with a non-empty `id`; otherwise returns null.
+  static ClientUpdateRequest? tryFromJson(Object? raw) {
+    final m = _asStringMap(raw);
+    if (m == null) return null;
+    final req = ClientUpdateRequest.fromJson(m);
+    return req.id.isEmpty ? null : req;
+  }
+
+  /// Serializes this [ClientUpdateRequest] to a JSON map.
+  Map<String, dynamic> toJson() => {'id': id, 'postponeHours': postponeHours};
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClientUpdateRequest && id == other.id && postponeHours == other.postponeHours;
+
+  @override
+  int get hashCode => Object.hash(id, postponeHours);
+}
 
 /// Client release recommended by the Control Plane (ADR-0043).
 class ClientUpdate {
-  const ClientUpdate({required this.version, this.releaseUrl = '', this.autoUpdate = ''});
+  const ClientUpdate({required this.version, this.releaseUrl = '', this.autoUpdate = '', this.request});
 
   /// Recommended semantic version without a leading `"v"`, e.g. `"1.1.0"`.
   final String version;
@@ -152,11 +222,15 @@ class ClientUpdate {
   /// Automatic update schedule (`""`, `"off"`, or `"HH:MM-HH:MM"`).
   final String autoUpdate;
 
+  /// Optional administrator update request (ADR-0065).
+  final ClientUpdateRequest? request;
+
   /// Parses a [ClientUpdate] from a JSON map.
   factory ClientUpdate.fromJson(Map<String, dynamic> j) => ClientUpdate(
-    version: (j['version'] as String?) ?? '',
-    releaseUrl: (j['releaseUrl'] as String?) ?? '',
-    autoUpdate: (j['autoUpdate'] as String?) ?? '',
+    version: j['version'] is String ? j['version'] as String : '',
+    releaseUrl: j['releaseUrl'] is String ? j['releaseUrl'] as String : '',
+    autoUpdate: j['autoUpdate'] is String ? j['autoUpdate'] as String : '',
+    request: ClientUpdateRequest.tryFromJson(j['request']),
   );
 
   /// Serializes this [ClientUpdate] to a JSON map.
@@ -164,6 +238,7 @@ class ClientUpdate {
     'version': version,
     'releaseUrl': releaseUrl,
     if (autoUpdate.isNotEmpty) 'autoUpdate': autoUpdate,
+    if (request != null) 'request': request!.toJson(),
   };
 
   @override
@@ -172,15 +247,69 @@ class ClientUpdate {
       other is ClientUpdate &&
           version == other.version &&
           releaseUrl == other.releaseUrl &&
-          autoUpdate == other.autoUpdate;
+          autoUpdate == other.autoUpdate &&
+          request == other.request;
 
   @override
-  int get hashCode => Object.hash(version, releaseUrl, autoUpdate);
+  int get hashCode => Object.hash(version, releaseUrl, autoUpdate, request);
+}
+
+/// Administrator update request state reported by the local desktop daemon (`GET /v1/update`).
+class UpdateRequestState {
+  const UpdateRequestState({required this.id, this.installBy, this.attempts = 0, this.failed = false});
+
+  /// Unique request identifier assigned by the Control Plane.
+  final String id;
+
+  /// Deadline by which the daemon installs the update automatically, or null when unset/invalid.
+  final DateTime? installBy;
+
+  /// Number of installation attempts recorded for this request.
+  final int attempts;
+
+  /// Whether automatic installation attempts for this request have been exhausted.
+  final bool failed;
+
+  /// Parses an [UpdateRequestState] from a JSON map. Bad or missing values never throw.
+  factory UpdateRequestState.fromJson(Map<String, dynamic> j) => UpdateRequestState(
+    id: j['id'] is String ? j['id'] as String : '',
+    installBy: _parseRfc3339(j['installBy']),
+    attempts: _parseInt(j['attempts']),
+    failed: j['failed'] is bool ? j['failed'] as bool : false,
+  );
+
+  /// Parses [raw] when it is a JSON object with a non-empty `id`; otherwise returns null.
+  static UpdateRequestState? tryFromJson(Object? raw) {
+    final m = _asStringMap(raw);
+    if (m == null) return null;
+    final req = UpdateRequestState.fromJson(m);
+    return req.id.isEmpty ? null : req;
+  }
+
+  /// Serializes this [UpdateRequestState] to a JSON map.
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    if (installBy != null) 'installBy': installBy!.toUtc().toIso8601String(),
+    'attempts': attempts,
+    'failed': failed,
+  };
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is UpdateRequestState &&
+          id == other.id &&
+          installBy?.toUtc() == other.installBy?.toUtc() &&
+          attempts == other.attempts &&
+          failed == other.failed;
+
+  @override
+  int get hashCode => Object.hash(id, installBy?.toUtc(), attempts, failed);
 }
 
 /// Self-update status reported by the local desktop daemon (`GET /v1/update`, ADR-0043).
 class UpdateState {
-  const UpdateState({this.phase = 'idle', this.version = '', this.error = ''});
+  const UpdateState({this.phase = 'idle', this.version = '', this.error = '', this.request});
 
   /// One of `idle`, `downloading`, `verifying`, `installing`, `failed`, or `unsupported`.
   final String phase;
@@ -191,17 +320,21 @@ class UpdateState {
   /// Short error description when [phase] is `failed`.
   final String error;
 
+  /// Active administrator update request tracked by the daemon, or null when none.
+  final UpdateRequestState? request;
+
   /// Whether a self-update download, verification, or installation is underway.
   bool get isBusy => phase == 'downloading' || phase == 'verifying' || phase == 'installing';
 
   /// Parses an [UpdateState] from either the `state` object or the full `GET /v1/update` response.
+  /// Bad or missing values never throw.
   factory UpdateState.fromJson(Map<String, dynamic> j) {
-    final raw = j['state'];
-    final m = raw is Map<String, dynamic> ? raw : (raw is Map ? raw.cast<String, dynamic>() : j);
+    final m = _asStringMap(j['state']) ?? j;
     return UpdateState(
-      phase: (m['phase'] as String?) ?? 'idle',
-      version: (m['version'] as String?) ?? '',
-      error: (m['error'] as String?) ?? '',
+      phase: m['phase'] is String ? m['phase'] as String : 'idle',
+      version: m['version'] is String ? m['version'] as String : '',
+      error: m['error'] is String ? m['error'] as String : '',
+      request: UpdateRequestState.tryFromJson(j['request']),
     );
   }
 
@@ -210,15 +343,20 @@ class UpdateState {
     'phase': phase,
     if (version.isNotEmpty) 'version': version,
     if (error.isNotEmpty) 'error': error,
+    if (request != null) 'request': request!.toJson(),
   };
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is UpdateState && phase == other.phase && version == other.version && error == other.error;
+      other is UpdateState &&
+          phase == other.phase &&
+          version == other.version &&
+          error == other.error &&
+          request == other.request;
 
   @override
-  int get hashCode => Object.hash(phase, version, error);
+  int get hashCode => Object.hash(phase, version, error, request);
 }
 
 class VpnStatus {

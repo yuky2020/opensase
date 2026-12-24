@@ -13,14 +13,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   or block; `opensasectl mcp -tenant ID` lists the servers and tools seen in recent flows. Tool
   arguments, results and resource addresses are never recorded.
 - **Control Plane:** a tenant admin can ask chosen devices to update, with `opensasectl
-  client-updates request`, and see the client version and the update state of every device. Clients
-  that act on a request come with the next release.
+  client-updates request`, and see the client version and the update state of every device.
+- **Windows client:** when an administrator asks for an update, the app shows the request and its
+  deadline, with **Update now** and **Later**. At the deadline the service installs the update by
+  itself and reports the result to the Control Plane.
+- **Linux client:** devices installed from the `.deb`, `.rpm`, Arch or Alpine package install updates
+  too, with **Update now** in the app, on request or in the maintenance window. A separate system
+  service checks the release signature and calls the package manager. **After this upgrade, a tenant
+  that already has a maintenance window also updates its Linux devices in it.**
+- **Android app:** **Update now** downloads the new version, checks the release signature and installs
+  it. The first time, Android asks for the permission to install apps; you can also download the file
+  instead. An update that an administrator asks for shows a notification and never starts by itself.
+  The VPN reconnects after the update if it was on.
 
 ### Fixed
 
 - **Debian and Ubuntu:** upgrading the package now restarts the `opensased` service. Before, the old
   version kept running until the next restart of the service or the computer. Installing with
   `dpkg -i` also works on systems without the `adduser` package.
+- **Alpine:** upgrading the package now restarts a running `opensased`.
+- **App:** the counters on the home screen no longer run past the edge of narrow screens.
+
+### Security
+
+- **Linux client:** the kill switch stays on while an update restarts the service, until the new
+  version is connected and for 2 minutes at most.
 
 ## [1.3.0] - 2026-12-24
 

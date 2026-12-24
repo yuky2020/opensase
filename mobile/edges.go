@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -21,10 +22,12 @@ import (
 // region.
 
 const (
-	fileEdges          = "edges.json" // api.DeviceEdges, newer than the enrolment's list
-	edgesRefresh       = time.Hour
-	edgeLatencyTimeout = 2 * time.Second
-	latencyBucket      = 10 * time.Millisecond
+	fileEdges           = "edges.json" // api.DeviceEdges, newer than the enrolment's list
+	defaultEdgesRefresh = time.Hour
+	defaultEdgesMinGap  = time.Minute
+	defaultEdgesJitter  = 30 * time.Second
+	edgeLatencyTimeout  = 2 * time.Second
+	latencyBucket       = 10 * time.Millisecond
 )
 
 // edgeList returns the Edges in the order sessions should try them.
@@ -127,17 +130,101 @@ func (e *Engine) connectTime(ctx context.Context, sessionURL string) time.Durati
 	return d
 }
 
-// edgesLoop refreshes the Edge list at start and every edgesRefresh while the tunnel runs.
+func (rs *runState) notifyEdges() {
+	if rs.edgesNotify == nil {
+		return
+	}
+	select {
+	case rs.edgesNotify <- struct{}{}:
+	default:
+	}
+}
+
+// edgeRefreshDelay returns how long to wait before the next /v1/edges refresh.
+// Without a pending snapshot it waits until the periodic refresh. With a pending
+// snapshot it waits at least delay and at least minGap after lastRefresh, capped
+// by the periodic refresh.
+func edgeRefreshDelay(now, lastRefresh time.Time, refresh, minGap, delay time.Duration, snapshotPending bool) time.Duration {
+	if lastRefresh.IsZero() {
+		return 0
+	}
+	elapsed := now.Sub(lastRefresh)
+	if elapsed < 0 {
+		elapsed = 0
+	}
+	untilPeriodic := max(0, refresh-elapsed)
+	if !snapshotPending {
+		return untilPeriodic
+	}
+	d := max(0, delay)
+	if gap := minGap - elapsed; gap > d {
+		d = gap
+	}
+	return min(d, untilPeriodic)
+}
+
+// waitForEdgeRefresh waits until the next /v1/edges refresh is due, either for the
+// periodic refresh or after a new snapshot. It returns false when rs.ctx is done.
+func (e *Engine) waitForEdgeRefresh(rs *runState, lastRefresh time.Time, refresh, minGap, jitter time.Duration) bool {
+	wait := edgeRefreshDelay(time.Now(), lastRefresh, refresh, minGap, 0, false)
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+
+	pending := false
+	for {
+		select {
+		case <-rs.ctx.Done():
+			return false
+		case <-timer.C:
+			return true
+		case <-rs.edgesNotify:
+			if pending {
+				continue
+			}
+			pending = true
+			var delay time.Duration
+			if jitter > 0 {
+				delay = rand.N(jitter + 1) //nolint:gosec // G404: refresh jitter, not security relevant
+			}
+			next := edgeRefreshDelay(time.Now(), lastRefresh, refresh, minGap, delay, true)
+			if next <= 0 {
+				return rs.ctx.Err() == nil
+			}
+			timer.Reset(next)
+		}
+	}
+}
+
+// edgesLoop refreshes the Edge list at start, every edgesRefresh, and after a new
+// policy snapshot (with a random delay up to edgesJitter and at least edgesMinGap
+// after the previous refresh).
 func (e *Engine) edgesLoop(rs *runState) {
 	defer rs.wg.Done()
+	refresh := e.edgesRefresh
+	if refresh <= 0 {
+		refresh = defaultEdgesRefresh
+	}
+	minGap := max(0, e.edgesMinGap)
+	jitter := max(0, e.edgesJitter)
+
 	for {
+		// Clear notifications from before this refresh: the request below will already
+		// reflect those snapshots.
+		select {
+		case <-rs.edgesNotify:
+		default:
+		}
 		ctx, cancel := context.WithTimeout(rs.ctx, 30*time.Second)
 		err := e.refreshEdges(ctx, rs.id)
 		cancel()
 		if err != nil && rs.ctx.Err() == nil && !errors.Is(err, os.ErrNotExist) {
 			e.log.Warn("Edge list refresh failed; keeping the current list", "err", err)
 		}
-		if !sleep(rs.ctx, edgesRefresh) {
+		if rs.ctx.Err() != nil {
+			return
+		}
+		lastRefresh := time.Now()
+		if !e.waitForEdgeRefresh(rs, lastRefresh, refresh, minGap, jitter) {
 			return
 		}
 	}

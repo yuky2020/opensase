@@ -47,6 +47,7 @@ mkdir -p "$TOP_DIR/BUILD" "$TOP_DIR/RPMS" "$TOP_DIR/SOURCES" "$TOP_DIR/SPECS" "$
 mkdir -p "$OUT_DIR"
 
 mkdir -p "$STAGE_DIR/usr/bin"
+mkdir -p "$STAGE_DIR/usr/lib/opensase"
 mkdir -p "$STAGE_DIR/usr/lib/systemd/system"
 mkdir -p "$STAGE_DIR/usr/lib/systemd/system-preset"
 mkdir -p "$STAGE_DIR/usr/lib/sysusers.d"
@@ -61,9 +62,17 @@ chmod 0755 "$STAGE_DIR/usr/bin/opensased"
 cp "$OPENSASE_CLI_BIN" "$STAGE_DIR/usr/bin/opensase"
 chmod 0755 "$STAGE_DIR/usr/bin/opensase"
 
-# Install systemd service unit
+# Install systemd service and update units
 cp "$LINUX_DIR/opensased.service" "$STAGE_DIR/usr/lib/systemd/system/opensased.service"
 chmod 0644 "$STAGE_DIR/usr/lib/systemd/system/opensased.service"
+cp "$LINUX_DIR/opensase-update.path" "$STAGE_DIR/usr/lib/systemd/system/opensase-update.path"
+chmod 0644 "$STAGE_DIR/usr/lib/systemd/system/opensase-update.path"
+cp "$LINUX_DIR/opensase-update.service" "$STAGE_DIR/usr/lib/systemd/system/opensase-update.service"
+chmod 0644 "$STAGE_DIR/usr/lib/systemd/system/opensase-update.service"
+
+# Install package format marker
+printf 'rpm\n' > "$STAGE_DIR/usr/lib/opensase/package-format"
+chmod 0644 "$STAGE_DIR/usr/lib/opensase/package-format"
 
 # Install systemd preset so first install enables the daemon
 printf '%s\n' 'enable opensased.service' > "$STAGE_DIR/usr/lib/systemd/system-preset/80-opensase.preset"
@@ -142,6 +151,11 @@ echo "  usermod -aG opensase <user>"
 echo "and log in again."
 
 %preun
+if [ "\$1" -eq 0 ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl stop opensase-update.path || :
+    fi
+fi
 %if %{defined systemd_preun}
 %systemd_preun opensased.service
 %else
@@ -164,7 +178,7 @@ if [ -d /run/systemd/system ]; then
 fi
 %endif
 if [ "\$1" -eq 0 ]; then
-    rm -rf /var/lib/opensase || :
+    rm -rf /var/lib/opensase /var/lib/opensase-update || :
 fi
 
 %files
@@ -173,7 +187,11 @@ fi
 /usr/bin/opensase
 /usr/bin/opensase-app
 /opt/opensase
+%dir /usr/lib/opensase
+/usr/lib/opensase/package-format
 /usr/lib/systemd/system/opensased.service
+/usr/lib/systemd/system/opensase-update.path
+/usr/lib/systemd/system/opensase-update.service
 /usr/lib/systemd/system-preset/80-opensase.preset
 /usr/lib/sysusers.d/opensase.conf
 /usr/share/applications/eu.opensase.opensase.desktop

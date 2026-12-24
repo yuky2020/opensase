@@ -790,6 +790,35 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String updateRequestTitle(String version) {
+    return 'Your administrator requested an update to OpenSASE $version';
+  }
+
+  @override
+  String updateRequestDeadline(String date, String time) {
+    return 'It installs by itself on $date at $time. The connection drops for a few seconds.';
+  }
+
+  @override
+  String get updateRequestFailed => 'The automatic update did not work. Try again or contact your administrator.';
+
+  @override
+  String get updateLater => 'Later';
+
+  @override
+  String get updatePermissionTitle => 'Allow OpenSASE to install updates';
+
+  @override
+  String get updatePermissionBody =>
+      'Android asks for this permission because the update does not come from an app store. OpenSASE checks the signature of the file before it installs it.';
+
+  @override
+  String get updatePermissionOpenSettings => 'Open settings';
+
+  @override
+  String get updatePermissionDownloadInstead => 'Download instead';
+
+  @override
   String stepUpPrompt(String target) {
     return 'Sign in again to open $target';
   }

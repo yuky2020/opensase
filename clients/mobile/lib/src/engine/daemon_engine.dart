@@ -267,7 +267,14 @@ class DaemonEngine implements Engine {
     if (resp.statusCode != 200) {
       throw EngineException('Failed to get update state (HTTP ${resp.statusCode})');
     }
-    final map = jsonDecode(resp.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(resp.body);
+    if (decoded is! Map) return const UpdateState();
+    final map = decoded is Map<String, dynamic>
+        ? decoded
+        : {
+            for (final e in decoded.entries)
+              if (e.key is String) e.key as String: e.value,
+          };
     return UpdateState.fromJson(map);
   }
 

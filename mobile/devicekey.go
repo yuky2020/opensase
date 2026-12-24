@@ -24,9 +24,6 @@ import (
 
 // keyStore is security hardware for device keys. A Platform that also has these methods offers
 // it; one without usable hardware returns errors, and the key is then a file.
-//
-// CONTRACT-CHANGE-REQUEST: Platform in api.go gets these three methods (ADR-0067). Until then no
-// app can offer a keyStore, and nothing changes.
 type keyStore interface {
 	// CreateDeviceKey creates a key named name in place of an earlier one. The key can only sign
 	// and cannot be exported. It returns the key's certificate chain, the leaf first, as

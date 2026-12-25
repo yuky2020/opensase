@@ -554,7 +554,7 @@ func (m *meshManager) bindPorts(ctx context.Context, key *wgKey) (*device.Device
 		if err := ctx.Err(); err != nil {
 			return nil, nil, 0, err
 		}
-		port := uint16(meshRandomPortMin + mathrand.IntN(meshRandomPortCount))
+		port := uint16(meshRandomPortMin + mathrand.IntN(meshRandomPortCount)) //nolint:gosec // G404: a port number, not a secret
 		dev, ln, bound, err := m.bindFixedPort(ctx, key, port)
 		if err == nil {
 			return dev, ln, bound, nil

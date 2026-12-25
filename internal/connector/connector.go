@@ -326,7 +326,7 @@ func (c *Connector) renewLoop(ctx context.Context) {
 				return
 			}
 			left := time.Until(leaf.NotAfter)
-			if left <= 0 || errors.Is(err, certreturn.ErrFinal) || errors.Is(err, certreturn.ErrReadmit) {
+			if left <= 0 || certreturn.Final(err) || certreturn.NeedsSomebody(err) {
 				if err := certreturn.Loop(ctx, c.log, c.renew); err != nil {
 					if ctx.Err() == nil {
 						c.log.Error("the certificate cannot be replaced; enroll again with a new provisioning key", "err", err, "notAfter", leaf.NotAfter)
@@ -387,7 +387,7 @@ func (c *Connector) requestCert(ctx context.Context, csr string, cur *x509.Certi
 	if errors.As(err, &he) {
 		err = errors.Join(certreturn.Refusal(he.Status, he.Body), err)
 	} else if certreturn.IsTooOld(err) {
-		err = errors.Join(certreturn.ErrFinal, err)
+		err = errors.Join(certreturn.ErrTooOld, err)
 	}
 	return nil, fmt.Errorf("return: %w", err)
 }

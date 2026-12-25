@@ -57,7 +57,7 @@ func (e *Engine) renewLoop(rs *runState) {
 			if rs.ctx.Err() != nil {
 				return
 			}
-			if errors.Is(err, errCertExpired) {
+			if certreturn.Final(err) {
 				e.log.Error("device certificate expired", "notAfter", leaf.NotAfter)
 				return
 			}

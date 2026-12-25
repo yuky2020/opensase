@@ -73,7 +73,7 @@ changes a state ([how to update](#how-to-update)).
 | Read-only browsing | ✅ Done | 1.1 rc.2 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
 | Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
-| AI agent tools (MCP), log and block | ✅ Done | next | Design in ADR-0069 |
+| AI agent tools (MCP), log and block | ✅ Done | 1.4 | Design in ADR-0069 |
 | Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
@@ -85,7 +85,7 @@ changes a state ([how to update](#how-to-update)).
 | Portal roles, tenant tokens, tamper-evident audit | ✅ Done | 1.0 | [ADR-0016](adr/0016-tenant-admin-tokens.md), [0027](adr/0027-tenant-roles.md), [0028](adr/0028-audit-hash-chain.md) |
 | OIDC sign-in | ✅ Done | 1.0 | [ADR-0031](adr/0031-portal-oidc-sign-in.md) |
 | SCIM user sync | ✅ Done | 1.0 | [Article](kb/sync-users-with-scim.md) |
-| Security events from the identity provider, with a new sign-in after a revoked session | ✅ Done | next | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
+| Security events from the identity provider, with a new sign-in after a revoked session | ✅ Done | 1.4 | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
 | SAML 2.0 sign-in | ✅ Done | 1.1 rc.1 | [ADR-0047](adr/0047-saml.md) |
 | Data retention per tenant | ✅ Done | 1.0 | [ADR-0039](adr/0039-per-tenant-retention.md) |
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |

@@ -159,7 +159,10 @@ type Server struct {
 	adminLimit  *rateLimiter  // refused admin credentials per source IP (ADR-0062)
 	signInLimit *rateLimiter  // browser sign-ins started per source
 	hashSlots   chan struct{} // password hashes computed at once (ADR-0061)
-	reauthLimit *rateLimiter  // step-up reauth requests per device per hour (ADR-0048)
+	returnLimit *rateLimiter  // refused returns per identity (ADR-0074)
+	// supersededLimit bounds the audit entries about returns with a superseded certificate.
+	supersededLimit *rateLimiter
+	reauthLimit     *rateLimiter // step-up reauth requests per device per hour (ADR-0048)
 
 	cats       atomic.Pointer[catState] // web category list (ADR-0022)
 	edgeCats   atomic.Pointer[catState] // cats plus downloaded blocklists, served to Edges (issue #63)
@@ -255,6 +258,8 @@ func New(cfg Config) (*Server, error) {
 		s.log.Warn("the super-admin token is short; use at least 32 random characters (openssl rand -base64 32)", "length", len(cfg.AdminToken))
 	}
 	s.reauthLimit = newRateLimiter(reauthRateLimit, reauthRateWindow, cfg.Now)
+	s.returnLimit = newRateLimiter(returnRateLimit, returnRateWindow, cfg.Now)
+	s.supersededLimit = newRateLimiter(1, returnAlertEvery, cfg.Now)
 	s.pool.Store(cfg.Authority.ClientCAPool())
 	// Secrets in the database (OIDC and SAML, log export) are sealed with the installation
 	// key, like CA keys and TOTP seeds (ADR-0062).
@@ -276,14 +281,18 @@ func New(cfg Config) (*Server, error) {
 
 // TLSConfig returns the PQ-hardened server TLS config. Client certificates are optional at
 // the TLS layer (VerifyClientCertIfGiven) and enforced per route, so browsers without a
-// certificate can load /admin/ and call /v1/admin with the Bearer token.
+// certificate can load /admin/ and call /v1/admin with the Bearer token. A client that asks to
+// return with an expired certificate gets returnTLSConfig instead (ADR-0074).
 func (s *Server) TLSConfig(cert tls.Certificate) *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{cert},
 		ClientAuth:   tls.VerifyClientCertIfGiven,
 		NextProtos:   []string{"h2", "http/1.1"},
 	})
-	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+	base.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if returning(hello) {
+			return returnTLSConfig(cert), nil
+		}
 		c := base.Clone()
 		c.GetConfigForClient = nil
 		c.ClientCAs = s.pool.Load()
@@ -335,6 +344,17 @@ func (s *Server) Handler() http.Handler {
 	})
 	// The superseded certificate of the last renewal is accepted here only (lost response).
 	r.With(short, s.requireRole(roleDevice|roleRenewal)).Post("/v1/renew", s.handleRenew)
+	// Certificates that have expired (ADR-0074): only on a connection opened for a return.
+	r.Group(func(r chi.Router) {
+		r.Use(short, s.requireReturning)
+		r.Post("/v1/device/return", s.handleDeviceReturn)
+		r.Post("/v1/device/return/sign-in", s.handleReturnSignIn)
+		if s.attest != nil {
+			r.Post("/v1/device/return/challenge", s.handleReturnChallenge)
+		}
+		r.Post("/v1/connector/return", s.handleConnectorReturn)
+		r.Post("/v1/isolation/return", s.handleIsolationReturn)
+	})
 	r.Group(func(r chi.Router) {
 		r.Use(s.requireDeviceOrEdge)
 		r.Post("/v1/decide", s.handleDecide)
@@ -381,6 +401,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/isolation-nodes", s.handleCreateIsolationNode)
 			r.Get("/isolation-nodes", s.handleListIsolationNodes)
 			r.Post("/isolation-nodes/{n}/revoke", s.handleRevokeIsolationNode)
+			r.Post("/isolation-nodes/{n}/readmit", s.handleReadmitIsolationNode)
 			r.Get("/audit", s.handleListAudit)
 			r.Get("/audit/verify", s.handleVerifyAudit)
 			r.Get("/status", s.handleAdminStatus)
@@ -402,6 +423,7 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/connectors", s.handleListConnectors)
 			r.Post("/scim-token", s.handleCreateSCIMToken) // admin role only (roleAllows)
 			r.Post("/connectors/{c}/revoke", s.handleRevokeConnector)
+			r.Post("/connectors/{c}/readmit", s.handleReadmitConnector)
 			r.Post("/provisioning-keys", s.handleCreateKey)
 			r.Put("/policy", s.handlePutPolicy)
 			r.Get("/policy", s.handleGetPolicy)
@@ -412,6 +434,9 @@ func (s *Server) Handler() http.Handler {
 			r.Get("/devices", s.handleListDevices)
 			r.Get("/devices/{d}/posture", s.handleGetDevicePosture)
 			r.Post("/devices/{d}/revoke", s.handleRevokeDevice)
+			r.Post("/devices/{d}/readmit", s.handleReadmitDevice)
+			r.Get("/device-return", s.handleGetDeviceReturn)
+			r.Put("/device-return", s.handlePutDeviceReturn)
 			r.Get("/devices/{d}/routes", s.handleGetDeviceRoutes)
 			r.Put("/devices/{d}/routes", s.handlePutDeviceRoutes)
 			r.Get("/sites", s.handleListSites)
@@ -581,6 +606,8 @@ func (s *Server) maintain(ctx context.Context) {
 		s.adminLimit.prune()
 		s.signInLimit.prune()
 		s.reauthLimit.prune()
+		s.returnLimit.prune()
+		s.supersededLimit.prune()
 		select {
 		case <-ctx.Done():
 			return
@@ -624,6 +651,9 @@ func (s *Server) singletonJobs(ctx context.Context) {
 	}
 	if _, err := s.cfg.Store.DeleteExpiredReauthRequests(ctx, s.now()); err != nil && ctx.Err() == nil {
 		s.log.Warn("reauth request retention failed", "err", err)
+	}
+	if err := s.cfg.Store.DeleteStaleReturns(ctx, s.now()); err != nil && ctx.Err() == nil {
+		s.log.Warn("device return retention failed", "err", err)
 	}
 	if _, err := s.cfg.Store.DeleteAdminTokensExpiredBefore(ctx, s.now().Add(-expiredTokenKeep)); err != nil && ctx.Err() == nil {
 		s.log.Warn("admin token retention failed", "err", err)

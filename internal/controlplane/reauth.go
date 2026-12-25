@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -61,57 +62,60 @@ func (s *Server) handleDeviceReauth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid returnTo: must be opensase://reauth or a loopback http URL")
 		return
 	}
-	if p.device.UserID == "" {
-		writeErr(w, http.StatusConflict, "device has no owning user")
+	why, err := s.signInUnavailable(r.Context(), p.device)
+	if err != nil {
+		s.internalErr(w, r, "device sign-in", err)
 		return
 	}
-	owner, err := s.cfg.Store.GetUser(r.Context(), p.device.TenantID, p.device.UserID)
+	if why != "" {
+		writeErr(w, http.StatusConflict, why)
+		return
+	}
+	s.startReauth(w, r, p.device, req.ReturnTo, store.ReauthStepUp)
+}
+
+// signInUnavailable tells why nobody can sign in for the device in a browser, or "" if its
+// owner can.
+func (s *Server) signInUnavailable(ctx context.Context, dev store.Device) (string, error) {
+	if dev.UserID == "" {
+		return "device has no owning user", nil
+	}
+	owner, err := s.cfg.Store.GetUser(ctx, dev.TenantID, dev.UserID)
 	if errors.Is(err, store.ErrNotFound) {
-		writeErr(w, http.StatusConflict, "device has no owning user")
-		return
+		return "device has no owning user", nil
 	}
 	if err != nil {
-		s.internalErr(w, r, "get device owner", err)
-		return
+		return "", fmt.Errorf("device owner: %w", err)
 	}
-	active, err := s.cfg.Store.UserActive(r.Context(), p.device.TenantID, p.device.UserID)
+	active, err := s.cfg.Store.UserActive(ctx, dev.TenantID, dev.UserID)
 	if err != nil {
-		s.internalErr(w, r, "check device owner active", err)
-		return
+		return "", fmt.Errorf("device owner active: %w", err)
 	}
 	if !active || strings.TrimSpace(owner.Email) == "" {
-		writeErr(w, http.StatusConflict, "device has no active owning user")
-		return
+		return "device has no active owning user", nil
 	}
-
 	// The owner's local account counts as an identity provider (ADR-0061).
-	hasIDP, err := s.localDeviceAccount(r.Context(), p.device)
+	if ok, err := s.localDeviceAccount(ctx, dev); err != nil {
+		return "", fmt.Errorf("local account: %w", err)
+	} else if ok {
+		return "", nil
+	}
+	_, err = s.cfg.Store.GetTenantOIDC(ctx, dev.TenantID)
+	if errors.Is(err, store.ErrNotFound) {
+		_, err = s.cfg.Store.GetTenantSAML(ctx, dev.TenantID)
+	}
+	if errors.Is(err, store.ErrNotFound) {
+		return "identity provider is not configured for this tenant", nil
+	}
 	if err != nil {
-		s.internalErr(w, r, "local account", err)
-		return
+		return "", fmt.Errorf("identity provider: %w", err)
 	}
-	if !hasIDP {
-		if _, err := s.cfg.Store.GetTenantOIDC(r.Context(), p.device.TenantID); err == nil {
-			hasIDP = true
-		} else if !errors.Is(err, store.ErrNotFound) {
-			s.internalErr(w, r, "get tenant oidc", err)
-			return
-		}
-	}
-	if !hasIDP {
-		if _, err := s.cfg.Store.GetTenantSAML(r.Context(), p.device.TenantID); err == nil {
-			hasIDP = true
-		} else if !errors.Is(err, store.ErrNotFound) {
-			s.internalErr(w, r, "get tenant saml", err)
-			return
-		}
-	}
-	if !hasIDP {
-		writeErr(w, http.StatusConflict, "identity provider is not configured for this tenant")
-		return
-	}
+	return "", nil
+}
 
-	if s.reauthLimit.take(p.device.ID, 1) == 0 {
+// startReauth stores a sign-in request for the device and answers with the URL to open.
+func (s *Server) startReauth(w http.ResponseWriter, r *http.Request, dev store.Device, returnTo, purpose string) {
+	if s.reauthLimit.take(dev.ID, 1) == 0 {
 		w.Header().Set("Retry-After", "3600")
 		writeErr(w, http.StatusTooManyRequests, "re-authentication rate limit exceeded")
 		return
@@ -126,10 +130,11 @@ func (s *Server) handleDeviceReauth(w http.ResponseWriter, r *http.Request) {
 	now := s.now().UTC()
 	exp := now.Add(reauthTTL).Truncate(time.Second)
 
-	err = s.cfg.Store.PutReauthRequest(r.Context(), store.ReauthRequest{
+	err := s.cfg.Store.PutReauthRequest(r.Context(), store.ReauthRequest{
 		ID:        id,
-		DeviceID:  p.device.ID,
-		ReturnTo:  req.ReturnTo,
+		Purpose:   purpose,
+		DeviceID:  dev.ID,
+		ReturnTo:  returnTo,
 		ExpiresAt: exp,
 	}, now, reauthMaxPending)
 	if errors.Is(err, store.ErrCapacity) {
@@ -366,12 +371,16 @@ func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthR
 	}
 
 	authAt := authTime.UTC().Truncate(time.Second)
-	if err := s.cfg.Store.SetDeviceAuthAt(ctx, dev.ID, authAt); err != nil {
-		s.internalErr(w, r, "set device auth_at", err)
-		return
-	}
 	if err := s.saveIdentity(ctx, tenantID, dev.UserID, identity); err != nil {
 		s.internalErr(w, r, "user identity", err)
+		return
+	}
+	if reauthReq.Purpose == store.ReauthReturn {
+		s.finishReturnSignIn(w, r, reauthReq, dev, owner.Email, subject, authAt)
+		return
+	}
+	if err := s.cfg.Store.SetDeviceAuthAt(ctx, dev.ID, authAt); err != nil {
+		s.internalErr(w, r, "set device auth_at", err)
 		return
 	}
 	dev.AuthAt = authAt

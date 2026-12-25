@@ -8,6 +8,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- **Control Plane:** a device, Connector or isolation node that was off for more than a day can get a
+  new certificate for the same identity, without a new enrolment (ADR-0074). It works for 30 days
+  after the expiry (`PUT /v1/admin/tenants/{t}/device-return`, 0 to 90 days); after that the user
+  signs in, or an administrator readmits it. Needs clients of the same release; **upgrade the
+  Control Plane first**.
 - **Web inspection:** control which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069),
   in the portal under **Web security**. A server starts in log mode, where records show what the rules
   would block; you turn on blocking per server. **Upgrade every Edge first:** an older Edge ignores

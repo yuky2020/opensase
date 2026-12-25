@@ -1576,6 +1576,37 @@ class AppLocalizationsEn extends AppLocalizations {
   String get postureNoReport => 'No report';
 
   @override
+  String get fieldDeviceKey => 'Key';
+
+  @override
+  String get deviceKeyHardware => 'Hardware';
+
+  @override
+  String get deviceKeyStrongBox => 'StrongBox';
+
+  @override
+  String get deviceKeySoftware => 'Software';
+
+  @override
+  String get deviceKeyHardwareHelp => 'Verified: the device\'s key is in its security hardware and cannot be copied.';
+
+  @override
+  String get deviceKeySoftwareHelp => 'The device\'s key is a file, or was not verified to be in security hardware.';
+
+  @override
+  String get deviceKeyMovedHelp => 'The device had a software key before.';
+
+  @override
+  String deviceKeyBootHelp(String state) {
+    return 'Boot state: $state';
+  }
+
+  @override
+  String deviceKeyResultHelp(String result) {
+    return 'Last check: $result';
+  }
+
+  @override
   String postureChecksFailing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2936,4 +2967,79 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get postureMinClientVersionWarning =>
       'Devices below the minimum version can only reach the remediation domains. Add the hosts of the update: github.com, *.githubusercontent.com and *.sigstore.dev, or your mirror and *.sigstore.dev.';
+
+  @override
+  String get webMcp => 'AI agent tools (MCP)';
+
+  @override
+  String get webMcpHelp =>
+      'Which tools AI agents may call on remote MCP servers. Rules are checked in order and the first match decides. Start in log mode, look at the recorded calls, then enforce.';
+
+  @override
+  String get webMcpNeedsInspect => 'Turn on TLS inspection first.';
+
+  @override
+  String get webAddMcp => 'Add MCP server';
+
+  @override
+  String get webMcpLog => 'Log only';
+
+  @override
+  String get webMcpEnforce => 'Enforced';
+
+  @override
+  String get webMcpDefaultBlock => 'tools without a rule: blocked';
+
+  @override
+  String get webMcpDefaultAllow => 'tools without a rule: allowed';
+
+  @override
+  String get webMcpDefaultField => 'Tools without a rule (block or allow)';
+
+  @override
+  String get webMcpEnforceTooltip => 'Block calls instead of only recording them';
+
+  @override
+  String get webMcpEnforceTitle => 'Start blocking?';
+
+  @override
+  String get webMcpEnforceConfirmBlock =>
+      'Only the tools with an allow rule will work. Messages that the Edge cannot read are refused. It applies when you save the policy.';
+
+  @override
+  String get webMcpEnforceConfirmAllow =>
+      'Tools with a block rule will stop working. Messages that the Edge cannot read are refused. It applies when you save the policy.';
+
+  @override
+  String get webMcpEnforceAction => 'Start blocking';
+
+  @override
+  String webMcpOldEdge(String edge) {
+    return 'Edge $edge is too old for these rules: it blocks nothing and records nothing. Upgrade it.';
+  }
+
+  @override
+  String get webMcpEdgesUnknown => 'Could not check whether every Edge applies these rules.';
+
+  @override
+  String get webMcpAddTool => 'Add tool rule';
+
+  @override
+  String get webMcpToolNames => 'Tool names (comma-separated)';
+
+  @override
+  String get webMcpNamesHelp =>
+      'Names are case-sensitive. End a name with * to match every tool that starts with it, for example get_*.';
+
+  @override
+  String get webMcpStartsInLog => 'A new server starts in log mode: nothing is blocked.';
+
+  @override
+  String get webMcpMoveUp => 'Move up';
+
+  @override
+  String get webMcpIdInvalid => '1 to 48 characters, no spaces or colons, not used yet';
+
+  @override
+  String get webMcpNameInvalid => 'Names of 1 to 128 characters, * only at the end';
 }

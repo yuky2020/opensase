@@ -53,7 +53,8 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "deviceName must be 1-128 characters")
 		return
 	}
-	if _, err := pki.ParseCSR([]byte(req.CSRPEM)); err != nil {
+	csr, err := pki.ParseCSR([]byte(req.CSRPEM))
+	if err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid CSR")
 		return
 	}
@@ -65,6 +66,13 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		s.internalErr(w, r, "enroll", err)
 		return
+	}
+	var key *store.DeviceKey
+	if keyTenant != "" {
+		if key, err = s.checkAttestation(r.Context(), req.Attestation, csr.PublicKey, enrollSubject(hash[:]), false); err != nil {
+			s.internalErr(w, r, "attestation", err)
+			return
+		}
 	}
 	dev, err := s.cfg.Store.Enroll(r.Context(), hash[:], s.now(), func(e store.Enrollment) (store.Device, error) { //nolint:contextcheck // runs synchronously inside the store transaction and uses r.Context()
 		if req.Posture != nil {
@@ -93,7 +101,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 			return store.Device{}, err
 		}
 		certPEM, tenantCAPEM = pemChain, ca.CertPEM()
-		return store.Device{ID: id, Name: req.DeviceName, Platform: req.Platform, CertSerial: leaf.SerialNumber.String(), JoinSite: strings.TrimSpace(req.Site)}, nil
+		return store.Device{ID: id, Name: req.DeviceName, Platform: req.Platform, CertSerial: leaf.SerialNumber.String(), JoinSite: strings.TrimSpace(req.Site), Key: key}, nil
 	})
 	var pe *postureError
 	if errors.As(err, &pe) {
@@ -152,7 +160,7 @@ func (s *Server) handleEnroll(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "edges", err)
 		return
 	}
-	s.log.InfoContext(r.Context(), "device enrolled", "tenant", dev.TenantID, "user", dev.UserID, "device", dev.ID, "platform", dev.Platform)
+	s.log.InfoContext(r.Context(), "device enrolled", "tenant", dev.TenantID, "user", dev.UserID, "device", dev.ID, "platform", dev.Platform, "key", keyInfo(key).KeyProtection)
 	writeJSON(w, http.StatusOK, api.EnrollResponse{
 		TenantID:       dev.TenantID,
 		UserID:         dev.UserID,
@@ -431,12 +439,15 @@ func (s *Server) handleFlows(w http.ResponseWriter, r *http.Request) {
 				dropped++
 				continue
 			}
-			origAlert, egress, fwdRule := rec.Alert, rec.Egress, rec.ForwardRule
+			origAlert, egress, fwdRule, origMCP := rec.Alert, rec.Egress, rec.ForwardRule, rec.MCP
 			rec = sanitizeFlow(rec, now)
 			// Only an Edge knows where a flow left the network (ADR-0060).
 			rec.Egress, rec.ForwardRule = truncate(egress, maxStringLen), truncate(fwdRule, maxRuleIDLen)
 			if rec.Decision.Layer == policy.LayerIPS && origAlert != nil {
 				rec.Alert = sanitizeAlert(origAlert)
+			}
+			if rec.Decision.Layer == "web" && origMCP != nil {
+				rec.MCP = sanitizeMCP(origMCP)
 			}
 			s.tagCategories(&rec)
 			if rec.Where != "isolation" { // the remote browser's own requests (ADR-0059)
@@ -983,6 +994,10 @@ type AdminDevice struct {
 	Platform  string    `json:"platform"`
 	Revoked   bool      `json:"revoked"`
 	CreatedAt time.Time `json:"createdAt"`
+	// SignInRequiredSince is the time of the identity provider event after which the owner has
+	// not signed in again yet (ADR-0066). Until then the device has restricted access.
+	SignInRequiredSince time.Time `json:"signInRequiredSince,omitzero"`
+	api.DeviceKeyInfo
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
@@ -995,9 +1010,24 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "list devices", err)
 		return
 	}
+	keys, err := s.cfg.Store.DeviceKeys(r.Context(), t)
+	if err != nil {
+		s.internalErr(w, r, "device keys", err)
+		return
+	}
 	out := make([]AdminDevice, 0, len(devs))
 	for _, d := range devs {
-		out = append(out, AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt})
+		var info api.DeviceKeyInfo
+		if k, ok := keys[d.ID]; ok {
+			info = keyInfo(&k)
+		} else {
+			info = keyInfo(nil)
+		}
+		ad := AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt, DeviceKeyInfo: info}
+		if d.SignInRequired() {
+			ad.SignInRequiredSince = d.SignInSince
+		}
+		out = append(out, ad)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

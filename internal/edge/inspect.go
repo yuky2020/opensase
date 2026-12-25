@@ -507,6 +507,7 @@ type webFlow struct {
 	// key is the tracked flow, and resolved the name the device resolved for dst (ADR-0060).
 	key      packet.FlowKey
 	resolved string
+	mcpSeen  sync.Once // one record per connection for an MCP server that is not in the policy
 }
 
 // intercept terminates the client's TLS and proxies its requests.
@@ -664,6 +665,10 @@ func (w *webFlow) handle(rw http.ResponseWriter, r *http.Request, rp *httputil.R
 	if ro := w.readOnly(act, rule); ro != "" && w.origin != originIsolation && (!readOnlyMethod(r.Method) || r.Header.Get("Upgrade") != "" || r.ContentLength != 0) {
 		w.block(ro, r.URL.Path)
 		readOnlyPage(rw, w.host, ro)
+		return
+	}
+	// Tools of MCP servers (ADR-0069). After every check above: a rule can only restrict.
+	if !w.checkMCP(rw, r) {
 		return
 	}
 	checks, av := w.c.DLPChecks(w.host), w.c.Malware().Uploads
@@ -1043,16 +1048,19 @@ func (w *webFlow) block(rule, _ string) { w.record(policy.ActionBlock, rule) }
 
 // record adds a flow record for a decision on the inspection path.
 func (w *webFlow) record(act policy.Action, rule string) {
-	now := time.Now()
+	w.e.flows.add(w.flowRecord(time.Now(), act, rule))
+}
+
+func (w *webFlow) flowRecord(now time.Time, act policy.Action, rule string) api.FlowRecord {
 	where := "edge"
 	if w.origin == originIsolation {
 		where = "isolation"
 	}
-	w.e.flows.add(api.FlowRecord{
+	return api.FlowRecord{
 		Start: now, End: now, Where: where, DeviceID: w.d.id,
 		Flow:     policy.Flow{Protocol: "tcp", SrcIP: w.src.Addr().String(), DstIP: w.dst.Addr().String(), DstPort: w.dst.Port(), Domain: w.host},
 		Decision: policy.Decision{Action: act, RuleID: rule, Layer: LayerWeb, Log: true},
-	})
+	}
 }
 
 func blockPage(rw http.ResponseWriter, code int, host, why string) {

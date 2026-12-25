@@ -1588,6 +1588,39 @@ class AppLocalizationsIt extends AppLocalizations {
   String get postureNoReport => 'Nessun report';
 
   @override
+  String get fieldDeviceKey => 'Chiave';
+
+  @override
+  String get deviceKeyHardware => 'Hardware';
+
+  @override
+  String get deviceKeyStrongBox => 'StrongBox';
+
+  @override
+  String get deviceKeySoftware => 'Software';
+
+  @override
+  String get deviceKeyHardwareHelp =>
+      'Verificato: la chiave del dispositivo è nel suo hardware di sicurezza e non può essere copiata.';
+
+  @override
+  String get deviceKeySoftwareHelp =>
+      'La chiave del dispositivo è un file, oppure non è stato verificato che sia nell\'hardware di sicurezza.';
+
+  @override
+  String get deviceKeyMovedHelp => 'In precedenza il dispositivo aveva una chiave software.';
+
+  @override
+  String deviceKeyBootHelp(String state) {
+    return 'Stato di avvio: $state';
+  }
+
+  @override
+  String deviceKeyResultHelp(String result) {
+    return 'Ultimo controllo: $result';
+  }
+
+  @override
   String postureChecksFailing(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -2961,4 +2994,79 @@ class AppLocalizationsIt extends AppLocalizations {
   @override
   String get postureMinClientVersionWarning =>
       'I dispositivi sotto la versione minima possono raggiungere solo i domini di correzione. Aggiungi gli host dell\'aggiornamento: github.com, *.githubusercontent.com e *.sigstore.dev, oppure il tuo mirror e *.sigstore.dev.';
+
+  @override
+  String get webMcp => 'Strumenti degli agenti AI (MCP)';
+
+  @override
+  String get webMcpHelp =>
+      'Quali strumenti gli agenti AI possono usare sui server MCP remoti. Le regole si leggono in ordine e decide la prima che corrisponde. Parti dalla sola registrazione, guarda le chiamate registrate, poi attiva il blocco.';
+
+  @override
+  String get webMcpNeedsInspect => 'Attiva prima l\'ispezione TLS.';
+
+  @override
+  String get webAddMcp => 'Aggiungi server MCP';
+
+  @override
+  String get webMcpLog => 'Solo registrazione';
+
+  @override
+  String get webMcpEnforce => 'Blocco attivo';
+
+  @override
+  String get webMcpDefaultBlock => 'strumenti senza regola: bloccati';
+
+  @override
+  String get webMcpDefaultAllow => 'strumenti senza regola: consentiti';
+
+  @override
+  String get webMcpDefaultField => 'Strumenti senza regola (block o allow)';
+
+  @override
+  String get webMcpEnforceTooltip => 'Blocca le chiamate invece di registrarle soltanto';
+
+  @override
+  String get webMcpEnforceTitle => 'Attivare il blocco?';
+
+  @override
+  String get webMcpEnforceConfirmBlock =>
+      'Funzioneranno solo gli strumenti con una regola che li consente. I messaggi che l\'Edge non riesce a leggere vengono rifiutati. Vale da quando salvi la policy.';
+
+  @override
+  String get webMcpEnforceConfirmAllow =>
+      'Gli strumenti con una regola di blocco smetteranno di funzionare. I messaggi che l\'Edge non riesce a leggere vengono rifiutati. Vale da quando salvi la policy.';
+
+  @override
+  String get webMcpEnforceAction => 'Attiva il blocco';
+
+  @override
+  String webMcpOldEdge(String edge) {
+    return 'L\'Edge $edge è troppo vecchio per queste regole: non blocca e non registra nulla. Aggiornalo.';
+  }
+
+  @override
+  String get webMcpEdgesUnknown => 'Non è stato possibile controllare se tutti gli Edge applicano queste regole.';
+
+  @override
+  String get webMcpAddTool => 'Aggiungi regola per uno strumento';
+
+  @override
+  String get webMcpToolNames => 'Nomi degli strumenti (separati da virgola)';
+
+  @override
+  String get webMcpNamesHelp =>
+      'Maiuscole e minuscole contano. Con * alla fine il nome vale per tutti gli strumenti che iniziano così, per esempio get_*.';
+
+  @override
+  String get webMcpStartsInLog => 'Un nuovo server parte in sola registrazione: non viene bloccato nulla.';
+
+  @override
+  String get webMcpMoveUp => 'Sposta su';
+
+  @override
+  String get webMcpIdInvalid => 'Da 1 a 48 caratteri, senza spazi né due punti, non ancora usato';
+
+  @override
+  String get webMcpNameInvalid => 'Nomi da 1 a 128 caratteri, * solo alla fine';
 }

@@ -1351,6 +1351,7 @@ func (e *Edge) reportLoop(ctx context.Context) {
 			Endpoints:     e.observedEndpoints(),
 			EgressMissing: e.egress.missing(),
 			IPS:           e.ipsState(),
+			Features:      []string{api.EdgeFeatureMCP},
 		})
 		cancel()
 		if err != nil && ctx.Err() == nil {

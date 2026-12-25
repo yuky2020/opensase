@@ -22,7 +22,10 @@ type UserData struct {
 	Devices      []Device
 	Posture      map[string]api.DevicePosture      // by device ID; devices without a report are absent
 	UpdateStatus map[string]api.ClientUpdateStatus // by device ID; devices without a report are absent (ADR-0065)
+	Keys         map[string]DeviceKey              // by device ID; devices without a checked key are absent (ADR-0067)
 	Rules        *api.UserRules                    // nil if the user never set personal rules
+	Identity     *UserIdentity                     // nil if the user never signed in with OpenID Connect
+	Signals      []SignalEvent                     // security events about the user (ADR-0066), newest first
 }
 
 // userDevices selects the IDs of a user's devices, revoked ones included.
@@ -43,6 +46,7 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 	}
 	d.Posture = map[string]api.DevicePosture{}
 	d.UpdateStatus = map[string]api.ClientUpdateStatus{}
+	d.Keys = map[string]DeviceKey{}
 	for _, dev := range d.Devices {
 		p, err := s.DevicePosture(ctx, dev.ID)
 		if err == nil {
@@ -56,6 +60,12 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 		} else if !errors.Is(err, ErrNotFound) {
 			return d, err
 		}
+		k, err := s.DeviceKey(ctx, dev.ID)
+		if err == nil {
+			d.Keys[dev.ID] = k
+		} else if !errors.Is(err, ErrNotFound) {
+			return d, err
+		}
 	}
 	switch r, err := s.GetUserRules(ctx, tenantID, userID); {
 	case err == nil:
@@ -63,7 +73,23 @@ func (s *Store) ExportUser(ctx context.Context, tenantID, userID string) (UserDa
 	case !errors.Is(err, ErrNotFound):
 		return d, err
 	}
-	return d, nil
+	switch id, err := s.GetUserIdentity(ctx, tenantID, userID); {
+	case err == nil:
+		d.Identity = &id
+	case !errors.Is(err, ErrNotFound):
+		return d, err
+	}
+	for before := int64(0); ; {
+		page, err := s.ListSignalEvents(ctx, tenantID, userID, before, exportPage)
+		if err != nil {
+			return d, err
+		}
+		d.Signals = append(d.Signals, page...)
+		if len(page) < exportPage {
+			return d, nil
+		}
+		before = page[len(page)-1].ID
+	}
 }
 
 // exportPage is how many records UserFlows and UserExperience read at a time.
@@ -173,7 +199,8 @@ type Erased struct {
 // EraseUser deletes a user and everything stored about them in one transaction: flow records
 // and experience samples of their devices (which have no foreign key and would otherwise
 // stay until retention removes them), then the user row, which cascades to devices, posture,
-// routes, mesh candidates, provisioning keys, groups and personal rules. ErrNotFound if the
+// routes, mesh candidates, provisioning keys, groups, provider identity, the link to security
+// events and personal rules. ErrNotFound if the
 // user does not exist; nothing is deleted then.
 func (s *Store) EraseUser(ctx context.Context, tenantID, userID string) (Erased, error) {
 	var e Erased

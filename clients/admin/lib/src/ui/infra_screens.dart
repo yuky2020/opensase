@@ -415,6 +415,7 @@ class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingO
               DataColumn(label: Text(l.fieldUpdate)),
               DataColumn(label: Text(l.fieldCreated)),
               DataColumn(label: Text(l.fieldPosture)),
+              DataColumn(label: Text(l.fieldDeviceKey)),
               DataColumn(label: Text(l.fieldStatus)),
               DataColumn(label: Text(l.fieldId)),
               const DataColumn(label: SizedBox.shrink()),
@@ -453,6 +454,7 @@ class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingO
                   DataCell(DeviceUpdateChip(deviceId: d.id, revoked: d.revoked, update: update)),
                   DataCell(Text(formatTime(context, d.createdAt))),
                   DataCell(_DevicePostureChip(tenant: tenant, device: d)),
+                  DataCell(_DeviceKeyChip(device: d)),
                   DataCell(revokedChip(context, d.revoked)),
                   DataCell(SelectableText(d.id)),
                   DataCell(
@@ -580,6 +582,39 @@ class _DevicePostureChip extends ConsumerWidget {
           child: StatusChip(label: label, color: color),
         );
       },
+    );
+  }
+}
+
+class _DeviceKeyChip extends StatelessWidget {
+  const _DeviceKeyChip({required this.device});
+
+  final AdminDevice device;
+
+  @override
+  Widget build(BuildContext context) {
+    if (device.keyProtection.isEmpty) {
+      return const Text('—');
+    }
+    final l = context.l10n;
+    final isHardware = device.keyProtection == 'tee' || device.keyProtection == 'strongbox';
+    final label = switch (device.keyProtection) {
+      'tee' => l.deviceKeyHardware,
+      'strongbox' => l.deviceKeyStrongBox,
+      _ => l.deviceKeySoftware,
+    };
+    final color = isHardware
+        ? (device.verifiedBoot == 'verified' ? context.verdicts.allow : context.verdicts.ask)
+        : Theme.of(context).colorScheme.outline;
+    final lines = <String>[
+      isHardware ? l.deviceKeyHardwareHelp : l.deviceKeySoftwareHelp,
+      if (device.keyMoved) l.deviceKeyMovedHelp,
+      if (device.verifiedBoot.isNotEmpty) l.deviceKeyBootHelp(device.verifiedBoot),
+      if (device.keyResult.isNotEmpty && device.keyResult != 'ok') l.deviceKeyResultHelp(device.keyResult),
+    ];
+    return Tooltip(
+      message: lines.join('\n'),
+      child: StatusChip(key: ValueKey('device_key_${device.id}'), label: label, color: color),
     );
   }
 }

@@ -196,6 +196,35 @@ type WebPolicy struct {
 	// unrestricted and logged, when the Edge cannot inspect it (bypassed, no server name, UDP,
 	// a port other than 80/443). Default false: such flows are blocked.
 	FailOpenUninspected bool `json:"failOpenUninspected,omitempty"`
+	// MCP controls the tools that AI agents call on MCP servers (ADR-0069), after every other
+	// check on the request: it can only restrict. The first entry that matches the host and
+	// path of a request decides. Requires Inspect.
+	MCP []MCPServer `json:"mcp,omitempty"`
+}
+
+// MCP server modes (ADR-0069).
+const (
+	MCPLog     = "log"     // record what enforce would do, change nothing
+	MCPEnforce = "enforce" // refuse blocked and unreadable calls
+)
+
+// MCPServer is a remote Model Context Protocol server and the rules for its tools.
+type MCPServer struct {
+	ID      string   `json:"id"`
+	Domains []string `json:"domains"` // same syntax as Match.Domains; at least one
+	// PathPrefixes match like WebRule.PathPrefixes. Empty matches every path.
+	PathPrefixes []string `json:"pathPrefixes,omitempty"`
+	Mode         string   `json:"mode,omitempty"`    // MCPLog (default) or MCPEnforce
+	Default      Action   `json:"default,omitempty"` // tools without a rule: block (default) or allow
+	// Tools are matched in order; the first match decides.
+	Tools []MCPToolRule `json:"tools,omitempty"`
+}
+
+// MCPToolRule allows or blocks tools by name.
+type MCPToolRule struct {
+	ID     string   `json:"id"`
+	Names  []string `json:"names"`  // exact and case-sensitive, or a prefix followed by "*"
+	Action Action   `json:"action"` // allow or block
 }
 
 // CategoryRule gives one web category an outcome on the inspected path (ADR-0057).

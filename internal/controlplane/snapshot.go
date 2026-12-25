@@ -8,6 +8,7 @@ import (
 	"maps"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -485,6 +486,12 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		if d.TenantID != tenantID {
 			return nil, fmt.Errorf("device %s is not in tenant %s", d.ID, tenantID)
 		}
+		// The caller may have read d before an event required a new sign-in (ADR-0066).
+		cur, err := s.cfg.Store.GetDevice(ctx, d.ID)
+		if err != nil {
+			return nil, fmt.Errorf("load device %s: %w", d.ID, err)
+		}
+		d.AuthAt, d.SignInSince = cur.AuthAt, cur.SignInSince
 		dp, err := s.cfg.Store.DevicePosture(ctx, d.ID)
 		var failing []string
 		clientVersion := "" // "" until the device reports posture: treated as an old client
@@ -582,89 +589,24 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 			postureFailingList = failing
 		}
 
-		if !compliant && tp.Posture.Restrict {
-			// Restricted snapshot (ADR-0035):
-			// Keep envelope, identity, DNS servers and signing as normal.
-			// Firewall default action is block, with only:
-			// 1. DNS (udp and tcp port 53) to tunnel resolver addresses (100.64.0.1, fd7a:5a5e::1).
-			// 2. TCP 443 to Control Plane address(es). Assumption: Control Plane host is
-			//    derived from s.cfg.ControlURL, falling back to 127.0.0.1 if unconfigured.
-			// 3. Remediation domains (rules with Match.Domains).
-			// No private apps; no mesh grants.
-			var restrictedRules []policy.Rule
-			rulePrio := 1
-
-			// 1. Allow DNS to tunnel resolver addresses
-			restrictedRules = append(restrictedRules, policy.Rule{
-				ID:       "posture:dns",
-				Source:   policy.SourceTenant,
-				Priority: rulePrio,
-				Action:   policy.ActionAllow,
-				Match: policy.Match{
-					Protocols: []string{"udp", "tcp"},
-					CIDRs:     []string{tunneladdr.EdgeIPv4.String() + "/32", tunneladdr.EdgeIPv6.String() + "/128"},
-					Ports:     []policy.PortRange{{From: 53, To: 53}},
-				},
-			})
-			rulePrio++
-
-			// 2. Allow TCP 443 to Control Plane address(es)
-			cpMatch := policy.Match{
-				Protocols: []string{"tcp"},
-				Ports:     []policy.PortRange{{From: 443, To: 443}},
+		authAt := d.AuthAt
+		restricted := !compliant && tp.Posture.Restrict
+		var signIn []policy.Match // where the owner signs in again, if required
+		if d.SignInRequired() {
+			restricted = true
+			if signIn, err = s.signInPages(ctx, tenantID); err != nil {
+				return nil, err
 			}
-			if s.cfg.ControlURL != "" {
-				if u, err := url.Parse(s.cfg.ControlURL); err == nil {
-					if p, err := strconv.ParseUint(u.Port(), 10, 16); err == nil && p > 0 {
-						cpMatch.Ports = []policy.PortRange{{From: uint16(p), To: uint16(p)}}
-					}
-					h := u.Hostname()
-					if ip, err := netip.ParseAddr(h); err == nil {
-						if ip.Is4() {
-							cpMatch.CIDRs = []string{ip.String() + "/32"}
-						} else {
-							cpMatch.CIDRs = []string{ip.String() + "/128"}
-						}
-					} else if h != "" {
-						cpMatch.Domains = []string{h}
-					}
-				}
-			}
-			if len(cpMatch.CIDRs) == 0 && len(cpMatch.Domains) == 0 {
-				cpMatch.CIDRs = []string{"127.0.0.1/32"}
-			}
-			restrictedRules = append(restrictedRules, policy.Rule{
-				ID:       "posture:controlplane",
-				Source:   policy.SourceTenant,
-				Priority: rulePrio,
-				Action:   policy.ActionAllow,
-				Match:    cpMatch,
-			})
-			rulePrio++
-
-			// 3. Allow remediation domains
-			if len(tp.Posture.RemediationDomains) > 0 {
-				restrictedRules = append(restrictedRules, policy.Rule{
-					ID:       "posture:remediation",
-					Source:   policy.SourceTenant,
-					Priority: rulePrio,
-					Action:   policy.ActionAllow,
-					Match: policy.Match{
-						Domains: tp.Posture.RemediationDomains,
-					},
+			if semverAtLeast(clientVersion, stepUpMinClientVersion) {
+				signIn = append(signIn, policy.Match{
+					Protocols: []string{"tcp"}, Ports: []policy.PortRange{{From: 80, To: 80}, {From: 443, To: 443}},
+					AuthMaxAge: signInAskMaxAge,
 				})
+				authAt = time.Time{} // unknown: the last rule never allows, it makes the client ask for a sign-in
 			}
-
-			snapFW = policy.FirewallPolicy{
-				DefaultAction:     policy.ActionBlock,
-				AllowUserRules:    false,
-				Lockdown:          tp.Lockdown, // never weaker than the normal snapshot
-				DisableKillSwitch: tp.DisableKillSwitch,
-				ExcludedNetworks:  effectiveExcluded(tp),
-				TunnelNetworks:    tunnelNetworks,
-				Rules:             restrictedRules,
-			}
-			snapFW.LocalDomains, snapFW.LocalMDNS = effectiveLocalNames(tp)
+		}
+		if restricted {
+			snapFW = s.restrictedFirewall(tp, tunnelNetworks, signIn)
 			snapApps = nil
 			snapMesh = nil
 			snapEgress = ""
@@ -693,7 +635,7 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 				Forwarding:      forwarding,
 				SiteEgress:      snapEgress,
 				PostureFailing:  postureFailingList,
-				AuthAt:          d.AuthAt,
+				AuthAt:          authAt,
 			}
 			if !isolateCapable(clientVersion) {
 				downgradeIsolate(snap) // ADR-0059: older clients do not know isolate
@@ -712,6 +654,111 @@ func (s *Server) compileDevices(ctx context.Context, tenantID string, devs []sto
 		s.wake(ctx, d.ID)
 	}
 	s.log.InfoContext(ctx, "snapshots compiled", "tenant", tenantID, "devices", len(devs))
+	return out, nil
+}
+
+// stepUpMinClientVersion is the first client that knows Match.AuthMaxAge (ADR-0048). An older one
+// would read such a rule as a plain allow rule.
+const stepUpMinClientVersion = "1.1.0-rc.1"
+
+// signInAskMaxAge is the shortest valid Match.AuthMaxAge, in seconds.
+const signInAskMaxAge = 300
+
+// restrictedFirewall is the firewall of a device that is not compliant (ADR-0035) or needs a new
+// sign-in (ADR-0066). Everything is blocked except DNS to the tunnel resolver, the Control Plane,
+// the remediation domains and the matches in signIn.
+func (s *Server) restrictedFirewall(tp api.TenantPolicy, tunnelNetworks []string, signIn []policy.Match) policy.FirewallPolicy {
+	var rules []policy.Rule
+	allow := func(id string, m policy.Match) {
+		rules = append(rules, policy.Rule{ID: id, Source: policy.SourceTenant, Priority: len(rules) + 1, Action: policy.ActionAllow, Match: m})
+	}
+	allow("posture:dns", policy.Match{
+		Protocols: []string{"udp", "tcp"},
+		CIDRs:     []string{tunneladdr.EdgeIPv4.String() + "/32", tunneladdr.EdgeIPv6.String() + "/128"},
+		Ports:     []policy.PortRange{{From: 53, To: 53}},
+	})
+	// Assumption: the Control Plane host is that of s.cfg.ControlURL, or 127.0.0.1 if unconfigured.
+	cp, ok := matchURL(s.cfg.ControlURL)
+	if !ok {
+		cp = policy.Match{Protocols: []string{"tcp"}, CIDRs: []string{"127.0.0.1/32"}, Ports: []policy.PortRange{{From: 443, To: 443}}}
+	}
+	allow("posture:controlplane", cp)
+	if len(tp.Posture.RemediationDomains) > 0 {
+		allow("posture:remediation", policy.Match{Domains: tp.Posture.RemediationDomains})
+	}
+	for i, m := range signIn {
+		allow(fmt.Sprintf("signin:%d", i+1), m)
+	}
+	fw := policy.FirewallPolicy{
+		DefaultAction:     policy.ActionBlock,
+		AllowUserRules:    false,
+		Lockdown:          tp.Lockdown, // never weaker than the normal snapshot
+		DisableKillSwitch: tp.DisableKillSwitch,
+		ExcludedNetworks:  effectiveExcluded(tp),
+		TunnelNetworks:    tunnelNetworks,
+		Rules:             rules,
+	}
+	fw.LocalDomains, fw.LocalMDNS = effectiveLocalNames(tp)
+	return fw
+}
+
+// matchURL matches TCP connections to the host and port of an http or https URL.
+func matchURL(raw string) (policy.Match, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Hostname() == "" {
+		return policy.Match{}, false
+	}
+	port := uint16(443)
+	if u.Scheme == "http" {
+		port = 80
+	}
+	if p, err := strconv.ParseUint(u.Port(), 10, 16); err == nil && p > 0 {
+		port = uint16(p)
+	}
+	m := policy.Match{Protocols: []string{"tcp"}, Ports: []policy.PortRange{{From: port, To: port}}}
+	if ip, err := netip.ParseAddr(u.Hostname()); err == nil {
+		m.CIDRs = []string{netip.PrefixFrom(ip.WithZone(""), ip.BitLen()).String()}
+	} else {
+		m.Domains = []string{strings.ToLower(strings.TrimSuffix(u.Hostname(), "."))}
+	}
+	return m, true
+}
+
+// signInPages matches the sign-in pages of the tenant's identity provider: the host of the OpenID
+// issuer or of the SAML sign-in address. A provider that loads parts of its pages from other
+// hosts needs those in the remediation domains.
+func (s *Server) signInPages(ctx context.Context, tenantID string) ([]policy.Match, error) {
+	var urls []string
+	o, err := s.cfg.Store.GetTenantOIDC(ctx, tenantID)
+	switch {
+	case err == nil:
+		urls = append(urls, o.Issuer)
+	case !errors.Is(err, store.ErrNotFound):
+		return nil, err
+	}
+	sm, err := s.cfg.Store.GetTenantSAML(ctx, tenantID)
+	switch {
+	case err == nil:
+		ed, err := parseAndValidateIDPMetadata([]byte(sm.IDPMetadata))
+		if err != nil {
+			s.log.WarnContext(ctx, "the sign-in address is not in the SAML metadata", "tenant", tenantID, "err", err)
+			break
+		}
+		for _, desc := range ed.IDPSSODescriptors {
+			for _, ep := range desc.SingleSignOnServices {
+				urls = append(urls, ep.Location)
+			}
+		}
+	case !errors.Is(err, store.ErrNotFound):
+		return nil, err
+	}
+	var out []policy.Match
+	for _, raw := range urls {
+		m, ok := matchURL(raw)
+		if ok && !slices.ContainsFunc(out, func(o policy.Match) bool { return reflect.DeepEqual(o, m) }) {
+			out = append(out, m)
+		}
+	}
 	return out, nil
 }
 

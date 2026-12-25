@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 
@@ -50,7 +51,7 @@ func TestRenewDeviceCert(t *testing.T) {
 		{"unknown", "nope", "1", "2", ErrNotFound},
 	}
 	for _, tc := range tests {
-		if err := s.RenewDeviceCert(ctx, tc.dev, tc.old, tc.new); !errors.Is(err, tc.want) {
+		if err := s.RenewDeviceCert(ctx, tc.dev, tc.old, tc.new, nil); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v want %v", tc.name, err, tc.want)
 		}
 	}
@@ -305,6 +306,30 @@ func TestDeviceEndpointsChunked(t *testing.T) {
 	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+func TestEdgeFeatures(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	now := time.Now().UTC().Truncate(time.Second)
+	for id, at := range map[string]time.Time{"new": now, "old": now, "gone": now.Add(-10 * time.Minute)} {
+		if err := s.CreateEdge(ctx, id, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ReportEdgeSessions(ctx, id, nil, at, time.Minute); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.SetEdgeFeatures(ctx, "new", []string{"a", "b"}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.EdgeFeaturesSince(ctx, now.Add(-5*time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if old, ok := got["old"]; len(got) != 2 || !slices.Equal(got["new"], []string{"a", "b"}) || !ok || len(old) != 0 {
+		t.Fatalf("got %v", got)
 	}
 }
 

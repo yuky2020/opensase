@@ -126,6 +126,7 @@ nav:
               - "Set up OpenID Connect sign-in": kb/set-up-oidc-sign-in.md
               - "Set up SAML 2.0 sign-in": kb/set-up-saml-sign-in.md
               - "Sync users and groups with SCIM 2.0": kb/sync-users-with-scim.md
+              - "Receive security events from your identity provider": kb/receive-identity-provider-events.md
               - "Give someone admin access": kb/give-admin-access.md
               - "Create and manage local users": kb/create-local-users.md
               - "Create a provisioning key": kb/create-a-provisioning-key.md
@@ -201,6 +202,7 @@ nav:
           - DNS security: operations/dns-security.md
           - Device mesh: operations/mesh.md
           - Device posture: operations/posture.md
+          - Hardware device keys: operations/device-keys.md
           - Isolation nodes: operations/isolation-nodes.md
           - Troubleshooting: operations/troubleshooting.md
   - Reference:

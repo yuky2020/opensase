@@ -21,34 +21,54 @@ var ErrRevoked = errors.New("store: revoked")
 //
 // Anything else is ErrConflict (e.g. two concurrent renewals with the current cert: only one
 // wins). It returns ErrNotFound for an unknown device and ErrRevoked for a revoked one.
-func (s *Store) RenewDeviceCert(ctx context.Context, deviceID, presented, newSerial string) error {
-	return s.renewCert(ctx, "devices", deviceID, presented, newSerial)
+//
+// key is what was verified about the new key, nil if nothing was. A device whose key is in
+// hardware gets ErrHardwareKey unless the new key is too (ADR-0067).
+func (s *Store) RenewDeviceCert(ctx context.Context, deviceID, presented, newSerial string, key *DeviceKey) error {
+	return s.tx(ctx, func(tx *txh) error {
+		// The certificate first: it locks the device, so a parallel renewal cannot change the
+		// key's state in between.
+		if err := renewCertTx(ctx, tx, "devices", deviceID, presented, newSerial); err != nil {
+			return err
+		}
+		return renewDeviceKeyTx(ctx, tx, deviceID, key)
+	})
 }
 
-// renewCert implements RenewDeviceCert and RenewConnectorCert. table is a constant.
+// renewCert is RenewDeviceCert for the other identities. table is a constant.
 func (s *Store) renewCert(ctx context.Context, table, id, presented, newSerial string) error {
 	return s.tx(ctx, func(tx *txh) error {
-		var cur, prev string
-		var revoked bool
-		err := tx.QueryRowContext(ctx, `SELECT cert_serial, prev_cert_serial, revoked FROM `+table+` WHERE id = ?`, id).Scan(&cur, &prev, &revoked)
-		if err != nil {
-			return mapErr(err)
-		}
-		switch {
-		case revoked:
-			return ErrRevoked
-		case presented == "" || newSerial == "" || cur == "":
-			return ErrConflict
-		case presented == cur:
-			prev = cur
-		case presented == prev:
-		default:
-			return ErrConflict
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE `+table+` SET cert_serial = ?, prev_cert_serial = ? WHERE id = ? AND cert_serial = ? AND revoked = 0`, //nolint:gosec // G202: table is a constant ("devices" or "connectors") from the callers
-			newSerial, prev, id, cur)
-		return err
+		return renewCertTx(ctx, tx, table, id, presented, newSerial)
 	})
+}
+
+func renewCertTx(ctx context.Context, tx *txh, table, id, presented, newSerial string) error {
+	var cur, prev string
+	var revoked bool
+	err := tx.QueryRowContext(ctx, `SELECT cert_serial, prev_cert_serial, revoked FROM `+table+` WHERE id = ?`, id).Scan(&cur, &prev, &revoked)
+	if err != nil {
+		return mapErr(err)
+	}
+	switch {
+	case revoked:
+		return ErrRevoked
+	case presented == "" || newSerial == "" || cur == "":
+		return ErrConflict
+	case presented == cur:
+		prev = cur
+	case presented == prev:
+	default:
+		return ErrConflict
+	}
+	res, err := tx.ExecContext(ctx, `UPDATE `+table+` SET cert_serial = ?, prev_cert_serial = ? WHERE id = ? AND cert_serial = ? AND revoked = 0`, //nolint:gosec // G202: table is a constant ("devices" or "connectors") from the callers
+		newSerial, prev, id, cur)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrConflict) // a parallel renewal was first
+	}
+	return nil
 }
 
 // ForgetPrevDeviceSerial drops the superseded serial of a device once its current serial has
@@ -236,6 +256,32 @@ func (s *Store) EdgesReportingSince(ctx context.Context, since time.Time) (map[s
 func (s *Store) SetEdgeIPS(ctx context.Context, edgeID, state string) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE edge_reports SET ips = ? WHERE edge_id = ?`, state, edgeID)
 	return mapErr(err)
+}
+
+// SetEdgeFeatures records the features that edgeID reported (ADR-0069). ReportEdgeSessions
+// creates the edge_reports row first.
+func (s *Store) SetEdgeFeatures(ctx context.Context, edgeID string, features []string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE edge_reports SET features = ? WHERE edge_id = ?`, strings.Join(features, " "), edgeID)
+	return mapErr(err)
+}
+
+// EdgeFeaturesSince returns the features of every Edge that reported since since. An Edge that
+// reported none is in the map with an empty list.
+func (s *Store) EdgeFeaturesSince(ctx context.Context, since time.Time) (map[string][]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT edge_id, features FROM edge_reports WHERE reported_at >= ?`, since.Unix())
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]string{}
+	for rows.Next() {
+		var id, features string
+		if err := rows.Scan(&id, &features); err != nil {
+			return nil, mapErr(err)
+		}
+		out[id] = strings.Fields(features)
+	}
+	return out, mapErr(rows.Err())
 }
 
 // EdgeIPSSince returns edge_id -> ips for Edges that reported a non-empty IPS state since

@@ -21,7 +21,7 @@ import (
 
 // returnRefusal is the last answer that a new attempt alone does not change.
 type returnRefusal struct {
-	err error // certreturn.ErrSignIn, ErrReadmit or ErrFinal
+	err error // certreturn.ErrSignIn, ErrReadmit, ErrFinal or ErrTooOld
 	at  time.Time
 }
 
@@ -56,7 +56,7 @@ func (e *Engine) returnFailed(id *identity, err error) error {
 			return last.err // asked too often; the reason is still the same
 		}
 	} else if certreturn.IsTooOld(err) {
-		refusal = certreturn.ErrFinal
+		refusal = certreturn.ErrTooOld
 	}
 	if refusal == nil {
 		return err
@@ -100,7 +100,7 @@ func (e *Engine) returnIfExpired(ctx context.Context, id *identity, asked bool) 
 	if !certExpired(id.enrollment, time.Now()) {
 		return nil // another goroutine was faster
 	}
-	if r := id.refusal.Load(); r != nil && !asked && (errors.Is(r.err, certreturn.ErrFinal) || time.Since(r.at) < askAgainAfter) {
+	if r := id.refusal.Load(); r != nil && !asked && (certreturn.Final(r.err) || time.Since(r.at) < askAgainAfter) {
 		return r.err
 	}
 	return e.returnLocked(ctx, id, "")

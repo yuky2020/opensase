@@ -15,8 +15,8 @@ func TestRefusal(t *testing.T) {
 		body   string
 		want   error
 	}{
-		{404, "404 page not found", ErrFinal},
-		{405, "", ErrFinal},
+		{404, "404 page not found", ErrTooOld},
+		{405, "", ErrTooOld},
 		{403, `{"error":"x","reason":"sign-in"}`, ErrSignIn},
 		{409, `{"error":"x","reason":"readmit"}`, ErrReadmit},
 		{403, `{"error":"x","reason":"superseded"}`, ErrFinal},
@@ -61,6 +61,15 @@ func TestLoop(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		if err := Loop(t.Context(), log, func(context.Context) error { return ErrFinal }); !errors.Is(err, ErrFinal) {
 			t.Fatal(err)
+		}
+		n := 0
+		if err := Loop(t.Context(), log, func(context.Context) error {
+			if n++; n < 3 {
+				return ErrTooOld // until the Control Plane is upgraded
+			}
+			return nil
+		}); err != nil || n != 3 {
+			t.Fatal(err, n)
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Hour)
 		defer cancel()

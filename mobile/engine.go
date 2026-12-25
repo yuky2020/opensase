@@ -879,8 +879,9 @@ func (e *Engine) PostureFailing() string {
 
 // StartReauth asks the Control Plane for a step-up re-authentication URL
 // (POST /v1/device/reauth, ADR-0048). returnTo is a loopback http URL or opensase://reauth.
-// If the certificate has expired, the sign-in lets the device return, and the browser brings
-// back a code for CompleteReauth.
+// The browser comes back with ?result=ok&code=..., and the code goes to CompleteReauth. An older
+// Control Plane sends no code: the sign-in is then complete. If the certificate has expired, the
+// sign-in lets the device return.
 func (e *Engine) StartReauth(returnTo string) (string, error) {
 	id := e.en.Load()
 	if id == nil {
@@ -895,7 +896,14 @@ func (e *Engine) StartReauth(returnTo string) (string, error) {
 	leaf := id.leaf()
 	expired := certExpired(id.enrollment, time.Now())
 	if !expired {
-		_, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/device/reauth"), nil, &api.ReauthRequest{ReturnTo: returnTo}, &resp)
+		req := api.ReauthRequest{ReturnTo: returnTo, Code: true}
+		u := joinURL(id.resp.ControlURL, "/v1/device/reauth")
+		_, err := doJSON(ctx, id.cp, http.MethodPost, u, nil, &req, &resp)
+		var he *httpError
+		if errors.As(err, &he) && he.Status == http.StatusBadRequest && strings.Contains(he.Body, "unknown field") {
+			req.Code = false // an older Control Plane completes the sign-in in the browser
+			_, err = doJSON(ctx, id.cp, http.MethodPost, u, nil, &req, &resp)
+		}
 		if expired = certreturn.IsExpired(err); err != nil && !expired {
 			return "", fmt.Errorf("mobile: start reauth: %w", err)
 		}

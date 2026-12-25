@@ -43,6 +43,11 @@
 //	POST /v1/device/reauth              ReauthRequest -> ReauthResponse (mTLS device; ADR-0048 step-up: identity
 //	                                    provider URL with forced sign-in; 409 if the tenant has no OIDC/SAML or the
 //	                                    device has no owning user)
+//	                                    With code=true the browser goes back to ReturnTo?result=ok&code=<one-time code,
+//	                                    5 min>, and nothing changes until the device completes the sign-in. 409 without
+//	                                    code=true if the device has completed one before.
+//	POST /v1/device/reauth/complete     ReauthComplete -> 204 (mTLS device; records the sign-in time and issues a new
+//	                                    snapshot; 403 if the code is wrong, used, expired or another device's)
 //	GET  /v1/device/reauth/callback     IdP return (OIDC returns to the registered /v1/auth/oidc/callback, this path is
 //	                                    an alias; SAML returns to /v1/auth/saml/{tenant}/acs): checks the
 //	                                    signed-in user is the device owner, records the sign-in time (Snapshot.AuthAt),
@@ -495,6 +500,14 @@ type TenantPrivateApp struct {
 // http URL or opensase://reauth, validated like the SSO enrollment return URL.
 type ReauthRequest struct {
 	ReturnTo string `json:"returnTo"`
+	// Code says that the client completes the sign-in with a one-time code
+	// (/v1/device/reauth/complete). A sign-in for a return always works like that.
+	Code bool `json:"code,omitempty"`
+}
+
+// ReauthComplete is the body of POST /v1/device/reauth/complete.
+type ReauthComplete struct {
+	Code string `json:"code"`
 }
 
 // ReauthResponse carries the identity provider URL to open (OIDC with prompt=login and

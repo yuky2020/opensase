@@ -107,6 +107,9 @@ class MethodChannelEngine implements Engine, InstallPermissionSettings {
   Future<String> startReauth(String returnTo) => _call<String>('startReauth', {'returnTo': returnTo});
 
   @override
+  Future<void> completeReauth(String code) => _call<void>('completeReauth', {'code': code});
+
+  @override
   Future<String?> takeReauthLink() => _call<String?>('takeReauthLink');
 
   @override

@@ -56,7 +56,7 @@ Require users to re-authenticate with your identity provider before accessing se
 - When a device opens a matching flow and its last sign-in (`Snapshot.AuthAt`) is older than `authMaxAge`, the policy decision carries the rule ID `stepup:<rule-id>` and both the Client and the Edge block the flow until the user signs in again.
 - The client app displays a banner: **Sign in again to open \<target\>** with a **Sign in** button.
 - Clicking **Sign in** calls `POST /v1/device/reauth` and opens the identity provider with forced sign-in (OIDC `prompt=login` and `max_age=0`, or SAML `ForceAuthn`).
-- After the user signs in, the Control Plane verifies that the account matches the device's owner, updates `Snapshot.AuthAt`, and pushes a new snapshot.
+- After the user signs in, the Control Plane verifies that the account matches the device's owner and sends the browser back to the app with a one-time code. The app completes the sign-in with it; then the Control Plane updates `Snapshot.AuthAt` and pushes a new snapshot.
 - **Devices enrolled with static provisioning keys** have no recorded sign-in time (`AuthAt` is unset). They cannot pass `authMaxAge` rules until the user completes an identity provider sign-in on that device.
 
 ## Check that it works
@@ -67,7 +67,7 @@ Require users to re-authenticate with your identity provider before accessing se
 
 ## If something goes wrong
 
-- **HTTP 409 from `POST /v1/device/reauth`:** The tenant has no OIDC or SAML provider configured, or the device has no owning user.
+- **HTTP 409 from `POST /v1/device/reauth`:** The tenant has no OIDC or SAML provider configured, or the device has no owning user. With the message "update the client to sign in on this device", the device runs an older app than before: update it.
 - **"Sign-in did not match this device's user":** The user signed in at the identity provider with a different account than the device owner. Sign in with the device owner's account.
 - **Re-authentication link expired:** The URL returned by `POST /v1/device/reauth` is valid for 10 minutes. Click **Sign in** again to start a new flow.
 

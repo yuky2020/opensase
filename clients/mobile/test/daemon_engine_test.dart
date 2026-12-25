@@ -269,5 +269,23 @@ void main() {
         throwsA(isA<EngineException>().having((e) => e.message, 'message', 'no identity provider')),
       );
     });
+
+    test('completeReauth calls POST /v1/reauth/complete and maps errors', () async {
+      final transport = FakeTransport();
+      transport.responses['POST /v1/reauth/complete'] = const DaemonResponse(204, '');
+      final engine = DaemonEngine(transport);
+
+      await engine.completeReauth('code-123');
+      final call = transport.calls.single;
+      expect(call.method, 'POST');
+      expect(call.path, '/v1/reauth/complete');
+      expect(call.body, '{"code":"code-123"}');
+
+      transport.responses['POST /v1/reauth/complete'] = const DaemonResponse(403, '{"error":"reauth code expired"}');
+      await expectLater(
+        () => engine.completeReauth('code-123'),
+        throwsA(isA<EngineException>().having((e) => e.message, 'message', 'reauth code expired')),
+      );
+    });
   });
 }

@@ -836,6 +836,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get stepUpDefaultTarget => 'this app';
 
   @override
+  String get returnSignIn => 'This device was off for a long time. Sign in to use it again.';
+
+  @override
+  String get reauthFailed => 'The sign-in could not be completed. Try again.';
+
+  @override
   String get settingsTheme => 'Theme';
 
   @override

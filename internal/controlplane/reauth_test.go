@@ -622,3 +622,94 @@ func TestDeviceReauthSAMLFlow(t *testing.T) {
 		t.Fatalf("SAML device.reauth audit entry not found in %+v", entries)
 	}
 }
+
+// A client that asks for a code completes the sign-in itself: until then nothing changes, and
+// afterwards the device cannot start the other kind of sign-in any more.
+func TestDeviceReauthWithCode(t *testing.T) {
+	t.Parallel()
+	e, c := newLocalEnv(t)
+	seed := addLocalUser(t, e, "u1", "ana@acme.example", func(a *store.LocalAccount) { a.Devices = true; a.PortalRole = "" })
+	enroll := func() (string, *http.Client) {
+		t.Helper()
+		c.add(30 * time.Second)
+		_, _, tok := getPage(t, e, "/v1/enroll/local/acme/start?return_to=opensase%3A%2F%2Fenroll")
+		resp, body := postForm(t, e, "acme", tok, "ana@acme.example", localTestPassword, codeNow(e, seed))
+		loc, _ := url.Parse(resp.Header.Get("Location"))
+		if loc.Query().Get("code") == "" {
+			t.Fatalf("enrol: %d %s", resp.StatusCode, body)
+		}
+		er, cert := e.enroll(loc.Query().Get("code"))
+		return er.DeviceID, e.client(&cert)
+	}
+	id, dev := enroll()
+	_, other := enroll()
+	authAt := func() time.Time {
+		t.Helper()
+		d, err := e.s.cfg.Store.GetDevice(t.Context(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d.AuthAt
+	}
+	signIn := func(withCode bool) url.Values {
+		t.Helper()
+		c.add(30 * time.Second)
+		resp, body := e.do(dev, "POST", "/v1/device/reauth", api.ReauthRequest{ReturnTo: "opensase://reauth", Code: withCode}, nil)
+		var rr api.ReauthResponse
+		if resp.StatusCode != 200 || json.Unmarshal(body, &rr) != nil {
+			t.Fatalf("start: %d %s", resp.StatusCode, body)
+		}
+		u, _ := url.Parse(rr.URL)
+		_, _, tok := getPage(t, e, u.RequestURI())
+		r2, page := postForm(t, e, "acme", tok, "ana@acme.example", localTestPassword, codeNow(e, seed))
+		loc, err := url.Parse(r2.Header.Get("Location"))
+		if err != nil || r2.StatusCode != http.StatusSeeOther {
+			t.Fatalf("sign-in: %d %s", r2.StatusCode, page)
+		}
+		return loc.Query()
+	}
+	complete := func(cl *http.Client, code string, want int) {
+		t.Helper()
+		if resp, body := e.do(cl, "POST", "/v1/device/reauth/complete", api.ReauthComplete{Code: code}, nil); resp.StatusCode != want {
+			t.Fatalf("complete: %d %s, want %d", resp.StatusCode, body, want)
+		}
+	}
+
+	// An older client: the browser finishes the sign-in.
+	before := authAt()
+	if q := signIn(false); q.Get("result") != "ok" || q.Has("code") || !authAt().After(before) {
+		t.Fatalf("sign-in without a code: %v", q)
+	}
+
+	before = authAt()
+	q := signIn(true)
+	code := q.Get("code")
+	if q.Get("result") != "ok" || code == "" || !authAt().Equal(before) {
+		t.Fatalf("sign-in with a code: %v, %v", q, authAt())
+	}
+	complete(dev, "", 403)
+	complete(dev, "made-up", 403)
+	complete(other, code, 403) // another device
+	if !authAt().Equal(before) {
+		t.Fatal("a wrong code changed the sign-in time")
+	}
+	version := fetchVerifiedSnapshot(t, e, dev).Version
+	complete(dev, code, 204)
+	complete(dev, code, 403) // used
+	if snap := fetchVerifiedSnapshot(t, e, dev); snap.Version <= version || !snap.AuthAt.Equal(authAt()) || !snap.AuthAt.After(before) {
+		t.Fatalf("snapshot %d at %v", snap.Version, snap.AuthAt)
+	}
+	if resp, body := e.do(dev, "POST", "/v1/device/reauth", api.ReauthRequest{ReturnTo: "opensase://reauth"}, nil); resp.StatusCode != 409 {
+		t.Fatalf("sign-in without a code afterwards: %d %s", resp.StatusCode, body)
+	}
+
+	// A code lasts five minutes.
+	code = signIn(true).Get("code")
+	c.add(5*time.Minute + time.Second)
+	complete(dev, code, 403)
+
+	// Only a device completes a sign-in.
+	if resp, _ := e.do(e.admin, "POST", "/v1/device/reauth/complete", api.ReauthComplete{Code: code}, nil); resp.StatusCode != 401 {
+		t.Fatalf("complete without a certificate: %d", resp.StatusCode)
+	}
+}

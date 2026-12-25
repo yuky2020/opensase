@@ -22,6 +22,9 @@ import (
 // or SAML ForceAuthn). On return, the Control Plane verifies that the signed-in user owns the
 // device and signed in within the last 10 minutes, updates devices.auth_at, compiles and
 // pushes a new snapshot for that device, and redirects to ReturnTo?result=ok|denied.
+//
+// With code=true the browser carries a one-time code back instead, and the update happens when
+// the device sends it to POST /v1/device/reauth/complete.
 
 const (
 	reauthTTL           = 10 * time.Minute
@@ -71,7 +74,51 @@ func (s *Server) handleDeviceReauth(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, why)
 		return
 	}
-	s.startReauth(w, r, p.device, req.ReturnTo, store.ReauthStepUp)
+	purpose := store.ReauthStepUpCode
+	if !req.Code {
+		purpose = store.ReauthStepUp
+		needsCode, err := s.cfg.Store.CompletesReauth(r.Context(), p.device.ID)
+		if err != nil {
+			s.internalErr(w, r, "device sign-in", err)
+			return
+		}
+		if needsCode {
+			writeErr(w, http.StatusConflict, "update the client to sign in on this device")
+			return
+		}
+	}
+	s.startReauth(w, r, p.device, req.ReturnTo, purpose)
+}
+
+// handleDeviceReauthComplete finishes a step-up sign-in that was started with code=true.
+func (s *Server) handleDeviceReauthComplete(w http.ResponseWriter, r *http.Request) {
+	p, _ := peerFrom(r.Context())
+	var req api.ReauthComplete
+	if !decodeJSON(w, r, &req) {
+		return
+	}
+	ctx, now := r.Context(), s.now().UTC()
+	dev := p.device
+	at, err := s.cfg.Store.CompleteReauth(ctx, hexSum([]byte(req.Code)), dev.ID, now)
+	if errors.Is(err, store.ErrNotFound) {
+		writeErr(w, http.StatusForbidden, "the sign-in code is not valid; sign in again")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, "complete sign-in", err)
+		return
+	}
+	dev.AuthAt = at
+	if _, err := s.compileDevices(ctx, dev.TenantID, []store.Device{dev}); err != nil {
+		s.internalErr(w, r, "compile device snapshot after reauth", err)
+		return
+	}
+	if err := s.cfg.Store.AddAudit(context.WithoutCancel(ctx), store.AuditEntry{
+		At: now, Actor: "device:" + dev.ID, TenantID: dev.TenantID, Method: "device.reauth", Path: "device=" + dev.ID, Status: http.StatusOK,
+	}); err != nil {
+		s.log.ErrorContext(ctx, "audit write failed", "err", err)
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // signInUnavailable tells why nobody can sign in for the device in a browser, or "" if its
@@ -328,7 +375,8 @@ func (s *Server) finishReauthSAML(w http.ResponseWriter, r *http.Request, tenant
 
 // finishReauthSSO validates the re-authenticated user and sign-in time, updates the
 // device's auth_at timestamp, compiles and pushes a new Policy Snapshot for the device,
-// writes the device.reauth audit entry, and redirects to ReturnTo?result=ok|denied.
+// writes the device.reauth audit entry, and redirects to ReturnTo?result=ok|denied. If the
+// device completes the sign-in itself, it only sends the browser back with a one-time code.
 func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthReq store.ReauthRequest, tenantID string, identity store.UserIdentity, subject, rawEmail string, authTime time.Time, auditExtra string) {
 	ctx := r.Context()
 	if !validReauthReturnTo(reauthReq.ReturnTo) {
@@ -375,8 +423,12 @@ func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthR
 		s.internalErr(w, r, "user identity", err)
 		return
 	}
-	if reauthReq.Purpose == store.ReauthReturn {
-		s.finishReturnSignIn(w, r, reauthReq, dev, owner.Email, subject, authAt)
+	auditPath := "device=" + dev.ID + " sub=" + subject
+	if auditExtra != "" {
+		auditPath += " " + auditExtra
+	}
+	if reauthReq.Purpose != store.ReauthStepUp {
+		s.sendSignInCode(w, r, reauthReq, dev, owner.Email, auditPath, authAt)
 		return
 	}
 	if err := s.cfg.Store.SetDeviceAuthAt(ctx, dev.ID, authAt); err != nil {
@@ -389,10 +441,6 @@ func (s *Server) finishReauthSSO(w http.ResponseWriter, r *http.Request, reauthR
 		return
 	}
 
-	auditPath := "device=" + dev.ID + " sub=" + subject
-	if auditExtra != "" {
-		auditPath += " " + auditExtra
-	}
 	if err := s.cfg.Store.AddAudit(context.WithoutCancel(ctx), store.AuditEntry{
 		At:       now,
 		Actor:    owner.Email,

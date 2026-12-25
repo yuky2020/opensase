@@ -153,7 +153,8 @@ func (e *Engine) startReturnSignIn(ctx context.Context, id *identity, leaf *x509
 }
 
 // CompleteReauth finishes a sign-in that StartReauth began, with the code that the browser
-// brought back to returnTo (?result=ok&code=...).
+// brought back to returnTo (?result=ok&code=...): a step-up (ADR-0048), or the return of a device
+// whose certificate has expired.
 func (e *Engine) CompleteReauth(code string) error {
 	id := e.en.Load()
 	if id == nil {
@@ -165,8 +166,13 @@ func (e *Engine) CompleteReauth(code string) error {
 	}
 	e.renewMu.Lock()
 	defer e.renewMu.Unlock()
-	if !certExpired(id.enrollment, time.Now()) && id.refusal.Load() == nil {
-		return nil // already returned
+	if certExpired(id.enrollment, time.Now()) || id.refusal.Load() != nil {
+		return e.returnLocked(context.Background(), id, code)
 	}
-	return e.returnLocked(context.Background(), id, code)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if _, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/device/reauth/complete"), nil, &api.ReauthComplete{Code: code}, nil); err != nil {
+		return fmt.Errorf("mobile: complete reauth: %w", err)
+	}
+	return nil
 }

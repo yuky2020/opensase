@@ -1631,6 +1631,18 @@ abstract class AppLocalizations {
   /// **'this app'**
   String get stepUpDefaultTarget;
 
+  /// Banner shown on the home screen when a device was offline too long and needs a fresh sign-in
+  ///
+  /// In en, this message translates to:
+  /// **'This device was off for a long time. Sign in to use it again.'**
+  String get returnSignIn;
+
+  /// Error message shown when completing browser re-authentication fails
+  ///
+  /// In en, this message translates to:
+  /// **'The sign-in could not be completed. Try again.'**
+  String get reauthFailed;
+
   /// Settings label for choosing the app theme mode
   ///
   /// In en, this message translates to:

@@ -838,6 +838,12 @@ class AppLocalizationsIt extends AppLocalizations {
   String get stepUpDefaultTarget => 'questa app';
 
   @override
+  String get returnSignIn => 'Questo dispositivo è rimasto spento a lungo. Accedi per usarlo di nuovo.';
+
+  @override
+  String get reauthFailed => 'Non è stato possibile completare l\'accesso. Riprova.';
+
+  @override
   String get settingsTheme => 'Tema';
 
   @override

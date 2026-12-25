@@ -194,18 +194,22 @@ class DaemonEngine implements Engine {
   @override
   Future<String?> takeEnrollLink() async => null;
 
+  String _reauthError(DaemonResponse resp) {
+    String msg = 'Re-authentication failed (HTTP ${resp.statusCode})';
+    try {
+      final errMap = jsonDecode(resp.body) as Map<String, dynamic>;
+      if (errMap['error'] is String && (errMap['error'] as String).isNotEmpty) {
+        msg = errMap['error'] as String;
+      }
+    } catch (_) {}
+    return msg;
+  }
+
   @override
   Future<String> startReauth(String returnTo) async {
     final resp = await transport.request('POST', '/v1/reauth', body: jsonEncode({'returnTo': returnTo}));
     if (resp.statusCode != 200) {
-      String msg = 'Re-authentication failed (HTTP ${resp.statusCode})';
-      try {
-        final errMap = jsonDecode(resp.body) as Map<String, dynamic>;
-        if (errMap['error'] is String && (errMap['error'] as String).isNotEmpty) {
-          msg = errMap['error'] as String;
-        }
-      } catch (_) {}
-      throw EngineException(msg);
+      throw EngineException(_reauthError(resp));
     }
     final map = jsonDecode(resp.body) as Map<String, dynamic>;
     final url = map['url'] as String? ?? '';
@@ -213,6 +217,14 @@ class DaemonEngine implements Engine {
       throw const EngineException('Re-authentication returned an empty URL');
     }
     return url;
+  }
+
+  @override
+  Future<void> completeReauth(String code) async {
+    final resp = await transport.request('POST', '/v1/reauth/complete', body: jsonEncode({'code': code}));
+    if (resp.statusCode != 204) {
+      throw EngineException(_reauthError(resp));
+    }
   }
 
   @override

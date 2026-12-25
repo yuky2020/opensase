@@ -61,6 +61,7 @@ class GoCoreEngine(stateDir: File, bridge: PlatformBridge) : CoreEngine {
     override fun setPosture(json: String) = call { engine.setPosture(json) }
     override fun postureFailing(): String = call { engine.postureFailing() }
     override fun startReauth(returnTo: String): String = call { engine.startReauth(returnTo) }
+    override fun completeReauth(code: String) = call { engine.completeReauth(code) }
     override fun transport(): String = call { engine.transport() }
     override fun setTransport(mode: String) = call { engine.setTransport(mode) }
     override fun status(): String = call { engine.status() }

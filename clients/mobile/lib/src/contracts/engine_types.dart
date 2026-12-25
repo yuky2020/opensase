@@ -29,6 +29,7 @@ class EngineStatus {
     this.certExpiresAt = '',
     this.postureFailing = const [],
     this.transport = '',
+    this.needsSignIn = false,
   });
 
   factory EngineStatus.fromJson(Map<String, dynamic> json) => _$EngineStatusFromJson(json);
@@ -95,6 +96,10 @@ class EngineStatus {
   /// TLS on TCP 443 when UDP is blocked (ADR-0056). Empty when stopped.
   @JsonKey(defaultValue: '')
   final String transport;
+
+  /// Whether the device was offline too long and needs a fresh browser sign-in.
+  @JsonKey(defaultValue: false)
+  final bool needsSignIn;
 
   static const String transportTcp = 'tcp';
 

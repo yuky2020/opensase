@@ -33,6 +33,12 @@ at the identity provider.
   - The Control Plane verifies that the signed-in user matches the device's owner, updates the
     device's last sign-in time, and compiles and pushes a new Policy Snapshot with the updated
     `Snapshot.AuthAt`.
+  - **Completion by the client** (2026-12-25, with [ADR-0074](0074-return-with-an-expired-certificate.md)).
+    A client that sends `code: true` gets a one-time code through the browser
+    (`result=ok&code=...`, valid for 5 minutes and for that device only) and completes the sign-in
+    with `POST /v1/device/reauth/complete` (device mTLS). Only then does the Control Plane update
+    the last sign-in time. After the first completion it accepts only sign-ins with a code for
+    that device. Older clients work as before.
 - **Contract changes (need the lead's approval):**
   - `pkg/policy/types.go`: add `Match.AuthMaxAge` (seconds, minimum 300) and `Snapshot.AuthAt`.
   - `pkg/api/types.go`: add `POST /v1/device/reauth` and its request and response types.

@@ -5659,6 +5659,96 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Names of 1 to 128 characters, * only at the end'**
   String get webMcpNameInvalid;
+
+  /// Card title on Settings for the expired-certificate return window
+  ///
+  /// In en, this message translates to:
+  /// **'Devices that were off for a long time'**
+  String get deviceReturnTitle;
+
+  /// Subtitle on Settings explaining how devices and connectors return after expiry
+  ///
+  /// In en, this message translates to:
+  /// **'The certificate of a device lasts one day. A device or connector that was off for longer returns by itself within this time. After it, the user signs in, or an administrator readmits it.'**
+  String get deviceReturnHelp;
+
+  /// Field label for the return window in days
+  ///
+  /// In en, this message translates to:
+  /// **'Days after the certificate expired'**
+  String get deviceReturnDays;
+
+  /// Helper text for the return window field
+  ///
+  /// In en, this message translates to:
+  /// **'30 is the default. With 0 every return needs a sign-in or an administrator.'**
+  String get deviceReturnDaysHelper;
+
+  /// Validation error when the return window is outside 0..90
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a number from 0 to 90'**
+  String get deviceReturnRangeError;
+
+  /// Snackbar message shown after saving the return window
+  ///
+  /// In en, this message translates to:
+  /// **'Return time saved'**
+  String get deviceReturnSaved;
+
+  /// Notice shown to non-admin roles on the device return card
+  ///
+  /// In en, this message translates to:
+  /// **'Only tenant admins can change this.'**
+  String get deviceReturnAdminOnly;
+
+  /// Status chip when an expired device, connector or isolation node waits for sign-in or readmission
+  ///
+  /// In en, this message translates to:
+  /// **'Off for too long'**
+  String get returnWaiting;
+
+  /// Tooltip on the waiting return chip
+  ///
+  /// In en, this message translates to:
+  /// **'It tried to return on {time}. You can readmit it. On a personal device the user can also sign in.'**
+  String returnWaitingHelp(String time);
+
+  /// Status chip when a readmission is open and waiting to be used
+  ///
+  /// In en, this message translates to:
+  /// **'Readmitted'**
+  String get returnReadmitted;
+
+  /// Tooltip on the readmitted chip
+  ///
+  /// In en, this message translates to:
+  /// **'It can return until {time}.'**
+  String returnReadmittedHelp(String time);
+
+  /// Button label to readmit an expired device, connector or isolation node
+  ///
+  /// In en, this message translates to:
+  /// **'Readmit'**
+  String get actionReadmit;
+
+  /// Confirmation dialog title before readmitting an identity
+  ///
+  /// In en, this message translates to:
+  /// **'Readmit {name}?'**
+  String readmitConfirmTitle(String name);
+
+  /// Confirmation dialog body before readmitting an identity
+  ///
+  /// In en, this message translates to:
+  /// **'It gets a new certificate for the same identity, once, within the next 24 hours. Do this only if you know that the machine is still in the right hands.'**
+  String get readmitConfirmBody;
+
+  /// Snackbar message shown after readmitting an identity
+  ///
+  /// In en, this message translates to:
+  /// **'Readmitted for 24 hours'**
+  String get readmitDone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

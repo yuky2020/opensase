@@ -13,6 +13,32 @@ import 'device_updates.dart';
 import 'fields_dialog.dart';
 import 'theme.dart';
 
+/// Return status chip for an expired device, Connector or isolation node (ADR-0074).
+Widget? _returnStatusChip(
+  BuildContext context, {
+  required bool revoked,
+  required bool waitsForReturn,
+  required DateTime? returnAskedAt,
+  required DateTime? readmittedUntil,
+}) {
+  if (revoked) return null;
+  final l = context.l10n;
+  final scheme = Theme.of(context).colorScheme;
+  if (waitsForReturn) {
+    return Tooltip(
+      message: l.returnWaitingHelp(formatTime(context, returnAskedAt)),
+      child: StatusChip(label: l.returnWaiting, color: scheme.error),
+    );
+  }
+  if (readmittedUntil != null) {
+    return Tooltip(
+      message: l.returnReadmittedHelp(formatTime(context, readmittedUntil)),
+      child: StatusChip(label: l.returnReadmitted, color: scheme.outline),
+    );
+  }
+  return null;
+}
+
 /// Connectors of the tenant (ADR-0013).
 class ConnectorsScreen extends ConsumerWidget {
   const ConnectorsScreen({super.key});
@@ -67,6 +93,18 @@ class ConnectorsScreen extends ConsumerWidget {
     ref.invalidate(connectorsProvider(tenant));
   }
 
+  Future<void> _readmit(BuildContext context, WidgetRef ref, String tenant, AdminConnector c) async {
+    if (!await confirmReadmit(context, name: c.name.isEmpty ? c.id : c.name)) return;
+    if (!context.mounted) return;
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).readmitConnector(tenant, c.id);
+      return true;
+    });
+    if (ok != true || !context.mounted) return;
+    showSnack(context, context.l10n.readmitDone);
+    ref.invalidate(connectorsProvider(tenant));
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = context.l10n;
@@ -113,16 +151,34 @@ class ConnectorsScreen extends ConsumerWidget {
                                 ? StatusChip(label: l.statusRevoked, color: context.verdicts.block)
                                 : c.isOnline(now)
                                 ? StatusChip(label: l.statusOnline, color: context.verdicts.allow)
-                                : StatusChip(label: l.statusOffline, color: Theme.of(context).colorScheme.outline),
+                                : _returnStatusChip(
+                                        context,
+                                        revoked: c.revoked,
+                                        waitsForReturn: c.waitsForReturn,
+                                        returnAskedAt: c.returnAskedAt,
+                                        readmittedUntil: c.readmittedUntil,
+                                      ) ??
+                                      StatusChip(label: l.statusOffline, color: Theme.of(context).colorScheme.outline),
                           ),
                           DataCell(SelectableText(c.id)),
                           DataCell(
                             c.revoked
                                 ? const SizedBox.shrink()
-                                : TextButton(
-                                    key: Key('revoke_${c.id}'),
-                                    onPressed: () => _revoke(context, ref, tenant, c),
-                                    child: Text(l.actionRevoke),
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (c.waitsForReturn)
+                                        TextButton(
+                                          key: Key('readmit_${c.id}'),
+                                          onPressed: () => _readmit(context, ref, tenant, c),
+                                          child: Text(l.actionReadmit),
+                                        ),
+                                      TextButton(
+                                        key: Key('revoke_${c.id}'),
+                                        onPressed: () => _revoke(context, ref, tenant, c),
+                                        child: Text(l.actionRevoke),
+                                      ),
+                                    ],
                                   ),
                           ),
                         ],
@@ -239,6 +295,18 @@ class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingO
     if (!await confirmRevoke(context, name: d.name.isEmpty ? d.id : d.name, body: l.revokeConfirmDevice)) return;
     if (!context.mounted) return;
     await runAction(context, ref, () => ref.read(apiProvider).revokeDevice(widget.tenant, d.id));
+    _refreshAll();
+  }
+
+  Future<void> _readmit(BuildContext context, AdminDevice d) async {
+    if (!await confirmReadmit(context, name: d.name.isEmpty ? d.id : d.name)) return;
+    if (!context.mounted) return;
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).readmitDevice(widget.tenant, d.id);
+      return true;
+    });
+    if (ok != true || !context.mounted) return;
+    showSnack(context, context.l10n.readmitDone);
     _refreshAll();
   }
 
@@ -455,7 +523,16 @@ class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingO
                   DataCell(Text(formatTime(context, d.createdAt))),
                   DataCell(_DevicePostureChip(tenant: tenant, device: d)),
                   DataCell(_DeviceKeyChip(device: d)),
-                  DataCell(revokedChip(context, d.revoked)),
+                  DataCell(
+                    _returnStatusChip(
+                          context,
+                          revoked: d.revoked,
+                          waitsForReturn: d.waitsForReturn,
+                          returnAskedAt: d.returnAskedAt,
+                          readmittedUntil: d.readmittedUntil,
+                        ) ??
+                        revokedChip(context, d.revoked),
+                  ),
                   DataCell(SelectableText(d.id)),
                   DataCell(
                     d.revoked
@@ -468,6 +545,12 @@ class _DevicesViewState extends ConsumerState<_DevicesView> with WidgetsBindingO
                                   key: Key('device_cancel_update_${d.id}'),
                                   onPressed: () => _cancelUpdate(context, d, req),
                                   child: Text(l.deviceUpdateCancel),
+                                ),
+                              if (d.waitsForReturn)
+                                TextButton(
+                                  key: Key('readmit_${d.id}'),
+                                  onPressed: () => _readmit(context, d),
+                                  child: Text(l.actionReadmit),
                                 ),
                               TextButton(
                                 key: Key('device_revoke_${d.id}'),
@@ -775,6 +858,18 @@ class IsolationNodesScreen extends ConsumerWidget {
     ref.invalidate(isolationNodesProvider);
   }
 
+  Future<void> _readmit(BuildContext context, WidgetRef ref, AdminIsolationNode n) async {
+    if (!await confirmReadmit(context, name: n.name.isEmpty ? n.id : n.name)) return;
+    if (!context.mounted) return;
+    final ok = await runAction<bool>(context, ref, () async {
+      await ref.read(apiProvider).readmitIsolationNode(n.id);
+      return true;
+    });
+    if (ok != true || !context.mounted) return;
+    showSnack(context, context.l10n.readmitDone);
+    ref.invalidate(isolationNodesProvider);
+  }
+
   /// Edges that some active node should serve but that no node is connected to.
   static List<String> _uncovered(List<AdminIsolationNode> nodes) {
     final assigned = <String>{
@@ -848,7 +943,14 @@ class IsolationNodesScreen extends ConsumerWidget {
                                 ? StatusChip(label: l.isoNodesNotEnrolled, color: scheme.outline)
                                 : n.isOnline(now)
                                 ? StatusChip(label: l.statusOnline, color: context.verdicts.allow)
-                                : StatusChip(label: l.statusOffline, color: scheme.outline),
+                                : _returnStatusChip(
+                                        context,
+                                        revoked: n.revoked,
+                                        waitsForReturn: n.waitsForReturn,
+                                        returnAskedAt: n.returnAskedAt,
+                                        readmittedUntil: n.readmittedUntil,
+                                      ) ??
+                                      StatusChip(label: l.statusOffline, color: scheme.outline),
                           ),
                           DataCell(Text('${n.edgesConnected.length}/${n.edges.length}')),
                           DataCell(Text('${n.inUse}/${n.slots}')),
@@ -881,10 +983,21 @@ class IsolationNodesScreen extends ConsumerWidget {
                           DataCell(
                             n.revoked
                                 ? const SizedBox.shrink()
-                                : TextButton(
-                                    key: Key('revoke_${n.id}'),
-                                    onPressed: () => _revoke(context, ref, n),
-                                    child: Text(l.actionRevoke),
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (n.waitsForReturn)
+                                        TextButton(
+                                          key: Key('readmit_${n.id}'),
+                                          onPressed: () => _readmit(context, ref, n),
+                                          child: Text(l.actionReadmit),
+                                        ),
+                                      TextButton(
+                                        key: Key('revoke_${n.id}'),
+                                        onPressed: () => _revoke(context, ref, n),
+                                        child: Text(l.actionRevoke),
+                                      ),
+                                    ],
                                   ),
                           ),
                         ],

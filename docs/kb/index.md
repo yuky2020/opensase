@@ -26,6 +26,7 @@ Step-by-step articles for admins, operators and users: how to do each task in th
 - [How to let users enroll devices with SSO](enroll-devices-with-sso.md)
 - [How to revoke a lost or stolen device](revoke-a-device.md)
 - [How to remove a device and revoke it](remove-a-device.md)
+- [How to bring back a device that was off for a long time](bring-back-a-device-that-was-off.md)
 - [How to manage client updates](manage-client-updates.md)
 - [How to check device posture](check-device-posture.md)
 

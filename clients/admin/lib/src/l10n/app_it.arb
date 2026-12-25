@@ -927,5 +927,20 @@
   "webMcpStartsInLog": "Un nuovo server parte in sola registrazione: non viene bloccato nulla.",
   "webMcpMoveUp": "Sposta su",
   "webMcpIdInvalid": "Da 1 a 48 caratteri, senza spazi né due punti, non ancora usato",
-  "webMcpNameInvalid": "Nomi da 1 a 128 caratteri, * solo alla fine"
+  "webMcpNameInvalid": "Nomi da 1 a 128 caratteri, * solo alla fine",
+  "deviceReturnTitle": "Dispositivi rimasti spenti a lungo",
+  "deviceReturnHelp": "Il certificato di un dispositivo dura un giorno. Un dispositivo o connettore rimasto spento più a lungo rientra da solo entro questo tempo. Dopo, l'utente accede di nuovo oppure un amministratore lo riammette.",
+  "deviceReturnDays": "Giorni dopo la scadenza del certificato",
+  "deviceReturnDaysHelper": "Il valore predefinito è 30. Con 0 ogni rientro richiede un accesso o un amministratore.",
+  "deviceReturnRangeError": "Inserisci un numero da 0 a 90",
+  "deviceReturnSaved": "Tempo di rientro salvato",
+  "deviceReturnAdminOnly": "Solo gli amministratori dell'organizzazione possono modificarlo.",
+  "returnWaiting": "Spento da troppo tempo",
+  "returnWaitingHelp": "Ha provato a rientrare il {time}. Puoi riammetterlo. Su un dispositivo personale può anche accedere l'utente.",
+  "returnReadmitted": "Riammesso",
+  "returnReadmittedHelp": "Può rientrare fino al {time}.",
+  "actionReadmit": "Riammetti",
+  "readmitConfirmTitle": "Riammettere {name}?",
+  "readmitConfirmBody": "Riceve un nuovo certificato per la stessa identità, una sola volta, entro le prossime 24 ore. Fallo solo se sai che la macchina è ancora nelle mani giuste.",
+  "readmitDone": "Riammesso per 24 ore"
 }

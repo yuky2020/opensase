@@ -491,6 +491,38 @@ class AdminApi {
     await _send('DELETE', '/v1/admin/tenants/${_seg(tenant)}/client-updates/requests/${_seg(requestId)}');
   }
 
+  // --- Device return (ADR-0074) ---
+
+  /// Reads how many days after certificate expiry devices and Connectors return by themselves.
+  Future<int> getDeviceReturnDays(String tenant) async {
+    final v = await _send('GET', '/v1/admin/tenants/${_seg(tenant)}/device-return');
+    return integer(obj(v, 'deviceReturn'), 'windowDays');
+  }
+
+  /// Sets how many days after certificate expiry devices and Connectors return by themselves.
+  Future<int> putDeviceReturnDays(String tenant, int days) async {
+    final v = await _send('PUT', '/v1/admin/tenants/${_seg(tenant)}/device-return', body: {'windowDays': days});
+    return integer(obj(v, 'deviceReturn'), 'windowDays');
+  }
+
+  /// Allows an expired device to return once, returning the readmission deadline.
+  Future<DateTime?> readmitDevice(String tenant, String device) async {
+    final v = await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/devices/${_seg(device)}/readmit');
+    return v == null ? null : time(obj(v, 'readmission'), 'until');
+  }
+
+  /// Allows an expired Connector to return once, returning the readmission deadline.
+  Future<DateTime?> readmitConnector(String tenant, String connector) async {
+    final v = await _send('POST', '/v1/admin/tenants/${_seg(tenant)}/connectors/${_seg(connector)}/readmit');
+    return v == null ? null : time(obj(v, 'readmission'), 'until');
+  }
+
+  /// Allows an expired isolation node to return once, returning the readmission deadline.
+  Future<DateTime?> readmitIsolationNode(String id) async {
+    final v = await _send('POST', '/v1/admin/isolation-nodes/${_seg(id)}/readmit');
+    return v == null ? null : time(obj(v, 'readmission'), 'until');
+  }
+
   // --- Dedicated egress addresses (ADR-0045) ---
 
   /// Lists the tenant's dedicated egress addresses on every usable Edge.

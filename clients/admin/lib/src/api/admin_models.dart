@@ -524,6 +524,8 @@ class AdminDevice {
     this.keyMoved = false,
     this.keyResult = '',
     this.keyCheckedAt,
+    this.returnAskedAt,
+    this.readmittedUntil,
   });
 
   String id;
@@ -537,6 +539,10 @@ class AdminDevice {
   bool keyMoved;
   String keyResult;
   DateTime? keyCheckedAt;
+  DateTime? returnAskedAt;
+  DateTime? readmittedUntil;
+
+  bool get waitsForReturn => !revoked && returnAskedAt != null && readmittedUntil == null;
 
   factory AdminDevice.fromJson(Json j) => AdminDevice(
     id: str(j, 'id'),
@@ -550,6 +556,8 @@ class AdminDevice {
     keyMoved: boolean(j, 'keyMoved'),
     keyResult: str(j, 'keyResult'),
     keyCheckedAt: time(j, 'keyCheckedAt'),
+    returnAskedAt: time(j, 'returnAskedAt'),
+    readmittedUntil: time(j, 'readmittedUntil'),
   );
 
   Json toJson() => {
@@ -564,6 +572,8 @@ class AdminDevice {
     if (keyMoved) 'keyMoved': true,
     if (keyResult.isNotEmpty) 'keyResult': keyResult,
     if (keyCheckedAt != null) 'keyCheckedAt': goTime(keyCheckedAt),
+    if (returnAskedAt != null) 'returnAskedAt': goTime(returnAskedAt),
+    if (readmittedUntil != null) 'readmittedUntil': goTime(readmittedUntil),
   };
 }
 
@@ -678,6 +688,8 @@ class AdminConnector {
     this.revoked = false,
     this.createdAt,
     this.lastSeen,
+    this.returnAskedAt,
+    this.readmittedUntil,
   });
 
   /// A Connector counts as online if an Edge reported it within this window.
@@ -690,8 +702,12 @@ class AdminConnector {
   bool revoked;
   DateTime? createdAt;
   DateTime? lastSeen;
+  DateTime? returnAskedAt;
+  DateTime? readmittedUntil;
 
   bool isOnline(DateTime now) => !revoked && lastSeen != null && now.difference(lastSeen!) <= onlineWindow;
+
+  bool get waitsForReturn => !revoked && returnAskedAt != null && readmittedUntil == null;
 
   factory AdminConnector.fromJson(Json j) => AdminConnector(
     id: str(j, 'id'),
@@ -701,6 +717,8 @@ class AdminConnector {
     revoked: boolean(j, 'revoked'),
     createdAt: time(j, 'createdAt'),
     lastSeen: time(j, 'lastSeen'),
+    returnAskedAt: time(j, 'returnAskedAt'),
+    readmittedUntil: time(j, 'readmittedUntil'),
   );
 
   Json toJson() => {
@@ -711,6 +729,8 @@ class AdminConnector {
     'revoked': revoked,
     'createdAt': goTime(createdAt),
     'lastSeen': goTime(lastSeen),
+    if (returnAskedAt != null) 'returnAskedAt': goTime(returnAskedAt),
+    if (readmittedUntil != null) 'readmittedUntil': goTime(readmittedUntil),
   };
 }
 
@@ -2153,6 +2173,8 @@ class AdminIsolationNode {
     this.version = '',
     this.chromiumVersion = '',
     this.chromiumBuilt,
+    this.returnAskedAt,
+    this.readmittedUntil,
   }) : edges = edges ?? [],
        edgesConnected = edgesConnected ?? [];
 
@@ -2175,8 +2197,12 @@ class AdminIsolationNode {
   String version;
   String chromiumVersion;
   DateTime? chromiumBuilt;
+  DateTime? returnAskedAt;
+  DateTime? readmittedUntil;
 
   bool isOnline(DateTime now) => !revoked && lastSeen != null && now.difference(lastSeen!) <= onlineWindow;
+
+  bool get waitsForReturn => !revoked && returnAskedAt != null && readmittedUntil == null;
 
   bool chromiumOutdated(DateTime now) =>
       !revoked && chromiumBuilt != null && now.difference(chromiumBuilt!) > chromiumMaxAge;
@@ -2195,6 +2221,8 @@ class AdminIsolationNode {
     version: str(j, 'version'),
     chromiumVersion: str(j, 'chromiumVersion'),
     chromiumBuilt: time(j, 'chromiumBuilt'),
+    returnAskedAt: time(j, 'returnAskedAt'),
+    readmittedUntil: time(j, 'readmittedUntil'),
   );
 }
 

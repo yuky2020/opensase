@@ -827,6 +827,46 @@ opensasectl client-updates cancel [-tenant ID] -id ID
 | `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
 | `-id ID` | | Update request identifier (required). |
 
+#### `device-return get`
+
+Prints how many days after certificate expiry devices and Connectors of a tenant return by themselves ([ADR-0074](../adr/0074-return-with-an-expired-certificate.md)).
+
+```bash
+opensasectl device-return get [-tenant ID]
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+
+#### `device-return set`
+
+Sets how many days after certificate expiry devices and Connectors of a tenant return by themselves.
+
+```bash
+opensasectl device-return set [-tenant ID] -days N
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier. |
+| `-days N` | | Days after certificate expiry (`0` to `90`, required). `0` requires a sign-in or readmission for every return. |
+
+#### `readmit`
+
+Allows an expired device, Connector or isolation node to return once within 24 hours ([ADR-0074](../adr/0074-return-with-an-expired-certificate.md)). Pass exactly one of `-device`, `-connector` or `-isolation-node`.
+
+```bash
+opensasectl readmit [-tenant ID] (-device ID | -connector ID | -isolation-node ID)
+```
+
+| Flag | Default | Description |
+|---|---|---|
+| `-tenant ID` | `$OPENSASE_TENANT` or `acme` | Tenant identifier (not used for `-isolation-node`). |
+| `-device ID` | | Device identifier. |
+| `-connector ID` | | Connector identifier. |
+| `-isolation-node ID` | | Isolation node identifier (super-admin only). |
+
 #### `export list`
 
 Lists the log export destinations of a tenant ([ADR-0042](../adr/0042-log-export-siem.md)). `export rm -id ID` deletes one, and `export test -id ID` tests one.

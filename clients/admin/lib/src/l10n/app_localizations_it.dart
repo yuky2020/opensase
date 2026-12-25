@@ -3069,4 +3069,58 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get webMcpNameInvalid => 'Nomi da 1 a 128 caratteri, * solo alla fine';
+
+  @override
+  String get deviceReturnTitle => 'Dispositivi rimasti spenti a lungo';
+
+  @override
+  String get deviceReturnHelp =>
+      'Il certificato di un dispositivo dura un giorno. Un dispositivo o connettore rimasto spento più a lungo rientra da solo entro questo tempo. Dopo, l\'utente accede di nuovo oppure un amministratore lo riammette.';
+
+  @override
+  String get deviceReturnDays => 'Giorni dopo la scadenza del certificato';
+
+  @override
+  String get deviceReturnDaysHelper =>
+      'Il valore predefinito è 30. Con 0 ogni rientro richiede un accesso o un amministratore.';
+
+  @override
+  String get deviceReturnRangeError => 'Inserisci un numero da 0 a 90';
+
+  @override
+  String get deviceReturnSaved => 'Tempo di rientro salvato';
+
+  @override
+  String get deviceReturnAdminOnly => 'Solo gli amministratori dell\'organizzazione possono modificarlo.';
+
+  @override
+  String get returnWaiting => 'Spento da troppo tempo';
+
+  @override
+  String returnWaitingHelp(String time) {
+    return 'Ha provato a rientrare il $time. Puoi riammetterlo. Su un dispositivo personale può anche accedere l\'utente.';
+  }
+
+  @override
+  String get returnReadmitted => 'Riammesso';
+
+  @override
+  String returnReadmittedHelp(String time) {
+    return 'Può rientrare fino al $time.';
+  }
+
+  @override
+  String get actionReadmit => 'Riammetti';
+
+  @override
+  String readmitConfirmTitle(String name) {
+    return 'Riammettere $name?';
+  }
+
+  @override
+  String get readmitConfirmBody =>
+      'Riceve un nuovo certificato per la stessa identità, una sola volta, entro le prossime 24 ore. Fallo solo se sai che la macchina è ancora nelle mani giuste.';
+
+  @override
+  String get readmitDone => 'Riammesso per 24 ore';
 }

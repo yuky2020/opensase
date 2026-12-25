@@ -19,10 +19,16 @@
 // Control Plane endpoints:
 //
 //	POST /v1/enroll                     EnrollRequest -> EnrollResponse        (no client cert)
+//	POST /v1/enroll/challenge           AttestationChallengeRequest -> AttestationChallenge (no client cert; for one
+//	                                    enrolment with that provisioning key; 404 if the Control Plane does not
+//	                                    check attestations; ADR-0067)
+//	POST /v1/renew/challenge            -> AttestationChallenge (same certificates as /v1/renew; for one renewal of that
+//	                                    device; 404 as above)
 //	GET  /v1/snapshot                   -> policy.Envelope; ETag = version; 304 if If-None-Match matches (mTLS)
 //	GET  /v1/snapshot?wait=30           long-poll: returns as soon as a newer version exists, else 304 after wait seconds
 //	POST /v1/renew                      RenewRequest -> RenewResponse (mTLS device cert, still valid; new CSR with a NEW key; old serial is replaced;
-//	                                    the just-superseded cert is accepted ONLY here, to retry after a lost response)
+//	                                    the just-superseded cert is accepted ONLY here, to retry after a lost response;
+//	                                    422 if the device's key is in hardware and the new one is not attested, ADR-0067)
 //	GET  /v1/self/rules                 -> UserRules (the stored user layer, unmerged) (mTLS)
 //	PUT  /v1/self/rules                 UserRules -> policy.Envelope (new snapshot) ; 403 if tenant disallows user rules (mTLS)
 //	POST /v1/posture                    Posture -> 204 (mTLS device; ADR-0035; a changed result issues a new snapshot)
@@ -80,6 +86,7 @@
 //	GET  /v1/admin/edges/{edge}/egress  -> EdgeEgress (super-admin; ADR-0045)
 //	PUT  /v1/admin/edges/{edge}/egress  EdgeEgress -> EdgeEgress (super-admin; audited)
 //	GET  /v1/admin/tenants/{t}/egress   -> TenantEgress (every tenant role; ADR-0045)
+//	GET  /v1/admin/tenants/{t}/edge-features -> TenantEdgeFeatures (every tenant role; ADR-0069)
 //	POST /v1/admin/edges/{e}/revoke     -> 204 | 404
 //	POST /v1/admin/tenants/{t}/connectors              AdminConnectorRequest -> AdminConnectorCreated (one-time provisioning key)
 //	GET  /v1/admin/tenants/{t}/connectors              -> []AdminConnector
@@ -231,6 +238,52 @@ type EnrollRequest struct {
 	// Site joins a Branch Connector to a site of the tenant at enrolment (ADR-0041), by ID
 	// or name; 404 if unknown, 409 if the site has two connectors already.
 	Site string `json:"site,omitempty"`
+	// Attestation proves that the CSR's key is in security hardware (ADR-0067). A device with
+	// none, or with one that does not verify, enrolls with a software key.
+	Attestation *Attestation `json:"attestation,omitempty"`
+}
+
+// AttestationAndroidKey is the Attestation format of Android key attestation.
+const AttestationAndroidKey = "android-key"
+
+// Attestation is the statement of a device's security hardware about a key (ADR-0067), made with
+// a challenge of the Control Plane. Control Planes that offer no challenge do not know it.
+type Attestation struct {
+	Format string   `json:"format"` // AttestationAndroidKey
+	Chain  [][]byte `json:"chain"`  // DER certificates, the key's own first, the root last
+}
+
+// AttestationChallengeRequest is the body of POST /v1/enroll/challenge.
+type AttestationChallengeRequest struct {
+	ProvisioningKey string `json:"provisioningKey"`
+}
+
+// AttestationChallenge is a challenge for one Attestation.
+type AttestationChallenge struct {
+	Challenge []byte    `json:"challenge"`
+	ExpiresAt time.Time `json:"expiresAt"`
+}
+
+// Values of DeviceKeyInfo.KeyProtection.
+const (
+	KeySoftware  = "software"
+	KeyTEE       = "tee"
+	KeyStrongBox = "strongbox"
+)
+
+// DeviceKeyInfo is what the Control Plane verified about a device's key (ADR-0067). It is never
+// what the device says about itself.
+type DeviceKeyInfo struct {
+	KeyProtection string `json:"keyProtection"` // KeySoftware unless verified
+	// VerifiedBoot is the phone's boot state: verified, self-signed, unverified or failed. Empty
+	// for a software key.
+	VerifiedBoot string `json:"verifiedBoot,omitempty"`
+	// KeyMoved: the device had a software key before, which may have been copied.
+	KeyMoved bool `json:"keyMoved,omitempty"`
+	// KeyResult and KeyCheckedAt are the result of the last attestation: "ok" or why it was
+	// refused. Empty if the device never sent one.
+	KeyResult    string    `json:"keyResult,omitempty"`
+	KeyCheckedAt time.Time `json:"keyCheckedAt,omitzero"`
 }
 
 // Posture is a device's self-reported posture (ADR-0035). It is advisory evidence, not
@@ -895,6 +948,7 @@ type ExportedDevice struct {
 	Posture    *DevicePosture `json:"posture,omitempty"`
 	// UpdateStatus is the device's last report about its updates (ADR-0065).
 	UpdateStatus *ClientUpdateStatus `json:"updateStatus,omitempty"`
+	DeviceKeyInfo
 }
 
 // ExportedExperience is an experience sample of a UserExport with its device.
@@ -990,6 +1044,9 @@ type SaaSApp struct {
 // RenewRequest is the body of POST /v1/renew and POST /v1/connector/renew.
 type RenewRequest struct {
 	CSRPEM string `json:"csrPem"` // PKCS#10 for a freshly generated ECDSA P-256 key
+	// Attestation proves that the new key is in security hardware (ADR-0067). A device whose
+	// key is in hardware cannot renew without it. Not used by Connectors.
+	Attestation *Attestation `json:"attestation,omitempty"`
 }
 
 // RenewResponse is the reply to a certificate renewal.
@@ -1017,6 +1074,26 @@ type EdgeSessions struct {
 	IPS string `json:"ips,omitempty"`
 	// Isolation reports the isolation nodes connected to this Edge (ADR-0059).
 	Isolation []EdgeIsolationReport `json:"isolation,omitempty"`
+	// Features lists what this Edge can enforce (EdgeFeature...). An Edge ignores policy fields
+	// that it does not know, so the Control Plane has to tell the admin (ADR-0069).
+	Features []string `json:"features,omitempty"`
+}
+
+// EdgeFeatureMCP means that the Edge applies WebPolicy.MCP (ADR-0069).
+const EdgeFeatureMCP = "mcp"
+
+// TenantEdgeFeatures is the reply to GET /v1/admin/tenants/{t}/edge-features: what the Edges
+// that serve the tenant can enforce.
+type TenantEdgeFeatures struct {
+	Edges []EdgeFeatures `json:"edges"`
+}
+
+// EdgeFeatures is one Edge in TenantEdgeFeatures.
+type EdgeFeatures struct {
+	EdgeID    string   `json:"edgeId"`
+	Region    string   `json:"region,omitempty"`
+	Reporting bool     `json:"reporting"` // false: no report in the last 5 minutes, Features is unknown
+	Features  []string `json:"features"`
 }
 
 // EdgeEgress is the body of GET and PUT /v1/admin/edges/{edge}/egress (ADR-0045): the
@@ -1368,8 +1445,8 @@ type TenantOIDC struct {
 
 // SignalStream configures the stream of security events (OpenID Shared Signals Framework) that
 // the Control Plane polls at the tenant's identity provider (ADR-0066). The stream must exist at
-// the provider, with poll delivery (RFC 8936). Received events are recorded and change nothing
-// else yet.
+// the provider, with poll delivery (RFC 8936). Received events are recorded, and those in SignInOn
+// also require a new sign-in.
 type SignalStream struct {
 	Issuer string `json:"issuer"`
 	// StreamID is needed only if the client has several streams with poll delivery.
@@ -1384,8 +1461,13 @@ type SignalStream struct {
 	HasSecret    bool   `json:"hasSecret,omitempty"`
 	// MatchEmail also accepts events that name a user by email address. Without it only issuer
 	// and subject count, which are stored at the user's sign-in with OpenID Connect.
-	MatchEmail bool                `json:"matchEmail,omitempty"`
-	Status     *SignalStreamStatus `json:"status,omitempty"` // read only
+	MatchEmail bool `json:"matchEmail,omitempty"`
+	// SignInOn lists the event types after which the user's devices keep only restricted access
+	// until the user signs in again: "session-revoked", and "credential-change" (only when a
+	// credential was revoked or deleted). Empty: events are only recorded. Removing the last one
+	// also releases the devices that wait for a sign-in.
+	SignInOn []string            `json:"signInOn,omitempty"`
+	Status   *SignalStreamStatus `json:"status,omitempty"` // read only
 }
 
 // SignalStreamStatus is the state of a SignalStream since its settings were saved.
@@ -1396,6 +1478,9 @@ type SignalStreamStatus struct {
 	Refused       int64     `json:"refused"`             // event tokens that failed the checks
 	LastRefusedAt time.Time `json:"lastRefusedAt,omitzero"`
 	LastRefused   string    `json:"lastRefused,omitempty"` // why
+	// PausedAt is set when events asked too many users for a new sign-in within an hour. From
+	// then on they have no effect (result "held") until an admin saves the stream again.
+	PausedAt time.Time `json:"pausedAt,omitzero"`
 }
 
 // SignalEvent is a security event from the identity provider (ADR-0066).
@@ -1407,7 +1492,9 @@ type SignalEvent struct {
 	// Detail tells events of one type apart: the kind of credential change, the new compliance
 	// status or the new risk level.
 	Detail string `json:"detail,omitempty"`
-	// Result is "recorded" (about a known user), "no-user" or "ignored" (a type with no use here).
+	// Result is "sign-in-required" (at least one device needs a new sign-in), "held" (it would,
+	// but reactions are paused), "recorded" (about a known user, access did not change),
+	// "no-user" or "ignored" (a type with no use here).
 	Result     string      `json:"result"`
 	Users      []AdminUser `json:"users,omitempty"`
 	EventAt    time.Time   `json:"eventAt"`

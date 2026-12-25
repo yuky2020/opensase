@@ -36,6 +36,7 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The Go core .aar ships arm64-v8a and x86_64 only.
         if (useGoCore) ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
@@ -90,6 +91,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20261213") // real org.json for JVM unit tests
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test:runner:1.7.0")
 }
 
 flutter {

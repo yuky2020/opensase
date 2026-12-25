@@ -48,8 +48,23 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "CSR rejected: device key must be ECDSA P-256")
 		return
 	}
-	err = s.cfg.Store.RenewDeviceCert(r.Context(), p.device.ID, leaf.SerialNumber.String(), cert.SerialNumber.String())
+	old, err := s.cfg.Store.DeviceKey(r.Context(), p.device.ID)
+	if err != nil && !errors.Is(err, store.ErrNotFound) {
+		s.internalErr(w, r, "device key", err)
+		return
+	}
+	key, err := s.checkAttestation(r.Context(), req.Attestation, csr.PublicKey, renewSubject(p.device.ID), old.InHardware())
+	if err != nil {
+		s.internalErr(w, r, "attestation", err)
+		return
+	}
+	err = s.cfg.Store.RenewDeviceCert(r.Context(), p.device.ID, leaf.SerialNumber.String(), cert.SerialNumber.String(), key)
 	switch {
+	case errors.Is(err, store.ErrHardwareKey):
+		s.log.WarnContext(r.Context(), "renewal refused: the device's key is in hardware and the new one is not verified",
+			"tenant", p.device.TenantID, "device", p.device.ID, "result", keyInfo(key).KeyResult, "attestationOn", s.attest != nil)
+		writeErr(w, http.StatusUnprocessableEntity, "this device needs a new key in its security hardware, with a valid attestation")
+		return
 	case errors.Is(err, store.ErrRevoked), errors.Is(err, store.ErrNotFound):
 		writeErr(w, http.StatusForbidden, "device revoked")
 		return
@@ -60,7 +75,7 @@ func (s *Server) handleRenew(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "renew", err)
 		return
 	}
-	s.log.InfoContext(r.Context(), "device certificate renewed", "tenant", p.device.TenantID, "device", p.device.ID, "notAfter", cert.NotAfter)
+	s.log.InfoContext(r.Context(), "device certificate renewed", "tenant", p.device.TenantID, "device", p.device.ID, "notAfter", cert.NotAfter, "key", keyInfo(key).KeyProtection)
 	writeJSON(w, http.StatusOK, api.RenewResponse{
 		CertificatePEM: string(chain),
 		CAPEM:          string(append(s.cfg.Authority.Root.CertPEM(), ca.CertPEM()...)),
@@ -119,6 +134,10 @@ func (s *Server) handleEdgeSessions(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := s.cfg.Store.SetEdgeIPS(r.Context(), p.id.EdgeID, filterEdgeIPS(b.IPS)); err != nil {
 		s.internalErr(w, r, "edge ips", err)
+		return
+	}
+	if err := s.cfg.Store.SetEdgeFeatures(r.Context(), p.id.EdgeID, filterEdgeFeatures(b.Features)); err != nil {
+		s.internalErr(w, r, "edge features", err)
 		return
 	}
 	reps, err := s.filterIsolationReports(r.Context(), edge, b.Isolation)

@@ -3,9 +3,9 @@ package mobile
 import (
 	"bytes"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
@@ -84,6 +84,7 @@ const (
 type Engine struct {
 	stateDir string
 	platform Platform
+	keys     keyStore // hardware for the device key; nil if platform has none
 	protect  protectFunc
 	hosts    *hostCache
 	log      *slog.Logger
@@ -208,13 +209,14 @@ func NewEngine(stateDir string, platform Platform) (*Engine, error) {
 	}
 	if platform != nil {
 		e.protect = platform.Protect
+		e.keys, _ = platform.(keyStore)
 	}
 	e.hosts = newHostCache(e.protect)
 	e.log = slog.New(&eventHandler{emit: e.emitRaw, level: slog.LevelInfo})
 	nt := policy.NetworkUnknown
 	e.network.Store(&nt)
 
-	en, err := loadEnrollment(stateDir)
+	en, err := loadEnrollment(stateDir, e.keys)
 	switch {
 	case err == nil:
 		e.setIdentity(en)
@@ -302,7 +304,14 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 	u.Fragment, u.RawFragment = "", "" // a #sha256= pin is only used for the bootstrap
 	base := strings.TrimRight(u.String(), "/")
 
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	client := &http.Client{Transport: pqTransport(tlsCfg, e.protect, e.hosts, false), Timeout: 30 * time.Second}
+	defer client.CloseIdleConnections()
+	// Attesting a key can make the phone fetch attestation certificates first.
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	key, att, err := e.newDeviceKey(nil, func() ([]byte, error) {
+		return attestationChallenge(ctx, client, base+"/v1/enroll/challenge", &api.AttestationChallengeRequest{ProvisioningKey: provisioningKey})
+	})
 	if err != nil {
 		return err
 	}
@@ -318,15 +327,12 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 		Platform:        platformName(),
 		CSRPEM:          string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})),
 		Posture:         e.getPosture(),
+		Attestation:     att,
 	}
 	if h := e.enrollHook.Load(); h != nil {
 		(*h)(&req)
 	}
-	client := &http.Client{Transport: pqTransport(tlsCfg, e.protect, e.hosts, false), Timeout: 30 * time.Second}
-	defer client.CloseIdleConnections()
 	var resp api.EnrollResponse
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
 	if _, err := doJSON(ctx, client, http.MethodPost, base+"/v1/enroll", nil, &req, &resp); err != nil {
 		return fmt.Errorf("enroll: %w", err)
 	}
@@ -339,7 +345,7 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 	if err := saveEnrollment(e.stateDir, key, &resp); err != nil {
 		return err
 	}
-	en, err := loadEnrollment(e.stateDir)
+	en, err := loadEnrollment(e.stateDir, e.keys)
 	if err != nil {
 		return err
 	}
@@ -358,7 +364,7 @@ func (e *Engine) Enroll(controlURL, provisioningKey, deviceName string) error {
 
 // checkEnrollResponse verifies that the issued certificate is for our key and chains to
 // the returned CA, and that the response is usable.
-func checkEnrollResponse(r *api.EnrollResponse, key *ecdsa.PrivateKey) error {
+func checkEnrollResponse(r *api.EnrollResponse, key crypto.Signer) error {
 	blk, _ := pem.Decode([]byte(r.CertificatePEM))
 	if blk == nil {
 		return errors.New("enroll: no certificate in response")
@@ -368,7 +374,7 @@ func checkEnrollResponse(r *api.EnrollResponse, key *ecdsa.PrivateKey) error {
 		return fmt.Errorf("enroll: certificate: %w", err)
 	}
 	pub, ok := cert.PublicKey.(*ecdsa.PublicKey)
-	if !ok || !pub.Equal(&key.PublicKey) {
+	if !ok || !pub.Equal(key.Public()) {
 		return errors.New("enroll: certificate is not for the device key")
 	}
 	pool := x509.NewCertPool()
@@ -402,7 +408,9 @@ func (e *Engine) Unenroll() error {
 	e.snapMu.Lock()
 	e.snap, e.snapPayload, e.compiled = nil, nil, nil
 	e.snapMu.Unlock()
-	return removeState(e.stateDir)
+	err := removeState(e.stateDir)
+	e.deleteHardwareKeys()
+	return err
 }
 
 // SetNetworkType updates the network used by per-app, per-network rules.
@@ -1082,6 +1090,7 @@ type statusJSON struct {
 	Epoch           uint64            `json:"epoch"`
 	LastHandshake   int64             `json:"lastHandshake,omitempty"` // unix seconds
 	CertExpiresAt   string            `json:"certExpiresAt,omitempty"` // device certificate NotAfter, RFC 3339 UTC
+	DeviceKey       string            `json:"deviceKey,omitempty"`     // "hardware" or "software" (ADR-0067)
 	TxBytes         uint64            `json:"txBytes"`
 	RxBytes         uint64            `json:"rxBytes"`
 	MeshDirectPeers int               `json:"meshDirectPeers,omitempty"`
@@ -1100,6 +1109,10 @@ func (e *Engine) Status() string {
 	if id := e.en.Load(); id != nil {
 		st.Enrolled, st.DeviceID = true, id.resp.DeviceID
 		st.CertExpiresAt = id.leaf().NotAfter.UTC().Format(time.RFC3339)
+		st.DeviceKey = "software"
+		if _, ok := id.cert.Load().PrivateKey.(*hardwareKey); ok {
+			st.DeviceKey = "hardware"
+		}
 		st.Update = id.update.Load()
 		if checkCertValid(id.enrollment, now) != nil {
 			st.State, st.Error = StateError, errCertExpired.Error()

@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/yuky2020/opensase/internal/ssf/ssftest"
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/store"
 )
 
@@ -302,5 +305,209 @@ func TestIdentityStoredAtSignIn(t *testing.T) {
 	var x api.UserExport
 	if err := json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/acme/users/"+u.ID+"/export", nil, 200), &x); err != nil || x.Identity == nil || x.Identity.Subject != want.Subject {
 		t.Fatalf("export %+v %v", x.Identity, err)
+	}
+}
+
+// TestSignalsSignInRequired: a revoked session leaves the user's device with the sign-in pages
+// only, until the user signs in again at the provider.
+func TestSignalsSignInRequired(t *testing.T) {
+	idp := newFakeIDP(t)
+	idp.customEmail = "u1@acme"
+	e := newEnvCfg(t, func(c *Config) { c.ControlURL = "https://cp.example.com:9443" })
+	e.setupTenant(1)
+	tp := examplePolicy()
+	tp.PrivateApps = []api.TenantPrivateApp{{PrivateApp: policy.PrivateApp{
+		ID: "wiki", Name: "wiki", Domains: []string{"wiki.corp"}, Ports: []policy.PortRange{{From: 443}}, ConnectorGroup: "default",
+	}}}
+	e.adminDo("PUT", "/v1/admin/tenants/acme/policy", tp, 204)
+	var pk api.ProvisioningKey
+	if err := json.Unmarshal(e.adminDo("POST", "/v1/admin/tenants/acme/provisioning-keys", api.ProvisioningKeyRequest{UserID: "u1", MaxUses: 1}, 201), &pk); err != nil {
+		t.Fatal(err)
+	}
+	resp, body, er, cert := e.enrollWithPosture(pk.Key, "android", &api.Posture{OS: "android", OSVersion: "16", ClientVersion: "1.3.0"})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("enroll: %d %s", resp.StatusCode, body)
+	}
+	dev := e.client(cert)
+	ctx := context.Background()
+	if err := e.s.saveIdentity(ctx, "acme", "u1", store.UserIdentity{Issuer: "https://idp", Subject: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+
+	tr := ssftest.New(t)
+	stream := signalStream(tr)
+	stream.SignInOn = []string{"session-revoked"}
+	e.adminDo("PUT", signalsPath, stream, 409) // nobody could sign in again
+	e.adminDo("PUT", "/v1/admin/tenants/acme/oidc", api.TenantOIDC{Issuer: idp.server.URL, ClientID: "app", GroupRoles: map[string]string{"admins": "admin"}}, 200)
+	bad := stream
+	bad.SignInOn = []string{"risk-level-change"}
+	e.adminDo("PUT", signalsPath, bad, 400)
+	e.adminDo("PUT", signalsPath, stream, 200)
+
+	normal := fetchVerifiedSnapshot(t, e, dev)
+	if normal.Firewall.DefaultAction != policy.ActionAllow || len(normal.PrivateApps) != 1 {
+		t.Fatalf("snapshot before the event: %+v", normal.Firewall)
+	}
+	at := time.Now().Add(-5 * time.Minute).Truncate(time.Second)
+	claims := tr.Claims("gone", sessionRevoked, issSub("https://idp", "alice"), map[string]any{"event_timestamp": at.Unix()})
+	tr.Queue("gone", tr.Sign(claims, nil))
+	e.pollSignalsOnce()
+
+	if l := e.signalEvents(""); len(l) != 1 || l[0].Result != "sign-in-required" {
+		t.Fatalf("events %+v", l)
+	}
+	snap := fetchVerifiedSnapshot(t, e, dev)
+	if snap.Version <= normal.Version || snap.Firewall.DefaultAction != policy.ActionBlock || len(snap.PrivateApps) != 0 || len(snap.MeshInbound) != 0 {
+		t.Fatalf("snapshot after the event: %+v", snap)
+	}
+	c, err := policy.Compile(snap)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idpURL, err := url.Parse(idp.server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idpPort, err := strconv.ParseUint(idpURL.Port(), 10, 16)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		flow   policy.Flow
+		action policy.Action
+		stepUp bool
+	}{
+		{"sign-in page", policy.Flow{Protocol: "tcp", DstIP: idpURL.Hostname(), DstPort: uint16(idpPort)}, policy.ActionAllow, false},
+		{"Control Plane", policy.Flow{Protocol: "tcp", DstIP: "192.0.2.1", DstPort: 9443, Domain: "cp.example.com"}, policy.ActionAllow, false},
+		{"DNS", policy.Flow{Protocol: "udp", DstIP: "100.64.0.1", DstPort: 53}, policy.ActionAllow, false},
+		{"a site", policy.Flow{Protocol: "tcp", DstIP: "192.0.2.2", DstPort: 443, Domain: "example.org"}, policy.ActionAsk, true},
+		{"SSH", policy.Flow{Protocol: "tcp", DstIP: "192.0.2.2", DstPort: 22}, policy.ActionBlock, false},
+	} {
+		for _, edge := range []bool{false, true} {
+			if d := c.Evaluate(tc.flow, edge); d.Action != tc.action || d.StepUp() != tc.stepUp {
+				t.Errorf("%s (edge %t): %+v", tc.name, edge, d)
+			}
+		}
+	}
+	var devs []AdminDevice
+	if err := json.Unmarshal(e.adminDo("GET", "/v1/admin/tenants/acme/devices", nil, 200), &devs); err != nil || len(devs) != 1 || !devs[0].SignInRequiredSince.Equal(at) {
+		t.Fatalf("devices %+v %v, want a sign-in required since %v", devs, err, at)
+	}
+
+	// A policy change does not lift it, even for a caller that read the device before the event.
+	old, err := e.s.cfg.Store.GetDevice(ctx, er.DeviceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.SignInSince = time.Time{}
+	if _, err := e.s.compileDevices(ctx, "acme", []store.Device{old}); err != nil {
+		t.Fatal(err)
+	}
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionBlock {
+		t.Fatal("a compilation with stale data lifted the restriction")
+	}
+
+	signIn := func(authTime time.Time) {
+		t.Helper()
+		ts := authTime.Unix()
+		idp.mu.Lock()
+		idp.authTime = &ts
+		idp.mu.Unlock()
+		_, b := e.do(dev, http.MethodPost, "/v1/device/reauth", api.ReauthRequest{ReturnTo: "opensase://reauth"}, nil)
+		var rr api.ReauthResponse
+		if err := json.Unmarshal(b, &rr); err != nil {
+			t.Fatal(err)
+		}
+		start, err := url.Parse(rr.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cli := noRedirectClient(e)
+		resp, _ := e.do(cli, http.MethodGet, start.RequestURI(), nil, nil)
+		idpResp, err := cli.Get(resp.Header.Get("Location"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = idpResp.Body.Close()
+		_, query, _ := strings.Cut(idpResp.Header.Get("Location"), "?")
+		if resp, _ := e.do(cli, http.MethodGet, "/v1/auth/oidc/callback?"+query, nil, nil); resp.Header.Get("Location") != "opensase://reauth?result=ok" {
+			t.Fatalf("sign-in: %d %s", resp.StatusCode, resp.Header.Get("Location"))
+		}
+	}
+	signIn(at.Add(-time.Minute)) // a session from before the event is not enough
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionBlock {
+		t.Fatal("a sign-in older than the event lifted the restriction")
+	}
+	signIn(at.Add(time.Minute))
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionAllow || len(s.PrivateApps) != 1 || !s.AuthAt.Equal(at.Add(time.Minute)) {
+		t.Fatalf("snapshot after the sign-in: %+v", s)
+	}
+
+	// The same event late: the newer sign-in wins. The sign-in also stored who the user is now.
+	claims = tr.Claims("late", sessionRevoked, issSub(idp.server.URL, "sub-alice-1234"), map[string]any{"event_timestamp": at.Unix()})
+	tr.Queue("late", tr.Sign(claims, nil))
+	e.pollSignalsOnce()
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionAllow {
+		t.Fatal("a late event undid a newer sign-in")
+	}
+	if l := e.signalEvents(""); l[0].Result != "recorded" {
+		t.Fatalf("late event %+v", l[0])
+	}
+
+	// Turning the reaction off releases a waiting device.
+	claims = tr.Claims("again", sessionRevoked, issSub(idp.server.URL, "sub-alice-1234"), nil)
+	tr.Queue("again", tr.Sign(claims, nil))
+	e.pollSignalsOnce()
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionBlock {
+		t.Fatalf("the second event had no effect: %+v %+v", e.signalEvents(""), e.signalStatus())
+	}
+	stream.SignInOn = nil
+	e.adminDo("PUT", signalsPath, stream, 200)
+	if s := fetchVerifiedSnapshot(t, e, dev); s.Firewall.DefaultAction != policy.ActionAllow {
+		t.Fatal("the device was not released")
+	}
+}
+
+// TestSignInCompiledLater: the leader stops after it stored an event and before the snapshot
+// was compiled. The next poll does it, also when the provider does not answer.
+func TestSignInCompiledLater(t *testing.T) {
+	e := newEnv(t)
+	key := e.setupTenant(1)
+	er, cert := e.enroll(key)
+	dev := e.client(&cert)
+	ctx := context.Background()
+	id := store.UserIdentity{Issuer: "https://idp", Subject: "alice"}
+	if err := e.s.saveIdentity(ctx, "acme", "u1", id); err != nil {
+		t.Fatal(err)
+	}
+	c, err := e.s.cfg.Store.UpdateSignalStream(ctx, "acme", func(*store.SignalStream) (store.SignalStream, error) {
+		return store.SignalStream{Issuer: "http://127.0.0.1:1", ClientID: "c", ClientSecret: "s", UpdatedAt: time.Now(), ReactSession: true}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	out, err := e.s.cfg.Store.AddSignalEvent(ctx, c.Revision, store.SignalEvent{
+		TenantID: "acme", Issuer: "https://idp", JTI: "x", Type: "session-revoked", EventAt: now, ReceivedAt: now,
+	}, store.SignalSubject{Identity: id})
+	if err != nil || out.Result != store.SignalSignIn {
+		t.Fatalf("%+v %v", out, err)
+	}
+	before := fetchVerifiedSnapshot(t, e, dev)
+	e.pollSignalsOnce()
+	after := fetchVerifiedSnapshot(t, e, dev)
+	if after.Version <= before.Version || after.Firewall.DefaultAction != policy.ActionBlock {
+		t.Fatalf("device %s was not restricted: %+v", er.DeviceID, after.Firewall)
+	}
+	// This client did not say its version: no rule that an old one would read as "allow".
+	for _, r := range after.Firewall.Rules {
+		if r.Match.AuthMaxAge != 0 {
+			t.Fatalf("rule %+v for an unknown client", r)
+		}
+	}
+	e.pollSignalsOnce()
+	if again := fetchVerifiedSnapshot(t, e, dev); again.Version != after.Version {
+		t.Fatal("compiled again without a change")
 	}
 }

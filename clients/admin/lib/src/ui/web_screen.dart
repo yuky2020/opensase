@@ -7,6 +7,7 @@ import '../data/providers.dart';
 import '../data/session.dart';
 import 'common.dart';
 import 'fields_dialog.dart';
+import 'mcp_card.dart';
 import 'policy_screen.dart';
 import 'theme.dart';
 
@@ -450,6 +451,7 @@ class _WebEditorState extends ConsumerState<_WebEditor> {
               ),
             ),
           ),
+          McpCard(tenant: widget.tenant, policy: _p, onEdit: _edit),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),

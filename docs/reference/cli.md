@@ -118,8 +118,10 @@ opensasectl flows [-tenant ID] [-limit N] [-json]
 #### `mcp`
 
 Lists the MCP servers and tools that AI agents used, from the newest 10,000 flow records of the
-tenant ([AI agent tools](../admin/web-security.md#ai-agent-tools-mcp)). `WOULD BLOCK` counts the
-calls that the rules would refuse. A row without a tool counts the other messages of a server.
+tenant ([AI agent tools](../admin/web-security.md#ai-agent-tools-mcp)). `BLOCKED` counts the
+refused calls, `WOULD BLOCK` the calls that a server in log mode let through but its rules would
+refuse. A warning names the Edges that are too old to apply MCP rules. A row without a tool counts
+the other messages of a server.
 
 ```bash
 opensasectl mcp [-tenant ID]
@@ -131,7 +133,7 @@ opensasectl mcp [-tenant ID]
 
 #### `devices`
 
-Lists all enrolled devices belonging to a tenant.
+Lists all enrolled devices belonging to a tenant. `KEY` is where the Control Plane verified the device key to be: `software`, `tee` or `strongbox` ([Hardware device keys](../operations/device-keys.md)).
 
 ```bash
 opensasectl devices [-tenant ID]
@@ -661,7 +663,7 @@ opensasectl signals get [-tenant ID] [-json]
 Configures or updates the identity provider event stream for a tenant (ADR-0066).
 
 ```bash
-opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email]
+opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-file FILE] [-stream-id ID] [-token-url URL] [-match-email] [-sign-in-on EVENTS]
 ```
 
 | Flag | Default | Description |
@@ -673,6 +675,7 @@ opensasectl signals set [-tenant ID] -issuer URL -client-id ID [-client-secret-f
 | `-stream-id ID` | | Stream ID. Needed only if the client has several poll streams. |
 | `-token-url URL` | | OAuth token endpoint URL. Needed only if the issuer has no OpenID discovery document. |
 | `-match-email` | `false` | Also match users by email address. |
+| `-sign-in-on EVENTS` | | Require a new sign-in after these events: `session-revoked`, `credential-change` or both, separated by a comma. Without it events are only recorded, and devices that wait for a sign-in get their access back. |
 
 #### `signals delete`
 
@@ -985,6 +988,9 @@ opensasectl store rotate-kek -db DSN -kek OLD_KEY -new-kek NEW_KEY
 | `-popular-url URL` | `https://raw.githubusercontent.com/zakird/crux-top-lists/main/data/global/current.csv.gz` | Weekly popular-site list for the `unknown` category; empty turns it off; downloaded by the leader only and stored as hashes in the database. |
 | `-export-allow-private` | `false` | Allow log export to destinations on private networks ([ADR-0042](../adr/0042-log-export-siem.md)). |
 | `-client-release-url URL` | GitHub releases of this project | Address template for client downloads; `{version}` becomes the version ([ADR-0043](../adr/0043-client-updates.md)). |
+| `-android-apps LIST` | `$OPENSASE_ANDROID_APPS` | Android apps whose device keys are checked for being in security hardware: `package=SHA-256 of the signing certificate`, comma-separated. Empty: no check. Read [Hardware device keys](../operations/device-keys.md) before you remove it. |
+| `-attestation-status-url URL` | `https://android.googleapis.com/attestation/status` | List of revoked attestation certificates, downloaded daily when `-android-apps` is set; empty: only the file. |
+| `-attestation-status-file PATH` | | Cached copy of that list, or the list itself without a URL. |
 | `-portal-dir PATH` | `$OPENSASE_PORTAL_DIR` | Directory containing the static Flutter web admin portal (`index.html`) served at `/admin/`. |
 | `-backup-dir PATH` | | Directory where scheduled SQLite backups (database copy and PKI archive) are written. Empty disables automated backups. |
 | `-backup-every DUR` | `24h0m0s` | Interval between scheduled backups. |

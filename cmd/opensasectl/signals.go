@@ -54,6 +54,10 @@ func signalsCmd(ctx context.Context, g *globals, args []string) error {
 		fmt.Printf("client ID      %s\n", s.ClientID)
 		fmt.Printf("has secret     %t\n", s.HasSecret)
 		fmt.Printf("match email    %t\n", s.MatchEmail)
+		fmt.Printf("sign-in on     %s\n", dash(strings.Join(s.SignInOn, ", ")))
+		if !st.PausedAt.IsZero() {
+			fmt.Printf("PAUSED         since %s: events asked too many users for a new sign-in; look at them, then run signals set again\n", formatSignalTime(st.PausedAt))
+		}
 		fmt.Printf("last poll      %s\n", formatSignalTime(st.LastPollAt))
 		fmt.Printf("last success   %s\n", formatSignalTime(st.LastSuccessAt))
 		if st.LastError != "" {
@@ -73,6 +77,7 @@ func signalsCmd(ctx context.Context, g *globals, args []string) error {
 		streamID := fs.String("stream-id", "", "stream ID (needed only if the client has several poll streams)")
 		tokenURL := fs.String("token-url", "", "OAuth token endpoint URL (default: from OpenID discovery)")
 		matchEmail := fs.Bool("match-email", false, "also match users by email address")
+		signInOn := fs.String("sign-in-on", "", "require a new sign-in after these events: session-revoked,credential-change (default: only record)")
 		_ = fs.Parse(args)
 
 		if *issuer == "" || *clientID == "" {
@@ -95,6 +100,11 @@ func signalsCmd(ctx context.Context, g *globals, args []string) error {
 			ClientID:     *clientID,
 			ClientSecret: secret,
 			MatchEmail:   *matchEmail,
+		}
+		for typ := range strings.SplitSeq(*signInOn, ",") {
+			if typ = strings.TrimSpace(typ); typ != "" {
+				req.SignInOn = append(req.SignInOn, typ)
+			}
 		}
 		path := "/v1/admin/tenants/" + url.PathEscape(*tenant) + "/signals"
 		if err := g.do(ctx, http.MethodPut, path, req, nil); err != nil {

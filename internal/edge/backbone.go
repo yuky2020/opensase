@@ -991,14 +991,14 @@ func (f *bbFilter) inbound(pkt []byte) bool {
 	key := p.FlowKey()
 	now := time.Now()
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
-		if cn.blocked.Load() {
+		if !f.e.recheckMesh(cn, src, now) { // a reply from the target
 			return false
 		}
 		cn.touch(now, len(pkt), false, &p)
 		return true
 	}
 	if cn := f.ct.get(key); cn != nil && cn.mesh && cn.deviceID == src.id {
-		if cn.blocked.Load() {
+		if !f.e.recheckMesh(cn, dst, now) {
 			return false
 		}
 		cn.touch(now, len(pkt), true, &p)
@@ -1018,6 +1018,7 @@ func (f *bbFilter) inbound(pkt []byte) bool {
 	}
 	flow, dec := evalMeshPolicy(src, dst, &p, proto, dstAddr, site)
 	cn := &conn{deviceID: src.id, proto: p.Protocol, flow: flow, decision: dec, start: now, mesh: true}
+	cn.pol.Store(dst.compiled.Load())
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)
 		if f.ct.add(key, cn, now, len(pkt), &p) {

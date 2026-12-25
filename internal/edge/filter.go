@@ -241,7 +241,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 		}
 	}
 	if cn := f.ct.get(key); cn != nil && cn.deviceID == d.id {
-		if cn.blocked.Load() {
+		if !f.e.recheck(cn, d, c, dst, now) {
 			f.reject(&p, pkt)
 			return false
 		}
@@ -281,7 +281,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 	}
 	steered := orig.IsValid()
 	if synthetic {
-		return f.ztnaOutbound(&p, pkt, d, key, dst, now)
+		return f.ztnaOutbound(&p, pkt, d, c, key, dst, now)
 	}
 	if local {
 		// The Edge serves DNS and answers pings on its tunnel address, and relays the video of
@@ -361,6 +361,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 		}
 	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, real: orig, forwardRule: forwardRule, site: site}
+	cn.pol.Store(c)
 	if forwardRule != "" && dec.Action == policy.ActionAllow {
 		if cn.egress = egressEdge; site != "" {
 			cn.egress = egressSite + site
@@ -401,7 +402,7 @@ func (f *Filter) outbound(pkt []byte) bool {
 // address that maps to a name entitled in this device's snapshot is handed to the kernel,
 // where REDIRECT / TPROXY sends it to the broker listener, which re-checks the name, port
 // and tenant and records the flow. Everything else is rejected here.
-func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time) bool {
+func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, c *policy.Compiled, key packet.FlowKey, dst netip.Addr, now time.Time) bool {
 	flow := policy.Flow{Protocol: protoName(p.Protocol), SrcIP: p.Src.Unmap().String(), DstIP: dst.String(), DstPort: p.DstPort}
 	if isICMP(flow.Protocol) {
 		flow.DstPort = 0
@@ -412,7 +413,7 @@ func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		rule = "ztna:unknown-address"
 		if name, ok := f.e.ztnaName(d, dst, now); ok {
 			// Reported by the broker, with the real byte counts of the brokered stream.
-			return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, ztna: true, start: now}, now, len(pkt), p)
+			return f.ct.add(key, ztnaConn(d, c, p, now), now, len(pkt), p)
 		} else if name != "" {
 			flow.Domain = name
 		}
@@ -424,7 +425,7 @@ func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 			}
 			if hasUDP {
 				// Reported by the UDP broker, with payload byte counts of the brokered flow.
-				return f.ct.add(key, &conn{deviceID: d.id, proto: p.Protocol, local: true, ztna: true, start: now}, now, len(pkt), p)
+				return f.ct.add(key, ztnaConn(d, c, p, now), now, len(pkt), p)
 			}
 			if !entitled {
 				rule = "ztna:unknown-address"
@@ -441,13 +442,21 @@ func (f *Filter) ztnaOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 	return false
 }
 
+// ztnaConn is an open flow to a private app, which the broker reports.
+func ztnaConn(d *device, c *policy.Compiled, p *packet.Packet, now time.Time) *conn {
+	cn := &conn{deviceID: d.id, proto: p.Protocol, local: true, ztna: true, start: now}
+	cn.pol.Store(c)
+	return cn
+}
+
 // inbound decides a packet toward a device. It returns true to forward it.
 func (f *Filter) inbound(pkt []byte) bool {
 	var p packet.Packet
 	if packet.Parse(pkt, &p) != nil {
 		return false
 	}
-	if f.e.reg.byTunnelIP(p.Dst) == nil {
+	d := f.e.reg.byTunnelIP(p.Dst)
+	if d == nil {
 		return false
 	}
 	if isICMPError(&p) {
@@ -462,10 +471,21 @@ func (f *Filter) inbound(pkt []byte) bool {
 		}
 		return false
 	}
-	if cn.blocked.Load() {
-		return false
+	now := time.Now()
+	if cn.mesh || cn.deviceID != d.id {
+		if cn.blocked.Load() { // rechecked where the packet entered the Edge
+			return false
+		}
+	} else {
+		remote := p.Src.Unmap()
+		if cn.real.IsValid() {
+			remote = cn.real
+		}
+		if !f.e.recheck(cn, d, d.compiled.Load(), remote, now) {
+			return false
+		}
 	}
-	cn.touch(time.Now(), len(pkt), false, &p)
+	cn.touch(now, len(pkt), false, &p)
 	return true
 }
 
@@ -533,14 +553,14 @@ func evalMeshPolicy(src, target *device, p *packet.Packet, proto string, dst net
 // the source.
 func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time, site bool) bool {
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
-		if cn.blocked.Load() {
+		if !f.e.recheckMesh(cn, d, now) {
 			return false
 		}
 		cn.touch(now, len(pkt), false, p)
 		return true
 	}
 	if cn := f.ct.get(key); cn != nil && cn.mesh && cn.deviceID == d.id {
-		if cn.blocked.Load() {
+		if !f.e.recheckMesh(cn, f.e.reg.byTunnelIP(dst), now) {
 			return false
 		}
 		cn.touch(now, len(pkt), true, p)
@@ -564,6 +584,9 @@ func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 	}
 	flow, dec := evalMeshPolicy(d, target, p, proto, dst, site)
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, mesh: true}
+	if target != nil {
+		cn.pol.Store(target.compiled.Load())
+	}
 	if dec.Action != policy.ActionAllow {
 		cn.blocked.Store(true)
 		if f.ct.add(key, cn, now, len(pkt), p) {
@@ -615,6 +638,9 @@ type conn struct {
 	forwardRule string // FlowRecord.ForwardRule
 
 	blocked atomic.Bool
+	// pol is the snapshot that last allowed the flow: that of its device, or for a mesh flow
+	// that of the target. nil for flows to the Edge itself, which stay open (see recheck).
+	pol atomic.Pointer[policy.Compiled]
 
 	lastSeen atomic.Int64 // unix nanoseconds
 	bytesOut atomic.Uint64

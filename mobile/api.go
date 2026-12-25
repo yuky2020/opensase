@@ -6,7 +6,8 @@
 // and interfaces whose methods use those types.
 //
 // Threading: every Engine method is safe to call from any thread. Platform callbacks are
-// called from Go goroutines; implementations must not block for more than a few ms.
+// called from Go goroutines; implementations must not block for more than a few ms,
+// except for the device key methods, which wait for the security hardware.
 package mobile
 
 // Platform is implemented in Kotlin (eu.opensase.android.core.PlatformBridge).
@@ -24,6 +25,18 @@ type Platform interface {
 	// provider sign-in, ADR-0048; at most one per rule every 60 s).
 	// payload is JSON (see docs/mobile-client.md, "Events").
 	OnEvent(kind string, payload string)
+
+	// The device key in the security hardware (ADR-0067). A platform without usable hardware
+	// returns an error from CreateDeviceKey, and the core keeps the key in a file.
+
+	// CreateDeviceKey creates an ECDSA P-256 key named name in place of an earlier one. The key
+	// can only sign and cannot be exported. It returns the key's certificate chain, the leaf
+	// first, as concatenated DER. A challenge that is not empty asks for an attestation.
+	CreateDeviceKey(name string, challenge []byte) ([]byte, error)
+	// SignWithDeviceKey signs a SHA-256 digest and returns an ASN.1 ECDSA signature.
+	SignWithDeviceKey(name string, digest []byte) ([]byte, error)
+	// DeleteDeviceKey deletes a key. It is not an error if there is none.
+	DeleteDeviceKey(name string) error
 }
 
 // Engine methods (implemented in engine.go):
@@ -75,6 +88,7 @@ type Platform interface {
 //	func (e *Engine) RecentFlows(limit int) string     // JSON []api.FlowRecord, newest first
 //	func (e *Engine) AppStats() string                 // JSON [{"app":..,"bytesIn":..,"bytesOut":..,"allowed":..,"blocked":..}]
 //	func (e *Engine) Status() string                   // JSON {"state":"connected|connecting|stopped|error","edge":..,"snapshotVersion":..,"stale":bool,"pq":true,"kex":"X25519MLKEM768","meshDirectPeers":..,"update":{"version":..,"releaseUrl":..,"autoUpdate":..} (api.ClientUpdate, omitted when none; ADR-0043)}
+//	    When enrolled, "deviceKey" is "hardware" or "software" (ADR-0067).
 //	    While running, "transport" is "udp" or "tcp" (WireGuard over TLS on TCP 443, ADR-0056).
 //	func (e *Engine) SetTransport(mode string) error
 //	    ADR-0056: "auto" (default: UDP first, TCP 443 when UDP is blocked) or "tcp" (always

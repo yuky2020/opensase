@@ -26,6 +26,7 @@ import (
 	"golang.org/x/net/netutil"
 
 	"github.com/yuky2020/opensase/pkg/api"
+	"github.com/yuky2020/opensase/pkg/attest"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
 	"github.com/yuky2020/opensase/pkg/pqsession"
@@ -114,10 +115,19 @@ type Config struct {
 	// Scheduled backups (issue #67, SQLite only): every BackupEvery (default 24h) the leader
 	// writes the database and an archive of PKIDir to BackupDir, keeping BackupKeep (default
 	// 7) of each. Empty BackupDir: no scheduled backups.
-	BackupDir          string
-	BackupEvery        time.Duration
-	BackupKeep         int
-	PKIDir             string
+	BackupDir   string
+	BackupEvery time.Duration
+	BackupKeep  int
+	PKIDir      string
+	// Attestation of device keys (ADR-0067). AndroidApps are the apps that may hold a device key;
+	// without any, attestations are not checked. AttestationStatusURL is Google's list of revoked
+	// attestation certificates and AttestationStatusFile its cached copy; with only a file, the
+	// operator keeps it current. AttestationRoots overrides the pinned roots (tests).
+	AndroidApps           []attest.App
+	AttestationRoots      []*x509.Certificate
+	AttestationStatusURL  string
+	AttestationStatusFile string
+
 	ServerCertNotAfter time.Time        // expiry of the serving certificate, for metrics (issue #73)
 	OIDCClient         *http.Client     // optional; default timeout 10s, address policy of OIDCAllowPrivate (issue #17)
 	OIDCAllowPrivate   bool             // allow OIDC providers on private, CGNAT and loopback addresses (ADR-0031)
@@ -158,7 +168,10 @@ type Server struct {
 	risk       *riskState
 	listClient *http.Client
 
-	obs     *observer    // metrics (issue #73)
+	obs          *observer                    // metrics (issue #73)
+	attest       *attest.Verifier             // nil: attestations are not checked (ADR-0067)
+	attestStatus atomic.Pointer[attestStatus] // revoked attestation certificates
+
 	auditOK atomic.Int32 // last audit chain check: 1 ok, 0 broken, -1 not run yet
 
 	oidcMu        sync.Mutex
@@ -246,6 +259,10 @@ func New(cfg Config) (*Server, error) {
 	// Secrets in the database (OIDC and SAML, log export) are sealed with the installation
 	// key, like CA keys and TOTP seeds (ADR-0062).
 	cfg.Store.UseSealer(cfg.Authority)
+	var err error
+	if s.attest, err = s.newAttestVerifier(); err != nil {
+		return nil, err
+	}
 	s.auditOK.Store(-1)
 	s.lists = newListState()
 	s.risk = newRiskState()
@@ -282,6 +299,10 @@ func (s *Server) Handler() http.Handler {
 	short := deadline(shortRouteTimeout)
 
 	r.With(short, s.limitEnroll).Post("/v1/enroll", s.handleEnroll)
+	if s.attest != nil { // ADR-0067; else 404, which tells clients to go without
+		r.With(short, s.limitEnroll).Post("/v1/enroll/challenge", s.handleEnrollChallenge)
+		r.With(short, s.requireRole(roleDevice|roleRenewal)).Post("/v1/renew/challenge", s.handleRenewChallenge)
+	}
 	r.Get("/v1/pki/ca", s.handlePKI)
 	r.With(s.limitSignInStart).Get("/v1/auth/oidc/{tenant}/login", s.handleOIDCLogin)
 	r.Get("/v1/auth/oidc/callback", s.handleOIDCCallback)
@@ -425,6 +446,7 @@ func (s *Server) Handler() http.Handler {
 			r.Post("/client-updates/requests", s.handleCreateClientUpdateRequests)
 			r.Delete("/client-updates/requests/{id}", s.handleCancelClientUpdateRequest)
 			r.Get("/egress", s.handleGetTenantEgress)
+			r.Get("/edge-features", s.handleGetEdgeFeatures)
 			r.Get("/exports", s.handleListExports)
 			r.Post("/exports", s.handleCreateExport)
 			r.Get("/exports/{id}", s.handleGetExport)
@@ -500,6 +522,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener, cert tls.Certificat
 	go s.cfg.Store.Subscribe(ctx, s.notify.notify, s.notify.notifyAll)
 	go s.categoriesLoop(ctx)
 	go s.geoLoop(ctx)
+	go s.attestStatusLoop(ctx)
 	go s.listsLoop(ctx)
 	go s.riskLoop(ctx)
 	go s.exportLoop(ctx)

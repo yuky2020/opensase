@@ -24,7 +24,19 @@ var (
 	ErrReadmit = errors.New("off for too long: an administrator has to readmit it")
 	// ErrFinal: no return is possible, only a new enrolment.
 	ErrFinal = errors.New("certificate expired, re-enrollment required")
+	// ErrTooOld: the Control Plane does not know about returns. For the user it is ErrFinal, but
+	// clients go on asking: an upgrade solves it, and a TLS alert proves little, because anybody
+	// on the path can send one before the handshake ends.
+	ErrTooOld error = tooOld{}
 )
+
+type tooOld struct{}
+
+func (tooOld) Error() string        { return ErrFinal.Error() }
+func (tooOld) Is(target error) bool { return target == ErrFinal } //nolint:errorlint // compares the sentinel itself
+
+// Final reports whether asking again is of no use.
+func Final(err error) bool { return errors.Is(err, ErrFinal) && !errors.Is(err, ErrTooOld) }
 
 const (
 	retryFirst = 5 * time.Second
@@ -42,11 +54,11 @@ func TLSConfig(cfg *tls.Config) *tls.Config {
 	return cfg
 }
 
-// Refusal explains an HTTP error of a return route: ErrSignIn, ErrReadmit, ErrFinal, or nil if
-// trying again may help. A Control Plane without the route is too old for a return.
+// Refusal explains an HTTP error of a return route: ErrSignIn, ErrReadmit, ErrFinal, ErrTooOld,
+// or nil if trying again soon may help.
 func Refusal(status int, body string) error {
 	if status == http.StatusNotFound || status == http.StatusMethodNotAllowed {
-		return ErrFinal
+		return ErrTooOld
 	}
 	var r api.ReturnRefused
 	if json.Unmarshal([]byte(body), &r) != nil {
@@ -96,9 +108,11 @@ func IsTooOld(err error) bool {
 
 // NeedsSomebody reports whether err is a refusal that lasts until the user or an administrator
 // acts.
-func NeedsSomebody(err error) bool { return errors.Is(err, ErrSignIn) || errors.Is(err, ErrReadmit) }
+func NeedsSomebody(err error) bool {
+	return errors.Is(err, ErrSignIn) || errors.Is(err, ErrReadmit) || errors.Is(err, ErrTooOld)
+}
 
-// WaitAsking is a random time to wait after ErrSignIn or ErrReadmit.
+// WaitAsking is a random time to wait after an error for which NeedsSomebody is true.
 func WaitAsking() time.Duration { return jitter(askEvery) }
 
 // jitter is a random time between d/2 and 3d/2.
@@ -113,7 +127,7 @@ func Loop(ctx context.Context, log *slog.Logger, attempt func(context.Context) e
 	wait := retryFirst
 	for {
 		err := attempt(ctx)
-		if err == nil || errors.Is(err, ErrFinal) {
+		if err == nil || Final(err) {
 			return err
 		}
 		if ctx.Err() != nil {

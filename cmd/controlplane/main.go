@@ -99,10 +99,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	sk, keyID, err := pki.LoadOrCreateSigningKey(filepath.Join(*pkiDir, pki.SnapshotKeyFile))
-	if err != nil {
-		return err
-	}
 	cert, err := tls.LoadX509KeyPair(filepath.Join(*pkiDir, pki.CPCertFile), filepath.Join(*pkiDir, pki.CPKeyFile))
 	if err != nil {
 		return fmt.Errorf("load server certificate: %w", err)
@@ -140,6 +136,14 @@ func run() error {
 	kekPath := *kekFile
 	if kekPath == "" {
 		kekPath = filepath.Join(*pkiDir, pki.CAKeyEncryptionKeyFile)
+	}
+	signKeyPath := filepath.Join(*pkiDir, pki.SnapshotKeyFile)
+	if err := checkKeyFiles(ctx, st, signKeyPath, kekPath); err != nil {
+		return err
+	}
+	sk, keyID, err := pki.LoadOrCreateSigningKey(signKeyPath)
+	if err != nil {
+		return err
 	}
 	kek, err := pki.LoadOrCreateKEK(kekPath)
 	if err != nil {
@@ -202,4 +206,34 @@ func certNotAfter(c tls.Certificate) time.Time {
 		return time.Time{}
 	}
 	return leaf.NotAfter
+}
+
+// checkKeyFiles refuses to start when a key file is missing but the database already depends
+// on it: creating a new key would hide a wrong mount or an incomplete restore. On a new
+// installation, or one older than the key encryption key, the missing file is created.
+func checkKeyFiles(ctx context.Context, st *store.Store, signKeyPath, kekPath string) error {
+	if missing(signKeyPath) {
+		used, err := st.HasDevices(ctx)
+		if err != nil {
+			return err
+		}
+		if used {
+			return fmt.Errorf("%s is missing, but devices are enrolled: restore it from the backup of the PKI directory; if it is lost, run opensasectl pki init -dir with a new empty directory and copy only snapshot.key from it", signKeyPath)
+		}
+	}
+	if missing(kekPath) {
+		used, err := st.HasSealedSecrets(ctx)
+		if err != nil {
+			return err
+		}
+		if used {
+			return fmt.Errorf("%s is missing, but the database holds secrets sealed with it: restore it from the backup of the PKI directory", kekPath)
+		}
+	}
+	return nil
+}
+
+func missing(path string) bool {
+	_, err := os.Stat(path)
+	return errors.Is(err, os.ErrNotExist)
 }

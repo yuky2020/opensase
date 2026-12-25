@@ -335,6 +335,12 @@ components, with symptoms, log messages from the codebase, diagnostic checks, an
 - `wrong key encryption key or tampered row`
 - `pki: snapshot signing key is required`
 - `pki: certificate is not a CA`
+- `snapshot.key is missing, but devices are enrolled`
+- `ca-kek.key is missing, but the database holds secrets sealed with it`
+
+The last two mean that a key file is not where the Control Plane expects it, for example because of
+a wrong mount or an incomplete restore. Restore the file from the backup of the PKI directory
+([Backup](backup.md)). The Control Plane creates these files only on a new installation.
 
 ### Diagnostic checks
 

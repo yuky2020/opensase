@@ -46,6 +46,20 @@ Understand which OpenSASE certificates renew automatically, monitor expiry dates
 !!! warning "Never expose `root.key` to Edges"
     Sign new Edge certificates on the Control Plane host or an offline machine. Copy only `edge.crt` and `edge.key` to the Edge.
 
+!!! warning "The old Edge certificate stays valid"
+    Replacing an Edge certificate does not disable the old one: the Control Plane checks the Edge ID, not the serial number. If an Edge key may have been stolen, do not reuse the ID. Follow the next section.
+
+### Replace an Edge whose key was stolen
+
+1. Revoke the Edge ID. This is permanent, and the Control Plane, the other Edges and the devices stop using it:
+
+    ```sh
+    opensasectl edge revoke -id <edge-id>
+    ```
+
+2. Remove its entry from `pki/edges.json` and restart the Control Plane.
+3. Create the Edge again with a **new ID**, a new certificate and a new WireGuard key ([How to add an Edge](add-an-edge.md)).
+
 ## Check that it works
 
 Verify the new certificate and post-quantum TLS handshake:

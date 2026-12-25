@@ -79,6 +79,16 @@ agent tools.
 
 ### Security
 
+- **Clients, Connectors, isolation nodes and Edges:** refuse a Control Plane or Edge certificate that
+  was issued by a tenant CA. Server certificates made with `opensasectl pki init` are not affected.
+- **Control Plane and Edge:** TLS session tickets are off, so every connection proves the private key
+  of its certificate again.
+- **Control Plane:** it no longer starts with a new `snapshot.key` or `ca-kek.key` when the file is
+  missing on an installation that already uses it. Restore the file from the backup.
+- **Edge:** a device cannot register a WireGuard key that another device is using, and an address
+  update never creates a WireGuard peer without its post-quantum key.
+- **Guide:** how to replace an Edge whose key was stolen. A replaced Edge certificate stays valid
+  until it expires, so the Edge needs a new ID.
 - **Linux client:** the kill switch stays on while an update restarts the service, until the new
   version is connected and for 2 minutes at most.
 - **Edge:** a flow from one device to another, or to a site, must now also be allowed by the firewall

@@ -48,6 +48,21 @@ func TestExpectServer(t *testing.T) {
 	cp := serverCert(t, root, ServerCertOptions{Kind: KindControlPlane})
 	edge1 := serverCert(t, root, ServerCertOptions{Kind: KindEdge, ID: "edge-1"})
 
+	tenant, _ := root.NewTenantCA("acme")
+	byTenant := func(o ServerCertOptions) tls.Certificate {
+		t.Helper()
+		o.DNSNames = []string{"localhost"}
+		c, k, err := tenant.IssueServerCert(o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := tls.X509KeyPair(append(c, tenant.CertPEM()...), k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cert
+	}
+
 	pq := func(c tls.Certificate) *tls.Config {
 		return &tls.Config{Certificates: []tls.Certificate{c}, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}}
 	}
@@ -69,6 +84,8 @@ func TestExpectServer(t *testing.T) {
 		{"invalid kind", pq(cp), "device", "", false},
 		{"control plane with id", pq(cp), ServerControlPlane, "x", false},
 		{"edge without id", pq(edge1), ServerEdge, "", false},
+		{"control plane issued by a tenant CA", pq(byTenant(ServerCertOptions{Kind: KindControlPlane})), ServerControlPlane, "", false},
+		{"edge issued by a tenant CA", pq(byTenant(ServerCertOptions{Kind: KindEdge, ID: "edge-1"})), ServerEdge, "edge-1", false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -79,9 +96,17 @@ func TestExpectServer(t *testing.T) {
 				CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519},
 				VerifyConnection: ExpectServer(tc.kind, tc.id),
 			}
-			err := handshake(t, tc.srv, cli)
-			if (err == nil) != tc.ok {
-				t.Fatalf("handshake err = %v, want ok=%v", err, tc.ok)
+			// Enrolled clients trust the root and their tenant CA; pinning clients verify on
+			// their own, so crypto/tls reports no verified chain.
+			both := pool.Clone()
+			both.AddCert(tenant.Cert)
+			withTenant, pinned := cli.Clone(), cli.Clone()
+			withTenant.RootCAs = both
+			pinned.InsecureSkipVerify = true
+			for name, c := range map[string]*tls.Config{"root": cli, "root and tenant CA": withTenant, "pinned": pinned} {
+				if err := handshake(t, tc.srv, c); (err == nil) != tc.ok {
+					t.Errorf("%s: handshake err = %v, want ok=%v", name, err, tc.ok)
+				}
 			}
 		})
 	}

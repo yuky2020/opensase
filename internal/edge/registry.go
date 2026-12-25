@@ -253,6 +253,17 @@ func (r *registry) allocateLocked(d *device) error {
 	return errors.New("edge: tunnel address pool exhausted")
 }
 
+// keyInUseLocked reports whether another device has a WireGuard peer with this public key.
+// Caller holds mu.
+func (r *registry) keyInUseLocked(pub [32]byte, d *device) bool {
+	for _, o := range r.devices {
+		if o != d && o.hasPeer && o.wgPub == pub {
+			return true
+		}
+	}
+	return false
+}
+
 // reservedLocked reports whether the Control Plane assigned off to some device, so a local
 // allocation does not take it. Caller holds mu.
 func (r *registry) reservedLocked(off uint32) bool {

@@ -422,8 +422,10 @@ func (e *Edge) backboneTLSConfig() *tls.Config {
 	return pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{e.cfg.Cert},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
-		ClientCAs:    pool,
-		NextProtos:   []string{"http/1.1"},
+		// A resumed session would stand in for a new signature by the Edge key.
+		SessionTicketsDisabled: true,
+		ClientCAs:              pool,
+		NextProtos:             []string{"http/1.1"},
 	})
 }
 
@@ -696,6 +698,7 @@ func writeBackbonePeerConfig(b *bytes.Buffer, pub [32]byte, psk *[32]byte, endpo
 func writeBackbonePeerAllowedIPs(b *bytes.Buffer, pub [32]byte, allowed []netip.Prefix) {
 	b.WriteString("public_key=")
 	writeHex(b, pub[:])
+	b.WriteString("\nupdate_only=true") // never create a peer here: it would have no PSK
 	writeBackboneAllowedIPs(b, allowed)
 }
 

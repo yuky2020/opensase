@@ -61,7 +61,10 @@ func LoadOrCreateKEK(path string) ([]byte, error) {
 		if _, err := rand.Read(k); err != nil {
 			return nil, err
 		}
-		if err := writeFile(path, k, 0o600); err != nil {
+		if err := createFile(path, k, 0o600); errors.Is(err, os.ErrExist) {
+			clear(k)
+			return LoadOrCreateKEK(path) // another process created it first
+		} else if err != nil {
 			return nil, err
 		}
 		return k, nil
@@ -81,6 +84,7 @@ func sealKey(kek []byte, tenantID, kind string, ca *CA) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer clear(pt)
 	g, err := newGCM(kek)
 	if err != nil {
 		return nil, err
@@ -106,6 +110,7 @@ func openCA(kek []byte, c StoredCA) (*CA, error) {
 	if err != nil {
 		return nil, fmt.Errorf("pki: open %s CA key of %q: wrong key encryption key or tampered row", c.Kind, c.TenantID)
 	}
+	defer clear(pt)
 	key, err := ParseKeyPEM(pt)
 	if err != nil {
 		return nil, err

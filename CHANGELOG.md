@@ -81,6 +81,10 @@ agent tools.
 
 - **Linux client:** the kill switch stays on while an update restarts the service, until the new
   version is connected and for 2 minutes at most.
+- **Edge:** a flow from one device to another, or to a site, must now also be allowed by the firewall
+  policy of the device that opens it. Before, only the client checked that, so a modified client on a
+  device with restricted access could still reach devices that accept it. **Upgrade every Edge.** A
+  flow that only a rule for an app or a network type allows is now blocked, as for Internet traffic.
 
 ## [1.3.0] - 2026-12-24
 

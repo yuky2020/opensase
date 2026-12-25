@@ -991,14 +991,14 @@ func (f *bbFilter) inbound(pkt []byte) bool {
 	key := p.FlowKey()
 	now := time.Now()
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
-		if !f.e.recheckMesh(cn, src, now) { // a reply from the target
+		if !f.e.recheckMesh(cn, dst, src, now) { // a reply from the target
 			return false
 		}
 		cn.touch(now, len(pkt), false, &p)
 		return true
 	}
 	if cn := f.ct.get(key); cn != nil && cn.mesh && cn.deviceID == src.id {
-		if !f.e.recheckMesh(cn, dst, now) {
+		if !f.e.recheckMesh(cn, src, dst, now) {
 			return false
 		}
 		cn.touch(now, len(pkt), true, &p)

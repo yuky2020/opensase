@@ -549,18 +549,19 @@ func evalMeshPolicy(src, target *device, p *packet.Packet, proto string, dst net
 // meshOutbound decides a packet from device d to another device's tunnel address
 // (ADR-0034) or a host in another device's routed subnets (site == true, ADR-0053): replies
 // of tracked mesh flows pass; a new flow passes if both devices are in one tenant, the
-// target has a session here or on an up backbone Edge (ADR-0050) and its snapshot grants
-// the source.
+// target has a session here or on an up backbone Edge (ADR-0050), its snapshot grants the
+// source, and the source's own snapshot allows the flow. The Edge that serves the source
+// checks that last part; the target's Edge relies on it.
 func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packet.FlowKey, dst netip.Addr, now time.Time, site bool) bool {
 	if cn := f.ct.get(key.Reverse()); cn != nil && cn.mesh {
-		if !f.e.recheckMesh(cn, d, now) {
+		if !f.e.recheckMesh(cn, f.e.reg.byTunnelIP(dst), d, now) {
 			return false
 		}
 		cn.touch(now, len(pkt), false, p)
 		return true
 	}
 	if cn := f.ct.get(key); cn != nil && cn.mesh && cn.deviceID == d.id {
-		if !f.e.recheckMesh(cn, f.e.reg.byTunnelIP(dst), now) {
+		if !f.e.recheckMesh(cn, d, f.e.reg.byTunnelIP(dst), now) {
 			return false
 		}
 		cn.touch(now, len(pkt), true, p)
@@ -583,6 +584,16 @@ func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		}
 	}
 	flow, dec := evalMeshPolicy(d, target, p, proto, dst, site)
+	if dec.Action == policy.ActionAllow {
+		flow.Domain = f.e.snoop.lookup(d.id, dst)
+		own, ok := f.sourceDecision(d, flow, now)
+		if !ok {
+			return false // undecided: the retransmission finds the verdict
+		}
+		if own.Action != policy.ActionAllow {
+			dec = own
+		}
+	}
 	cn := &conn{deviceID: d.id, proto: p.Protocol, flow: flow, decision: dec, start: now, mesh: true}
 	if target != nil {
 		cn.pol.Store(target.compiled.Load())
@@ -595,7 +606,30 @@ func (f *Filter) meshOutbound(p *packet.Packet, pkt []byte, d *device, key packe
 		f.reject(p, pkt)
 		return false
 	}
+	cn.srcPol.Store(d.compiled.Load())
 	return f.ct.add(key, cn, now, len(pkt), p)
+}
+
+// sourceDecision evaluates the snapshot of the device that opens a mesh flow, as for any other
+// flow of that device: the client does the same, but the Edge must not depend on it. The
+// decision is allow or block; ok is false while the Control Plane is being asked.
+func (f *Filter) sourceDecision(d *device, flow policy.Flow, now time.Time) (dec policy.Decision, ok bool) {
+	c := d.compiled.Load()
+	if c == nil {
+		return policy.Decision{Action: policy.ActionBlock, RuleID: RuleMeshDenied, Layer: LayerEdge, Log: true}, true
+	}
+	f.e.fillGeo(&flow)
+	dec = c.Evaluate(flow, true)
+	if dec.StepUp() {
+		dec.Action = policy.ActionBlock // until the owner signs in again (ADR-0048)
+	}
+	if dec.Action != policy.ActionAsk {
+		return dec, true
+	}
+	if dec, ok = f.e.dec.lookup(d.id, flow, now); !ok {
+		f.e.dec.request(d.id, flow)
+	}
+	return dec, ok
 }
 
 // reject sends a TCP RST or ICMP unreachable for pkt back into the tunnel.
@@ -641,6 +675,9 @@ type conn struct {
 	// pol is the snapshot that last allowed the flow: that of its device, or for a mesh flow
 	// that of the target. nil for flows to the Edge itself, which stay open (see recheck).
 	pol atomic.Pointer[policy.Compiled]
+	// srcPol is, for a mesh flow, the snapshot of its source that last allowed it. nil on an
+	// Edge that does not serve the source and so does not check it.
+	srcPol atomic.Pointer[policy.Compiled]
 
 	lastSeen atomic.Int64 // unix nanoseconds
 	bytesOut atomic.Uint64

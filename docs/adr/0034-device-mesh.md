@@ -34,6 +34,8 @@ Two properties already exist and make this possible:
 - The Edge forwards a packet from device A to device B's tunnel address when:
   - A and B are in the same tenant;
   - a mesh rule allows the flow;
+  - the firewall policy of A allows the flow, as for any other flow of A. The Edge checks it
+    itself and does not rely on A's client (added 2026-12-24);
   - B has a session on this Edge.
 - If B is on another Edge, the packet is dropped. Cross-Edge relaying is a 1.x item.
 - Flow records are written as for any other flow.

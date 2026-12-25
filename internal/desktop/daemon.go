@@ -55,6 +55,7 @@ type Engine interface {
 	SetSocketMark(mark uint32)
 	NetworkChanged(ctx context.Context)
 	StartReauth(returnTo string) (string, error)
+	CompleteReauth(code string) error
 	Transport() string
 	SetTransport(mode string) error
 	ReportUpdate(statusJSON string) error
@@ -537,6 +538,7 @@ func (d *Daemon) Handler() http.Handler {
 	mux.HandleFunc("POST /v1/enroll", d.handleEnroll)
 	mux.HandleFunc("POST /v1/unenroll", d.handleUnenroll)
 	mux.HandleFunc("POST /v1/reauth", d.handleReauth)
+	mux.HandleFunc("POST /v1/reauth/complete", d.handleReauthComplete)
 	mux.HandleFunc("GET /v1/flows", d.handleFlows)
 	mux.HandleFunc("GET /v1/snapshot", d.handleSnapshot)
 	mux.HandleFunc("GET /v1/events", d.handleEvents)
@@ -706,19 +708,45 @@ type reauthRequest struct {
 	ReturnTo string `json:"returnTo"`
 }
 
-func (d *Daemon) handleReauth(w http.ResponseWriter, r *http.Request) {
+type reauthCompleteRequest struct {
+	Code string `json:"code"`
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodySize)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-
-	var req reauthRequest
-	if err := dec.Decode(&req); err != nil {
+	if err := dec.Decode(dst); err != nil {
 		var maxErr *http.MaxBytesError
 		if errors.As(err, &maxErr) {
 			writeJSONError(w, http.StatusRequestEntityTooLarge, "request body too large")
-			return
+			return false
 		}
 		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return false
+	}
+	return true
+}
+
+func reauthErrorStatus(err error) int {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "not enrolled"), strings.Contains(msg, "http 400:"):
+		return http.StatusBadRequest
+	case strings.Contains(msg, "http 403:"):
+		return http.StatusForbidden
+	case strings.Contains(msg, "http 409:"):
+		return http.StatusConflict
+	case strings.Contains(msg, "http 429:"):
+		return http.StatusTooManyRequests
+	default:
+		return http.StatusBadGateway
+	}
+}
+
+func (d *Daemon) handleReauth(w http.ResponseWriter, r *http.Request) {
+	var req reauthRequest
+	if !decodeJSONBody(w, r, &req) {
 		return
 	}
 	if strings.TrimSpace(req.ReturnTo) == "" {
@@ -728,20 +756,27 @@ func (d *Daemon) handleReauth(w http.ResponseWriter, r *http.Request) {
 
 	u, err := d.eng.StartReauth(req.ReturnTo)
 	if err != nil {
-		code := http.StatusBadGateway
-		msg := err.Error()
-		switch {
-		case strings.Contains(msg, "not enrolled"), strings.Contains(msg, "http 400:"):
-			code = http.StatusBadRequest
-		case strings.Contains(msg, "http 409:"):
-			code = http.StatusConflict
-		case strings.Contains(msg, "http 429:"):
-			code = http.StatusTooManyRequests
-		}
-		writeJSONError(w, code, msg)
+		writeJSONError(w, reauthErrorStatus(err), err.Error())
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": u})
+}
+
+func (d *Daemon) handleReauthComplete(w http.ResponseWriter, r *http.Request) {
+	var req reauthCompleteRequest
+	if !decodeJSONBody(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Code) == "" {
+		writeJSONError(w, http.StatusBadRequest, "code is required")
+		return
+	}
+
+	if err := d.eng.CompleteReauth(req.Code); err != nil {
+		writeJSONError(w, reauthErrorStatus(err), err.Error())
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // handleSnapshot returns the device's policy snapshot, so that the app can show the company

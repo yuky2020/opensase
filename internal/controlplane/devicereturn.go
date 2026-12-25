@@ -429,9 +429,14 @@ func (s *Server) handleReturnSignIn(w http.ResponseWriter, r *http.Request) {
 	s.startReauth(w, r, p.device, req.ReturnTo, store.ReauthReturn)
 }
 
-// finishReturnSignIn sends the browser back to the client with a one-time code. The sign-in alone
-// changes nothing: the device returns when the client that has its key presents the code.
-func (s *Server) finishReturnSignIn(w http.ResponseWriter, r *http.Request, req store.ReauthRequest, dev store.Device, actor, subject string, authAt time.Time) {
+// sendSignInCode sends the browser back to the client with a one-time code, for a return or a
+// step-up. The sign-in alone changes nothing: the client that has the device's key presents the
+// code.
+func (s *Server) sendSignInCode(w http.ResponseWriter, r *http.Request, req store.ReauthRequest, dev store.Device, actor, auditPath string, authAt time.Time) {
+	method := "return.sign-in"
+	if req.Purpose == store.ReauthStepUpCode {
+		method = "device.reauth.sign-in"
+	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		s.internalErr(w, r, "random", err)
@@ -440,11 +445,11 @@ func (s *Server) finishReturnSignIn(w http.ResponseWriter, r *http.Request, req 
 	code := base64.RawURLEncoding.EncodeToString(raw)
 	now := s.now()
 	if err := s.cfg.Store.PutReauthCode(r.Context(), hexSum([]byte(code)), dev.ID, req.Purpose, authAt, now.Add(returnCodeTTL)); err != nil {
-		s.internalErr(w, r, "store return code", err)
+		s.internalErr(w, r, "store sign-in code", err)
 		return
 	}
 	if err := s.cfg.Store.AddAudit(context.WithoutCancel(r.Context()), store.AuditEntry{
-		At: now, Actor: actor, TenantID: dev.TenantID, Method: "return.sign-in", Path: "device=" + dev.ID + " sub=" + subject, Status: http.StatusOK,
+		At: now, Actor: actor, TenantID: dev.TenantID, Method: method, Path: auditPath, Status: http.StatusOK,
 	}); err != nil {
 		s.log.ErrorContext(r.Context(), "audit write failed", "err", err)
 	}

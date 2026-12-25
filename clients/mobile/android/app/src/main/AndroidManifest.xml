@@ -59,7 +59,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="opensase" android:host="enroll" />
             </intent-filter>
-            <!-- Step-up re-authentication callback: opensase://reauth?result=ok|denied (ADR-0048). -->
+            <!-- Step-up re-authentication callback: opensase://reauth?result=ok&code=... or ?result=denied (ADR-0048). -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

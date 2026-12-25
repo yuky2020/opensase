@@ -13,8 +13,9 @@ func init() {
 
 // Purposes of a sign-in in the browser for a device.
 const (
-	ReauthStepUp = ""       // ADR-0048
-	ReauthReturn = "return" // the device returns after a long time (ADR-0074)
+	ReauthStepUp     = ""        // ADR-0048
+	ReauthStepUpCode = "step-up" // the same, completed by the device with a one-time code
+	ReauthReturn     = "return"  // the device returns after a long time (ADR-0074)
 )
 
 // ReauthRequest is an in-flight re-authentication request for a device (ADR-0048, ADR-0074).
@@ -123,6 +124,31 @@ func (s *Store) PutReauthCode(ctx context.Context, hash, deviceID, purpose strin
 			hash, deviceID, purpose, authAt.Unix(), expires.Unix())
 		return err
 	}))
+}
+
+// CompletesReauth reports whether the device has completed a step-up sign-in with a code before.
+func (s *Store) CompletesReauth(ctx context.Context, deviceID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT reauth_code FROM devices WHERE id = ?`, deviceID).Scan(&n)
+	return n != 0, mapErr(err)
+}
+
+// CompleteReauth uses up a step-up code of the device and records its sign-in time, which it
+// returns. ErrNotFound if the code is unknown, expired or not for this device.
+func (s *Store) CompleteReauth(ctx context.Context, hash, deviceID string, now time.Time) (time.Time, error) {
+	var at time.Time
+	err := s.tx(ctx, func(tx *txh) error {
+		var err error
+		if at, err = takeReauthCode(ctx, tx, hash, deviceID, ReauthStepUpCode, now); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE devices SET auth_at = ?, reauth_code = 1 WHERE id = ?`, at.Unix(), deviceID)
+		return affected(res, err)
+	})
+	if err != nil {
+		return time.Time{}, mapErr(err)
+	}
+	return at, nil
 }
 
 // takeReauthCode uses up a code of the device and returns the sign-in time. ErrNotFound if there

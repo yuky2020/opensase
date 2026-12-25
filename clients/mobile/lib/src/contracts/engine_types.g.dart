@@ -24,6 +24,7 @@ EngineStatus _$EngineStatusFromJson(Map<String, dynamic> json) => EngineStatus(
   certExpiresAt: json['certExpiresAt'] == null ? '' : _timeFromJson(json['certExpiresAt']),
   postureFailing: (json['postureFailing'] as List<dynamic>?)?.map((e) => e as String).toList() ?? const [],
   transport: json['transport'] as String? ?? '',
+  needsSignIn: json['needsSignIn'] as bool? ?? false,
 );
 
 Map<String, dynamic> _$EngineStatusToJson(EngineStatus instance) => <String, dynamic>{
@@ -44,6 +45,7 @@ Map<String, dynamic> _$EngineStatusToJson(EngineStatus instance) => <String, dyn
   'certExpiresAt': instance.certExpiresAt,
   'postureFailing': instance.postureFailing,
   'transport': instance.transport,
+  'needsSignIn': instance.needsSignIn,
 };
 
 AppStat _$AppStatFromJson(Map<String, dynamic> json) => AppStat(

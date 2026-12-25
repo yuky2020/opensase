@@ -158,6 +158,7 @@ class EngineChannel(
             "scanQr" -> activity.scanQr()
             "takeEnrollLink" -> activity.takeEnrollLink()
             "startReauth" -> io { e.startReauth(call.arg<String>("returnTo")!!) }
+            "completeReauth" -> io { e.completeReauth(call.arg<String>("code")!!); null }
             "takeReauthLink" -> activity.takeReauthLink()
             "connectOnBoot" -> graph.prefs.connectOnBoot
             "setConnectOnBoot" -> {

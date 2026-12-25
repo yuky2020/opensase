@@ -339,6 +339,7 @@ func (s *Server) Handler() http.Handler {
 		r.Post("/v1/mesh/candidates", s.handleMeshCandidates)
 		r.Get("/v1/mesh/peers", s.handleMeshPeers)
 		r.With(short).Post("/v1/device/reauth", s.handleDeviceReauth)
+		r.With(short).Post("/v1/device/reauth/complete", s.handleDeviceReauthComplete)
 		r.With(short).Post("/v1/site/active", s.handleSiteActive)
 		r.With(short).Post("/v1/update-status", s.handleClientUpdateStatus)
 	})

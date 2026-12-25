@@ -257,6 +257,8 @@
   "stepUpSignedIn": "Accesso effettuato",
   "stepUpDenied": "L'accesso non corrisponde all'utente di questo dispositivo",
   "stepUpDefaultTarget": "questa app",
+  "returnSignIn": "Questo dispositivo è rimasto spento a lungo. Accedi per usarlo di nuovo.",
+  "reauthFailed": "Non è stato possibile completare l'accesso. Riprova.",
   "settingsTheme": "Tema",
   "themeSystem": "Sistema",
   "themeLight": "Chiaro",

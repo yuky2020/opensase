@@ -201,6 +201,7 @@ type fakeCloud struct {
 	challengeStatus int
 	challenges      int
 	reauthFn        func(w http.ResponseWriter, req api.ReauthRequest)
+	reauthCode      string // completes a step-up
 
 	certFrom, certTo time.Duration // device cert validity relative to issue time
 	renewals         int
@@ -262,6 +263,18 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 			URL:       fc.cp.URL + "/v1/device/reauth/start?id=req-1",
 			ExpiresAt: time.Now().Add(10 * time.Minute),
 		})
+	}))
+	cpMux.HandleFunc("POST /v1/device/reauth/complete", fc.requireCert(func(w http.ResponseWriter, r *http.Request) {
+		var req api.ReauthComplete
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		fc.mu.Lock()
+		ok := req.Code != "" && req.Code == fc.reauthCode
+		fc.mu.Unlock()
+		if !ok {
+			http.Error(w, `{"error":"the sign-in code is not valid"}`, http.StatusForbidden)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	}))
 	cpMux.HandleFunc("PUT /v1/self/rules", fc.requireCert(fc.putRules))
 	cpMux.HandleFunc("GET /v1/self/rules", fc.requireCert(func(w http.ResponseWriter, _ *http.Request) {
@@ -1261,6 +1274,33 @@ func TestStartReauth(t *testing.T) {
 	}
 	if u != fc.cp.URL+"/v1/device/reauth/start?id=abc" {
 		t.Fatalf("StartReauth URL = %q", u)
+	}
+
+	// The code goes back to the Control Plane, which can refuse it.
+	fc.mu.Lock()
+	fc.reauthCode = "good"
+	fc.mu.Unlock()
+	if err := e.CompleteReauth("bad"); err == nil || !strings.Contains(err.Error(), "403") {
+		t.Fatalf("CompleteReauth(bad) = %v", err)
+	}
+	if err := e.CompleteReauth("good"); err != nil {
+		t.Fatalf("CompleteReauth: %v", err)
+	}
+
+	// An older Control Plane does not know codes.
+	var asked []bool
+	fc.mu.Lock()
+	fc.reauthFn = func(w http.ResponseWriter, req api.ReauthRequest) {
+		asked = append(asked, req.Code)
+		if req.Code {
+			http.Error(w, `{"error":"invalid JSON body: json: unknown field \"code\""}`, http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(api.ReauthResponse{URL: "https://cp/old"})
+	}
+	fc.mu.Unlock()
+	if u, err := e.StartReauth("opensase://reauth"); err != nil || u != "https://cp/old" || !slices.Equal(asked, []bool{true, false}) {
+		t.Fatalf("older Control Plane: %q %v %v", u, err, asked)
 	}
 
 	// HTTP 409 / 429 mapped like the other calls.

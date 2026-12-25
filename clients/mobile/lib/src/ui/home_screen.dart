@@ -26,7 +26,11 @@ class HomeScreen extends ConsumerWidget {
     final l = context.l10n;
     ref.listen(coreProvider.select((state) => state.reauthNotice), (prev, next) {
       if (next == null || prev?.seq == next.seq) return;
-      final msg = next.result == 'ok' ? l.stepUpSignedIn : l.stepUpDenied;
+      final msg = switch (next.result) {
+        'ok' => l.stepUpSignedIn,
+        'failed' => l.reauthFailed,
+        _ => l.stepUpDenied,
+      };
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(content: Text(msg)));
@@ -41,6 +45,7 @@ class HomeScreen extends ConsumerWidget {
         children: [
           for (final prompt in s.stepUpPrompts) _StepUpCard(key: ValueKey('stepup_${prompt.ruleId}'), prompt: prompt),
           if (update != null && updateAvailable(currentVersion, update.version)) _UpdateNoticeCard(update: update),
+          if (s.status.needsSignIn) const _ReturnSignInCard(),
           _ConnectToggle(state: s),
           const SizedBox(height: 16),
           _StatusCard(state: s),
@@ -54,12 +59,14 @@ class HomeScreen extends ConsumerWidget {
           ],
           if (isDesktop && !s.daemonConnected) ...[const SizedBox(height: 12), const DaemonUnreachableBanner()],
           if (s.status.stale) ...[const SizedBox(height: 12), InfoBanner(l.homeStale, warning: true)],
-          if (s.vpn.phase == VpnPhase.failed && s.vpn.message.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            InfoBanner(l.homeFailed(s.vpn.message == 'consent' ? l.vpnConsentDenied : s.vpn.message), warning: true),
-          ] else if (s.status.state == EngineStatus.errorState && s.status.error.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            InfoBanner(l.homeFailed(s.status.error), warning: true),
+          if (!s.status.needsSignIn) ...[
+            if (s.vpn.phase == VpnPhase.failed && s.vpn.message.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              InfoBanner(l.homeFailed(s.vpn.message == 'consent' ? l.vpnConsentDenied : s.vpn.message), warning: true),
+            ] else if (s.status.state == EngineStatus.errorState && s.status.error.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              InfoBanner(l.homeFailed(s.status.error), warning: true),
+            ],
           ],
           const SizedBox(height: 16),
           _CountersCard(state: s),
@@ -743,15 +750,7 @@ class _UpdateNoticeCardState extends ConsumerState<_UpdateNoticeCard> with Widge
   }
 }
 
-class _StepUpCard extends ConsumerStatefulWidget {
-  const _StepUpCard({super.key, required this.prompt});
-  final StepUpPrompt prompt;
-
-  @override
-  ConsumerState<_StepUpCard> createState() => _StepUpCardState();
-}
-
-class _StepUpCardState extends ConsumerState<_StepUpCard> {
+mixin _BrowserSignIn<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   bool _busy = false;
   Completer<void>? _cancelDesktopReauth;
 
@@ -777,7 +776,7 @@ class _StepUpCardState extends ConsumerState<_StepUpCard> {
           cancel: cancel.future,
         );
         if (mounted && result != null) {
-          ref.read(coreProvider.notifier).handleReauthResult(result);
+          await ref.read(coreProvider.notifier).handleReauthResult(result);
         }
       } else {
         final url = await engine.startReauth('opensase://reauth');
@@ -794,7 +793,17 @@ class _StepUpCardState extends ConsumerState<_StepUpCard> {
       if (mounted) setState(() => _busy = false);
     }
   }
+}
 
+class _StepUpCard extends ConsumerStatefulWidget {
+  const _StepUpCard({super.key, required this.prompt});
+  final StepUpPrompt prompt;
+
+  @override
+  ConsumerState<_StepUpCard> createState() => _StepUpCardState();
+}
+
+class _StepUpCardState extends ConsumerState<_StepUpCard> with _BrowserSignIn<_StepUpCard> {
   @override
   Widget build(BuildContext context) {
     final l = context.l10n;
@@ -836,6 +845,60 @@ class _StepUpCardState extends ConsumerState<_StepUpCard> {
                   ),
                   FilledButton(
                     key: Key('stepup_sign_in_${widget.prompt.ruleId}'),
+                    onPressed: _busy ? null : _signIn,
+                    child: Text(l.stepUpSignIn),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ReturnSignInCard extends ConsumerStatefulWidget {
+  const _ReturnSignInCard();
+
+  @override
+  ConsumerState<_ReturnSignInCard> createState() => _ReturnSignInCardState();
+}
+
+class _ReturnSignInCardState extends ConsumerState<_ReturnSignInCard> with _BrowserSignIn<_ReturnSignInCard> {
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        color: scheme.tertiaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.login, color: scheme.onTertiaryContainer),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      l.returnSignIn,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(color: scheme.onTertiaryContainer),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  FilledButton(
+                    key: const Key('return_sign_in'),
                     onPressed: _busy ? null : _signIn,
                     child: Text(l.stepUpSignIn),
                   ),

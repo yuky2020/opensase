@@ -511,6 +511,14 @@
   "@stepUpDefaultTarget": {
     "description": "Fallback target label when a step-up event has neither domain nor app"
   },
+  "returnSignIn": "This device was off for a long time. Sign in to use it again.",
+  "@returnSignIn": {
+    "description": "Banner shown on the home screen when a device was offline too long and needs a fresh sign-in"
+  },
+  "reauthFailed": "The sign-in could not be completed. Try again.",
+  "@reauthFailed": {
+    "description": "Error message shown when completing browser re-authentication fails"
+  },
   "settingsTheme": "Theme",
   "@settingsTheme": {
     "description": "Settings label for choosing the app theme mode"

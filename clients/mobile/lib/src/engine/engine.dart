@@ -69,6 +69,10 @@ abstract class Engine {
   /// or a loopback HTTP URL on desktop.
   Future<String> startReauth(String returnTo);
 
+  /// Completes browser re-authentication by handing the one-time [code] returned by the
+  /// Control Plane to the engine.
+  Future<void> completeReauth(String code);
+
   /// Takes the pending `opensase://reauth?...` deep link that opened the app, if any.
   /// Links received while running arrive as [EngineEvent.reauthLink] events.
   Future<String?> takeReauthLink();

@@ -67,27 +67,38 @@ Future<String> desktopSsoKey({
   }
 }
 
-/// Parses the `result` query parameter (`"ok"` or `"denied"`) from an `opensase://reauth`
-/// callback URI. Returns null for unrelated or malformed URIs.
-String? parseReauthResult(String raw) {
+/// Outcome of a browser re-authentication callback: `"ok"` or `"denied"`, with the optional
+/// one-time [code] sent by the Control Plane on `"ok"`.
+class ReauthResult {
+  const ReauthResult(this.result, {this.code = ''});
+
+  final String result;
+  final String code;
+}
+
+/// Parses an `opensase://reauth` callback URI into a [ReauthResult] (`"ok"` or `"denied"`, plus
+/// the optional `code` query parameter on `"ok"`). Returns null for unrelated or malformed URIs.
+ReauthResult? parseReauthResult(String raw) {
   final uri = Uri.tryParse(raw.trim());
   if (uri == null || uri.scheme != 'opensase' || uri.host != 'reauth') return null;
-  final res = uri.queryParameters['result'];
-  return (res == 'ok' || res == 'denied') ? res : null;
+  final res = uri.queryParameters['result'] ?? '';
+  if (res != 'ok' && res != 'denied') return null;
+  final code = res == 'ok' ? (uri.queryParameters['code'] ?? '') : '';
+  return ReauthResult(res, code: code);
 }
 
 /// Runs the desktop step-up re-authentication flow (ADR-0048): listens on a loopback port,
 /// calls [startReauth] with `http://127.0.0.1:<port>/callback`, opens the returned URL in the
-/// browser, and resolves to `"ok"` or `"denied"` when the Control Plane redirects back (or
-/// `null` if [cancel] completes first).
-Future<String?> desktopReauth({
+/// browser, and resolves to a [ReauthResult] (`"ok"` with optional `code`, or `"denied"`) when
+/// the Control Plane redirects back (or `null` if [cancel] completes first).
+Future<ReauthResult?> desktopReauth({
   required Future<String> Function(String returnTo) startReauth,
   required Future<void> Function(String url) openUrl,
   Duration timeout = const Duration(minutes: 5),
   Future<void>? cancel,
 }) async {
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-  final completer = Completer<String?>();
+  final completer = Completer<ReauthResult?>();
   StreamSubscription<HttpRequest>? sub;
   Timer? timer;
   try {
@@ -106,6 +117,7 @@ Future<String?> desktopReauth({
           await request.response.close();
           return;
         }
+        final code = result == 'ok' ? (request.uri.queryParameters['code'] ?? '') : '';
         final body = result == 'ok'
             ? '<!doctype html><title>OpenSASE</title>'
                   '<p>Signed in. You can close this window and return to OpenSASE.</p>'
@@ -118,7 +130,7 @@ Future<String?> desktopReauth({
           ..write(body);
         await request.response.close();
         if (!completer.isCompleted) {
-          completer.complete(result);
+          completer.complete(ReauthResult(result, code: code));
         }
       } catch (_) {
         // Ignore broken client connections; keep waiting for a valid callback.

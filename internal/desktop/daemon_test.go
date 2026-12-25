@@ -39,32 +39,35 @@ func (f *fakeDevice) Close() error                           { f.closed = true; 
 func (f *fakeDevice) MTU() (int, error)                      { return 1420, nil }
 
 type fakeEngine struct {
-	mu              sync.Mutex
-	localNets       []netip.Prefix
-	enrolled        bool
-	killSwitchOff   bool
-	statusJSON      string
-	flowsJSON       string
-	snapJSON        string
-	tcJSON          string
-	enrollCalls     int
-	lastURL         string
-	lastKey         string
-	lastName        string
-	enrollErr       error
-	startCalls      int
-	stopCalls       int
-	postureCalls    int
-	lastPosture     string
-	postureErr      error
-	reauthCalls     int
-	lastReturnTo    string
-	reauthURL       string
-	reauthErr       error
-	transport       string
-	netChanges      int
-	updateReports   []string
-	reportUpdateErr error
+	mu                  sync.Mutex
+	localNets           []netip.Prefix
+	enrolled            bool
+	killSwitchOff       bool
+	statusJSON          string
+	flowsJSON           string
+	snapJSON            string
+	tcJSON              string
+	enrollCalls         int
+	lastURL             string
+	lastKey             string
+	lastName            string
+	enrollErr           error
+	startCalls          int
+	stopCalls           int
+	postureCalls        int
+	lastPosture         string
+	postureErr          error
+	reauthCalls         int
+	lastReturnTo        string
+	reauthURL           string
+	reauthErr           error
+	completeReauthCalls int
+	lastReauthCode      string
+	completeReauthErr   error
+	transport           string
+	netChanges          int
+	updateReports       []string
+	reportUpdateErr     error
 }
 
 func (f *fakeEngine) Snapshot() string { return f.snapJSON }
@@ -197,6 +200,14 @@ func (f *fakeEngine) StartReauth(returnTo string) (string, error) {
 		return f.reauthURL, nil
 	}
 	return "https://cp.example.com/v1/device/reauth/start?id=req-1", nil
+}
+
+func (f *fakeEngine) CompleteReauth(code string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.completeReauthCalls++
+	f.lastReauthCode = code
+	return f.completeReauthErr
 }
 
 func (f *fakeEngine) ReportUpdate(statusJSON string) error {
@@ -911,6 +922,71 @@ func TestDaemonReauth(t *testing.T) {
 				}
 				if eng.lastReturnTo != tc.wantReturnTo {
 					t.Fatalf("engine returnTo = %q, want %q", eng.lastReturnTo, tc.wantReturnTo)
+				}
+			}
+		})
+	}
+}
+
+func TestDaemonReauthComplete(t *testing.T) {
+	tests := []struct {
+		name              string
+		body              string
+		completeReauthErr error
+		wantStatus        int
+		wantCode          string
+	}{
+		{
+			name:       "success",
+			body:       `{"code":"one-time-code"}`,
+			wantStatus: http.StatusNoContent,
+			wantCode:   "one-time-code",
+		},
+		{
+			name:       "blank code rejected",
+			body:       `{"code":"   "}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:       "unknown field rejected",
+			body:       `{"code":"one-time-code","extra":1}`,
+			wantStatus: http.StatusBadRequest,
+		},
+		{
+			name:              "403 forbidden propagated",
+			body:              `{"code":"one-time-code"}`,
+			completeReauthErr: fmt.Errorf("mobile: complete reauth: http 403: x"),
+			wantStatus:        http.StatusForbidden,
+		},
+		{
+			name:              "other error maps to 502",
+			body:              `{"code":"one-time-code"}`,
+			completeReauthErr: fmt.Errorf("mobile: complete reauth: connection failed"),
+			wantStatus:        http.StatusBadGateway,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			eng := &fakeEngine{
+				enrolled:          true,
+				completeReauthErr: tc.completeReauthErr,
+			}
+			d := setupTestDaemon(t, eng, nil)
+			req := httptest.NewRequest(http.MethodPost, "http://localhost/v1/reauth/complete", strings.NewReader(tc.body))
+			req.Host = "localhost"
+			w := httptest.NewRecorder()
+			d.Handler().ServeHTTP(w, req)
+
+			if w.Code != tc.wantStatus {
+				t.Fatalf("status = %d, want %d; body: %s", w.Code, tc.wantStatus, w.Body.String())
+			}
+			if tc.wantStatus == http.StatusNoContent {
+				if w.Body.Len() != 0 {
+					t.Fatalf("expected empty body on 204, got %q", w.Body.String())
+				}
+				if eng.lastReauthCode != tc.wantCode {
+					t.Fatalf("engine code = %q, want %q", eng.lastReauthCode, tc.wantCode)
 				}
 			}
 		})

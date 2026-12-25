@@ -235,6 +235,8 @@ class FakeEngine implements Engine {
   String reauthUrl = 'https://cp.example.com/v1/device/reauth/start?id=fake-reauth';
   String? lastReauthReturnTo;
   EngineException? reauthError;
+  String? lastReauthCode;
+  EngineException? completeReauthError;
   String? pendingReauthLink;
 
   @override
@@ -243,6 +245,13 @@ class FakeEngine implements Engine {
     lastReauthReturnTo = returnTo;
     if (reauthError != null) throw reauthError!;
     return reauthUrl;
+  }
+
+  @override
+  Future<void> completeReauth(String code) async {
+    calls.add('completeReauth');
+    lastReauthCode = code;
+    if (completeReauthError != null) throw completeReauthError!;
   }
 
   @override

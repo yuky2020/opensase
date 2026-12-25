@@ -18,8 +18,18 @@ Future<(int statusCode, String body)> _get(HttpClient client, Uri uri) async {
 void main() {
   group('desktopReauth and parseReauthResult', () {
     test('parseReauthResult accepts ok/denied on opensase://reauth only', () {
-      expect(parseReauthResult('opensase://reauth?result=ok'), 'ok');
-      expect(parseReauthResult('opensase://reauth?result=denied'), 'denied');
+      final ok = parseReauthResult('opensase://reauth?result=ok');
+      expect(ok?.result, 'ok');
+      expect(ok?.code, '');
+      final okWithCode = parseReauthResult('opensase://reauth?result=ok&code=abc123');
+      expect(okWithCode?.result, 'ok');
+      expect(okWithCode?.code, 'abc123');
+      final denied = parseReauthResult('opensase://reauth?result=denied');
+      expect(denied?.result, 'denied');
+      expect(denied?.code, '');
+      final deniedWithCode = parseReauthResult('opensase://reauth?result=denied&code=ignored');
+      expect(deniedWithCode?.result, 'denied');
+      expect(deniedWithCode?.code, '');
       expect(parseReauthResult('opensase://reauth?result=other'), isNull);
       expect(parseReauthResult('opensase://enroll?result=ok'), isNull);
       expect(parseReauthResult('https://example.com?result=ok'), isNull);
@@ -57,10 +67,30 @@ void main() {
       expect(badStatus, HttpStatus.badRequest);
       expect(okStatus, HttpStatus.ok);
       expect(okBody, contains('Signed in.'));
-      expect(result, 'ok');
+      expect(result?.result, 'ok');
+      expect(result?.code, '');
     });
 
-    test('desktopReauth returns denied result', () async {
+    test('desktopReauth returns the one-time code on ok', () async {
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+
+      String? capturedReturnTo;
+      final result = await desktopReauth(
+        startReauth: (returnTo) async {
+          capturedReturnTo = returnTo;
+          return 'https://cp.example.com/v1/device/reauth/start?id=req-code';
+        },
+        openUrl: (_) async {
+          final returnUri = Uri.parse(capturedReturnTo!);
+          await _get(client, returnUri.replace(queryParameters: {'result': 'ok', 'code': 'one-time-code'}));
+        },
+      );
+      expect(result?.result, 'ok');
+      expect(result?.code, 'one-time-code');
+    });
+
+    test('desktopReauth returns denied result without code', () async {
       final client = HttpClient();
       addTearDown(() => client.close(force: true));
 
@@ -72,10 +102,11 @@ void main() {
         },
         openUrl: (_) async {
           final returnUri = Uri.parse(capturedReturnTo!);
-          await _get(client, returnUri.replace(queryParameters: {'result': 'denied'}));
+          await _get(client, returnUri.replace(queryParameters: {'result': 'denied', 'code': 'ignored'}));
         },
       );
-      expect(result, 'denied');
+      expect(result?.result, 'denied');
+      expect(result?.code, '');
     });
 
     test('desktopReauth throws EngineException on timeout', () async {

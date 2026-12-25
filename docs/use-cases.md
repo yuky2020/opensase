@@ -277,8 +277,10 @@ sequenceDiagram
     CP-->>D: Forced-login IdP URL (max_age=0 / ForceAuthn)
     D->>IdP: User completes fresh sign-in
     IdP-->>CP: Callback (verify device owner and auth time)
+    CP-->>D: Redirect ReturnTo?result=ok&code=...
+    D->>CP: POST /v1/device/reauth/complete (mTLS, code)
     CP->>CP: Update Snapshot.AuthAt and re-sign snapshot
-    CP-->>D: Redirect ReturnTo?result=ok + wake /v1/snapshot
+    CP-->>D: Wake /v1/snapshot
     CP-->>E: Updated snapshot via /v1/edge/peers
     D->>E: Retry flow to sensitive app (allowed)
 ```

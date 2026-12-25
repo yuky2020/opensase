@@ -100,7 +100,7 @@ class StepUpPrompt {
   int get hashCode => Object.hash(ruleId, domain, app);
 }
 
-/// Result of a completed step-up re-authentication attempt (`"ok"` or `"denied"`).
+/// Result of a completed re-authentication attempt (`"ok"`, `"denied"`, or `"failed"`).
 class ReauthNotice {
   const ReauthNotice({required this.seq, required this.result});
 
@@ -312,19 +312,38 @@ class CoreNotifier extends Notifier<CoreState> {
   /// Processes an `opensase://reauth?result=...` deep link from Android.
   void handleReauthLink(String uri) {
     final result = parseReauthResult(uri);
-    if (result != null) handleReauthResult(result);
+    if (result != null) unawaited(handleReauthResult(result));
   }
 
-  /// Applies a completed step-up re-authentication outcome (`"ok"` or `"denied"`).
-  void handleReauthResult(String result) {
-    if (result == 'ok') {
+  /// Applies a completed re-authentication outcome (`"ok"` or `"denied"`).
+  Future<void> handleReauthResult(ReauthResult r) async {
+    if (r.result == 'ok') {
+      final neededSignIn = state.status.needsSignIn;
+      if (r.code.isNotEmpty) {
+        try {
+          await _engine.completeReauth(r.code);
+        } catch (_) {
+          if (!ref.mounted) return;
+          state = state.copyWith(
+            reauthNotice: ReauthNotice(seq: ++_reauthSeq, result: 'failed'),
+          );
+          return;
+        }
+        if (!ref.mounted) return;
+      }
       state = state.copyWith(
         stepUpPrompts: const [],
         reauthNotice: ReauthNotice(seq: ++_reauthSeq, result: 'ok'),
       );
       unawaited(refreshSnapshot());
-      unawaited(refreshStatus());
-    } else if (result == 'denied') {
+      if (neededSignIn && !state.vpn.isOn) {
+        await refreshStatus();
+        if (!ref.mounted) return;
+        unawaited(connect().then((_) {}, onError: (_) {}));
+      } else {
+        unawaited(refreshStatus());
+      }
+    } else if (r.result == 'denied') {
       state = state.copyWith(
         reauthNotice: ReauthNotice(seq: ++_reauthSeq, result: 'denied'),
       );

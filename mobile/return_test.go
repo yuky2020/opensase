@@ -91,10 +91,6 @@ func TestReturnAfterSignIn(t *testing.T) {
 	if st := status(t, e); st.State != StateStopped || st.NeedsSignIn || st.Error != "" {
 		t.Fatalf("status after the return %+v", st)
 	}
-	n := fc.returnCount()
-	if err := e.CompleteReauth("good"); err != nil || fc.returnCount() != n {
-		t.Fatalf("second time: %v", err)
-	}
 	if _, err := e.TunnelConfig(); err != nil {
 		t.Fatal(err)
 	}

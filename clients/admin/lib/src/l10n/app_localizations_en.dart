@@ -3042,4 +3042,57 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get webMcpNameInvalid => 'Names of 1 to 128 characters, * only at the end';
+
+  @override
+  String get deviceReturnTitle => 'Devices that were off for a long time';
+
+  @override
+  String get deviceReturnHelp =>
+      'The certificate of a device lasts one day. A device or connector that was off for longer returns by itself within this time. After it, the user signs in, or an administrator readmits it.';
+
+  @override
+  String get deviceReturnDays => 'Days after the certificate expired';
+
+  @override
+  String get deviceReturnDaysHelper => '30 is the default. With 0 every return needs a sign-in or an administrator.';
+
+  @override
+  String get deviceReturnRangeError => 'Enter a number from 0 to 90';
+
+  @override
+  String get deviceReturnSaved => 'Return time saved';
+
+  @override
+  String get deviceReturnAdminOnly => 'Only tenant admins can change this.';
+
+  @override
+  String get returnWaiting => 'Off for too long';
+
+  @override
+  String returnWaitingHelp(String time) {
+    return 'It tried to return on $time. You can readmit it. On a personal device the user can also sign in.';
+  }
+
+  @override
+  String get returnReadmitted => 'Readmitted';
+
+  @override
+  String returnReadmittedHelp(String time) {
+    return 'It can return until $time.';
+  }
+
+  @override
+  String get actionReadmit => 'Readmit';
+
+  @override
+  String readmitConfirmTitle(String name) {
+    return 'Readmit $name?';
+  }
+
+  @override
+  String get readmitConfirmBody =>
+      'It gets a new certificate for the same identity, once, within the next 24 hours. Do this only if you know that the machine is still in the right hands.';
+
+  @override
+  String get readmitDone => 'Readmitted for 24 hours';
 }

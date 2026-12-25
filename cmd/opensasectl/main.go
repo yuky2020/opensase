@@ -53,6 +53,9 @@
 //	client-updates devices  list devices with their client version and update state (ADR-0065)
 //	client-updates request  request a client update on chosen devices
 //	client-updates cancel   cancel an open client update request
+//	device-return get       print how long expired devices and Connectors return by themselves (ADR-0074)
+//	device-return set       configure how long expired devices and Connectors return by themselves
+//	readmit                 allow an expired device, Connector or isolation node to return once
 //	export list      list log export destinations of a tenant (ADR-0042)
 //	export add       add a log export destination (syslog or webhook)
 //	export rm        remove a log export destination
@@ -211,6 +214,9 @@ commands:
   client-updates devices -tenant ID [-json]
   client-updates request -tenant ID -device ID[,ID...] [-version V]
   client-updates cancel -tenant ID -id ID
+  device-return get -tenant ID
+  device-return set -tenant ID -days N                     (0-90 days after expiry; ADR-0074)
+  readmit [-tenant ID] (-device ID | -connector ID | -isolation-node ID)
   export list -tenant ID [-json]
   export add -tenant ID -name N -kind syslog|webhook -streams flows,audit [-address host:port] [-ca-file PEM] [-url URL] [-authorization-file F] [-signing-secret-file F] [-disabled]
   export rm -tenant ID -id ID
@@ -307,6 +313,10 @@ func dispatch(ctx context.Context, g *globals, args []string) error {
 		return retentionCmd(ctx, g, rest)
 	case "client-updates":
 		return clientUpdatesCmd(ctx, g, rest)
+	case "device-return":
+		return deviceReturnCmd(ctx, g, rest)
+	case "readmit":
+		return readmitCmd(ctx, g, rest)
 	case "export":
 		return exportCmd(ctx, g, rest)
 	case "egress":
@@ -694,14 +704,15 @@ func devices(ctx context.Context, g *globals, args []string) error {
 		Revoked                    bool
 		CreatedAt                  time.Time
 		KeyProtection              string
+		api.ReturnInfo
 	}
 	if err := g.do(ctx, http.MethodGet, "/v1/admin/tenants/"+url.PathEscape(*tenant)+"/devices", nil, &ds); err != nil {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tUSER\tNAME\tPLATFORM\tREVOKED\tKEY\tCREATED")
+	fmt.Fprintln(tw, "ID\tUSER\tNAME\tPLATFORM\tREVOKED\tKEY\tCREATED\tRETURN")
 	for _, d := range ds {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%v\t%s\t%s\n", d.ID, d.UserID, d.Name, d.Platform, d.Revoked, dash(d.KeyProtection), d.CreatedAt.Local().Format(time.DateTime))
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%v\t%s\t%s\t%s\n", d.ID, d.UserID, d.Name, d.Platform, d.Revoked, dash(d.KeyProtection), d.CreatedAt.Local().Format(time.DateTime), returnState(d.ReturnInfo))
 	}
 	return tw.Flush()
 }
@@ -1093,13 +1104,13 @@ func connectorList(ctx context.Context, g *globals, args []string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "ID\tNAME\tGROUP\tREVOKED\tCREATED\tLAST SEEN")
+	fmt.Fprintln(tw, "ID\tNAME\tGROUP\tREVOKED\tCREATED\tLAST SEEN\tRETURN")
 	for _, c := range cs {
 		seen := "-"
 		if !c.LastSeen.IsZero() {
 			seen = c.LastSeen.Local().Format(time.DateTime)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%v\t%s\t%s\n", c.ID, c.Name, c.Group, c.Revoked, c.CreatedAt.Local().Format(time.DateTime), seen)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%v\t%s\t%s\t%s\n", c.ID, c.Name, c.Group, c.Revoked, c.CreatedAt.Local().Format(time.DateTime), seen, returnState(c.ReturnInfo))
 	}
 	return tw.Flush()
 }

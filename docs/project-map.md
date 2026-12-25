@@ -109,7 +109,7 @@ changes a state ([how to update](#how-to-update)).
 | Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067, [Guide](operations/device-keys.md); Android keeps the key in hardware and the Control Plane checks it; next: a tenant requirement, a test on a real phone |
-| Return of a device that was off for a long time | 🚧 In progress | | [ADR-0074](adr/0074-return-with-an-expired-certificate.md); Control Plane, clients and apps done; next: console, `opensasectl`, guides |
+| Return of a device that was off for a long time | 🚧 In progress | | [ADR-0074](adr/0074-return-with-an-expired-certificate.md); Control Plane, clients, apps, console, `opensasectl` and [guide](kb/bring-back-a-device-that-was-off.md) done; next: test on real devices |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |
 | Linux packages for more distributions | 📋 To do | | NixOS [#211](https://github.com/yuky2020/opensase/issues/211), Flatpak for the app [#212](https://github.com/yuky2020/opensase/issues/212) |
 | iOS app | 💤 Deferred | | [#30](https://github.com/yuky2020/opensase/issues/30), [ADR-0055](adr/0055-ios-client.md) |

@@ -2008,5 +2008,80 @@
   "webMcpStartsInLog": "A new server starts in log mode: nothing is blocked.",
   "webMcpMoveUp": "Move up",
   "webMcpIdInvalid": "1 to 48 characters, no spaces or colons, not used yet",
-  "webMcpNameInvalid": "Names of 1 to 128 characters, * only at the end"
+  "webMcpNameInvalid": "Names of 1 to 128 characters, * only at the end",
+  "deviceReturnTitle": "Devices that were off for a long time",
+  "@deviceReturnTitle": {
+    "description": "Card title on Settings for the expired-certificate return window"
+  },
+  "deviceReturnHelp": "The certificate of a device lasts one day. A device or connector that was off for longer returns by itself within this time. After it, the user signs in, or an administrator readmits it.",
+  "@deviceReturnHelp": {
+    "description": "Subtitle on Settings explaining how devices and connectors return after expiry"
+  },
+  "deviceReturnDays": "Days after the certificate expired",
+  "@deviceReturnDays": {
+    "description": "Field label for the return window in days"
+  },
+  "deviceReturnDaysHelper": "30 is the default. With 0 every return needs a sign-in or an administrator.",
+  "@deviceReturnDaysHelper": {
+    "description": "Helper text for the return window field"
+  },
+  "deviceReturnRangeError": "Enter a number from 0 to 90",
+  "@deviceReturnRangeError": {
+    "description": "Validation error when the return window is outside 0..90"
+  },
+  "deviceReturnSaved": "Return time saved",
+  "@deviceReturnSaved": {
+    "description": "Snackbar message shown after saving the return window"
+  },
+  "deviceReturnAdminOnly": "Only tenant admins can change this.",
+  "@deviceReturnAdminOnly": {
+    "description": "Notice shown to non-admin roles on the device return card"
+  },
+  "returnWaiting": "Off for too long",
+  "@returnWaiting": {
+    "description": "Status chip when an expired device, connector or isolation node waits for sign-in or readmission"
+  },
+  "returnWaitingHelp": "It tried to return on {time}. You can readmit it. On a personal device the user can also sign in.",
+  "@returnWaitingHelp": {
+    "description": "Tooltip on the waiting return chip",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "returnReadmitted": "Readmitted",
+  "@returnReadmitted": {
+    "description": "Status chip when a readmission is open and waiting to be used"
+  },
+  "returnReadmittedHelp": "It can return until {time}.",
+  "@returnReadmittedHelp": {
+    "description": "Tooltip on the readmitted chip",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "actionReadmit": "Readmit",
+  "@actionReadmit": {
+    "description": "Button label to readmit an expired device, connector or isolation node"
+  },
+  "readmitConfirmTitle": "Readmit {name}?",
+  "@readmitConfirmTitle": {
+    "description": "Confirmation dialog title before readmitting an identity",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "readmitConfirmBody": "It gets a new certificate for the same identity, once, within the next 24 hours. Do this only if you know that the machine is still in the right hands.",
+  "@readmitConfirmBody": {
+    "description": "Confirmation dialog body before readmitting an identity"
+  },
+  "readmitDone": "Readmitted for 24 hours",
+  "@readmitDone": {
+    "description": "Snackbar message shown after readmitting an identity"
+  }
 }

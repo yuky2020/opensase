@@ -59,7 +59,7 @@ func runIsolationNodesCmd(ctx context.Context, g apiDoer, args []string, stdout,
 			return err
 		}
 		tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-		fmt.Fprintln(tw, "ID\tNAME\tEDGES\tSTATE\tCONNECTED\tSESSIONS\tCHROMIUM\tLAST SEEN")
+		fmt.Fprintln(tw, "ID\tNAME\tEDGES\tSTATE\tCONNECTED\tSESSIONS\tCHROMIUM\tLAST SEEN\tRETURN")
 		for _, n := range nodes {
 			state := "pending"
 			switch {
@@ -72,8 +72,8 @@ func runIsolationNodesCmd(ctx context.Context, g apiDoer, args []string, stdout,
 			if !n.LastSeen.IsZero() {
 				seen = n.LastSeen.Format("2006-01-02 15:04:05")
 			}
-			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\n", n.ID, n.Name, strings.Join(n.Edges, ","), state,
-				strings.Join(n.EdgesConnected, ","), n.InUse, n.Slots, n.ChromiumVersion, seen)
+			fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%d/%d\t%s\t%s\t%s\n", n.ID, n.Name, strings.Join(n.Edges, ","), state,
+				strings.Join(n.EdgesConnected, ","), n.InUse, n.Slots, n.ChromiumVersion, seen, returnState(n.ReturnInfo))
 		}
 		return tw.Flush()
 	case "revoke":

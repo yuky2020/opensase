@@ -404,6 +404,27 @@ Future<bool> confirmRevoke(BuildContext context, {required String name, required
   return ok ?? false;
 }
 
+/// Asks for confirmation before readmitting an expired device, Connector or isolation node.
+Future<bool> confirmReadmit(BuildContext context, {required String name}) async {
+  final l = context.l10n;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(l.readmitConfirmTitle(name)),
+      content: Text(l.readmitConfirmBody),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l.actionCancel)),
+        FilledButton(
+          key: const Key('confirm_readmit'),
+          onPressed: () => Navigator.pop(ctx, true),
+          child: Text(l.actionReadmit),
+        ),
+      ],
+    ),
+  );
+  return ok ?? false;
+}
+
 /// Asks for confirmation before discarding unsaved edits.
 Future<bool> confirmDiscardChanges(BuildContext context) async {
   final l = context.l10n;

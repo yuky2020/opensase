@@ -428,6 +428,9 @@ func (e *Engine) sessionLoop(rs *runState) {
 			return
 		}
 		now := time.Now()
+		if rs.returned.Swap(false) && reset {
+			next = now
+		}
 		if !reset {
 			hs, _, rx := peerStats(rs.dev)
 			if age := e.handshakeAge(rs, hs, now); age > e.livenessTimeout {
@@ -617,6 +620,10 @@ func (e *Engine) handshakeAge(rs *runState, hs int64, now time.Time) time.Durati
 func (e *Engine) resetSession(rs *runState, avoid string) error {
 	ctx, cancel := context.WithTimeout(rs.ctx, 45*time.Second)
 	defer cancel()
+	// A computer that slept for long wakes up with an expired certificate.
+	if err := e.returnIfExpired(ctx, rs.id, false); err != nil {
+		return err
+	}
 	next, err := e.newSession(ctx, rs.id, avoid)
 	if err != nil {
 		return err

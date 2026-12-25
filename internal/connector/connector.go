@@ -27,6 +27,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -106,9 +107,6 @@ func New(ctx context.Context, cfg Config) (*Connector, error) {
 	default:
 		return nil, err
 	}
-	if time.Now().After(id.leaf().NotAfter) {
-		return nil, fmt.Errorf("connector: certificate expired at %s; enroll again with a new provisioning key (remove %s)", id.leaf().NotAfter.UTC().Format(time.RFC3339), cfg.StateDir)
-	}
 	c.id = id
 	// The operator's -control URL, not EnrollResponse.ControlURL: that one is advertised for
 	// devices (it may be an address only phones can reach, e.g. 10.0.2.2 for the emulator).
@@ -125,6 +123,9 @@ func New(ctx context.Context, cfg Config) (*Connector, error) {
 func (c *Connector) Run(ctx context.Context) error {
 	c.log.Info("connector starting", "tenant", c.id.info.TenantID, "connector", c.id.info.ConnectorID, "group", c.id.info.Group,
 		"control", c.base, "certNotAfter", c.id.leaf().NotAfter.UTC().Format(time.RFC3339))
+	if err := c.returnIfExpired(ctx); err != nil {
+		return err
+	}
 	c.wg.Add(1)
 	go c.renewLoop(ctx)
 	c.configLoop(ctx)
@@ -325,9 +326,14 @@ func (c *Connector) renewLoop(ctx context.Context) {
 				return
 			}
 			left := time.Until(leaf.NotAfter)
-			if left <= 0 {
-				c.log.Error("connector certificate expired; enroll again with a new provisioning key", "notAfter", leaf.NotAfter)
-				return
+			if left <= 0 || errors.Is(err, certreturn.ErrFinal) || errors.Is(err, certreturn.ErrReadmit) {
+				if err := certreturn.Loop(ctx, c.log, c.renew); err != nil {
+					if ctx.Err() == nil {
+						c.log.Error("the certificate cannot be replaced; enroll again with a new provisioning key", "err", err, "notAfter", leaf.NotAfter)
+					}
+					return
+				}
+				continue
 			}
 			d := min(backoff, max(left/2, time.Second))
 			c.log.Warn("certificate renewal failed", "err", err, "retryIn", d.String())
@@ -344,6 +350,48 @@ func (c *Connector) renewLoop(ctx context.Context) {
 	}
 }
 
+// returnIfExpired gets a new certificate before anything else if this one has expired, however
+// long that takes: nothing works without it.
+func (c *Connector) returnIfExpired(ctx context.Context) error {
+	if !time.Now().After(c.id.leaf().NotAfter) {
+		return nil
+	}
+	c.log.Info("the certificate has expired; asking for a new one", "notAfter", c.id.leaf().NotAfter)
+	err := certreturn.Loop(ctx, c.log, c.renew)
+	if err == nil || ctx.Err() != nil {
+		return nil
+	}
+	return fmt.Errorf("connector: enroll again with a new provisioning key (remove %s): %w", c.cfg.StateDir, err)
+}
+
+// requestCert asks for a certificate with the current one, or on a return connection if that has
+// expired (ADR-0074).
+func (c *Connector) requestCert(ctx context.Context, csr string, cur *x509.Certificate) (*api.RenewResponse, error) {
+	req, resp := api.RenewRequest{CSRPEM: csr}, new(api.RenewResponse)
+	if !time.Now().After(cur.NotAfter) {
+		_, err := doJSON(ctx, c.cp, http.MethodPost, c.base+"/v1/connector/renew", nil, req, resp)
+		if err == nil {
+			return resp, nil
+		}
+		if !certreturn.IsExpired(err) {
+			return nil, fmt.Errorf("renew: %w", err)
+		}
+	}
+	tr := newCPTransport(c.id)
+	tr.TLSClientConfig, tr.ForceAttemptHTTP2, tr.DisableKeepAlives = certreturn.TLSConfig(tr.TLSClientConfig), false, true
+	_, err := doJSON(ctx, &http.Client{Transport: tr}, http.MethodPost, c.base+"/v1/connector/return", nil, req, resp)
+	if err == nil {
+		return resp, nil
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		err = errors.Join(certreturn.Refusal(he.Status, he.Body), err)
+	} else if certreturn.IsTooOld(err) {
+		err = errors.Join(certreturn.ErrFinal, err)
+	}
+	return nil, fmt.Errorf("return: %w", err)
+}
+
 // renew gets a certificate for a NEW key over mTLS with the current one, persists it and
 // hot-swaps it: new Control Plane and Edge connections use it (GetClientCertificate).
 // Existing broker links keep the old one until the Edge closes them at its expiry.
@@ -355,11 +403,11 @@ func (c *Connector) renew(ctx context.Context) error {
 	}
 	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	var resp api.RenewResponse
-	if _, err := doJSON(rctx, c.cp, http.MethodPost, c.base+"/v1/connector/renew", nil, api.RenewRequest{CSRPEM: csr}, &resp); err != nil {
-		return fmt.Errorf("renew: %w", err)
+	resp, err := c.requestCert(rctx, csr, cur)
+	if err != nil {
+		return err
 	}
-	cert, err := checkRenewResponse(&resp, key, cur, c.id)
+	cert, err := checkRenewResponse(resp, key, cur, c.id)
 	if err != nil {
 		return err
 	}

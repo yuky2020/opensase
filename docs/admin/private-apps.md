@@ -98,7 +98,9 @@ Flags:
 | `-debug` | Enables debug log level. |
 
 Once enrolled, the connector obtains a certificate with URI `spiffe://opensase/tenant/<tenant>/connector/<id>`,
-valid for 24 hours and automatically renewed at 50% of its lifetime.
+valid for 24 hours and automatically renewed at 50% of its lifetime. A connector that was off for
+longer gets a new certificate by itself for 30 days after the expiry (0 to 90 days, set by the
+administrator); after that an administrator readmits it.
 
 ### Revoking a Connector
 

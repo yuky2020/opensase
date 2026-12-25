@@ -13,6 +13,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   after the expiry (`PUT /v1/admin/tenants/{t}/device-return`, 0 to 90 days); after that the user
   signs in, or an administrator readmits it. Needs clients of the same release; **upgrade the
   Control Plane first**.
+- **Clients, Connector and isolation nodes:** with an expired certificate they now ask for a new one
+  by themselves, instead of stopping until somebody enrols them again (ADR-0074).
 - **Web inspection:** control which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069),
   in the portal under **Web security**. A server starts in log mode, where records show what the rules
   would block; you turn on blocking per server. **Upgrade every Edge first:** an older Edge ignores

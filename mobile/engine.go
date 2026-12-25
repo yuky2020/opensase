@@ -31,6 +31,7 @@ import (
 	"golang.zx2c4.com/wireguard/device"
 	"golang.zx2c4.com/wireguard/tun"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/internal/tuninject"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/dnsfilter"
@@ -166,6 +167,7 @@ type identity struct {
 	keys       atomic.Pointer[map[string]ed25519.PublicKey] // snapshot keys; refreshed from /v1/pki/ca
 	edges      atomic.Pointer[[]api.EdgeInfo]               // refreshed, ordered Edge list (issue #71); nil: resp.Edges
 	update     atomic.Pointer[api.ClientUpdate]             // recommended client release from /v1/edges (ADR-0043)
+	refusal    atomic.Pointer[returnRefusal]                // why no new certificate for an expired one (ADR-0074)
 	meshBypass *atomic.Pointer[meshBypassFunc]              // points to Engine.meshBypass
 	localAddrs *atomic.Pointer[[]netip.Addr]                // points to Engine.localAddrs
 	socketMark *atomic.Uint32                               // points to Engine.socketMark
@@ -533,14 +535,8 @@ func (e *Engine) TunnelConfig() (string, error) {
 	if id == nil {
 		return "", errors.New("mobile: not enrolled")
 	}
-	if err := checkCertValid(id.enrollment, time.Now()); err != nil {
-		e.setState(StateError, err.Error())
-		return "", err
-	}
 	e.setState(StateConnecting, "")
-	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
-	defer cancel()
-	s, err := e.newSession(ctx, id, "")
+	s, err := e.firstSession(context.Background(), id)
 	if err != nil {
 		e.setState(StateError, err.Error())
 		return "", err
@@ -614,6 +610,7 @@ type runState struct {
 
 	pendingFlows []api.FlowRecord // owned by the flow loop
 	stale        atomic.Bool
+	returned     atomic.Bool // a new certificate after an expired one: try a session now
 
 	expMu          sync.Mutex
 	pendingSamples []api.ExperienceSample
@@ -697,10 +694,6 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		dev.Close()
 		return errors.New("mobile: not enrolled")
 	}
-	if err := checkCertValid(id.enrollment, time.Now()); err != nil {
-		dev.Close()
-		return err
-	}
 	e.SetNetworkType(networkType)
 	e.setState(StateConnecting, "")
 
@@ -712,9 +705,7 @@ func (e *Engine) StartDevice(dev tun.Device, networkType string) (err error) {
 		sess = nil
 	}
 	if sess == nil {
-		sctx, scancel := context.WithTimeout(ctx, 45*time.Second)
-		sess, err = e.newSession(sctx, id, "")
-		scancel()
+		sess, err = e.firstSession(ctx, id)
 		if err != nil {
 			cancel()
 			dev.Close()
@@ -888,6 +879,8 @@ func (e *Engine) PostureFailing() string {
 
 // StartReauth asks the Control Plane for a step-up re-authentication URL
 // (POST /v1/device/reauth, ADR-0048). returnTo is a loopback http URL or opensase://reauth.
+// If the certificate has expired, the sign-in lets the device return, and the browser brings
+// back a code for CompleteReauth.
 func (e *Engine) StartReauth(returnTo string) (string, error) {
 	id := e.en.Load()
 	if id == nil {
@@ -899,8 +892,19 @@ func (e *Engine) StartReauth(returnTo string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	var resp api.ReauthResponse
-	if _, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/device/reauth"), nil, &api.ReauthRequest{ReturnTo: returnTo}, &resp); err != nil {
-		return "", fmt.Errorf("mobile: start reauth: %w", err)
+	leaf := id.leaf()
+	expired := certExpired(id.enrollment, time.Now())
+	if !expired {
+		_, err := doJSON(ctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/device/reauth"), nil, &api.ReauthRequest{ReturnTo: returnTo}, &resp)
+		if expired = certreturn.IsExpired(err); err != nil && !expired {
+			return "", fmt.Errorf("mobile: start reauth: %w", err)
+		}
+	}
+	if expired {
+		var err error
+		if resp.URL, err = e.startReturnSignIn(ctx, id, leaf, returnTo); err != nil {
+			return "", fmt.Errorf("mobile: start reauth: %w", err)
+		}
 	}
 	if resp.URL == "" {
 		return "", errors.New("mobile: start reauth: empty url in response")
@@ -1090,6 +1094,7 @@ type statusJSON struct {
 	Epoch           uint64            `json:"epoch"`
 	LastHandshake   int64             `json:"lastHandshake,omitempty"` // unix seconds
 	CertExpiresAt   string            `json:"certExpiresAt,omitempty"` // device certificate NotAfter, RFC 3339 UTC
+	NeedsSignIn     bool              `json:"needsSignIn,omitempty"`   // off for too long: StartReauth, then CompleteReauth (ADR-0074)
 	DeviceKey       string            `json:"deviceKey,omitempty"`     // "hardware" or "software" (ADR-0067)
 	TxBytes         uint64            `json:"txBytes"`
 	RxBytes         uint64            `json:"rxBytes"`
@@ -1114,8 +1119,9 @@ func (e *Engine) Status() string {
 			st.DeviceKey = "hardware"
 		}
 		st.Update = id.update.Load()
-		if checkCertValid(id.enrollment, now) != nil {
-			st.State, st.Error = StateError, errCertExpired.Error()
+		if r := id.refusal.Load(); r != nil {
+			st.State, st.Error = StateError, r.err.Error()
+			st.NeedsSignIn = errors.Is(r.err, certreturn.ErrSignIn)
 		}
 	}
 	e.snapMu.RLock()

@@ -14,17 +14,18 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 )
 
 // Device certificate renewal (review #4). Device certificates are short-lived (24h); the
 // device renews at 50% of the lifetime with a NEW key over mTLS with the current
-// certificate (POST /v1/renew). An expired certificate cannot be renewed: the device must
-// enroll again.
+// certificate (POST /v1/renew). With an expired certificate it returns instead (return.go).
 
-// errCertExpired is reported when the device certificate has expired.
-var errCertExpired = errors.New("certificate expired, re-enrollment required")
+// errCertExpired is reported when the device certificate has expired and only a new enrolment
+// helps.
+var errCertExpired = certreturn.ErrFinal
 
 const (
 	defaultMinRenewRetry = 30 * time.Second
@@ -36,16 +37,11 @@ func renewAt(c *x509.Certificate) time.Time {
 	return c.NotBefore.Add(c.NotAfter.Sub(c.NotBefore) / 2)
 }
 
-// checkCertValid returns errCertExpired once the device certificate is past NotAfter.
-func checkCertValid(en *enrollment, now time.Time) error {
-	if now.After(en.leaf().NotAfter) {
-		return errCertExpired
-	}
-	return nil
-}
+// certExpired reports whether the device certificate is past NotAfter.
+func certExpired(en *enrollment, now time.Time) bool { return now.After(en.leaf().NotAfter) }
 
 // renewLoop renews the device certificate at 50% of its lifetime (immediately if that
-// point has passed), retrying with backoff. It stops when the certificate has expired.
+// point has passed), retrying with backoff. It stops when only a new enrolment helps.
 func (e *Engine) renewLoop(rs *runState) {
 	defer rs.wg.Done()
 	bo := backoff{min: e.renewRetryMin, max: renewRetryMax}
@@ -63,8 +59,13 @@ func (e *Engine) renewLoop(rs *runState) {
 			}
 			if errors.Is(err, errCertExpired) {
 				e.log.Error("device certificate expired", "notAfter", leaf.NotAfter)
-				e.setState(StateError, errCertExpired.Error())
 				return
+			}
+			if certreturn.NeedsSomebody(err) {
+				if !sleep(rs.ctx, certreturn.WaitAsking()) {
+					return
+				}
+				continue
 			}
 			e.log.Warn("certificate renewal failed", "err", err, "notAfter", leaf.NotAfter)
 			e.emitError("renew", err)
@@ -99,22 +100,31 @@ func (e *Engine) RenewNow(ctx context.Context) error {
 	return e.renew(ctx, id)
 }
 
-// renew generates a new key and CSR, calls POST /v1/renew over the verified Control Plane
-// connection, verifies the result, persists it atomically and hot-swaps the certificate
-// for all clients: the Control Plane transport is replaced now; Edge session clients are
-// built per epoch from the current certificate.
+// renew replaces the device certificate: POST /v1/renew, or a return if it has expired.
 func (e *Engine) renew(ctx context.Context, id *identity) error {
 	e.renewMu.Lock()
 	defer e.renewMu.Unlock()
-	cur := id.leaf()
-	if err := checkCertValid(id.enrollment, time.Now()); err != nil {
-		return err
+	if !certExpired(id.enrollment, time.Now()) {
+		// The local clock can be late: the Control Plane may know better.
+		if err := e.replaceCert(ctx, id, id.cp, "/v1/renew", ""); !certreturn.IsExpired(err) {
+			return err
+		}
 	}
+	return e.returnLocked(ctx, id, "")
+}
+
+// replaceCert generates a new key and CSR, sends it to path over the verified Control Plane
+// connection cp, verifies the result, persists it atomically and hot-swaps the certificate
+// for all clients: the Control Plane transport is replaced now; Edge session clients are
+// built per epoch from the current certificate. code is the sign-in code of a return, or "".
+// The caller holds renewMu.
+func (e *Engine) replaceCert(ctx context.Context, id *identity, cp *http.Client, path, code string) error {
+	cur := id.leaf()
 	// Attesting a key can make the phone fetch attestation certificates first.
 	rctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	key, att, err := e.newDeviceKey(id.cert.Load().PrivateKey, func() ([]byte, error) {
-		return attestationChallenge(rctx, id.cp, joinURL(id.resp.ControlURL, "/v1/renew/challenge"), nil)
+		return attestationChallenge(rctx, cp, joinURL(id.resp.ControlURL, path+"/challenge"), nil)
 	})
 	if err != nil {
 		return err
@@ -125,9 +135,13 @@ func (e *Engine) renew(ctx context.Context, id *identity) error {
 	if err != nil {
 		return err
 	}
-	req := api.RenewRequest{CSRPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})), Attestation: att}
+	var req any
+	rr := api.RenewRequest{CSRPEM: string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: csrDER})), Attestation: att}
+	if req = &rr; code != "" {
+		req = &api.DeviceReturnRequest{RenewRequest: rr, Code: code}
+	}
 	var resp api.RenewResponse
-	httpResp, err := doJSON(rctx, id.cp, http.MethodPost, joinURL(id.resp.ControlURL, "/v1/renew"), nil, &req, &resp)
+	httpResp, err := doJSON(rctx, cp, http.MethodPost, joinURL(id.resp.ControlURL, path), nil, req, &resp)
 	if err != nil {
 		return fmt.Errorf("renew: %w", err)
 	}

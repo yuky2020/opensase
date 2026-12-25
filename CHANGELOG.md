@@ -17,6 +17,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   by themselves, instead of stopping until somebody enrols them again (ADR-0074).
 - **Android, Windows and Linux apps:** a device that was off for longer than the allowed time shows
   **Sign in** and works again after the sign-in, with the same identity.
+- **Admin portal and `opensasectl`:** **Settings** has the return time of the organization, and
+  **Devices**, **Connectors** and **Isolation nodes** show who is off for too long, with **Readmit**.
+  The same is in `opensasectl device-return` and `opensasectl readmit`.
 - **Web inspection:** control which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069),
   in the portal under **Web security**. A server starts in log mode, where records show what the rules
   would block; you turn on blocking per server. **Upgrade every Edge first:** an older Edge ignores

@@ -288,6 +288,7 @@ nav:
           - "0067 Device key in the security hardware": adr/0067-hardware-bound-device-key.md
           - "0068 Hybrid post-quantum signatures on Policy Snapshots": adr/0068-hybrid-snapshot-signatures.md
           - "0069 Control of AI agent tools (MCP)": adr/0069-mcp-tool-control.md
+          - "0074 Return of a device that was off for a long time": adr/0074-return-with-an-expired-certificate.md
   - What's new:
       - Highlights: whats-new.md
       - Full changelog: changelog.md

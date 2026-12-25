@@ -370,9 +370,16 @@ func (s *Server) handleListConnectors(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "list connectors", err)
 		return
 	}
+	returns, err := s.cfg.Store.ReturnStates(r.Context(), store.ReturnConnector, t)
+	if err != nil {
+		s.internalErr(w, r, "return states", err)
+		return
+	}
 	out := make([]api.AdminConnector, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, toAdminConnector(c))
+		a := toAdminConnector(c)
+		a.ReturnInfo = s.returnInfo(returns[c.ID])
+		out = append(out, a)
 	}
 	writeJSON(w, http.StatusOK, out)
 }

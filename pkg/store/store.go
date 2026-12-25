@@ -547,13 +547,15 @@ func (s *Store) RevokeDevice(ctx context.Context, tenantID, deviceID string) err
 }
 
 // releaseDevicesTx frees what revoked or erased devices hold: their place in a site, the
-// active role and their routed subnets, which another gateway can then take over.
+// active role and their routed subnets, which another gateway can then take over, and a pending
+// readmission.
 func releaseDevicesTx(ctx context.Context, tx *txh, deviceIDs []string) error {
 	for _, id := range deviceIDs {
 		for _, q := range []string{
 			`DELETE FROM site_connectors WHERE device_id = ?`,
 			`UPDATE sites SET active = '', active_at = 0 WHERE active = ?`,
 			`DELETE FROM device_routes WHERE device_id = ?`,
+			`DELETE FROM cert_returns WHERE kind = 'device' AND id = ?`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, id); err != nil {
 				return err

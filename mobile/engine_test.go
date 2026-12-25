@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"log/slog"
 	"math/big"
 	"net"
@@ -112,11 +113,18 @@ func (p *testPKI) pool() *x509.CertPool {
 // startTLS serves h with a server certificate carrying uri as its SPIFFE identity.
 func startTLS(t *testing.T, p *testPKI, h http.Handler, hardened bool, uri *url.URL) *httptest.Server {
 	t.Helper()
+	return startTLSConfig(t, p, h, hardened, uri, nil)
+}
+
+func startTLSConfig(t *testing.T, p *testPKI, h http.Handler, hardened bool, uri *url.URL, forClient func(*tls.ClientHelloInfo) (*tls.Config, error)) *httptest.Server {
+	t.Helper()
 	srv := httptest.NewUnstartedServer(h)
 	cfg := &tls.Config{
 		Certificates: []tls.Certificate{p.serverCert(t, uri)},
 		ClientAuth:   tls.VerifyClientCertIfGiven,
 		ClientCAs:    p.pool(),
+
+		GetConfigForClient: forClient,
 	}
 	if hardened {
 		pqsession.Harden(cfg)
@@ -127,6 +135,43 @@ func startTLS(t *testing.T, p *testPKI, h http.Handler, hardened bool, uri *url.
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	return srv
+}
+
+// allowReturns makes the fake Control Plane know about returns (ADR-0074); fn refuses one, or
+// returns nil to accept it.
+func (fc *fakeCloud) allowReturns(fn func(req api.DeviceReturnRequest) *api.ReturnRefused) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	fc.returnFn = fn
+}
+
+func (fc *fakeCloud) returnConfig(h *tls.ClientHelloInfo) (*tls.Config, error) {
+	fc.mu.Lock()
+	defer fc.mu.Unlock()
+	if fc.returnFn == nil || !slices.Contains(h.SupportedProtos, api.ReturnALPN) {
+		return nil, nil
+	}
+	return pqsession.Harden(&tls.Config{Certificates: fc.cp.TLS.Certificates, ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1"}}), nil
+}
+
+func (fc *fakeCloud) handleReturn(w http.ResponseWriter, r *http.Request) {
+	var req api.DeviceReturnRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || r.TLS.VerifiedChains != nil {
+		http.Error(w, "bad return", http.StatusBadRequest)
+		return
+	}
+	fc.mu.Lock()
+	fc.returns++
+	fn := fc.returnFn
+	fc.mu.Unlock()
+	if ref := fn(req); ref != nil {
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(ref)
+		return
+	}
+	b, _ := json.Marshal(req.RenewRequest)
+	r.Body = io.NopCloser(bytes.NewReader(b))
+	fc.renew(w, r)
 }
 
 // fakeCloud is a Control Plane + one Edge.
@@ -159,6 +204,8 @@ type fakeCloud struct {
 
 	certFrom, certTo time.Duration // device cert validity relative to issue time
 	renewals         int
+	returnFn         func(req api.DeviceReturnRequest) *api.ReturnRefused // nil: this Control Plane does not know returns
+	returns          int
 	renewFail        int                          // fail this many renew calls with 500
 	renewMutate      func(*api.RenewResponse)     // tamper with the renew response
 	lastClient       map[string]*x509.Certificate // path -> last client cert seen
@@ -227,6 +274,15 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 		json.NewEncoder(w).Encode(api.DecideResponse{Decision: policy.Decision{Action: policy.ActionAllow}, TTL: 60})
 	}))
 	cpMux.HandleFunc("POST /v1/renew", fc.requireCert(fc.renew))
+	cpMux.HandleFunc("POST /v1/device/return", fc.handleReturn)
+	cpMux.HandleFunc("POST /v1/device/return/challenge", fc.attestationChallenge)
+	cpMux.HandleFunc("POST /v1/device/return/sign-in", func(w http.ResponseWriter, r *http.Request) {
+		if r.TLS.VerifiedChains != nil || len(r.TLS.PeerCertificates) == 0 {
+			http.Error(w, "not a return connection", http.StatusBadRequest)
+			return
+		}
+		json.NewEncoder(w).Encode(api.ReauthResponse{URL: fc.cp.URL + "/v1/device/reauth/start?id=return"})
+	})
 	cpMux.HandleFunc("POST /v1/enroll/challenge", fc.attestationChallenge)
 	cpMux.HandleFunc("POST /v1/renew/challenge", fc.requireCert(fc.attestationChallenge))
 	cpMux.HandleFunc("GET /v1/pki/ca", fc.requireCert(fc.pkiCA))
@@ -240,7 +296,7 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 		}
 		json.NewEncoder(w).Encode(api.DeviceEdges{Edges: edges})
 	}))
-	fc.cp = startTLS(t, fc.pki, cpMux, true, pki.ControlPlaneURI())
+	fc.cp = startTLSConfig(t, fc.pki, cpMux, true, pki.ControlPlaneURI(), fc.returnConfig)
 	fc.down, fc.forgotten = map[string]bool{}, map[string]bool{}
 	fc.edge = startTLS(t, fc.pki, fc.edgeMux("edge-1"), true, pki.EdgeURI("edge-1"))
 	fc.edge2 = startTLS(t, fc.pki, fc.edgeMux("edge-2"), true, pki.EdgeURI("edge-2"))

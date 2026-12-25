@@ -6,15 +6,18 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/pqsession"
@@ -27,6 +30,7 @@ type fakeCP struct {
 	url      string // with the root pin
 	enrolls  atomic.Int32
 	renews   atomic.Int32
+	returns  atomic.Int32 // the first one is refused
 	validity time.Duration
 	edges    []api.IsolationEdge
 	hold     atomic.Pointer[chan struct{}] // when set, config polls wait on it (a long poll in flight)
@@ -80,6 +84,25 @@ func newFakeCP(t *testing.T) *fakeCP {
 		}
 		_ = json.NewEncoder(w).Encode(api.RenewResponse{CertificatePEM: string(leafPEM)})
 	})
+	mux.HandleFunc("POST /v1/isolation/return", func(w http.ResponseWriter, r *http.Request) {
+		if len(r.TLS.PeerCertificates) == 0 || r.TLS.NegotiatedProtocol != "http/1.1" {
+			http.Error(w, "not a return connection", http.StatusBadRequest)
+			return
+		}
+		if f.returns.Add(1) == 1 {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(api.ReturnRefused{Error: "no", Reason: api.ReturnNeedsReadmission})
+			return
+		}
+		var req api.RenewRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		leafPEM, _, err := root.SignIsolationNodeCSR([]byte(req.CSRPEM), "node-1", time.Hour)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(api.RenewResponse{CertificatePEM: string(leafPEM)})
+	})
 	mux.HandleFunc("GET /v1/isolation/config", func(w http.ResponseWriter, r *http.Request) {
 		if len(r.TLS.PeerCertificates) == 0 {
 			http.Error(w, "no client cert", http.StatusUnauthorized)
@@ -101,6 +124,12 @@ func newFakeCP(t *testing.T) *fakeCP {
 	})
 	f.srv = httptest.NewUnstartedServer(mux)
 	f.srv.TLS = pqsession.Harden(&tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequestClientCert})
+	f.srv.TLS.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		if !slices.Contains(h.SupportedProtos, api.ReturnALPN) {
+			return nil, nil
+		}
+		return pqsession.Harden(&tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1"}}), nil
+	}
 	f.srv.EnableHTTP2 = true
 	f.srv.StartTLS()
 	t.Cleanup(f.srv.Close)
@@ -226,5 +255,31 @@ func TestRenewWhileLongPolling(t *testing.T) {
 	}
 	if got, want := *cp.serial.Load(), n.id.leaf().SerialNumber.String(); got != want {
 		t.Fatalf("config poll after renewal presented serial %s, want the renewed %s", got, want)
+	}
+}
+
+func TestReturnWithExpiredCertificate(t *testing.T) {
+	cp := newFakeCP(t)
+	cp.validity = 1500 * time.Millisecond
+	dir := t.TempDir()
+	n, err := New(t.Context(), testConfig(cp, dir, "osi_good"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(n.id.leaf().NotAfter) + 50*time.Millisecond)
+	if n, err = New(t.Context(), testConfig(cp, dir, "")); err != nil {
+		t.Fatalf("start with an expired certificate: %v", err)
+	}
+	if err := n.renew(t.Context()); !errors.Is(err, certreturn.ErrReadmit) {
+		t.Fatalf("needs readmission: %v", err)
+	}
+	if err := n.returnIfExpired(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if time.Now().After(n.id.leaf().NotAfter) || cp.renews.Load() != 0 || cp.returns.Load() != 2 {
+		t.Fatal("no new certificate")
+	}
+	if _, _, err := n.pollConfig(t.Context()); err != nil {
+		t.Fatalf("config after the return: %v", err)
 	}
 }

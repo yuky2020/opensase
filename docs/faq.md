@@ -122,8 +122,11 @@ See [Control Plane — Failure modes & HA](components/control-plane.md#database-
 ## Do device certificates expire if a device stays offline?
 
 Yes. Device and Connector certificates are valid for 24 hours and renew automatically at 12 hours
-while the client runs. If a device stays offline past expiry, it cannot renew and reports
-`certificate expired, re-enrollment required`; unenroll the device and enrol it again.
+while the client runs. A device that was off for longer gets a new certificate by itself when it
+connects again, up to 30 days after the expiry (an administrator can choose 0 to 90 days). After
+that the user signs in, or an administrator readmits the device. Only if the client reports
+`certificate expired, re-enrollment required` must you unenroll the device and enrol it again: for
+example, the device was revoked, or the Control Plane is older than the client.
 
 See [Certificates and PKI — Device and Connector certificate renewal](operations/certificates.md#device-and-connector-certificate-renewal)
 and [Client core — Security](mobile-client.md#security).

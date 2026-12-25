@@ -74,7 +74,8 @@ type agent struct {
 	links    map[string]*edgeLink // edge ID|addr
 	sessions map[string]*session
 	wg       sync.WaitGroup // links and start goroutines
-	cleanWG  sync.WaitGroup // session clean-ups
+	cleaning int            // session clean-ups in progress
+	cleaned  *sync.Cond     // on mu: cleaning went down to zero
 }
 
 // edgeLink is the node link to one Edge.
@@ -152,11 +153,13 @@ type session struct {
 }
 
 func newAgent(log *slog.Logger, rt Runtime, slots int, stateDir string) *agent {
-	return &agent{
+	a := &agent{
 		log: log, rt: rt, slots: slots, sessionsDir: filepath.Join(stateDir, "sessions"),
 		idle: DefaultIdleTimeout, maxDur: DefaultMaxDuration, tick: watchTick, now: time.Now, memFree: memAvailable,
 		links: map[string]*edgeLink{}, sessions: map[string]*session{},
 	}
+	a.cleaned = sync.NewCond(&a.mu)
+	return a
 }
 
 // prepare stops containers left by a previous run and resets the sessions directory.
@@ -390,17 +393,36 @@ func (a *agent) end(ctx context.Context, id, reason string, tell bool) {
 	s, ok := a.sessions[id]
 	if ok {
 		delete(a.sessions, id)
+		a.cleaning++
 	}
 	a.mu.Unlock()
 	if !ok {
 		return
 	}
 	s.cancel()
-	a.cleanWG.Add(1)
 	go func() {
-		defer a.cleanWG.Done()
+		defer a.cleanupDone()
 		a.cleanup(ctx, s, reason, tell)
 	}()
+}
+
+func (a *agent) cleanupDone() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.cleaning--
+	if a.cleaning == 0 {
+		a.cleaned.Broadcast()
+	}
+}
+
+// waitCleanups waits until no clean-up is in progress. It is not a sync.WaitGroup, because
+// a link that goes down can end a session while closeAll already waits.
+func (a *agent) waitCleanups() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for a.cleaning > 0 {
+		a.cleaned.Wait()
+	}
 }
 
 // cleanup runs even when ctx is cancelled (the agent is stopping): it only takes its values.
@@ -514,7 +536,7 @@ func (a *agent) closeAll(ctx context.Context) {
 	for _, id := range ids {
 		a.end(ctx, id, "stopped", true)
 	}
-	a.cleanWG.Wait()
+	a.waitCleanups()
 	a.mu.Lock()
 	for k, l := range a.links {
 		l.cancel()
@@ -522,7 +544,7 @@ func (a *agent) closeAll(ctx context.Context) {
 	}
 	a.mu.Unlock()
 	a.wg.Wait()
-	a.cleanWG.Wait()
+	a.waitCleanups()
 }
 
 // sessionStreams serves the helper's streams of one session.

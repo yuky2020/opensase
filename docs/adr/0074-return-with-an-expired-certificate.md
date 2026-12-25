@@ -74,7 +74,8 @@ After a return the client downloads the current policy before it opens the tunne
   first, the real device is refused and the audit log shows it. Revoking the device still blocks
   both at once. Organisations that do not accept this set the window to 0.
 - The client must be recent enough. The Control Plane must be upgraded before the clients: with an
-  older one the client says that it must be enrolled again, as before.
+  older one the client says that it must be enrolled again, as before, but asks again about every
+  15 minutes, so it returns after the upgrade.
 - The client's clock decides when it asks for a return. A return with a certificate that is still
   valid is allowed, with the same checks.
 

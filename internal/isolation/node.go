@@ -3,6 +3,7 @@ package isolation
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/pqsession"
@@ -92,9 +94,6 @@ func New(ctx context.Context, cfg Config) (*Node, error) {
 	default:
 		return nil, err
 	}
-	if time.Now().After(id.leaf().NotAfter) {
-		return nil, fmt.Errorf("isolation: certificate expired at %s; enrol again with a new provisioning key (remove %s)", id.leaf().NotAfter.UTC().Format(time.RFC3339), cfg.StateDir)
-	}
 	n.id = id
 	u2 := *u
 	u2.Fragment = ""
@@ -126,6 +125,9 @@ func (n *Node) Run(ctx context.Context) error {
 	}
 	n.log.Info("isolation node starting", "node", n.id.nodeID, "control", n.base, "sessions", n.cfg.Sessions,
 		"chromium", n.a.chromium, "certNotAfter", n.id.leaf().NotAfter.UTC().Format(time.RFC3339))
+	if err := n.returnIfExpired(ctx); err != nil {
+		return err
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -156,9 +158,14 @@ func (n *Node) renewLoop(ctx context.Context) {
 				return
 			}
 			left := time.Until(leaf.NotAfter)
-			if left <= 0 {
-				n.log.Error("isolation node certificate expired; enrol again with a new provisioning key", "notAfter", leaf.NotAfter)
-				return
+			if left <= 0 || certreturn.Final(err) || certreturn.NeedsSomebody(err) {
+				if err := certreturn.Loop(ctx, n.log, n.renew); err != nil {
+					if ctx.Err() == nil {
+						n.log.Error("the certificate cannot be replaced; enroll again with a new provisioning key", "err", err, "notAfter", leaf.NotAfter)
+					}
+					return
+				}
+				continue
 			}
 			d := min(backoff, max(left/2, time.Second))
 			n.log.Warn("isolation: certificate renewal failed", "err", err, "retryIn", d.String())
@@ -200,6 +207,48 @@ func newCPTransport(id *identity) *http.Transport {
 	}
 }
 
+// returnIfExpired gets a new certificate before anything else if this one has expired, however
+// long that takes: nothing works without it.
+func (n *Node) returnIfExpired(ctx context.Context) error {
+	if !time.Now().After(n.id.leaf().NotAfter) {
+		return nil
+	}
+	n.log.Info("the certificate has expired; asking for a new one", "notAfter", n.id.leaf().NotAfter)
+	err := certreturn.Loop(ctx, n.log, n.renew)
+	if err == nil || ctx.Err() != nil {
+		return nil
+	}
+	return fmt.Errorf("isolation: enroll again with a new provisioning key (remove %s): %w", n.cfg.StateDir, err)
+}
+
+// requestCert asks for a certificate with the current one, or on a return connection if that has
+// expired (ADR-0074).
+func (n *Node) requestCert(ctx context.Context, csr string, cur *x509.Certificate) (*api.RenewResponse, error) {
+	req, resp := api.RenewRequest{CSRPEM: csr}, new(api.RenewResponse)
+	if !time.Now().After(cur.NotAfter) {
+		_, err := doJSON(ctx, n.cp, http.MethodPost, n.base+"/v1/isolation/renew", nil, req, resp)
+		if err == nil {
+			return resp, nil
+		}
+		if !certreturn.IsExpired(err) {
+			return nil, fmt.Errorf("renew: %w", err)
+		}
+	}
+	tr := newCPTransport(n.id)
+	tr.TLSClientConfig, tr.ForceAttemptHTTP2, tr.DisableKeepAlives = certreturn.TLSConfig(tr.TLSClientConfig), false, true
+	_, err := doJSON(ctx, &http.Client{Transport: tr}, http.MethodPost, n.base+"/v1/isolation/return", nil, req, resp)
+	if err == nil {
+		return resp, nil
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		err = errors.Join(certreturn.Refusal(he.Status, he.Body), err)
+	} else if certreturn.IsTooOld(err) {
+		err = errors.Join(certreturn.ErrTooOld, err)
+	}
+	return nil, fmt.Errorf("return: %w", err)
+}
+
 // renew gets a certificate for a new key and hot-swaps it: new Control Plane and Edge
 // connections use it. Edge links keep the old one until the Edge closes them at its expiry.
 func (n *Node) renew(ctx context.Context) error {
@@ -210,11 +259,11 @@ func (n *Node) renew(ctx context.Context) error {
 	}
 	rctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	var resp api.RenewResponse
-	if _, err := doJSON(rctx, n.cp, http.MethodPost, n.base+"/v1/isolation/renew", nil, api.RenewRequest{CSRPEM: csr}, &resp); err != nil {
-		return fmt.Errorf("renew: %w", err)
+	resp, err := n.requestCert(rctx, csr, cur)
+	if err != nil {
+		return err
 	}
-	cert, err := checkRenewResponse(&resp, key, cur, n.id)
+	cert, err := checkRenewResponse(resp, key, cur, n.id)
 	if err != nil {
 		return err
 	}

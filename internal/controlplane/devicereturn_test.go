@@ -4,18 +4,25 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"math/big"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/yuky2020/opensase/mobile"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/attest/attesttest"
 	"github.com/yuky2020/opensase/pkg/pki"
@@ -469,5 +476,107 @@ func TestReturnConcurrent(t *testing.T) {
 	}
 	if got := e.snapshotStatus(e.doReturn("/v1/device/return", cert, "", 200, "")); got != 200 {
 		t.Fatalf("snapshot: %d", got)
+	}
+}
+
+// The real device core against the real Control Plane: it returns by itself within the window,
+// and says that a sign-in is needed after it.
+func TestReturnOfTheDeviceCore(t *testing.T) {
+	t.Parallel()
+	e := newEnv(t)
+	sum := sha256.Sum256(e.s.cfg.Authority.Root.Cert.Raw)
+	dir := t.TempDir()
+	core, err := mobile.NewEngine(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Enroll(e.srv.URL+"#sha256="+hex.EncodeToString(sum[:]), e.setupTenant(1), "laptop"); err != nil {
+		t.Fatal(err)
+	}
+	var st struct {
+		DeviceID, Error, CertExpiresAt string
+		NeedsSignIn                    bool
+	}
+	status := func(c *mobile.Engine) {
+		t.Helper()
+		st.Error, st.NeedsSignIn = "", false
+		if err := json.Unmarshal([]byte(c.Status()), &st); err != nil {
+			t.Fatal(err)
+		}
+	}
+	status(core)
+	ca, err := e.s.cfg.Authority.TenantCA(t.Context(), "acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// restart starts the core again with an expired certificate, the last one that was issued.
+	restart := func(serial int64) *mobile.Engine {
+		t.Helper()
+		d, err := e.s.cfg.Store.GetDevice(t.Context(), st.DeviceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k := newP256(t)
+		der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+			SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: st.DeviceID},
+			NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(-2 * time.Second),
+			KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+			URIs: []*url.URL{pki.DeviceURI("acme", st.DeviceID)},
+		}, ca.Cert, &k.PublicKey, ca.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.s.cfg.Store.RenewDeviceCert(t.Context(), st.DeviceID, d.CertSerial, strconv.FormatInt(serial, 10), nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.s.cfg.Store.ForgetPrevDeviceSerial(t.Context(), st.DeviceID, strconv.FormatInt(serial, 10)); err != nil {
+			t.Fatal(err)
+		}
+		kb, err := x509.MarshalPKCS8PrivateKey(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: kb})
+		b = append(b, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...)
+		b = append(b, ca.CertPEM()...)
+		if err := os.WriteFile(filepath.Join(dir, "device.pem"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c, err := mobile.NewEngine(dir, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+
+	core = restart(7001)
+	if err := core.RenewNow(t.Context()); err != nil {
+		t.Fatalf("return within the window: %v", err)
+	}
+	id := st.DeviceID
+	if status(core); st.DeviceID != id || st.Error != "" {
+		t.Fatalf("status %+v", st)
+	}
+	if until, err := time.Parse(time.RFC3339, st.CertExpiresAt); err != nil || time.Until(until) < 23*time.Hour {
+		t.Fatalf("certificate valid until %s", st.CertExpiresAt)
+	}
+	if err := core.RenewNow(t.Context()); err != nil {
+		t.Fatalf("normal renewal after the return: %v", err)
+	}
+
+	e.adminDo("PUT", "/v1/admin/tenants/acme/device-return", api.DeviceReturnSettings{WindowDays: 0}, 200)
+	core = restart(7002)
+	if err := core.RenewNow(t.Context()); err == nil {
+		t.Fatal("returned after the window")
+	}
+	if status(core); st.Error == "" || strings.Contains(st.Error, "enroll") {
+		t.Fatalf("status after the window %+v", st)
+	}
+	e.adminDo("POST", "/v1/admin/tenants/acme/devices/"+id+"/readmit", nil, 200)
+	if err := core.RenewNow(t.Context()); err != nil {
+		t.Fatalf("return after the readmission: %v", err)
+	}
+	if status(core); st.Error != "" {
+		t.Fatalf("status after the readmission %+v", st)
 	}
 }

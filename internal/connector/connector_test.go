@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -15,6 +16,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,6 +25,7 @@ import (
 
 	"golang.org/x/net/http2"
 
+	"github.com/yuky2020/opensase/internal/certreturn"
 	"github.com/yuky2020/opensase/pkg/api"
 	"github.com/yuky2020/opensase/pkg/pki"
 	"github.com/yuky2020/opensase/pkg/policy"
@@ -212,6 +215,11 @@ type fakeCP struct {
 	hold    atomic.Pointer[chan struct{}] // when set, config polls wait on it (a long poll in flight)
 	held    chan struct{}                 // receives once per held poll
 	serial  atomic.Pointer[string]        // client certificate serial of the last config poll
+
+	validity time.Duration // of the certificate from the enrolment; 0: the default
+	refuse   atomic.Pointer[api.ReturnRefused]
+	returns  atomic.Int32
+	oldCP    bool // does not know about returns
 }
 
 func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
@@ -242,7 +250,7 @@ func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
 			http.Error(w, "bad key", http.StatusForbidden)
 			return
 		}
-		chain, _, err := ca.SignConnectorCSR([]byte(req.CSRPEM), "acme", "c1", 0)
+		chain, _, err := ca.SignConnectorCSR([]byte(req.CSRPEM), "acme", "c1", f.validity)
 		if err != nil {
 			http.Error(w, err.Error(), 400)
 			return
@@ -296,6 +304,26 @@ func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
 		f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(api.RenewResponse{CertificatePEM: string(chain), CAPEM: string(ca.CertPEM())})
 	})
+	mux.HandleFunc("POST /v1/connector/return", func(w http.ResponseWriter, r *http.Request) {
+		f.returns.Add(1)
+		if r.TLS.VerifiedChains != nil || r.ProtoMajor != 1 {
+			http.Error(w, "not a return connection", http.StatusBadRequest)
+			return
+		}
+		if ref := f.refuse.Load(); ref != nil {
+			w.WriteHeader(http.StatusForbidden)
+			_ = json.NewEncoder(w).Encode(ref)
+			return
+		}
+		var req api.RenewRequest
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		chain, _, err := ca.SignConnectorCSR([]byte(req.CSRPEM), "acme", "c1", 0)
+		if err != nil {
+			http.Error(w, err.Error(), 400)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(api.RenewResponse{CertificatePEM: string(chain), CAPEM: string(ca.CertPEM())})
+	})
 	certFile, keyFile := filepath.Join(dir, pki.CPCertFile), filepath.Join(dir, pki.CPKeyFile)
 	if serverCert == "edge" {
 		certFile, keyFile = filepath.Join(dir, pki.EdgeDir, pki.EdgeCertFile), filepath.Join(dir, pki.EdgeDir, pki.EdgeKeyFile)
@@ -307,6 +335,12 @@ func newFakeCP(t *testing.T, serverCert string) (*fakeCP, string) {
 	f.srv = httptest.NewUnstartedServer(mux)
 	f.srv.EnableHTTP2 = true
 	f.srv.TLS = pqsession.Harden(&tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.VerifyClientCertIfGiven, ClientCAs: auth.ClientCAPool()})
+	f.srv.TLS.GetConfigForClient = func(h *tls.ClientHelloInfo) (*tls.Config, error) {
+		if f.oldCP || !slices.Contains(h.SupportedProtos, api.ReturnALPN) {
+			return nil, nil
+		}
+		return pqsession.Harden(&tls.Config{Certificates: []tls.Certificate{cert}, ClientAuth: tls.RequireAnyClientCert, NextProtos: []string{"http/1.1"}}), nil
+	}
 	f.srv.StartTLS()
 	t.Cleanup(f.srv.Close)
 	sum := sha256.Sum256(auth.Root.Cert.Raw)
@@ -445,4 +479,91 @@ func TestRenewWhileLongPolling(t *testing.T) {
 	if got, want := *f.serial.Load(), c.id.leaf().SerialNumber.String(); got != want {
 		t.Fatalf("config poll after renewal presented serial %s, want the renewed %s", got, want)
 	}
+}
+
+// expiredConnector enrolls and waits until the certificate has expired.
+func expiredConnector(t *testing.T, f *fakeCP, control string) *Connector {
+	t.Helper()
+	f.validity = 1500 * time.Millisecond
+	c, err := New(t.Context(), Config{ControlURL: control, ProvisioningKey: "pk-secret", StateDir: filepath.Join(t.TempDir(), "state"), Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(time.Until(c.id.leaf().NotAfter) + 50*time.Millisecond)
+	return c
+}
+
+func TestReturnWithExpiredCertificate(t *testing.T) {
+	f, control := newFakeCP(t, "")
+	c := expiredConnector(t, f, control)
+	old := c.id.leaf()
+	// A restart with the expired certificate works too.
+	c, err := New(t.Context(), Config{ControlURL: control, StateDir: c.cfg.StateDir, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	f.refuse.Store(&api.ReturnRefused{Error: "no", Reason: api.ReturnNeedsReadmission})
+	if err := c.renew(t.Context()); !errors.Is(err, certreturn.ErrReadmit) {
+		t.Fatalf("needs readmission: %v", err)
+	}
+	f.refuse.Store(&api.ReturnRefused{Error: "no", Reason: api.ReturnSuperseded})
+	if err := c.Run(t.Context()); !errors.Is(err, certreturn.ErrFinal) || !strings.Contains(err.Error(), "enroll again") {
+		t.Fatalf("superseded: %v", err)
+	}
+	if !c.id.leaf().Equal(old) {
+		t.Fatal("a refusal changed the certificate")
+	}
+
+	f.refuse.Store(nil)
+	if err := c.returnIfExpired(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if c.id.leaf().Equal(old) || time.Now().After(c.id.leaf().NotAfter) {
+		t.Fatal("no new certificate")
+	}
+	if _, _, err := c.pollConfig(t.Context()); err != nil {
+		t.Fatalf("config after the return: %v", err)
+	}
+	if n := f.returns.Load(); n != 3 {
+		t.Fatalf("%d returns", n)
+	}
+}
+
+// The local clock is late: the client believes that its certificate is valid, and the server's
+// TLS alert says otherwise.
+func TestReturnWhenOnlyTheServerKnows(t *testing.T) {
+	f, control := newFakeCP(t, "")
+	c := expiredConnector(t, f, control)
+	cur := *c.id.leaf()
+	cur.NotAfter = time.Now().Add(time.Hour)
+	_, csr, err := newKeyAndCSR("connector")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Sometimes the connection is reset before the client reads the alert; the loop tries again.
+	for range 10 {
+		if _, err = c.requestCert(t.Context(), csr, &cur); err == nil {
+			break
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.returns.Load() != 1 {
+		t.Fatal("no return")
+	}
+}
+
+func TestReturnToOldControlPlane(t *testing.T) {
+	f, control := newFakeCP(t, "")
+	f.oldCP = true
+	c := expiredConnector(t, f, control)
+	var err error
+	for range 10 { // as above
+		if err = c.renew(t.Context()); errors.Is(err, certreturn.ErrFinal) {
+			return
+		}
+	}
+	t.Fatalf("%v", err)
 }

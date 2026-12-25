@@ -248,15 +248,23 @@ func TestRenewNow(t *testing.T) {
 	}
 }
 
-// #4: an expired certificate blocks the tunnel and is reported as an error.
-func TestExpiredCertificate(t *testing.T) {
-	fc := newFakeCloud(t)
-	e, _ := enrolled(t, fc)
+// expireCert replaces the device certificate with an expired one.
+func expireCert(t *testing.T, fc *fakeCloud, e *Engine) {
+	t.Helper()
 	id := e.en.Load()
 	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	der := fc.pki.issueFor(t, &k.PublicKey, testDevice, false, pki.DeviceURI(testTenant, testDevice), time.Now().Add(-2*time.Hour), time.Now().Add(-time.Minute))
 	leaf, _ := x509.ParseCertificate(der)
 	id.cert.Store(&tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k, Leaf: leaf})
+	id.tr.swap(pqTransport(mtlsConfig(id.enrollment, pki.ServerControlPlane, ""), nil, nil, true))
+}
+
+// #4: with a Control Plane that does not know returns (ADR-0074), an expired certificate blocks
+// the tunnel and is reported as an error.
+func TestExpiredCertificate(t *testing.T) {
+	fc := newFakeCloud(t)
+	e, _ := enrolled(t, fc)
+	expireCert(t, fc, e)
 
 	if _, err := e.TunnelConfig(); !errors.Is(err, errCertExpired) {
 		t.Fatalf("TunnelConfig: %v", err)

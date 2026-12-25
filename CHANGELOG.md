@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0-rc.1] - 2026-12-25
+
+First release candidate for 1.4. For testing only: do not use it in production. It becomes 1.4.0 after
+the [manual checks on real devices](docs/testing/manual-checklist.md#additional-checks-for-14).
+
+**Before you upgrade:** upgrade the Control Plane first, then every Edge, then the clients. A new Edge
+cannot report its sessions to an older Control Plane, and an older Edge ignores the new rules for AI
+agent tools.
+
+- **Linux devices start to update by themselves** if the tenant already has a maintenance window.
+- **Android phones move their key to the security hardware** at the next certificate renewal, within
+  about 12 hours. After that, an older app version needs a new enrolment.
+- **Clients up to 1.3.0 do not know update requests.** They need one more update in the usual way.
+- **A Control Plane on this version offers this candidate to its devices.** To avoid that, set a
+  recommended client version first (`opensasectl client-updates set -tenant ID -version 1.3.0`).
+
 ### Added
 
 - **Web inspection:** control which tools AI agents call on remote MCP servers (`web.mcp`, ADR-0069),
@@ -51,6 +67,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   `dpkg -i` also works on systems without the `adduser` package.
 - **Alpine:** upgrading the package now restarts a running `opensased`.
 - **App:** the counters on the home screen no longer run past the edge of narrow screens.
+- **Debian and Ubuntu:** a release candidate package now sorts before the final release, so the final
+  release installs over it.
 
 ### Security
 
@@ -640,7 +658,8 @@ Tag only: its release build failed and nothing was published.
 
 - Initial pre-release of the OpenSASE platform: multi-tenant Control Plane with post-quantum TLS 1.3 (`X25519MLKEM768`) and admin portal, Edge gateway with post-quantum WireGuard tunnels, ZTNA Connector, Workload Gateway, DNS/web/SaaS/TLS inspection/DLP/malware enforcement, `opensasectl`, and client packages.
 
-[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/yuky2020/opensase/compare/v1.4.0-rc.1...HEAD
+[1.4.0-rc.1]: https://github.com/yuky2020/opensase/compare/v1.3.0...v1.4.0-rc.1
 [1.3.0]: https://github.com/yuky2020/opensase/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/yuky2020/opensase/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/yuky2020/opensase/compare/v1.0.4...v1.1.0

@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-25 · **Stable release:** 1.3.0 · **Release candidate:** 1.4.0-rc.1
+**Last update:** 2026-12-24 · **Stable release:** 1.4.0
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -22,7 +22,7 @@ changes a state ([how to update](#how-to-update)).
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
 | [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md) and [hardware device keys](adr/0067-hardware-bound-device-key.md) | 🚧 In progress | Designs accepted; next steps in their rollout sections |
 | [Post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 📋 To do | Proposal only: decide after the review of the post-quantum key handling ([#117](https://github.com/yuky2020/opensase/issues/117)) |
-| Release 1.4.0 | 🚧 In progress | Run the [checks on real devices](testing/manual-checklist.md#additional-checks-for-14) on 1.4.0-rc.1, then the final release |
+| Plan 1.5 | 📋 To do | Choose from the deferred rows below and the results of the field test |
 
 ## Network and tunnel
 
@@ -73,7 +73,7 @@ changes a state ([how to update](#how-to-update)).
 | Read-only browsing | ✅ Done | 1.1 rc.2 | [ADR-0057](adr/0057-remote-browser-isolation.md) |
 | Newly registered and unknown sites | ✅ Done | 1.1 rc.2 | [Article](kb/block-newly-registered-domains.md) |
 | Remote browser isolation | ✅ Done | 1.1 rc.2 | [ADR-0059](adr/0059-pixel-streaming-browser-isolation.md) |
-| AI agent tools (MCP), log and block | ✅ Done | 1.4 rc.1 | Design in ADR-0069 |
+| AI agent tools (MCP), log and block | ✅ Done | 1.4 | Design in ADR-0069 |
 | Downloads from isolated sites | 💤 Deferred | | Not allowed, an accepted limit for now; proposal in [#149](https://github.com/yuky2020/opensase/pull/149) |
 | Scanning of files already stored in SaaS apps | 💤 Deferred | | [CASB](components/casb.md) |
 | Inspection of HTTP/3 | 💤 Deferred | | HTTP/3 falls back to TCP today ([ADR-0030](adr/0030-ech-and-http3.md)) |
@@ -85,7 +85,7 @@ changes a state ([how to update](#how-to-update)).
 | Portal roles, tenant tokens, tamper-evident audit | ✅ Done | 1.0 | [ADR-0016](adr/0016-tenant-admin-tokens.md), [0027](adr/0027-tenant-roles.md), [0028](adr/0028-audit-hash-chain.md) |
 | OIDC sign-in | ✅ Done | 1.0 | [ADR-0031](adr/0031-portal-oidc-sign-in.md) |
 | SCIM user sync | ✅ Done | 1.0 | [Article](kb/sync-users-with-scim.md) |
-| Security events from the identity provider, with a new sign-in after a revoked session | ✅ Done | 1.4 rc.1 | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
+| Security events from the identity provider, with a new sign-in after a revoked session | ✅ Done | 1.4 | [Article](kb/receive-identity-provider-events.md), design in ADR-0066 |
 | SAML 2.0 sign-in | ✅ Done | 1.1 rc.1 | [ADR-0047](adr/0047-saml.md) |
 | Data retention per tenant | ✅ Done | 1.0 | [ADR-0039](adr/0039-per-tenant-retention.md) |
 | Log export to a SIEM or webhook | ✅ Done | 1.1 rc.1 | [ADR-0042](adr/0042-log-export-siem.md) |

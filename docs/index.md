@@ -13,7 +13,7 @@ hide:
 <p class="os-tagline">Secure access to the Internet, SaaS and internal apps. Open source, on your own servers.</p>
 
 <div class="os-pills">
-  <span>Stable 1.3.0</span>
+  <span>Stable 1.4.0</span>
   <span>Post-quantum</span>
   <span>Apache-2.0</span>
 </div>
@@ -168,6 +168,6 @@ The [project map](project-map.md) lists every feature with its version.
 
 ---
 
-Current stable release: **1.3.0** (2026-12-24). Only the latest release is supported: see the
+Current stable release: **1.4.0** (TBD). Only the latest release is supported: see the
 [support policy](adr/0038-release-and-support-policy.md) and the
 [security policy](security-policy.md).

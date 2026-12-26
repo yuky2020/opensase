@@ -161,7 +161,7 @@ built against glibc and does not run on musl. The service uses OpenRC.
 Release packages (from 1.1.0) are signed with the project key,
 [`opensase-release.rsa.pub`](alpine/opensase-release.rsa.pub). Install the key once, then the package:
 ```bash
-wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.3.0/deploy/desktop/alpine/opensase-release.rsa.pub
+wget -P /etc/apk/keys https://raw.githubusercontent.com/yuky2020/opensase/v1.4.0/deploy/desktop/alpine/opensase-release.rsa.pub
 apk add ./opensase-<v>-r0.apk
 rc-update add opensased default
 rc-service opensased start

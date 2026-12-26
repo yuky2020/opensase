@@ -13,6 +13,9 @@ FLUTTER_BUNDLE_DIR="$3"
 OUT_DIR="$4"
 OPENSASE_CLI_BIN="$5"
 
+# dpkg sorts "1.4.0-rc.1" after "1.4.0"; "~" sorts before, as in package-rpm.sh. The file name keeps "-".
+DEB_VERSION=$(printf '%s\n' "$VERSION" | tr '-' '~')
+
 if [ ! -f "$OPENSASED_BIN" ]; then
     echo "Error: opensased binary not found at $OPENSASED_BIN" >&2
     exit 1
@@ -103,7 +106,7 @@ install -m 0644 "$LINUX_DIR/eu.opensase.opensase.png" "$STAGE_DIR/usr/share/icon
 # Create package control file
 cat << EOF > "$STAGE_DIR/DEBIAN/control"
 Package: opensase
-Version: $VERSION
+Version: $DEB_VERSION
 Architecture: amd64
 Maintainer: OpenSASE project <noreply@opensase.invalid>
 Depends: libgtk-3-0, libdbus-1-3, systemd, nftables

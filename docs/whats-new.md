@@ -6,6 +6,7 @@ comes next.
 
 | Version | Date | In one line |
 |---|---|---|
+| 1.4.0-rc.1 | 2026-12-25 | Candidate for testing: updates from the console, device keys in hardware, control of AI agents ([changelog](https://github.com/yuky2020/opensase/blob/main/CHANGELOG.md)) |
 | [**1.3.0**](#130) | 2026-12-24 | Current stable release: QR scanner, company rules on the desktop, safer sign-in settings |
 | [1.2.0](#120) | 2026-12-23 | Clients follow a change of network, portal search, many fixes |
 | [1.1.0](#110) | 2026-12-23 | Branch offices, isolated browser, local users |

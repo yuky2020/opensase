@@ -286,6 +286,8 @@ it cannot call. A tool rule never allows what another web rule, DLP or the malwa
 **Upgrade every Edge before you block.** An Edge from before this version ignores `web.mcp`: it
 neither blocks nor records. The portal and `opensasectl mcp` name the Edges that are too old.
 
+An Edge started without `-inspect-listen` is named too, because it cannot see MCP traffic.
+
 To see the results, run `opensasectl mcp -tenant ID`. It lists the MCP servers and tool names
 found in the newest 10,000 flow records. Servers that are not listed in `web.mcp` are recorded
 too when the agent sends the `MCP-Protocol-Version` header; older agents that omit that header

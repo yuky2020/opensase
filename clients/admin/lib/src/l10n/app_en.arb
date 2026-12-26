@@ -1993,7 +1993,7 @@
   "webMcpEnforceConfirmBlock": "Only the tools with an allow rule will work. Messages that the Edge cannot read are refused. It applies when you save the policy.",
   "webMcpEnforceConfirmAllow": "Tools with a block rule will stop working. Messages that the Edge cannot read are refused. It applies when you save the policy.",
   "webMcpEnforceAction": "Start blocking",
-  "webMcpOldEdge": "Edge {edge} is too old for these rules: it blocks nothing and records nothing. Upgrade it.",
+  "webMcpOldEdge": "Edge {edge} cannot apply these rules: it blocks nothing and records nothing. Upgrade it, or turn on its web inspection.",
   "@webMcpOldEdge": {
     "placeholders": {
       "edge": {

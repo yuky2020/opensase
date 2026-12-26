@@ -120,8 +120,8 @@ opensasectl flows [-tenant ID] [-limit N] [-json]
 Lists the MCP servers and tools that AI agents used, from the newest 10,000 flow records of the
 tenant ([AI agent tools](../admin/web-security.md#ai-agent-tools-mcp)). `BLOCKED` counts the
 refused calls, `WOULD BLOCK` the calls that a server in log mode let through but its rules would
-refuse. A warning names the Edges that are too old to apply MCP rules. A row without a tool counts
-the other messages of a server.
+refuse. A warning names the Edges that cannot apply MCP rules because they are too old or have web
+inspection off. A row without a tool counts the other messages of a server.
 
 ```bash
 opensasectl mcp [-tenant ID]

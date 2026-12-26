@@ -223,7 +223,7 @@ void main() {
 
     await _reveal(t, find.byKey(const Key('web_mcp_old_edge_edge-old')));
     expect(find.byKey(const Key('web_mcp_old_edge_edge-old')), findsOneWidget);
-    expect(find.textContaining('Edge edge-old is too old'), findsOneWidget);
+    expect(find.textContaining('Edge edge-old cannot apply these rules'), findsOneWidget);
     expect(find.byKey(const Key('web_mcp_old_edge_edge-silent')), findsNothing);
     expect(find.byKey(const Key('web_mcp_old_edge_edge-new')), findsNothing);
   });

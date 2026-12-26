@@ -34,7 +34,7 @@ func mcpCmd(ctx context.Context, g apiDoer, args []string, w io.Writer) error {
 	}
 	for _, e := range ef.Edges {
 		if e.Reporting && !slices.Contains(e.Features, api.EdgeFeatureMCP) {
-			fmt.Fprintf(w, "WARNING: Edge %s is too old for MCP rules: it neither records nor blocks tools. Upgrade it.\n", e.EdgeID)
+			fmt.Fprintf(w, "WARNING: Edge %s cannot apply MCP rules: it neither records nor blocks tools. Upgrade it, or start it with web inspection (-inspect-listen).\n", e.EdgeID)
 		}
 	}
 	uses := mcpUses(b.Records)

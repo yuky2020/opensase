@@ -1320,6 +1320,15 @@ func (e *Edge) triggerReport() {
 	}
 }
 
+// features returns the Edge capabilities reported to the Control Plane. MCP rules need web
+// inspection (ADR-0069), so api.EdgeFeatureMCP is reported only when inspection is on.
+func (e *Edge) features() []string {
+	if e.insp != nil {
+		return []string{api.EdgeFeatureMCP}
+	}
+	return nil
+}
+
 // reportLoop sends the live session list to the Control Plane every PeerRefresh and right
 // after each session setup, so the Control Plane scopes /v1/decide and /v1/flows from this
 // edge to devices it actually serves (security review #9).
@@ -1351,7 +1360,7 @@ func (e *Edge) reportLoop(ctx context.Context) {
 			Endpoints:     e.observedEndpoints(),
 			EgressMissing: e.egress.missing(),
 			IPS:           e.ipsState(),
-			Features:      []string{api.EdgeFeatureMCP},
+			Features:      e.features(),
 		})
 		cancel()
 		if err != nil && ctx.Err() == nil {

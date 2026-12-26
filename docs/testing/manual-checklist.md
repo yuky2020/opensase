@@ -627,8 +627,9 @@ A device installs only a really signed release, so steps 2, 3 and 5 need two pub
 6. **AI agent.** With a real MCP client and a remote server: one tool blocked, one allowed, in log mode
    and then with blocking on.
 
-The Windows kill switch during an update ([#216](https://github.com/yuky2020/opensase/pull/216)) is not
-part of 1.4 unless it passes its own test on a real PC first.
+The Windows kill switch during an update ([#216](https://github.com/yuky2020/opensase/pull/216)) and the
+fallback ports of direct links ([#235](https://github.com/yuky2020/opensase/pull/235)) are not part of 1.4.
+The maintainer tested both on a real Windows PC with a good result; they are merged after 1.4.0.
 
 The platform steps above and the load test can run unattended, in virtual machines.
 
@@ -640,6 +641,7 @@ Copy and fill this template for each release candidate:
 
 | Platform | Package Version | Result (Pass / Fail) | Tested By | Date (YYYY-MM-DD) | Notes |
 |---|---|---|---|---|---|
+| Windows PC (physical) | Changes of [#216](https://github.com/yuky2020/opensase/pull/216) and [#235](https://github.com/yuky2020/opensase/pull/235) | Pass | Maintainer | 2026-12-26 | Kill switch during an update, and direct links with the default ports taken. Date of the report; Windows version and single cases not recorded |
 | Debian VM (`.deb`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Debian 13; X25519MLKEM768, policy blocks and flows, purge verified. Edge paused for 47 s while the excluded networks changed 8 times: every probe failed and no packet left outside the tunnel |
 | Fedora VM (`.rpm`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Fedora 45; same checks as Debian, remove verified |
 | Windows VM (`.msi`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Windows 11 container VM; same checks, uninstall leaves no service, files or WFP filters. Service killed twice: running and connected again after 8.7 s and 5.3 s, with the policy enforced |

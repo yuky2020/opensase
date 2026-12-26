@@ -7,6 +7,7 @@ comes next.
 | Version | Date | In one line |
 |---|---|---|
 | [**1.4.0**](#140) | TBD | Current stable release: updates from the console, device keys in hardware, control of AI agents |
+| 1.4.0-rc.1 | 2026-12-25 | First candidate of 1.4, for testing |
 | [1.3.0](#130) | 2026-12-24 | QR scanner, company rules on the desktop, safer sign-in settings |
 | [1.2.0](#120) | 2026-12-23 | Clients follow a change of network, portal search, many fixes |
 | [1.1.0](#110) | 2026-12-23 | Branch offices, isolated browser, local users |

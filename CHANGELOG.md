@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.4.0] - TBD
 
+The first candidate, 1.4.0-rc.1 (2026-12-25), had the same changes unless an entry says otherwise.
+
 **Before you upgrade:** upgrade the Control Plane first, then every Edge, then the clients. A new Edge
 cannot report its sessions to an older Control Plane, and an older Edge ignores the new rules for AI
 agent tools.
@@ -62,6 +64,8 @@ agent tools.
   `dpkg -i` also works on systems without the `adduser` package.
 - **Alpine:** upgrading the package now restarts a running `opensased`.
 - **App:** the counters on the home screen no longer run past the edge of narrow screens.
+- **Debian and Ubuntu:** a release candidate package now sorts before the final release, so the final
+  release installs over it.
 
 ### Security
 

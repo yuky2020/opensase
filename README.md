@@ -87,7 +87,7 @@ Run the Control Plane on SQLite for a single node or PostgreSQL for multiple rep
 
 ## Try it in two minutes
 
-> **Trials and demos only:** `opensase-quickstart` runs both the Control Plane and an Edge inside one container with all keys in `/data`; use the separate component images in [docs/containers.md](docs/containers.md) for production deployments.
+> **Trials and demos only:** `opensase-quickstart` runs both the Control Plane and an Edge inside one container with all keys in `/data`; use the separate component images in [Run the container images](deploy/release/README.md) for production deployments.
 
 ```bash
 docker run -d --name opensase --restart unless-stopped \
@@ -100,7 +100,7 @@ docker run -d --name opensase --restart unless-stopped \
   ghcr.io/yuky2020/opensase-quickstart:1.4.0
 ```
 
-Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [docs/containers.md](docs/containers.md#read-secrets-and-configuration) for full steps.
+Read the generated enrollment details and admin token from `/data/quickstart.env` and `/data/admin-token` with `docker exec opensase cat ...`, then open `https://<host-or-ip>:9443/admin/` — see [Run the container images](deploy/release/README.md#read-secrets-and-configuration) for full steps.
 
 **Connect a device:** get the client from the [download page](docs/download.md) (or [GitHub Releases](https://github.com/yuky2020/opensase/releases)) and follow the setup guide for [Android](docs/user/android.md), [Windows](docs/user/windows.md) or [Linux](docs/user/linux.md).
 

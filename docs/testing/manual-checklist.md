@@ -619,9 +619,7 @@ have the same Windows Installer version: uninstall the candidate first.
    update: the network must work again after 2 minutes at most.
 4. **Windows.** Do step 2 from the app and from a console request. Let one request reach its deadline
    with the app closed.
-5. **Windows kill switch.** Do step 3 on Windows, only if
-   [#216](https://github.com/yuky2020/opensase/pull/216) is merged. That change must not be merged
-   before this check.
+5. **Windows kill switch.** Do step 3 on Windows.
 6. **Android.** On a phone: refuse the permission, then grant it; interrupt the download; leave the
    system confirmation and open it again with **Update now**; check the notification of a request and
    that the VPN reconnects. A second update must install without a confirmation on Android 12 and later.

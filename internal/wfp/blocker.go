@@ -37,6 +37,19 @@ var (
 		Data3: 0x47e2,
 		Data4: [8]byte{0xbb, 0x93, 0x41, 0x59, 0xd0, 0x82, 0x73, 0x6e},
 	}
+	// The same objects for HoldForUpdate, in the process that outlives the service.
+	updateProviderGUID = windows.GUID{
+		Data1: 0x5d3e81b7,
+		Data2: 0x0c94,
+		Data3: 0x4f2a,
+		Data4: [8]byte{0xb1, 0x6d, 0x27, 0xe8, 0x90, 0x4a, 0xd3, 0x15},
+	}
+	updateSublayerGUID = windows.GUID{
+		Data1: 0xe1a94c60,
+		Data2: 0x85d7,
+		Data3: 0x4b03,
+		Data4: [8]byte{0x97, 0xfe, 0x3c, 0x58, 0x12, 0xb6, 0x0e, 0xa9},
+	}
 	// The same objects for Hold, which exists next to them.
 	holdProviderGUID = windows.GUID{
 		Data1: 0xc2d7f0a6,
@@ -69,6 +82,10 @@ type Options struct {
 	// LocalResolvers are the physical network's resolvers that the DNS Client service may
 	// reach for the local suffixes (ADR-0058). They must lie inside Networks.
 	LocalResolvers []netip.Addr
+	// ServicePath is the program that is permitted everywhere; empty means this one.
+	ServicePath string
+	// AnyResolver lets the DNS Client service reach every resolver, not only LocalResolvers.
+	AnyResolver bool
 }
 
 func createWfpSession() (uintptr, error) {
@@ -163,6 +180,19 @@ func Hold() (release func(), err error) {
 	return func() { fwpmEngineClose0(session) }, nil
 }
 
+// Active returns the options of the active rules.
+func Active() (Options, bool) { return wfpOptions, wfpSession != 0 }
+
+// HoldForUpdate installs a copy of another process's rules, which stays until the returned
+// function runs or this process ends.
+func HoldForUpdate(o Options) (release func(), err error) {
+	session, err := install(o, baseObjects{provider: updateProviderGUID, filters: updateSublayerGUID})
+	if err != nil {
+		return nil, err
+	}
+	return func() { fwpmEngineClose0(session) }, nil
+}
+
 // install puts all rules under ids in one transaction of a new dynamic session.
 func install(o Options, ids baseObjects) (uintptr, error) {
 	session, err := createWfpSession()
@@ -176,7 +206,7 @@ func install(o Options, ids baseObjects) (uintptr, error) {
 			return wrapErr(err)
 		}
 
-		err = permitOpenSASEService(session, baseObjects, 15)
+		err = permitOpenSASEService(o.ServicePath, session, baseObjects, 15)
 		if err != nil {
 			return wrapErr(err)
 		}
@@ -195,8 +225,8 @@ func install(o Options, ids baseObjects) (uintptr, error) {
 			}
 		}
 
-		if len(o.LocalResolvers) > 0 {
-			err = permitLocalResolvers(o.LocalResolvers, session, baseObjects, 15)
+		if o.AnyResolver || len(o.LocalResolvers) > 0 {
+			err = permitLocalResolvers(o.LocalResolvers, o.AnyResolver, session, baseObjects, 15)
 			if err != nil {
 				return wrapErr(err)
 			}

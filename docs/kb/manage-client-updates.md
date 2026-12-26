@@ -38,7 +38,7 @@ A connected device receives the request within about 2 minutes, the others when 
 | Windows, Linux | The app shows that you asked for an update and when it installs, with **Update now** and **Later**. After 24 hours it installs by itself, also with the app closed. The connection drops for a few seconds. |
 | Android | A notification and a message in the app. The user must tap **Update now**: on Android an update never starts by itself. |
 
-On Windows the kill switch is off for the few seconds in which the service restarts. On Linux it stays on.
+The kill switch stays on while the service restarts, for 2 minutes at most.
 
 On Linux this works for devices installed from a `.deb`, `.rpm`, Arch or Alpine package. Devices with loose binaries, and all clients up to 1.3.0, show **Update by hand**.
 

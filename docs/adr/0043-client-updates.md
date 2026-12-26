@@ -45,8 +45,8 @@ only the latest release (ADR-0038), devices need a clear update path.
   Updates run either when the user presses "Update now" in the app, or automatically during a
   tenant maintenance window configured by `AutoUpdate` (`off` or a local-time window
   `HH:MM-HH:MM`; `off` by default). The MSI restarts the service during install, and
-  the tunnel reconnects after the upgrade. The kill switch is off while the service restarts
-  (corrected by ADR-0065).
+  the tunnel reconnects after the upgrade. The kill switch during the restart is described in
+  ADR-0065.
 - **Linux and Android** (replaced by ADR-0065)**.** Linux shows the notice only; updates come from the system package
   manager (`.deb`, `.rpm`, or Arch package). Android shows the notice only with a link to the
   APK; Play Store distribution is out of scope.

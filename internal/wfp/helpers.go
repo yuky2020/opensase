@@ -135,13 +135,16 @@ func securityDescriptorForSID(sid *windows.SID) (*windows.SECURITY_DESCRIPTOR, e
 	return sd, nil
 }
 
-func getCurrentProcessAppID() (*wtFwpByteBlob, error) {
-	currentFile, err := os.Executable()
-	if err != nil {
-		return nil, wrapErr(err)
+// getAppID returns the WFP identifier of the program at path; empty means the current process.
+func getAppID(path string) (*wtFwpByteBlob, error) {
+	if path == "" {
+		var err error
+		if path, err = os.Executable(); err != nil {
+			return nil, wrapErr(err)
+		}
 	}
 
-	curFilePtr, err := windows.UTF16PtrFromString(currentFile)
+	curFilePtr, err := windows.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, wrapErr(err)
 	}

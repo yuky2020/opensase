@@ -57,9 +57,8 @@ ended with the service. While an update installs, a second copy of the rules sta
 new version is connected, and for 2 minutes at most, so a failed update cannot leave a device offline.
 
 - **Linux:** a second nftables table whose block the kernel itself ends.
-- **Windows:** a copy of the service that holds the filters. It is written but not released: it needs
-  a test on a real machine first. Until then the kill switch is off for the seconds in which the
-  service restarts.
+- **Windows:** a copy of the service, run from a folder that only SYSTEM and administrators can
+  write, holds the filters. They end with it.
 
 ## Consequences
 

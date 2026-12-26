@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !windows
 
 package clientnet
 
@@ -8,7 +8,6 @@ import (
 	"time"
 )
 
-// On Windows the kill switch still ends with the process that installed it.
 func holdForUpdatePlatform(context.Context, string, Config, time.Duration, *slog.Logger) error {
 	return nil
 }

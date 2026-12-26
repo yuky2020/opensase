@@ -106,7 +106,6 @@ changes a state ([how to update](#how-to-update)).
 | Update notice and Windows self-update | ✅ Done | 1.1 rc.1 | [ADR-0043](adr/0043-client-updates.md) |
 | Client updates started from the console, install from the app on Linux and Android | ✅ Done | 1.4 | [ADR-0065](adr/0065-client-updates-from-the-console.md), [Guide](kb/manage-client-updates.md) |
 | Real-device tests of the client updates | 📋 To do | | Before 1.4: [checklist](testing/manual-checklist.md#additional-checks-for-14-client-updates) |
-| Windows kill switch during an update | 🚧 In progress | | Written, waits for a test on a real machine: [#216](https://github.com/yuky2020/opensase/pull/216) |
 | Usage charts (Insights) | ✅ Done | 1.1 rc.2 | [Guide](user/android.md#insights); data stays on the device |
 | Device key in the security hardware, Android first | 🚧 In progress | | ADR-0067, [Guide](operations/device-keys.md); Android keeps the key in hardware and the Control Plane checks it; next: a tenant requirement, a test on a real phone |
 | Windows test on a physical PC | 📋 To do | | [#115](https://github.com/yuky2020/opensase/issues/115) |

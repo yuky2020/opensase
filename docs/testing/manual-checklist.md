@@ -641,6 +641,8 @@ Copy and fill this template for each release candidate:
 
 | Platform | Package Version | Result (Pass / Fail) | Tested By | Date (YYYY-MM-DD) | Notes |
 |---|---|---|---|---|---|
+| Server upgrade from `1.3.0` (Compose, public server) | `1.4.0-rc.1` | Pass | Maintainer (scripted) | 2026-12-26 | Control Plane, then Edge, 26 s of downtime. Backup restored in isolation with both versions. A Linux client (container on the same server, built from the tags) went from 1.3.0 to `rc.1` without a new enrolment; DNS and port 25 blocks, recovery after an Edge restart, no traffic with the Edge stopped, access lost 10 s after revocation. A device enrolled before the upgrade was not tested: the phone was offline |
+| AI agent tools (Python MCP SDK, public server) | `1.4.0-rc.1` | Pass | Maintainer (scripted) | 2026-12-26 | Log mode records and lets through, blocking gives 403 for the blocked tool only, no arguments recorded. The Edge needs `-inspect-listen` |
 | Windows PC (physical) | Changes of [#216](https://github.com/yuky2020/opensase/pull/216) and [#235](https://github.com/yuky2020/opensase/pull/235) | Pass | Maintainer | 2026-12-26 | Kill switch during an update, and direct links with the default ports taken. Date of the report; Windows version and single cases not recorded |
 | Debian VM (`.deb`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Debian 13; X25519MLKEM768, policy blocks and flows, purge verified. Edge paused for 47 s while the excluded networks changed 8 times: every probe failed and no packet left outside the tunnel |
 | Fedora VM (`.rpm`) | `1.1.0-rc.3` | Pass | Maintainer (scripted) | 2026-12-22 | Fedora 45; same checks as Debian, remove verified |

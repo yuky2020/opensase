@@ -11,9 +11,21 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"strings"
 	"time"
 )
+
+// ssoStartURL builds the sign-in URL that the user opens. It leaves out the "#sha256=" pin of
+// the control URL, which is only for the enrolment request.
+func ssoStartURL(controlURL, tenant, returnTo, state string) (string, error) {
+	u, err := url.Parse(controlURL)
+	if err != nil {
+		return "", fmt.Errorf("control URL: %w", err)
+	}
+	u = u.JoinPath("v1/enroll/oidc", url.PathEscape(tenant), "start")
+	u.Fragment, u.RawFragment = "", ""
+	u.RawQuery = url.Values{"return_to": {returnTo}, "state": {state}}.Encode()
+	return u.String(), nil
+}
 
 // ssoKey runs the identity provider sign-in for enrolment (issue #68): it listens on a
 // loopback port, prints the sign-in URL for the user to open, and returns the single-use
@@ -30,8 +42,10 @@ func ssoKey(ctx context.Context, controlURL, tenant string) ([]byte, error) {
 	}
 	state := hex.EncodeToString(stateRaw)
 	returnTo := "http://" + ln.Addr().String() + "/callback"
-	start := strings.TrimSuffix(controlURL, "/") + "/v1/enroll/oidc/" + url.PathEscape(tenant) + "/start?" +
-		url.Values{"return_to": {returnTo}, "state": {state}}.Encode()
+	start, err := ssoStartURL(controlURL, tenant, returnTo, state)
+	if err != nil {
+		return nil, err
+	}
 
 	got := make(chan []byte, 1)
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

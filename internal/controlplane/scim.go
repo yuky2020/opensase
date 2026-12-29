@@ -263,6 +263,11 @@ func (s *Server) scimReplaceUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// userName is required, but refusing a request without it would also refuse a deactivation:
+	// keep the current one.
+	if strings.TrimSpace(in.UserName) == "" {
+		in.UserName = cur.Email
+	}
 	cur.Email, cur.Name, cur.ExternalID = in.email(), in.displayName(), in.ExternalID
 	cur.Active = in.Active == nil || *in.Active
 	s.saveSCIMUser(w, r, cur)
@@ -283,7 +288,12 @@ func (s *Server) scimUser(w http.ResponseWriter, r *http.Request) (store.SCIMUse
 
 // saveSCIMUser stores u and revokes the devices of a deactivated user.
 func (s *Server) saveSCIMUser(w http.ResponseWriter, r *http.Request, u store.SCIMUser) {
-	if err := s.cfg.Store.PutSCIMUser(r.Context(), u); err != nil {
+	err := s.cfg.Store.PutSCIMUser(r.Context(), u)
+	if errors.Is(err, store.ErrConflict) {
+		scimErr(w, http.StatusConflict, "a user with this userName exists")
+		return
+	}
+	if err != nil {
 		s.internalErr(w, r, "scim save user", err)
 		return
 	}

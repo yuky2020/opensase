@@ -5609,7 +5609,7 @@ abstract class AppLocalizations {
   /// No description provided for @webMcpOldEdge.
   ///
   /// In en, this message translates to:
-  /// **'Edge {edge} is too old for these rules: it blocks nothing and records nothing. Upgrade it.'**
+  /// **'Edge {edge} cannot apply these rules: it blocks nothing and records nothing. Upgrade it, or turn on its web inspection.'**
   String webMcpOldEdge(String edge);
 
   /// No description provided for @webMcpEdgesUnknown.

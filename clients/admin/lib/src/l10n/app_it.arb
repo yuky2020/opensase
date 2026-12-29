@@ -919,7 +919,7 @@
   "webMcpEnforceConfirmBlock": "Funzioneranno solo gli strumenti con una regola che li consente. I messaggi che l'Edge non riesce a leggere vengono rifiutati. Vale da quando salvi la policy.",
   "webMcpEnforceConfirmAllow": "Gli strumenti con una regola di blocco smetteranno di funzionare. I messaggi che l'Edge non riesce a leggere vengono rifiutati. Vale da quando salvi la policy.",
   "webMcpEnforceAction": "Attiva il blocco",
-  "webMcpOldEdge": "L'Edge {edge} è troppo vecchio per queste regole: non blocca e non registra nulla. Aggiornalo.",
+  "webMcpOldEdge": "L'Edge {edge} non può applicare queste regole: non blocca e non registra nulla. Aggiornalo o attiva la sua ispezione web.",
   "webMcpEdgesUnknown": "Non è stato possibile controllare se tutti gli Edge applicano queste regole.",
   "webMcpAddTool": "Aggiungi regola per uno strumento",
   "webMcpToolNames": "Nomi degli strumenti (separati da virgola)",

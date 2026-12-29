@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **Edge:** an Edge started without web inspection no longer reports that it applies AI agent tool
+  rules, so the portal and `opensasectl mcp` warn about it.
+- **Linux and Windows command line:** `opensase enroll -sso` prints a working sign-in link when the
+  control URL has a `#sha256=` pin.
+
 ## [1.4.0-rc.1] - 2026-12-25
 
 First release candidate for 1.4. For testing only: do not use it in production. It becomes 1.4.0 after

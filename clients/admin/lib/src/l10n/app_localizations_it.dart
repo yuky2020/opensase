@@ -3042,7 +3042,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String webMcpOldEdge(String edge) {
-    return 'L\'Edge $edge è troppo vecchio per queste regole: non blocca e non registra nulla. Aggiornalo.';
+    return 'L\'Edge $edge non può applicare queste regole: non blocca e non registra nulla. Aggiornalo o attiva la sua ispezione web.';
   }
 
   @override

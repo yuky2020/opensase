@@ -26,6 +26,9 @@ Mesh rules are part of the tenant policy. Edit them in the [Policy editor](polic
 - Each rule allows flows **from** some devices **to** others. A selector picks `all` devices,
   the devices of some `users`, or some `devices` by ID (from the **Devices** screen).
 - `protocol` is `tcp`, `udp`, `icmp` or `icmpv6`; empty means any. `ports` empty means any port.
+- The firewall rules of the source device must allow the flow too. The client and the Edge both
+  check them. The Edge does not know apps or networks: a flow that only an app rule allows is
+  blocked, as for Internet traffic.
 - Rules are one-way: a rule from A to B does not let B open flows to A. Replies always pass.
 - Keep rules narrow: name the users or devices and the ports, rather than `all` to `all`.
 

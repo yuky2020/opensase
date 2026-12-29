@@ -6,12 +6,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.4.0-rc.2] - 2026-12-30
+
+Second release candidate for 1.4. For testing only: do not use it in production. The upgrade notes of
+[1.4.0-rc.1](#140-rc1---2026-12-25) apply.
+
+**Upgrade every part:** Control Plane, every Edge, Connectors, isolation nodes and clients. The
+changes under Security protect only the parts that run this version.
+
 ### Fixed
 
 - **Edge:** an Edge started without web inspection no longer reports that it applies AI agent tool
   rules, so the portal and `opensasectl mcp` warn about it.
 - **Linux and Windows command line:** `opensase enroll -sso` prints a working sign-in link when the
   control URL has a `#sha256=` pin.
+
+### Security
+
+- **Clients, Connectors, isolation nodes and Edges:** refuse a Control Plane or Edge certificate that
+  was issued by a tenant CA. Server certificates made with `opensasectl pki init` are not affected.
+- **Control Plane and Edge:** TLS session tickets are off, so every connection proves the private key
+  of its certificate again.
+- **Control Plane:** it no longer starts with a new `snapshot.key` or `ca-kek.key` when the file is
+  missing on an installation that already uses it. Restore the file from the backup.
+- **Edge:** a device cannot register a WireGuard key that another device is using, and an address
+  update never creates a WireGuard peer without its post-quantum key.
+- **Guide:** how to replace an Edge whose key was stolen. A replaced Edge certificate stays valid
+  until it expires, so the Edge needs a new ID.
+- **Edge:** a flow from one device to another, or to a site, must now also be allowed by the firewall
+  policy of the device that opens it. **Upgrade every Edge.** A flow that only a rule for an app or a
+  network type allows is now blocked, as for Internet traffic.
 
 ## [1.4.0-rc.1] - 2026-12-25
 

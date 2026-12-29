@@ -242,7 +242,9 @@ func (e *Edge) brokerTLSConfig() *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{e.cfg.Cert},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
-		NextProtos:   []string{api.BrokerALPN, api.IsolationALPN},
+		// A resumed session would stand in for a new signature by the client key.
+		SessionTicketsDisabled: true,
+		NextProtos:             []string{api.BrokerALPN, api.IsolationALPN},
 	})
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		c := base.Clone()

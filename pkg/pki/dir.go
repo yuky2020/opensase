@@ -159,6 +159,7 @@ func SaveCA(ca *CA, certPath, keyPath string) error {
 	if err != nil {
 		return err
 	}
+	defer clear(kp)
 	if err := writeFile(keyPath, kp, 0o600); err != nil {
 		return err
 	}
@@ -296,7 +297,12 @@ func LoadOrCreateSigningKey(path string) (ed25519.PrivateKey, string, error) {
 		if err != nil {
 			return nil, "", fmt.Errorf("pki: marshal signing key: %w", err)
 		}
-		if err := writeFile(path, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0o600); err != nil {
+		kp := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})
+		clear(der)
+		defer clear(kp)
+		if err := createFile(path, kp, 0o600); errors.Is(err, fs.ErrExist) {
+			return LoadOrCreateSigningKey(path) // another process created it first
+		} else if err != nil {
 			return nil, "", err
 		}
 		return priv, SigningKeyID(priv.Public().(ed25519.PublicKey)), nil
@@ -358,16 +364,88 @@ func exists(p string) bool {
 	return err == nil
 }
 
+// writeFile writes path atomically and durably: a crash leaves the old or the new content.
 func writeFile(path string, data []byte, mode os.FileMode) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return fmt.Errorf("pki: write %s: %w", filepath.Base(path), err)
+	tmp, err := writeTemp(path, data, mode)
+	if err != nil {
+		return err
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		return fmt.Errorf("pki: chmod: %w", err)
-	}
+	defer func() { _ = os.Remove(tmp) }()
 	if err := os.Rename(tmp, path); err != nil {
 		return fmt.Errorf("pki: rename: %w", err)
 	}
+	syncDir(filepath.Dir(path))
 	return nil
+}
+
+// createFile is writeFile for a file that must not exist yet: of several processes creating
+// it at once, one succeeds and the others get an error wrapping fs.ErrExist.
+func createFile(path string, data []byte, mode os.FileMode) error {
+	tmp, err := writeTemp(path, data, mode)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp) }()
+	if err := os.Link(tmp, path); errors.Is(err, fs.ErrExist) {
+		return fmt.Errorf("pki: create %s: %w", filepath.Base(path), err)
+	} else if err != nil {
+		// No hard links on this file system: still never replace an existing file.
+		if err := writeExclusive(path, data, mode); err != nil {
+			return err
+		}
+	}
+	syncDir(filepath.Dir(path))
+	return nil
+}
+
+func writeExclusive(path string, data []byte, mode os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) //nolint:gosec // G304: operator-configured path
+	if err != nil {
+		return fmt.Errorf("pki: create %s: %w", filepath.Base(path), err)
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("pki: write %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// writeTemp writes data to a new synced file next to path and returns its name.
+func writeTemp(path string, data []byte, mode os.FileMode) (string, error) {
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp*") // mode 0600
+	if err != nil {
+		return "", fmt.Errorf("pki: write %s: %w", filepath.Base(path), err)
+	}
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Chmod(mode)
+	}
+	if err == nil {
+		err = f.Sync()
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		_ = os.Remove(f.Name())
+		return "", fmt.Errorf("pki: write %s: %w", filepath.Base(path), err)
+	}
+	return f.Name(), nil
+}
+
+// syncDir makes a new directory entry durable, where the platform supports it.
+func syncDir(dir string) {
+	d, err := os.Open(dir) //nolint:gosec // G304: directory of an operator-configured path
+	if err != nil {
+		return
+	}
+	_ = d.Sync()
+	_ = d.Close()
 }

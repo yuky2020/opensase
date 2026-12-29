@@ -2,6 +2,7 @@ package pki
 
 import (
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 )
@@ -19,9 +20,11 @@ const (
 //     handshake, so no request is ever sent over a classic connection);
 //   - the server leaf carries exactly one SPIFFE URI SAN, and it is
 //     spiffe://opensase/controlplane (kind "controlplane", id must be empty) or
-//     spiffe://opensase/edge/<id> (kind "edge", id must be a valid edge ID).
+//     spiffe://opensase/edge/<id> (kind "edge", id must be a valid edge ID);
+//   - no tenant CA vouches for it: tenant CAs issue only device and Connector certificates, so
+//     a stolen tenant CA key must not be enough to impersonate a server.
 //
-// It does not verify the chain itself: that is done by crypto/tls (RootCAs) or by a custom
+// It does not verify the chain signatures itself: that is done by crypto/tls (RootCAs) or by a custom
 // VerifyPeerCertificate (pinning), which both run before VerifyConnection. A DNS name check
 // alone is not enough, because in dev several server certs may share host names.
 // An invalid kind/id combination makes every connection fail.
@@ -57,6 +60,37 @@ func ExpectServer(kind, id string) func(tls.ConnectionState) error {
 		if got != want {
 			return fmt.Errorf("pki: server identity is %s %q, want %s %q", got.Kind, got.EdgeID, want.Kind, want.EdgeID)
 		}
+		return checkServerIssuer(cs)
+	}
+}
+
+// errTenantIssuedServer is returned for a server certificate that chains through a tenant CA.
+var errTenantIssuedServer = errors.New("pki: server certificate is issued by a tenant CA")
+
+// checkServerIssuer refuses a server certificate that is trusted only through a tenant CA.
+// One verified chain without a tenant CA is enough. With a custom verifier (pinning)
+// crypto/tls reports no verified chains; such a verifier builds its chain only from the
+// certificates the server sent, so none of those may be a tenant CA.
+func checkServerIssuer(cs tls.ConnectionState) error {
+	if len(cs.VerifiedChains) == 0 {
+		if hasTenantCA(cs.PeerCertificates[1:]) {
+			return errTenantIssuedServer
+		}
 		return nil
 	}
+	for _, chain := range cs.VerifiedChains {
+		if len(chain) > 0 && !hasTenantCA(chain[1:]) {
+			return nil
+		}
+	}
+	return errTenantIssuedServer
+}
+
+func hasTenantCA(certs []*x509.Certificate) bool {
+	for _, c := range certs {
+		if _, err := TenantOfCA(c); err == nil {
+			return true
+		}
+	}
+	return false
 }

@@ -832,3 +832,37 @@ func TestSealLegacyLeavesNoPlaintextOnDisk(t *testing.T) {
 		t.Fatalf("plain-text secret still in %v", in)
 	}
 }
+
+func TestHasSealedSecretsAndDevices(t *testing.T) {
+	sealed := sealedPrefix + "x"
+	for _, tc := range []struct {
+		name, sql string
+		args      []any
+		want      bool
+	}{
+		{"empty", "", nil, false},
+		{"plaintext OIDC secret", `UPDATE tenant_oidc SET client_secret = ?`, []any{"plain"}, false},
+		{"sealed OIDC secret", `UPDATE tenant_oidc SET client_secret = ?`, []any{sealed}, true},
+		{"CA", `INSERT INTO cas(tenant_id, kind, cert_pem, sealed_key, created_at) VALUES ('acme', 'tenant', ?, ?, 1)`, []any{[]byte("c"), []byte("k")}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := open(t)
+			seed(t, s)
+			ctx := t.Context()
+			if err := s.PutTenantOIDC(ctx, TenantOIDC{TenantID: "acme", Issuer: "https://idp", ClientID: "c"}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.sql != "" {
+				if _, err := s.db.ExecContext(ctx, tc.sql, tc.args...); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got, err := s.HasSealedSecrets(ctx); err != nil || got != tc.want {
+				t.Fatalf("HasSealedSecrets = %v, %v; want %v", got, err, tc.want)
+			}
+			if got, err := s.HasDevices(ctx); err != nil || got {
+				t.Fatalf("HasDevices = %v, %v", got, err)
+			}
+		})
+	}
+}

@@ -69,8 +69,10 @@ fi
 
 ADMIN_TOKEN="$(cat /data/admin-token)"
 
+# pki init creates ca-kek.key; data from a very old release may not have it. Only the Control
+# Plane can tell that from a lost key, so let it create the file, or refuse to start.
 if [ ! -f /data/pki/ca-kek.key ]; then
-  (umask 077 && head -c 32 /dev/urandom > /data/pki/ca-kek.key)
+  chown 65532:65532 /data/pki
 fi
 chown -R 65532:65532 /data/cp
 for item in root.crt root.key controlplane.crt controlplane.key snapshot.key ca-kek.key edges.json tenants; do
@@ -119,6 +121,8 @@ until /usr/local/bin/opensasectl -url https://localhost:9443 -ca /data/pki/root.
   fi
   sleep 1
 done
+
+chown 0:0 /data/pki
 
 if [ ! -f /data/quickstart.env ]; then
   echo "quickstart: bootstrapping initial tenant and user" >&2

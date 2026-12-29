@@ -91,6 +91,7 @@ When a site uses [address mapping](connect-sites-with-the-same-subnet.md), reach
 ## If something goes wrong
 
 - **Edge-relayed mesh traffic fails:** Both devices must be connected to the same Edge, and the rule must match the initiating direction (`from` -> `to`), protocol, and port.
+- **Activity shows a block by a firewall rule or the default action:** The firewall policy of the source device must allow the flow too. If the default action is `block`, add a firewall rule that allows the target's tunnel address or site subnet. The Edge ignores rules with `apps` or `networks`.
 - **Direct link falls back to the Edge:** Public direct links require NATs that preserve ports; Windows uses LAN candidates only. Both devices also wait up to 60 seconds to discover each other via `GET /v1/mesh/peers`.
 - **Target device refuses traffic after posture failure:** Posture-restricted devices have all mesh grants removed until they become compliant again.
 

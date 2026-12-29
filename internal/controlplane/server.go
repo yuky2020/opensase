@@ -281,7 +281,9 @@ func (s *Server) TLSConfig(cert tls.Certificate) *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{cert},
 		ClientAuth:   tls.VerifyClientCertIfGiven,
-		NextProtos:   []string{"h2", "http/1.1"},
+		// A resumed session would stand in for a new signature by the device key.
+		SessionTicketsDisabled: true,
+		NextProtos:             []string{"h2", "http/1.1"},
 	})
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		c := base.Clone()

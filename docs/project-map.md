@@ -4,7 +4,7 @@ What OpenSASE already does, what is being built and what comes next. Maintainers
 this page first to know where the project stands, and update it in the same pull request that
 changes a state ([how to update](#how-to-update)).
 
-**Last update:** 2026-12-25 · **Stable release:** 1.3.0 · **Release candidate:** 1.4.0-rc.1
+**Last update:** 2026-12-30 · **Stable release:** 1.3.0 · **Release candidate:** 1.4.0-rc.2
 
 <div class="os-map-summary" id="os-map-summary" hidden></div>
 
@@ -22,7 +22,7 @@ changes a state ([how to update](#how-to-update)).
 | Field test on a public server | 🚧 In progress | Fix what it finds, in the next release |
 | [AI agent tool control](adr/0069-mcp-tool-control.md), [identity provider signals](adr/0066-shared-signals-receiver.md) and [hardware device keys](adr/0067-hardware-bound-device-key.md) | 🚧 In progress | Designs accepted; next steps in their rollout sections |
 | [Post-quantum snapshot signatures](adr/0068-hybrid-snapshot-signatures.md) | 📋 To do | Proposal only: decide after the review of the post-quantum key handling ([#117](https://github.com/yuky2020/opensase/issues/117)) |
-| Release 1.4.0 | 🚧 In progress | Run the [checks on real devices](testing/manual-checklist.md#additional-checks-for-14) on 1.4.0-rc.1, then the final release |
+| Release 1.4.0 | 🚧 In progress | Run the [checks on real devices](testing/manual-checklist.md#additional-checks-for-14) on 1.4.0-rc.2, then the final release |
 
 ## Network and tunnel
 

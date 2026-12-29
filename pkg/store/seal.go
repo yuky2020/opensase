@@ -627,3 +627,37 @@ func rekeySAML(ctx context.Context, tx *txh, from, to Sealer) (int, error) {
 	}
 	return n, nil
 }
+
+// HasDevices reports whether any device was ever enrolled, so Policy Snapshots signed with the
+// installation's signing key are in use.
+func (s *Store) HasDevices(ctx context.Context) (bool, error) {
+	return s.anyRow(ctx, `SELECT COUNT(*) FROM devices`)
+}
+
+// HasSealedSecrets reports whether the database holds a value sealed with the installation's
+// key encryption key. Such a database is unusable with a newly created key.
+func (s *Store) HasSealedSecrets(ctx context.Context) (bool, error) {
+	n := len(sealedPrefix)
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`SELECT COUNT(*) FROM cas`, nil},
+		{`SELECT COUNT(*) FROM local_accounts WHERE totp_secret IS NOT NULL OR totp_pending IS NOT NULL`, nil},
+		{`SELECT COUNT(*) FROM tenant_oidc WHERE substr(client_secret, 1, ?) = ?`, []any{n, sealedPrefix}},
+		{`SELECT COUNT(*) FROM tenant_signals WHERE substr(client_secret, 1, ?) = ?`, []any{n, sealedPrefix}},
+		{`SELECT COUNT(*) FROM export_destinations WHERE substr(auth_header, 1, ?) = ? OR substr(signing_secret, 1, ?) = ?`, []any{n, sealedPrefix, n, sealedPrefix}},
+		{`SELECT COUNT(*) FROM tenant_saml WHERE substr(sp_key, 1, ?) = ?`, []any{n, []byte(sealedPrefix)}},
+	} {
+		if ok, err := s.anyRow(ctx, q.sql, q.args...); ok || err != nil {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+func (s *Store) anyRow(ctx context.Context, q string, args ...any) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, q, args...).Scan(&n)
+	return n > 0, err
+}

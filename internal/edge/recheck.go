@@ -33,6 +33,11 @@ func (e *Edge) recheck(cn *conn, d *device, c *policy.Compiled, dst netip.Addr, 
 	if first.Layer == LayerEdge { // a built-in rule allowed it, not the snapshot
 		return true
 	}
+	return e.reevaluate(cn, c, flow, now)
+}
+
+// reevaluate cuts cn if the firewall rules of c block its flow.
+func (e *Edge) reevaluate(cn *conn, c *policy.Compiled, flow policy.Flow, now time.Time) bool {
 	e.fillGeo(&flow)
 	dec := c.Evaluate(flow, true)
 	if dec.StepUp() {
@@ -45,8 +50,20 @@ func (e *Edge) recheck(cn *conn, d *device, c *policy.Compiled, dst netip.Addr, 
 	return false
 }
 
-// recheckMesh is recheck for a flow between devices, which the snapshot of its target allows.
-func (e *Edge) recheckMesh(cn *conn, target *device, now time.Time) bool {
+// recheckMesh is recheck for a flow between devices, which the grants of its target and, on the
+// Edge that serves it, the firewall rules of its source allow.
+func (e *Edge) recheckMesh(cn *conn, src, target *device, now time.Time) bool {
+	if src != nil && src.id == cn.deviceID {
+		c, old := src.compiled.Load(), cn.srcPol.Load()
+		if old != c && old != nil && c != nil && cn.srcPol.CompareAndSwap(old, c) {
+			cn.mu.Lock()
+			flow := cn.flow
+			cn.mu.Unlock()
+			if !e.reevaluate(cn, c, flow, now) {
+				return false
+			}
+		}
+	}
 	if target == nil {
 		return !cn.blocked.Load()
 	}
@@ -55,7 +72,7 @@ func (e *Edge) recheckMesh(cn *conn, target *device, now time.Time) bool {
 		return !cn.blocked.Load()
 	}
 	user := ""
-	if src := e.reg.get(cn.deviceID); src != nil {
+	if src = e.reg.get(cn.deviceID); src != nil {
 		if sc := src.compiled.Load(); sc != nil {
 			user = sc.UserID()
 		}

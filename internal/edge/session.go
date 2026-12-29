@@ -43,7 +43,9 @@ func (e *Edge) sessionTLSConfig() *tls.Config {
 	base := pqsession.Harden(&tls.Config{
 		Certificates: []tls.Certificate{e.cfg.Cert},
 		ClientAuth:   tls.RequireAndVerifyClientCert,
-		NextProtos:   []string{"h2", "http/1.1", api.WGOverTLSALPN}, // the last: TCP tunnel (ADR-0056)
+		// A resumed session would stand in for a new signature by the device key.
+		SessionTicketsDisabled: true,
+		NextProtos:             []string{"h2", "http/1.1", api.WGOverTLSALPN}, // the last: TCP tunnel (ADR-0056)
 	})
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
 		c := base.Clone()
@@ -201,6 +203,10 @@ func (e *Edge) setupSession(_ context.Context, d *device, cs tls.ConnectionState
 	if err := r.allocateLocked(d); err != nil {
 		return api.SessionResponse{}, http.StatusServiceUnavailable, err
 	}
+	if clientPub == e.wgPub || r.keyInUseLocked(clientPub, d) {
+		// Taking over another device's WireGuard peer would cut that device off.
+		return api.SessionResponse{}, http.StatusConflict, errors.New("wgPublicKey is in use; start a new session with a new key")
+	}
 	psk, err := pqsession.DerivePSK(cs, clientPub[:], e.wgPub[:], sessionID, epoch)
 	if err != nil {
 		return api.SessionResponse{}, http.StatusUpgradeRequired, err
@@ -208,7 +214,7 @@ func (e *Edge) setupSession(_ context.Context, d *device, cs tls.ConnectionState
 	defer clear(psk[:])
 
 	var buf bytes.Buffer
-	buf.Grow(512) // no reallocation, so no stray copies of the PSK
+	buf.Grow(512 + 64*len(d.routes)) // no reallocation, so no stray copies of the PSK
 	if d.hasPeer && d.wgPub != clientPub {
 		writePeerRemove(&buf, d.wgPub)
 	}
@@ -274,6 +280,7 @@ func writePeerConfig(b *bytes.Buffer, pub [32]byte, psk [32]byte, d *device, ipv
 func writePeerAllowedIPs(b *bytes.Buffer, pub [32]byte, d *device, ipv6 bool) {
 	b.WriteString("public_key=")
 	writeHex(b, pub[:])
+	b.WriteString("\nupdate_only=true") // never create a peer here: it would have no PSK
 	writeAllowedIPs(b, d, ipv6)
 }
 

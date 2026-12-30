@@ -108,7 +108,8 @@ sequenceDiagram
 ### Handshake, enforcement, and ports
 
 - Default ports are UDP `51821` (mesh WireGuard) and TCP `51822` (mesh TLS handshake, mesh
-  port + 1). If those ports are taken, a free pair is chosen.
+  port + 1). If those ports are taken, the client uses another free pair (UDP P and TCP P+1):
+  first a port chosen by the system, then a random one between 20000 and 29999.
 - The handshake uses TLS 1.3 restricted to X25519MLKEM768 with ALPN `opensase-mesh/1` and
   mutual device certificates checked against the provider root, same tenant, expected device,
   and the certificate serial and WireGuard key from discovery.

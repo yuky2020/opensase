@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	mathrand "math/rand/v2"
 	"net"
 	"net/netip"
 	"os"
@@ -31,8 +32,13 @@ import (
 )
 
 const (
-	meshDefaultUDPPort     = 51821
-	meshPortTries          = 8
+	meshDefaultUDPPort = 51821
+	meshPortTries      = 8
+
+	// Random fallback range 20000-29999, below the ephemeral ranges of Windows, Linux and macOS.
+	meshRandomPortMin   = 20000
+	meshRandomPortCount = 10000
+
 	meshReportInterval     = 2 * time.Minute
 	meshDefaultPollSeconds = 60
 	meshDefaultRetry       = 2 * time.Minute
@@ -69,6 +75,8 @@ type meshConfig struct {
 	retry         time.Duration       // default 2 min
 	handshake     time.Duration       // WireGuard handshake wait per candidate, default 5 s
 	rotate        time.Duration       // PSK rotation by the initiator, default 30 min
+
+	listenTCP func(ctx context.Context, port uint16) (net.Listener, error) // tests only: replaces the TCP listen; nil = real listener
 }
 
 // meshLiveState is an immutable view of tunnel addresses with a fresh WireGuard handshake,
@@ -539,6 +547,20 @@ func (m *meshManager) bindPorts(ctx context.Context, key *wgKey) (*device.Device
 		dev.Close()
 		lastErr = err
 	}
+	// Windows assigns UDP ports consecutively and reserves blocks of hundreds of ports for
+	// TCP only, so all OS-assigned tries can land in one reserved block. Fall back to random
+	// ports below the OS ephemeral ranges.
+	for range meshPortTries {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, 0, err
+		}
+		port := uint16(meshRandomPortMin + mathrand.IntN(meshRandomPortCount)) //nolint:gosec // G404: a port number, not a secret
+		dev, ln, bound, err := m.bindFixedPort(ctx, key, port)
+		if err == nil {
+			return dev, ln, bound, nil
+		}
+		lastErr = err
+	}
 	if lastErr == nil {
 		lastErr = errors.New("mesh: failed to bind UDP/TCP port pair")
 	}
@@ -579,6 +601,9 @@ func (m *meshManager) openMeshDevice(key *wgKey, port uint16) (*device.Device, e
 }
 
 func (m *meshManager) listenTCP(ctx context.Context, port uint16) (net.Listener, error) {
+	if m.cfg.listenTCP != nil {
+		return m.cfg.listenTCP(ctx, port)
+	}
 	lc := net.ListenConfig{Control: meshProtectControl(m.protect)}
 	return lc.Listen(ctx, "tcp", net.JoinHostPort("", strconv.Itoa(int(port))))
 }

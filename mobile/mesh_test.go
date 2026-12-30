@@ -1102,6 +1102,95 @@ func TestMeshPortChoice(t *testing.T) {
 	}
 }
 
+func TestMeshPortChoiceReservedTCPBlock(t *testing.T) {
+	newMgr := func(t *testing.T, listenTCP func(context.Context, uint16) (net.Listener, error)) *meshManager {
+		t.Helper()
+		tp := newMeshTestPKI(t)
+		hub := newFakeMeshHub(60)
+		dev := tp.newDevice(t, "acme", "dev-port")
+		inner := newFakeBatchTUN(16)
+		fw, err := firewall.New(firewall.Config{Inner: inner, DeviceID: dev.deviceID, GCInterval: -1})
+		if err != nil {
+			t.Fatalf("firewall.New: %v", err)
+		}
+		mt := newMeshTUN(fw, 1280)
+		t.Cleanup(func() {
+			_ = mt.Close()
+			_ = fw.Close()
+		})
+		return newMeshManager(
+			dev.en, fw, mt, hub.client(dev.deviceID),
+			netip.MustParseAddr("100.64.0.20"), netip.MustParseAddr("fd7a:5a5e::20"),
+			nil, slog.New(slog.DiscardHandler),
+			meshConfig{
+				allowLoopback: true,
+				port:          0,
+				localAddrs:    func() []netip.Addr { return nil },
+				listenTCP:     listenTCP,
+			},
+		)
+	}
+
+	t.Run("falls back to random port range", func(t *testing.T) {
+		errReserved := errors.New("tcp port in reserved block")
+		var refused int
+		mgr := newMgr(t, func(_ context.Context, port uint16) (net.Listener, error) {
+			if port == meshDefaultUDPPort+1 || port >= 32768 {
+				refused++
+				return nil, errReserved
+			}
+			return net.Listen("tcp", fmt.Sprintf(":%d", port))
+		})
+
+		key, err := newWGKey()
+		if err != nil {
+			t.Fatalf("newWGKey: %v", err)
+		}
+		dev, ln, port, err := mgr.bindPorts(context.Background(), key)
+		if err != nil {
+			t.Fatalf("bindPorts: %v", err)
+		}
+		defer dev.Close()
+		defer ln.Close()
+
+		if port < meshRandomPortMin || port >= meshRandomPortMin+meshRandomPortCount {
+			t.Fatalf("port = %d, want in [%d, %d)", port, meshRandomPortMin, meshRandomPortMin+meshRandomPortCount)
+		}
+		tcpAddr, ok := ln.Addr().(*net.TCPAddr)
+		if !ok {
+			t.Fatalf("listener addr = %T, want *net.TCPAddr", ln.Addr())
+		}
+		if tcpAddr.Port != int(port)+1 {
+			t.Fatalf("listener TCP port = %d, want %d", tcpAddr.Port, int(port)+1)
+		}
+		// The default port and at least one port chosen by the system came first.
+		if refused < 2 {
+			t.Fatalf("refused = %d, want the default and the OS-assigned ports tried first", refused)
+		}
+	})
+
+	t.Run("every port refused returns error", func(t *testing.T) {
+		errRefused := errors.New("all tcp ports refused")
+		mgr := newMgr(t, func(_ context.Context, _ uint16) (net.Listener, error) {
+			return nil, errRefused
+		})
+
+		key, err := newWGKey()
+		if err != nil {
+			t.Fatalf("newWGKey: %v", err)
+		}
+		dev, ln, port, err := mgr.bindPorts(context.Background(), key)
+		if err == nil {
+			_ = ln.Close()
+			dev.Close()
+			t.Fatalf("bindPorts succeeded on port %d, want error", port)
+		}
+		if !errors.Is(err, errRefused) {
+			t.Fatalf("bindPorts err = %v, want errors.Is(_, %v)", err, errRefused)
+		}
+	})
+}
+
 func TestMeshPSKRotation(t *testing.T) {
 	tp := newMeshTestPKI(t)
 	hub := newFakeMeshHub(1)

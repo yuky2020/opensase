@@ -85,7 +85,7 @@ kotlin {
 
 dependencies {
     if (useGoCore) implementation(files(coreAar))
-    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.core:core-ktx:1.20.0")
     // QR scanner of the enrolment screen: Apache-2.0, works on the device, no Google services.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")

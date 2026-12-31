@@ -169,9 +169,15 @@ func (s *Server) handleListIsolationNodes(w http.ResponseWriter, r *http.Request
 		s.internalErr(w, r, "isolation reports", err)
 		return
 	}
+	returns, err := s.cfg.Store.ReturnStates(r.Context(), store.ReturnIsolationNode, "")
+	if err != nil {
+		s.internalErr(w, r, "return states", err)
+		return
+	}
 	out := make([]api.AdminIsolationNode, 0, len(nodes))
 	for _, n := range nodes {
 		a := s.toAdminIsolationNode(n)
+		a.ReturnInfo = s.returnInfo(returns[n.ID])
 		for _, rep := range reports {
 			if rep.NodeID != n.ID {
 				continue

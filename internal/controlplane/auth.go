@@ -17,6 +17,7 @@ type ctxKey int
 const (
 	keyPeer ctxKey = iota
 	keyAdmin
+	keyReturning
 )
 
 // peer is the authenticated identity of a request.

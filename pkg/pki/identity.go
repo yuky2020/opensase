@@ -7,7 +7,9 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 )
 
 // PeerKind is the role encoded in a peer certificate.
@@ -170,6 +172,45 @@ func VerifyPeerChains(chains [][]*x509.Certificate, root *x509.Certificate) (Ide
 		}
 	}
 	return Identity{}, err
+}
+
+// VerifyReturningPeer verifies the certificates of a client whose own certificate may have
+// expired (ADR-0074), with every other check of a normal connection: the chain, the client
+// authentication usage and the identity. certs are the certificates that the client sent, leaf
+// first, on a connection whose handshake proved that it has the key; pool has the CAs accepted
+// from clients. The leaf counts as valid until any later time, the CAs must be valid at now.
+//
+// The result says who the certificate was issued to, not that it may still be used: the caller
+// must check the serial, the revocation and the time since NotAfter.
+func VerifyReturningPeer(certs []*x509.Certificate, root *x509.Certificate, pool *x509.CertPool, now time.Time) (Identity, error) {
+	if len(certs) == 0 {
+		return Identity{}, ErrNoIdentity
+	}
+	leaf, at := certs[0], now
+	if leaf.NotAfter.Before(at) {
+		at = leaf.NotAfter
+	}
+	inter := x509.NewCertPool()
+	for _, c := range certs[1:] {
+		inter.AddCert(c)
+	}
+	chains, err := leaf.Verify(x509.VerifyOptions{
+		Roots: pool, Intermediates: inter, CurrentTime: at,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	if err != nil {
+		return Identity{}, err
+	}
+	valid := chains[:0]
+	for _, ch := range chains {
+		if !slices.ContainsFunc(ch[1:], func(ca *x509.Certificate) bool { return now.After(ca.NotAfter) }) {
+			valid = append(valid, ch)
+		}
+	}
+	if len(valid) == 0 || now.After(root.NotAfter) {
+		return Identity{}, errors.New("pki: the issuing CA has expired")
+	}
+	return VerifyPeerChains(valid, root)
 }
 
 // VerifyDevicePeer checks a direct-link peer's certificate chains (already verified by

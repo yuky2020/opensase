@@ -998,6 +998,7 @@ type AdminDevice struct {
 	// not signed in again yet (ADR-0066). Until then the device has restricted access.
 	SignInRequiredSince time.Time `json:"signInRequiredSince,omitzero"`
 	api.DeviceKeyInfo
+	api.ReturnInfo
 }
 
 func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
@@ -1015,6 +1016,11 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, "device keys", err)
 		return
 	}
+	returns, err := s.cfg.Store.ReturnStates(r.Context(), store.ReturnDevice, t)
+	if err != nil {
+		s.internalErr(w, r, "return states", err)
+		return
+	}
 	out := make([]AdminDevice, 0, len(devs))
 	for _, d := range devs {
 		var info api.DeviceKeyInfo
@@ -1023,7 +1029,7 @@ func (s *Server) handleListDevices(w http.ResponseWriter, r *http.Request) {
 		} else {
 			info = keyInfo(nil)
 		}
-		ad := AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt, DeviceKeyInfo: info}
+		ad := AdminDevice{ID: d.ID, UserID: d.UserID, Name: d.Name, Platform: d.Platform, Revoked: d.Revoked, CreatedAt: d.CreatedAt, DeviceKeyInfo: info, ReturnInfo: s.returnInfo(returns[d.ID])}
 		if d.SignInRequired() {
 			ad.SignInRequiredSince = d.SignInSince
 		}

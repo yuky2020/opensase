@@ -80,9 +80,11 @@ Client -> Control Plane (challenge, then CSR + attestation chain on enroll and e
   challenge over mutual TLS, generates a new hardware key with it and sends a new attestation.
 - **No step down.** A device marked hardware-bound can never renew with a key without valid
   attestation. If attestation fails for a temporary reason, the old certificate stays valid until
-  it ends and the Client retries; after that, the device enrols again. Renewal starts at half of
-  the 24 hours, so a device has about 12 hours to get a valid attestation. How often real phones
-  miss that window is not verified and must be measured before the tenant requirement ships.
+  it ends and the Client retries; after that, the device returns as in
+  [ADR-0074](0074-return-with-an-expired-certificate.md), which needs a valid attestation too.
+  Renewal starts at half of the 24 hours, so a device has about 12 hours to get a valid
+  attestation. How often real phones miss that window is not verified and must be measured before
+  the tenant requirement ships.
 - **Storage transaction.** The attestation state is stored with the device record together with
   the hash of the current public key, in the same transaction as the certificate update.
 

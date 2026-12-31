@@ -11,11 +11,18 @@ func init() {
 	)
 }
 
-// ReauthRequest is an in-flight step-up re-authentication request for a device (ADR-0048).
-// It is created by POST /v1/device/reauth and consumed once when the identity provider
-// callback finishes.
+// Purposes of a sign-in in the browser for a device.
+const (
+	ReauthStepUp = ""       // ADR-0048
+	ReauthReturn = "return" // the device returns after a long time (ADR-0074)
+)
+
+// ReauthRequest is an in-flight re-authentication request for a device (ADR-0048, ADR-0074).
+// It is created by POST /v1/device/reauth or /v1/device/return/sign-in and consumed once when
+// the identity provider callback finishes.
 type ReauthRequest struct {
 	ID        string
+	Purpose   string
 	DeviceID  string
 	ReturnTo  string
 	ExpiresAt time.Time
@@ -45,8 +52,8 @@ func (s *Store) PutReauthRequest(ctx context.Context, req ReauthRequest, now tim
 			return ErrCapacity
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO reauth_requests(id, device_id, return_to, expires_at) VALUES (?, ?, ?, ?)`,
-		req.ID, req.DeviceID, req.ReturnTo, req.ExpiresAt.Unix()); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO reauth_requests(id, device_id, return_to, expires_at, purpose) VALUES (?, ?, ?, ?, ?)`,
+		req.ID, req.DeviceID, req.ReturnTo, req.ExpiresAt.Unix(), req.Purpose); err != nil {
 		return mapErr(err)
 	}
 	return tx.Commit()
@@ -60,8 +67,8 @@ func (s *Store) GetReauthRequest(ctx context.Context, id string, now time.Time) 
 	}
 	req := ReauthRequest{ID: id}
 	var exp int64
-	err := s.db.QueryRowContext(ctx, `SELECT device_id, return_to, expires_at FROM reauth_requests WHERE id = ?`, id).
-		Scan(&req.DeviceID, &req.ReturnTo, &exp)
+	err := s.db.QueryRowContext(ctx, `SELECT device_id, return_to, expires_at, purpose FROM reauth_requests WHERE id = ?`, id).
+		Scan(&req.DeviceID, &req.ReturnTo, &exp, &req.Purpose)
 	if err != nil {
 		return ReauthRequest{}, mapErr(err)
 	}
@@ -80,8 +87,8 @@ func (s *Store) TakeReauthRequest(ctx context.Context, id string, now time.Time)
 	}
 	req := ReauthRequest{ID: id}
 	var exp int64
-	err := s.db.QueryRowContext(ctx, `DELETE FROM reauth_requests WHERE id = ? RETURNING device_id, return_to, expires_at`, id).
-		Scan(&req.DeviceID, &req.ReturnTo, &exp)
+	err := s.db.QueryRowContext(ctx, `DELETE FROM reauth_requests WHERE id = ? RETURNING device_id, return_to, expires_at, purpose`, id).
+		Scan(&req.DeviceID, &req.ReturnTo, &exp, &req.Purpose)
 	if err != nil {
 		return ReauthRequest{}, mapErr(err)
 	}
@@ -103,4 +110,29 @@ func (s *Store) DeleteExpiredReauthRequests(ctx context.Context, now time.Time) 
 		return 0, mapErr(err)
 	}
 	return res.RowsAffected()
+}
+
+// PutReauthCode stores the hash of a one-time code issued after a sign-in at authAt for a device.
+// It replaces the device's earlier codes for the same purpose.
+func (s *Store) PutReauthCode(ctx context.Context, hash, deviceID, purpose string, authAt, expires time.Time) error {
+	return mapErr(s.tx(ctx, func(tx *txh) error {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM reauth_codes WHERE device_id = ? AND purpose = ?`, deviceID, purpose); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO reauth_codes(code_hash, device_id, purpose, auth_at, expires_at) VALUES (?, ?, ?, ?, ?)`,
+			hash, deviceID, purpose, authAt.Unix(), expires.Unix())
+		return err
+	}))
+}
+
+// takeReauthCode uses up a code of the device and returns the sign-in time. ErrNotFound if there
+// is none, it is for another purpose or it expired.
+func takeReauthCode(ctx context.Context, tx *txh, hash, deviceID, purpose string, now time.Time) (time.Time, error) {
+	var at int64
+	err := tx.QueryRowContext(ctx, `DELETE FROM reauth_codes WHERE code_hash = ? AND device_id = ? AND purpose = ? AND expires_at > ? RETURNING auth_at`,
+		hash, deviceID, purpose, now.Unix()).Scan(&at)
+	if err != nil {
+		return time.Time{}, mapErr(err)
+	}
+	return time.Unix(at, 0).UTC(), nil
 }

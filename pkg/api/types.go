@@ -29,6 +29,13 @@
 //	POST /v1/renew                      RenewRequest -> RenewResponse (mTLS device cert, still valid; new CSR with a NEW key; old serial is replaced;
 //	                                    the just-superseded cert is accepted ONLY here, to retry after a lost response;
 //	                                    422 if the device's key is in hardware and the new one is not attested, ADR-0067)
+//	POST /v1/device/return              DeviceReturnRequest -> RenewResponse (device whose certificate has expired, on a
+//	                                    connection with ReturnALPN; ADR-0074; same rules as /v1/renew; 401, 403, 422 and
+//	                                    429 with ReturnRefused; 404 if the Control Plane does not know it)
+//	POST /v1/device/return/challenge    -> AttestationChallenge (same connection; like /v1/renew/challenge)
+//	POST /v1/device/return/sign-in      ReauthRequest -> ReauthResponse (same connection; after ReturnNeedsSignIn. The
+//	                                    browser goes back to ReturnTo?result=ok&code=<one-time code, 5 min>, and the client
+//	                                    sends the code with its next return; result=denied without a code)
 //	GET  /v1/self/rules                 -> UserRules (the stored user layer, unmerged) (mTLS)
 //	PUT  /v1/self/rules                 UserRules -> policy.Envelope (new snapshot) ; 403 if tenant disallows user rules (mTLS)
 //	POST /v1/posture                    Posture -> 204 (mTLS device; ADR-0035; a changed result issues a new snapshot)
@@ -63,6 +70,8 @@
 //	GET  /v1/connector/config           -> ConnectorConfig (mTLS connector cert; ETag/long-poll like /v1/snapshot)
 //	POST /v1/connector/renew            RenewRequest -> RenewResponse (mTLS connector cert; same rules as /v1/renew)
 //
+//	POST /v1/connector/return           RenewRequest -> RenewResponse (Connector whose certificate has expired; like /v1/device/return)
+//
 //	POST /v1/admin/tenants              AdminTenant -> AdminTenant
 //	POST /v1/admin/tenants/{t}/users    AdminUser -> AdminUser
 //	POST /v1/admin/tenants/{t}/provisioning-keys   ProvisioningKeyRequest -> ProvisioningKey
@@ -74,6 +83,10 @@
 //	GET  /v1/admin/tenants/{t}/devices -> []AdminDevice (internal/controlplane)
 //	GET  /v1/admin/tenants/{t}/devices/{d}/posture -> DevicePosture | 404 (no report yet)
 //	POST /v1/admin/tenants/{t}/devices/{d}/revoke -> 204
+//	POST /v1/admin/tenants/{t}/devices/{d}/readmit -> Readmission | 404 | 409 if revoked (tenant role admin only; ADR-0074)
+//	POST /v1/admin/tenants/{t}/connectors/{c}/readmit -> as above
+//	GET  /v1/admin/tenants/{t}/device-return -> DeviceReturnSettings (every tenant role; ADR-0074)
+//	PUT  /v1/admin/tenants/{t}/device-return DeviceReturnSettings -> DeviceReturnSettings (tenant role admin only; audited)
 //	GET  /v1/admin/tenants/{t}/devices/{d}/routes -> DeviceRoutes (tenant role admin only)
 //	PUT  /v1/admin/tenants/{t}/devices/{d}/routes DeviceRoutes -> DeviceRoutes (tenant role admin only)
 //	GET  /v1/admin/tenants/{t}/sites      -> []Site (every tenant role; ADR-0041)
@@ -112,10 +125,12 @@
 //	POST /v1/admin/isolation-nodes              AdminIsolationNodeRequest -> AdminIsolationNodeCreated (super-admin; key shown once)
 //	GET  /v1/admin/isolation-nodes              -> []AdminIsolationNode (super-admin)
 //	POST /v1/admin/isolation-nodes/{n}/revoke   -> 204 | 404 (super-admin; audited)
+//	POST /v1/admin/isolation-nodes/{n}/readmit  -> Readmission | 404 | 409 if revoked (super-admin; audited; ADR-0074)
 //	GET  /v1/admin/tenants/{t}/isolation        -> IsolationStatus (tenant roles)
 //	POST /v1/isolation/enroll                   IsolationEnrollRequest -> IsolationEnrollResponse (no client cert; node provisioning key)
 //	GET  /v1/isolation/config                   -> IsolationNodeConfig (mTLS node cert; ETag/long-poll like /v1/snapshot)
 //	POST /v1/isolation/renew                    RenewRequest -> RenewResponse (mTLS node cert)
+//	POST /v1/isolation/return                   RenewRequest -> RenewResponse (node whose certificate has expired; like /v1/device/return)
 //
 //	Isolation node link (ADR-0059): the node dials EdgeInfo.BrokerAddr with TLS 1.3
 //	(pqsession.Harden, ALPN IsolationALPN, mTLS node cert) and is the HTTP/2 CLIENT:
@@ -476,7 +491,7 @@ type TenantPrivateApp struct {
 	Posture policy.PostureCondition `json:"posture,omitempty"`
 }
 
-// ReauthRequest is the body of POST /v1/device/reauth (ADR-0048). ReturnTo is a loopback
+// ReauthRequest is the body of POST /v1/device/reauth (ADR-0048) and /v1/device/return/sign-in. ReturnTo is a loopback
 // http URL or opensase://reauth, validated like the SSO enrollment return URL.
 type ReauthRequest struct {
 	ReturnTo string `json:"returnTo"`
@@ -1055,6 +1070,62 @@ type RenewResponse struct {
 	CAPEM          string `json:"caPem"`
 }
 
+// ReturnALPN is the first ALPN protocol that a client offers to return with an expired
+// certificate (ADR-0074). The connection then reaches only the return routes. The client must
+// offer "http/1.1" too, which is what the Control Plane selects.
+const ReturnALPN = "opensase-return/1"
+
+// DeviceReturnRequest is the body of POST /v1/device/return.
+type DeviceReturnRequest struct {
+	RenewRequest
+	// Code is the one-time code that a sign-in in the browser brought back.
+	Code string `json:"code,omitempty"`
+}
+
+// Reasons of a refused return.
+const (
+	// ReturnNeedsSignIn: the certificate expired too long ago and the owner has to sign in.
+	ReturnNeedsSignIn = "sign-in"
+	// ReturnNeedsReadmission: as above, but nobody can sign in for it: an administrator has to
+	// readmit it.
+	ReturnNeedsReadmission = "readmit"
+	// ReturnSuperseded: a newer certificate was issued and used.
+	ReturnSuperseded = "superseded"
+	// ReturnRevoked: revoked or deleted, or its user is not active.
+	ReturnRevoked = "revoked"
+	// ReturnHardwareKey: the new key must be in security hardware, with a valid attestation.
+	ReturnHardwareKey = "hardware-key"
+)
+
+// ReturnRefused is the reply to a refused return. Reason is "" when trying again may help.
+type ReturnRefused struct {
+	Error  string `json:"error"`
+	Reason string `json:"reason,omitempty"`
+}
+
+// DeviceReturnSettings is the body of GET and PUT /v1/admin/tenants/{t}/device-return.
+type DeviceReturnSettings struct {
+	// WindowDays is for how many days after the expiry of their certificate devices and
+	// Connectors return by themselves: 0 (never) to MaxReturnWindowDays, 30 by default.
+	WindowDays int `json:"windowDays"`
+}
+
+// MaxReturnWindowDays is the largest DeviceReturnSettings.WindowDays.
+const MaxReturnWindowDays = 90
+
+// Readmission is the reply to a readmit request: the identity may return once until then.
+type Readmission struct {
+	Until time.Time `json:"until"`
+}
+
+// ReturnInfo is the state of an expired identity, in the admin views.
+type ReturnInfo struct {
+	// ReturnAskedAt is when it last tried to return and needed a sign-in or a readmission.
+	ReturnAskedAt time.Time `json:"returnAskedAt,omitzero"`
+	// ReadmittedUntil is set while a readmission waits to be used.
+	ReadmittedUntil time.Time `json:"readmittedUntil,omitzero"`
+}
+
 // EdgeSessions is the body of POST /v1/edge/sessions: the peers with a live session on that Edge.
 type EdgeSessions struct {
 	DeviceIDs    []string `json:"deviceIds"`
@@ -1181,6 +1252,7 @@ type AdminIsolationNode struct {
 	Version         string    `json:"version,omitempty"`
 	ChromiumVersion string    `json:"chromiumVersion,omitempty"`
 	ChromiumBuilt   time.Time `json:"chromiumBuilt,omitzero"`
+	ReturnInfo
 }
 
 // IsolationStatus is the reply to GET /v1/admin/tenants/{t}/isolation.
@@ -1333,6 +1405,7 @@ type AdminConnector struct {
 	Revoked   bool      `json:"revoked"`
 	CreatedAt time.Time `json:"createdAt"`
 	LastSeen  time.Time `json:"lastSeen,omitempty"` // last time an Edge reported a live broker connection
+	ReturnInfo
 }
 
 // AdminConnectorCreated is the reply to connector creation, with its one-time provisioning key.

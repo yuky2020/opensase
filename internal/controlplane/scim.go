@@ -357,11 +357,24 @@ func (s *Server) scimPatchUser(w http.ResponseWriter, r *http.Request) {
 				}
 				u.Active = b
 			case "userName":
-				_ = json.Unmarshal(raw, &u.Email)
+				if json.Unmarshal(raw, &sv) != nil {
+					scimErr(w, http.StatusBadRequest, "userName must be a string")
+					return
+				}
+				// An empty userName keeps the current one, as in scimReplaceUser.
+				if strings.TrimSpace(sv) != "" {
+					u.Email = sv
+				}
 			case "displayName":
-				_ = json.Unmarshal(raw, &u.Name)
+				if json.Unmarshal(raw, &u.Name) != nil {
+					scimErr(w, http.StatusBadRequest, "displayName must be a string")
+					return
+				}
 			case "externalId":
-				_ = json.Unmarshal(raw, &u.ExternalID)
+				if json.Unmarshal(raw, &u.ExternalID) != nil {
+					scimErr(w, http.StatusBadRequest, "externalId must be a string")
+					return
+				}
 			}
 		}
 	}

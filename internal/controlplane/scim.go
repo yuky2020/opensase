@@ -476,6 +476,7 @@ func (s *Server) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, op := range p.Operations {
+		// A value that cannot be read is refused: an unread list would look like "every member".
 		var members []scimMember
 		switch {
 		case op.Path == "members" || op.Path == "":
@@ -484,16 +485,25 @@ func (s *Server) scimPatchGroup(w http.ResponseWriter, r *http.Request) {
 					DisplayName string       `json:"displayName"`
 					Members     []scimMember `json:"members"`
 				}
-				_ = json.Unmarshal(op.Value, &v)
+				if err := json.Unmarshal(op.Value, &v); err != nil {
+					scimErr(w, http.StatusBadRequest, "invalid operation value")
+					return
+				}
 				if v.DisplayName != "" {
 					g.DisplayName = v.DisplayName
 				}
 				members = v.Members
 			} else if len(op.Value) > 0 {
-				_ = json.Unmarshal(op.Value, &members)
+				if err := json.Unmarshal(op.Value, &members); err != nil {
+					scimErr(w, http.StatusBadRequest, "invalid operation value")
+					return
+				}
 			}
 		case op.Path == "displayName":
-			_ = json.Unmarshal(op.Value, &g.DisplayName)
+			if err := json.Unmarshal(op.Value, &g.DisplayName); err != nil {
+				scimErr(w, http.StatusBadRequest, "invalid operation value")
+				return
+			}
 			continue
 		case scimMemberPathRe.MatchString(op.Path):
 			members = []scimMember{{Value: scimMemberPathRe.FindStringSubmatch(op.Path)[1]}}
